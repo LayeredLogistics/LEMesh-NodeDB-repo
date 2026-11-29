@@ -1,0 +1,360 @@
+package us.lemesh.nodedb.ui
+
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import us.lemesh.nodedb.R
+import us.lemesh.nodedb.data.RangeTestConfig
+import us.lemesh.nodedb.data.RangeTestState
+import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonShapes
+import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
+import us.lemesh.nodedb.ui.theme.TextPrimary
+import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.tnum
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@Composable
+internal fun ConfirmRangeTestTxDialog(
+    initialConfig: RangeTestConfig = RangeTestConfig(),
+    isBleConnected: Boolean,
+    onConfirmStart: (RangeTestConfig) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var intervalSec by remember { mutableIntStateOf(initialConfig.intervalSec.let { if (it in listOf(15, 30, 60)) it else 30 }) }
+    var maxHopLimit by remember { mutableIntStateOf(initialConfig.maxHopLimit.coerceIn(0, 1)) }
+    var packetCap by remember { mutableIntStateOf(initialConfig.packetCap.let { if (it in listOf(25, 50, 100)) it else 50 }) }
+
+    val palette = LocalTacticalPalette.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.level3FloatingHud,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textPrimary,
+        modifier = Modifier.testTag("confirm_range_test_dialog"),
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.Warning,
+                contentDescription = null,
+                tint = HorizonColors.Amber
+            )
+        },
+        title = {
+            Text(
+                text = stringResource(R.string.range_test_dialog_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Surface(
+                    color = HorizonColors.Amber.copy(alpha = 0.12f),
+                    shape = HorizonShapes.ControlShape,
+                    border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = stringResource(R.string.range_test_dialog_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HorizonColors.Amber,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+
+                if (!isBleConnected) {
+                    Text(
+                        text = "Connect a Meshtastic radio via BLE to transmit beacons.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = HorizonColors.Crimson
+                    )
+                }
+
+                Text(
+                    text = "TX Interval",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(15, 30, 60).forEach { sec ->
+                        FilterChip(
+                            selected = intervalSec == sec,
+                            onClick = { intervalSec = sec },
+                            label = {
+                                Text(
+                                    text = "${sec}s",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = HorizonColors.Amber.copy(alpha = 0.24f),
+                                selectedLabelColor = HorizonColors.Amber
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("range_test_interval_${sec}s")
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Hop Limit (Hard-capped ≤ 1)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(0 to "0 Hops", 1 to "1 Hop").forEach { (hop, label) ->
+                        FilterChip(
+                            selected = maxHopLimit == hop,
+                            onClick = { maxHopLimit = hop },
+                            label = {
+                                Text(
+                                    text = label,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = HorizonColors.Cyan.copy(alpha = 0.22f),
+                                selectedLabelColor = HorizonColors.Cyan
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("range_test_hop_$hop")
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Auto-Stop Packet Cap",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(25, 50, 100).forEach { cap ->
+                        FilterChip(
+                            selected = packetCap == cap,
+                            onClick = { packetCap = cap },
+                            label = {
+                                Text(
+                                    text = "$cap pkts",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = HorizonColors.Amber.copy(alpha = 0.24f),
+                                selectedLabelColor = HorizonColors.Amber
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("range_test_cap_$cap")
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirmStart(
+                        RangeTestConfig(
+                            intervalSec = intervalSec,
+                            maxHopLimit = maxHopLimit,
+                            packetCap = packetCap
+                        ).normalized()
+                    )
+                },
+                enabled = isBleConnected,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = HorizonColors.Crimson,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("range_test_confirm_start_button")
+            ) {
+                Text(stringResource(R.string.range_test_confirm_start))
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDismiss,
+                border = BorderStroke(1.dp, HorizonColors.BorderHairline),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("range_test_cancel_button")
+            ) {
+                Text(stringResource(R.string.range_test_cancel), color = TextPrimary)
+            }
+        }
+    )
+}
+
+@Composable
+internal fun ActiveRangeTestBanner(
+    state: RangeTestState,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "range_test_pulse")
+    val borderColor by transition.animateColor(
+        initialValue = HorizonColors.Amber,
+        targetValue = HorizonColors.Crimson,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "range_test_border_pulse"
+    )
+    val palette = LocalTacticalPalette.current
+    val bgColor = borderColor.copy(alpha = 0.18f)
+
+    Surface(
+        color = palette.level3FloatingHud,
+        contentColor = palette.textPrimary,
+        shape = HorizonShapes.CardShape,
+        border = BorderStroke(1.5.dp, borderColor),
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onStop)
+            .testTag("active_range_test_banner")
+    ) {
+        Surface(color = bgColor) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Radar,
+                        contentDescription = null,
+                        tint = borderColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "RANGE TX #${state.sentCount}/${state.config.packetCap} (${state.config.intervalSec}s) • [STOP]",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                state.overallPdrPct?.let { pdr ->
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        color = HorizonColors.Emerald.copy(alpha = 0.2f),
+                        shape = HorizonShapes.ControlShape,
+                        border = BorderStroke(1.dp, HorizonColors.Emerald.copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "PDR %d%%", pdr.roundToInt()),
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelSmall.tnum(),
+                            color = HorizonColors.Emerald,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+                OutlinedButton(
+                    onClick = onStop,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    border = BorderStroke(1.dp, HorizonColors.Crimson.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = HorizonColors.Crimson.copy(alpha = 0.2f),
+                        contentColor = HorizonColors.Crimson
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("range_test_stop_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.StopCircle,
+                        contentDescription = "Stop Range Test TX",
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "STOP",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}

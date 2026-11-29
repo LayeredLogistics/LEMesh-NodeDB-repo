@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Point
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -30,6 +31,7 @@ import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import us.lemesh.nodedb.ui.theme.TacticalCanvas
+import org.osmdroid.tileprovider.MapTileProviderBasic
 import org.osmdroid.tileprovider.tilesource.ITileSource
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -37,9 +39,10 @@ import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
+import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
+import org.osmdroid.views.overlay.TilesOverlay
 import kotlin.math.hypot
 import kotlin.math.max
 
@@ -124,6 +127,118 @@ private val SharedOpenTopoSource: OnlineTileSourceBase by lazy {
     }
 }
 
+fun buildEsriImageryTileUrl(zoom: Int, x: Int, y: Int): String =
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$zoom/$y/$x"
+
+fun buildEsriBoundariesTileUrl(zoom: Int, x: Int, y: Int): String =
+    "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/$zoom/$y/$x"
+
+fun buildCartoDarkOnlyLabelsUrl(
+    baseUrl: String,
+    zoom: Int,
+    x: Int,
+    y: Int,
+    apiKey: String? = resolveCartoApiKey()
+): String {
+    val path = "$baseUrl$zoom/$x/$y.png"
+    return if (!apiKey.isNullOrBlank()) {
+        "$path?key=${Uri.encode(apiKey)}"
+    } else {
+        path
+    }
+}
+
+val SharedEsriSatelliteSource: OnlineTileSourceBase by lazy {
+    object : OnlineTileSourceBase(
+        "Esri_World_Imagery",
+        0,
+        19,
+        256,
+        "",
+        arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"),
+        "Esri, Maxar, Earthstar Geographics"
+    ) {
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            return buildEsriImageryTileUrl(
+                zoom = MapTileIndex.getZoom(pMapTileIndex),
+                x = MapTileIndex.getX(pMapTileIndex),
+                y = MapTileIndex.getY(pMapTileIndex)
+            )
+        }
+    }
+}
+
+val SharedEsriBoundariesOverlaySource: OnlineTileSourceBase by lazy {
+    object : OnlineTileSourceBase(
+        "Esri_World_Boundaries_Places",
+        0,
+        19,
+        256,
+        "",
+        arrayOf("https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/"),
+        "Esri"
+    ) {
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            return buildEsriBoundariesTileUrl(
+                zoom = MapTileIndex.getZoom(pMapTileIndex),
+                x = MapTileIndex.getX(pMapTileIndex),
+                y = MapTileIndex.getY(pMapTileIndex)
+            )
+        }
+    }
+}
+
+val SharedCartoDarkOnlyLabelsSource: OnlineTileSourceBase by lazy {
+    val apiKey = resolveCartoApiKey()
+    object : OnlineTileSourceBase(
+        "Carto_Dark_Only_Labels",
+        0,
+        20,
+        256,
+        ".png",
+        arrayOf(
+            "https://a.basemaps.cartocdn.com/dark_only_labels/",
+            "https://b.basemaps.cartocdn.com/dark_only_labels/",
+            "https://c.basemaps.cartocdn.com/dark_only_labels/",
+            "https://d.basemaps.cartocdn.com/dark_only_labels/"
+        ),
+        "© OpenStreetMap contributors © CARTO"
+    ) {
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            return buildCartoDarkOnlyLabelsUrl(
+                baseUrl = baseUrl,
+                zoom = MapTileIndex.getZoom(pMapTileIndex),
+                x = MapTileIndex.getX(pMapTileIndex),
+                y = MapTileIndex.getY(pMapTileIndex),
+                apiKey = apiKey
+            )
+        }
+    }
+}
+
+fun buildEsriTerrainReliefTileUrl(zoom: Int, x: Int, y: Int): String =
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/$zoom/$y/$x"
+
+val SharedEsriTerrainReliefSource: OnlineTileSourceBase by lazy {
+    object : OnlineTileSourceBase(
+        "Esri_World_Terrain_Relief",
+        0,
+        19,
+        256,
+        "",
+        arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/"),
+        "Esri, HERE, Garmin, USGS, Intermap, INCREMENT P"
+    ) {
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            return buildEsriTerrainReliefTileUrl(
+                zoom = MapTileIndex.getZoom(pMapTileIndex),
+                x = MapTileIndex.getX(pMapTileIndex),
+                y = MapTileIndex.getY(pMapTileIndex)
+            )
+        }
+    }
+}
+
 private val cachedCartoTileSources: Map<MapBaseLayer, OnlineTileSourceBase> by lazy {
     val apiKey = resolveCartoApiKey()
     MapBaseLayer.entries
@@ -138,7 +253,190 @@ private val cachedCartoTileSources: Map<MapBaseLayer, OnlineTileSourceBase> by l
 fun rfMapTileSource(layer: MapBaseLayer): ITileSource = when (layer) {
     MapBaseLayer.OSM_STANDARD -> TileSourceFactory.MAPNIK
     MapBaseLayer.OPEN_TOPO -> SharedOpenTopoSource
+    MapBaseLayer.ESRI_SATELLITE, MapBaseLayer.ESRI_HYBRID -> SharedEsriSatelliteSource
+    MapBaseLayer.ESRI_TERRAIN_RELIEF -> SharedEsriTerrainReliefSource
     else -> cachedCartoTileSources[layer] ?: TileSourceFactory.MAPNIK
+}
+
+/**
+ * Holds cached OSMDroid [TilesOverlay] instances for Hybrid mode (Esri Boundaries + CARTO Dark Labels)
+ * rendered immediately above Satellite base tiles and strictly below all RF/node/cluster layers.
+ */
+class HybridOverlayHolder(context: Context) {
+    private val appContext = context.applicationContext
+    private var boundariesProvider: MapTileProviderBasic? = null
+    private var labelsProvider: MapTileProviderBasic? = null
+    private var cachedOverlays: List<TilesOverlay>? = null
+
+    fun getOverlays(): List<TilesOverlay> {
+        cachedOverlays?.let { return it }
+        val bProvider = MapTileProviderBasic(appContext, SharedEsriBoundariesOverlaySource).also {
+            boundariesProvider = it
+        }
+        val lProvider = MapTileProviderBasic(appContext, SharedCartoDarkOnlyLabelsSource).also {
+            labelsProvider = it
+        }
+        val boundariesOverlay = TilesOverlay(bProvider, appContext).apply {
+            loadingBackgroundColor = android.graphics.Color.TRANSPARENT
+            loadingLineColor = android.graphics.Color.TRANSPARENT
+        }
+        val labelsOverlay = TilesOverlay(lProvider, appContext).apply {
+            loadingBackgroundColor = android.graphics.Color.TRANSPARENT
+            loadingLineColor = android.graphics.Color.TRANSPARENT
+        }
+        return listOf(boundariesOverlay, labelsOverlay).also {
+            cachedOverlays = it
+        }
+    }
+
+    fun dispose() {
+        cachedOverlays = null
+        runCatching { boundariesProvider?.detach() }
+        runCatching { labelsProvider?.detach() }
+        boundariesProvider = null
+        labelsProvider = null
+    }
+}
+
+open class PassivePolygon(mapView: MapView) : Polygon(mapView) {
+    init {
+        infoWindow = null
+    }
+
+    override fun showInfoWindow() = Unit
+
+    override fun onSingleTapConfirmed(event: MotionEvent, mapView: MapView): Boolean = false
+}
+
+open class PassivePolyline(mapView: MapView) : Polyline(mapView) {
+    init {
+        infoWindow = null
+    }
+
+    override fun showInfoWindow() = Unit
+
+    override fun onSingleTapConfirmed(event: MotionEvent, mapView: MapView): Boolean = false
+}
+
+class InteractivePolyline(
+    mapView: MapView,
+    private val passThroughWhen: () -> Boolean = { false }
+) : Polyline(mapView) {
+    init {
+        infoWindow = null
+    }
+
+    override fun showInfoWindow() = Unit
+
+    override fun onSingleTapConfirmed(event: MotionEvent, mapView: MapView): Boolean {
+        if (passThroughWhen()) return false
+        return super.onSingleTapConfirmed(event, mapView)
+    }
+}
+
+open class CanvasBitmapOverlay(
+    var position: GeoPoint,
+    var bitmap: Bitmap,
+    var anchorX: Float = 0.5f,
+    var anchorY: Float = 0.5f,
+    private val minTouchTargetDp: Float = 48f,
+    private val onClick: ((GeoPoint) -> Boolean)? = null
+) : Overlay() {
+    private val screenPoint = Point()
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
+        if (shadow || bitmap.isRecycled) return
+        val projection = mapView.projection ?: return
+        projection.toPixels(position, screenPoint)
+        val left = screenPoint.x.toFloat() - bitmap.width * anchorX
+        val top = screenPoint.y.toFloat() - bitmap.height * anchorY
+        if (left + bitmap.width < 0f || top + bitmap.height < 0f ||
+            left > canvas.width.toFloat() || top > canvas.height.toFloat()
+        ) {
+            return
+        }
+        canvas.drawBitmap(bitmap, left, top, bitmapPaint)
+    }
+
+    override fun onSingleTapConfirmed(e: MotionEvent, mapView: MapView): Boolean {
+        val handler = onClick ?: return false
+        val projection = mapView.projection ?: return false
+        projection.toPixels(position, screenPoint)
+        val density = mapView.resources.displayMetrics.density.coerceAtLeast(1f)
+        val minSizePx = minTouchTargetDp * density
+        val left = screenPoint.x.toFloat() - bitmap.width * anchorX
+        val top = screenPoint.y.toFloat() - bitmap.height * anchorY
+        val right = left + bitmap.width
+        val bottom = top + bitmap.height
+        val padX = ((minSizePx - bitmap.width) / 2f).coerceAtLeast(4f * density)
+        val padY = ((minSizePx - bitmap.height) / 2f).coerceAtLeast(4f * density)
+        val hit = e.x in (left - padX)..(right + padX) &&
+            e.y in (top - padY)..(bottom + padY)
+        return if (hit) handler(position) else false
+    }
+}
+
+class TxRxEndpointCanvasOverlay(
+    private val controller: RfPinDragController,
+    private val txBitmap: Bitmap,
+    private val rxBitmap: Bitmap,
+    private val isPlacementArmed: Boolean,
+    private val onEndpointPinTap: (RfPinEndpoint) -> Unit
+) : Overlay() {
+    private val screenPoint = Point()
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
+        if (shadow) return
+        val projection = mapView.projection ?: return
+
+        controller.txPosition?.let { txPos ->
+            if (!txBitmap.isRecycled) {
+                projection.toPixels(txPos, screenPoint)
+                val left = screenPoint.x.toFloat() - txBitmap.width * 0.5f
+                val top = screenPoint.y.toFloat() - txBitmap.height * 0.92f
+                canvas.drawBitmap(txBitmap, left, top, bitmapPaint)
+            }
+        }
+        controller.rxPosition?.let { rxPos ->
+            if (!rxBitmap.isRecycled) {
+                projection.toPixels(rxPos, screenPoint)
+                val left = screenPoint.x.toFloat() - rxBitmap.width * 0.5f
+                val top = screenPoint.y.toFloat() - rxBitmap.height * 0.92f
+                canvas.drawBitmap(rxBitmap, left, top, bitmapPaint)
+            }
+        }
+    }
+
+    override fun onSingleTapConfirmed(e: MotionEvent, mapView: MapView): Boolean {
+        if (isPlacementArmed) return false
+        val projection = mapView.projection ?: return false
+        val density = mapView.resources.displayMetrics.density.coerceAtLeast(1f)
+        val minHitPx = 48f * density
+
+        fun hits(pos: GeoPoint?, bmp: Bitmap): Boolean {
+            if (pos == null || bmp.isRecycled) return false
+            projection.toPixels(pos, screenPoint)
+            val left = screenPoint.x.toFloat() - bmp.width * 0.5f
+            val top = screenPoint.y.toFloat() - bmp.height * 0.92f
+            val padX = ((minHitPx - bmp.width) / 2f).coerceAtLeast(4f * density)
+            val padY = ((minHitPx - bmp.height) / 2f).coerceAtLeast(4f * density)
+            return e.x in (left - padX)..(left + bmp.width + padX) &&
+                e.y in (top - padY)..(top + bmp.height + padY)
+        }
+
+        // Check RX second-drawn (on top) first, then TX.
+        if (hits(controller.rxPosition, rxBitmap)) {
+            onEndpointPinTap(RfPinEndpoint.RX)
+            return true
+        }
+        if (hits(controller.txPosition, txBitmap)) {
+            onEndpointPinTap(RfPinEndpoint.TX)
+            return true
+        }
+        return false
+    }
 }
 
 enum class RfPinEndpoint {
@@ -147,9 +445,9 @@ enum class RfPinEndpoint {
 }
 
 class RfPinDragController {
-    var txMarker: Marker? = null
-    var rxMarker: Marker? = null
-    var connectingLine: Polyline? = null
+    var txPosition: GeoPoint? = null
+    var rxPosition: GeoPoint? = null
+    var connectingLine: PassivePolyline? = null
     var draggingTarget: RfPinEndpoint? = null
     var downScreenX: Float = 0f
     var downScreenY: Float = 0f
@@ -163,7 +461,10 @@ class DirectRfPinDragOverlay(
     private val onTxDragEnd: (Double, Double) -> Unit,
     private val onRxDragEnd: (Double, Double) -> Unit,
     private val onEndpointPinTap: (RfPinEndpoint) -> Unit,
-    private val onDragStart: () -> Unit = {}
+    private val onDragStart: () -> Unit = {},
+    private val isTxLocked: Boolean = false,
+    private val isRxLocked: Boolean = false,
+    private val isPlacementArmed: Boolean = false
 ) : Overlay() {
 
     private val scratchPointA = Point()
@@ -174,26 +475,33 @@ class DirectRfPinDragOverlay(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent, mapView: MapView): Boolean {
         val density = mapView.resources.displayMetrics.density
-        val hitRadiusPx = 38f * density
+        val hitRadiusPx = 42f * density
+        val headCenterOffsetYPx = 18f * density
         val touchSlopPx = 6f * density
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (event.pointerCount != 1) return false
+                if (isPlacementArmed || event.pointerCount != 1) return false
 
-                val txM = controller.txMarker
-                val rxM = controller.rxMarker
+                val txPos = controller.txPosition
+                val rxPos = controller.rxPosition
 
-                val txDist = if (txM != null) {
-                    mapView.projection.toPixels(txM.position, scratchPointA)
-                    hypot(event.x - scratchPointA.x.toFloat(), event.y - scratchPointA.y.toFloat())
+                val txDist = if (txPos != null) {
+                    mapView.projection.toPixels(txPos, scratchPointA)
+                    hypot(
+                        event.x - scratchPointA.x.toFloat(),
+                        event.y - (scratchPointA.y.toFloat() - headCenterOffsetYPx)
+                    )
                 } else {
                     Float.MAX_VALUE
                 }
 
-                val rxDist = if (rxM != null) {
-                    mapView.projection.toPixels(rxM.position, scratchPointB)
-                    hypot(event.x - scratchPointB.x.toFloat(), event.y - scratchPointB.y.toFloat())
+                val rxDist = if (rxPos != null) {
+                    mapView.projection.toPixels(rxPos, scratchPointB)
+                    hypot(
+                        event.x - scratchPointB.x.toFloat(),
+                        event.y - (scratchPointB.y.toFloat() - headCenterOffsetYPx)
+                    )
                 } else {
                     Float.MAX_VALUE
                 }
@@ -230,6 +538,11 @@ class DirectRfPinDragOverlay(
             MotionEvent.ACTION_MOVE -> {
                 val activeTarget = controller.draggingTarget ?: return false
                 if (event.pointerCount > 1) return true
+                val targetLocked = when (activeTarget) {
+                    RfPinEndpoint.TX -> isTxLocked
+                    RfPinEndpoint.RX -> isRxLocked
+                }
+                if (targetLocked) return true
 
                 val dx = event.x - controller.downScreenX
                 val dy = event.y - controller.downScreenY
@@ -244,14 +557,13 @@ class DirectRfPinDragOverlay(
                         (event.y + controller.touchOffsetY).toInt()
                     ) as GeoPoint
 
-                    val draggedMarker = when (activeTarget) {
-                        RfPinEndpoint.TX -> controller.txMarker
-                        RfPinEndpoint.RX -> controller.rxMarker
+                    when (activeTarget) {
+                        RfPinEndpoint.TX -> controller.txPosition = geo
+                        RfPinEndpoint.RX -> controller.rxPosition = geo
                     }
-                    draggedMarker?.position = geo
 
-                    val txPos = controller.txMarker?.position
-                    val rxPos = controller.rxMarker?.position
+                    val txPos = controller.txPosition
+                    val rxPos = controller.rxPosition
                     if (txPos != null && rxPos != null) {
                         controller.connectingLine?.setPoints(listOf(txPos, rxPos))
                     }
@@ -269,8 +581,8 @@ class DirectRfPinDragOverlay(
                 if (event.actionMasked == MotionEvent.ACTION_UP) {
                     if (moved) {
                         val finalPos = when (finishedTarget) {
-                            RfPinEndpoint.TX -> controller.txMarker?.position
-                            RfPinEndpoint.RX -> controller.rxMarker?.position
+                            RfPinEndpoint.TX -> controller.txPosition
+                            RfPinEndpoint.RX -> controller.rxPosition
                         }
                         if (finalPos != null) {
                             when (finishedTarget) {
@@ -399,11 +711,11 @@ fun colorForRfHopStatus(status: ViewshedPointStatus): Int = when (status) {
     ViewshedPointStatus.OBSTRUCTED -> 0xFFEF4444.toInt()
 }
 
-fun createRfNetworkDotDrawable(
+fun createRfNetworkDotBitmap(
     context: Context,
     node: MeshNode,
     isCoveredClear: Boolean = false
-): BitmapDrawable {
+): Bitmap {
     val density = context.resources.displayMetrics.density
     val size = (if (isCoveredClear) 24f else 18f) * density
     val bitmap = createBitmap(size.toInt(), size.toInt(), Bitmap.Config.ARGB_8888)
@@ -430,61 +742,87 @@ fun createRfNetworkDotDrawable(
         style = Paint.Style.FILL
     }
     canvas.drawCircle(cx, cy, (if (isCoveredClear) 5.8f else 4.4f) * density, fillPaint)
-    return bitmap.toDrawable(context.resources)
+    return bitmap
+}
+
+fun createRfNetworkDotDrawable(
+    context: Context,
+    node: MeshNode,
+    isCoveredClear: Boolean = false
+): BitmapDrawable = createRfNetworkDotBitmap(context, node, isCoveredClear).toDrawable(context.resources)
+
+fun createRfEndpointTeardropBitmap(
+    context: Context,
+    label: String,
+    accentColor: Int
+): Bitmap {
+    val density = context.resources.displayMetrics.density
+    val headR = 14.5f * density
+    val w = (headR * 2f + 12f * density).toInt()
+    val h = (headR * 2f + 18f * density).toInt()
+    val bitmap = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+
+    val cx = w / 2f
+    val headCy = headR + 4f * density
+    val tipY = h - 3.5f * density
+
+    // Soft outer halo behind pin head
+    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = (accentColor and 0x00FFFFFF) or 0x55000000
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, headCy, headR + 3.2f * density, haloPaint)
+
+    // Teardrop silhouette path (head + pointer tip)
+    val pinPath = Path().apply {
+        val arcRect = RectF(cx - headR, headCy - headR, cx + headR, headCy + headR)
+        arcTo(arcRect, 145f, 250f, true)
+        quadTo(cx + headR * 0.55f, headCy + headR * 1.15f, cx, tipY)
+        quadTo(cx - headR * 0.55f, headCy + headR * 1.15f, cx - headR * 0.819f, headCy + headR * 0.574f)
+        close()
+    }
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = accentColor
+        style = Paint.Style.FILL
+    }
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF0B1120.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 2.4f * density
+        strokeJoin = Paint.Join.ROUND
+    }
+    canvas.drawPath(pinPath, fillPaint)
+    canvas.drawPath(pinPath, strokePaint)
+
+    // Crisp target anchor dot at tip coordinate
+    val tipRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF0B1120.toInt()
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, tipY, 2.8f * density, tipRingPaint)
+    val tipCenterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = accentColor
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, tipY, 1.4f * density, tipCenterPaint)
+
+    // Bold dark badge label centered inside teardrop head
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF0B1120.toInt()
+        textSize = 11f * density
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+    }
+    val base = headCy - (textPaint.descent() + textPaint.ascent()) / 2f
+    canvas.drawText(label, cx, base, textPaint)
+
+    return bitmap
 }
 
 fun createRfEndpointBadgeDrawable(
     context: Context,
     label: String,
     accentColor: Int
-): BitmapDrawable {
-    val density = context.resources.displayMetrics.density
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF0B1120.toInt()
-        textSize = 10f * density
-        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
-    }
-    val pillW = max(textPaint.measureText(label) + 12f * density, 36f * density)
-    val pillH = 16f * density
-    val ringR = 11f * density
-    val w = max(pillW + 4f * density, ringR * 2f + 6f * density).toInt()
-    val h = (ringR * 2f + pillH + 10f * density).toInt()
-
-    val bitmap = createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val cx = w / 2f
-    val cy = ringR + 2f * density
-
-    val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = (accentColor and 0x00FFFFFF) or 0x55000000
-        style = Paint.Style.FILL
-    }
-    canvas.drawCircle(cx, cy, ringR, halo)
-
-    val darkBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF0B1120.toInt()
-        style = Paint.Style.FILL
-    }
-    canvas.drawCircle(cx, cy, 8.5f * density, darkBorder)
-
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = accentColor
-        style = Paint.Style.FILL
-    }
-    canvas.drawCircle(cx, cy, 6.5f * density, fill)
-
-    val innerDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFFFFF.toInt()
-        style = Paint.Style.FILL
-    }
-    canvas.drawCircle(cx, cy, 2.5f * density, innerDot)
-
-    val pillTop = cy + ringR - 1f * density
-    val rect = RectF(cx - pillW / 2f, pillTop, cx + pillW / 2f, pillTop + pillH)
-    canvas.drawRoundRect(rect, 5f * density, 5f * density, fill)
-    val base = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-    canvas.drawText(label, cx, base, textPaint)
-
-    return bitmap.toDrawable(context.resources)
-}
+): BitmapDrawable = createRfEndpointTeardropBitmap(context, label, accentColor).toDrawable(context.resources)

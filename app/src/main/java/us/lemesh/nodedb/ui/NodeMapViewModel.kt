@@ -6,51 +6,106 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.map
+import us.lemesh.nodedb.data.BleSyncUiState
 import us.lemesh.nodedb.data.AggregateCoverageEngine
 import us.lemesh.nodedb.data.AggregateCoverageParams
 import us.lemesh.nodedb.data.AggregateCoverageResult
+import us.lemesh.nodedb.data.BatteryChemistry
+import us.lemesh.nodedb.data.ConnectedRadioRfProfile
 import us.lemesh.nodedb.data.CustomNodeStore
 import us.lemesh.nodedb.data.CustomNodeStoreData
+import us.lemesh.nodedb.data.DecodedChannelSetUrl
+import us.lemesh.nodedb.data.DecodedTraceroute
 import us.lemesh.nodedb.data.DeviceLocationResolver
 import us.lemesh.nodedb.data.DirectRfLink
+import us.lemesh.nodedb.data.DirectedNeighborEdgeUi
 import us.lemesh.nodedb.data.ElevationRepository
 import us.lemesh.nodedb.data.FadeMarginPreset
+import us.lemesh.nodedb.data.FavoriteWatchdogConfig
+import us.lemesh.nodedb.data.FirehoseCategory
+import us.lemesh.nodedb.data.FirehoseFilterState
+import us.lemesh.nodedb.data.FirmwareLogLine
+import us.lemesh.nodedb.data.HardwarePowerDefaults
+import us.lemesh.nodedb.data.HopFilter
 import us.lemesh.nodedb.data.LinkDiagnosticSummary
 import us.lemesh.nodedb.data.LiveMeshSyncRepository
+import us.lemesh.nodedb.data.LivePacketEvent
 import us.lemesh.nodedb.data.LiveTelemetryUpdate
+import us.lemesh.nodedb.data.LiveTravelTelemetry
+import us.lemesh.nodedb.data.LocationTrackingMode
+import us.lemesh.nodedb.data.LoraBenchConfig
 import us.lemesh.nodedb.data.LosAnalysisResult
 import us.lemesh.nodedb.data.LosAnalyzer
 import us.lemesh.nodedb.data.LosElevationSource
 import us.lemesh.nodedb.data.LosEndpoint
+import us.lemesh.nodedb.data.MapStylePrefsRepository
+import us.lemesh.nodedb.data.MeasuredOverAirLink
+import us.lemesh.nodedb.data.MeshAppRuntime
 import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
+import us.lemesh.nodedb.data.MeshtasticBleParser
 import us.lemesh.nodedb.data.MeshtasticBleRepository
+import us.lemesh.nodedb.data.MeshtasticWireInspector
+import us.lemesh.nodedb.ui.state.MapPinFilterMode
+import us.lemesh.nodedb.data.NeighborLinkAsymmetry
+import us.lemesh.nodedb.data.NodeChUtilPeakRow
 import us.lemesh.nodedb.data.NodeColorPalette
 import us.lemesh.nodedb.data.NodeDbParseResult
 import us.lemesh.nodedb.data.NodeDbParser
+import us.lemesh.nodedb.data.NodeMultiSampleAverages
 import us.lemesh.nodedb.data.NodeOverride
+import us.lemesh.nodedb.data.NodePersistenceRepository
+import us.lemesh.nodedb.data.NodeTemplateEntity
+import us.lemesh.nodedb.data.NodeTelemetryUiState
 import us.lemesh.nodedb.data.OfflineDemPackManager
 import us.lemesh.nodedb.data.OfflineTileMissingException
+import us.lemesh.nodedb.data.OutreachContactConfig
+import us.lemesh.nodedb.data.PersistedDatasetMeta
+import us.lemesh.nodedb.data.ProfileDiffItem
+import us.lemesh.nodedb.data.RadioProfileEntity
+import us.lemesh.nodedb.data.RadioProfileSnapshot
+import us.lemesh.nodedb.data.RangeTestConfig
+import us.lemesh.nodedb.data.RangeTestState
 import us.lemesh.nodedb.data.RelayBridgeEngine
+import us.lemesh.nodedb.data.RemoteAdminUiState
 import us.lemesh.nodedb.data.RfEnvironmentStateHolder
+import us.lemesh.nodedb.data.SignalFilter
+import us.lemesh.nodedb.data.SolarHardwareConfig
+import us.lemesh.nodedb.data.TelemetryHistoryRepository
+import us.lemesh.nodedb.data.TelemetryPollType
+import us.lemesh.nodedb.data.TelemetryPollUiState
+import us.lemesh.nodedb.data.TelemetrySampleEntity
+import us.lemesh.nodedb.data.TelemetryTimeframe
 import us.lemesh.nodedb.data.TerrariumDemRepository
 import us.lemesh.nodedb.data.TerrariumTileGrid
+import us.lemesh.nodedb.data.TracerouteRecordEntity
 import us.lemesh.nodedb.ui.state.MapViewportStateHolder
 import us.lemesh.nodedb.ui.state.NodeInventoryState
 import us.lemesh.nodedb.ui.state.NodeInventoryStateHolder
 import us.lemesh.nodedb.ui.state.OverlayContinuityMode
 import us.lemesh.nodedb.ui.state.RfWorkspaceCoordinator
+import us.lemesh.nodedb.ui.state.TechSubTab
+import us.lemesh.nodedb.ui.state.WorkspaceMode
+import org.meshtastic.proto.Config
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.osmdroid.util.GeoPoint
 import java.io.File
 import java.time.Instant
 import java.util.Locale
@@ -67,10 +122,52 @@ enum class MapBaseLayer(
     VOYAGER("CARTO Voyager", "voyager"),
     VOYAGER_NO_LABELS("Voyager (No Labels)", "voyager_nolabels"),
     OSM_STANDARD("OSM Standard", null),
-    OPEN_TOPO("OpenTopoMap", null);
+    OPEN_TOPO("OpenTopoMap", null),
+    ESRI_SATELLITE("Esri Satellite", null),
+    ESRI_HYBRID("Esri Hybrid", null),
+    ESRI_TERRAIN_RELIEF("Esri Terrain Relief", null);
 
     val requiresCartoKey: Boolean
         get() = cartoStyleSlug != null
+}
+
+enum class MapBaseStyle(
+    val label: String,
+    val badgeCode: String
+) {
+    DARK_TACTICAL("Dark", "DARK"),
+    TOPO("Topo", "TOPO"),
+    SATELLITE("Satellite", "SAT"),
+    HYBRID("Hybrid", "HYBRID"),
+    TERRAIN_RELIEF("Terrain Relief", "RELIEF"),
+    DAYLIGHT_CRISP("Daylight Crisp", "DAY"),
+    TACTICAL_MONO("Tactical Mono", "MONO");
+
+    fun toBaseLayer(): MapBaseLayer = when (this) {
+        DARK_TACTICAL -> MapBaseLayer.DARK_MATTER
+        TOPO -> MapBaseLayer.OPEN_TOPO
+        SATELLITE -> MapBaseLayer.ESRI_SATELLITE
+        HYBRID -> MapBaseLayer.ESRI_HYBRID
+        TERRAIN_RELIEF -> MapBaseLayer.ESRI_TERRAIN_RELIEF
+        DAYLIGHT_CRISP -> MapBaseLayer.VOYAGER
+        TACTICAL_MONO -> MapBaseLayer.DARK_NO_LABELS
+    }
+
+    companion object {
+        fun fromBaseLayer(layer: MapBaseLayer): MapBaseStyle = when (layer) {
+            MapBaseLayer.OPEN_TOPO -> TOPO
+            MapBaseLayer.ESRI_SATELLITE -> SATELLITE
+            MapBaseLayer.ESRI_HYBRID -> HYBRID
+            MapBaseLayer.ESRI_TERRAIN_RELIEF -> TERRAIN_RELIEF
+            MapBaseLayer.VOYAGER,
+            MapBaseLayer.VOYAGER_NO_LABELS,
+            MapBaseLayer.POSITRON,
+            MapBaseLayer.POSITRON_NO_LABELS,
+            MapBaseLayer.OSM_STANDARD -> DAYLIGHT_CRISP
+            MapBaseLayer.DARK_NO_LABELS -> TACTICAL_MONO
+            MapBaseLayer.DARK_MATTER -> DARK_TACTICAL
+        }
+    }
 }
 
 data class NodeEditorDraft(
@@ -96,7 +193,22 @@ data class NodeEditorDraft(
     val notesText: String,
     val customColorArgb: Int?,
     val maskLocationOnExport: Boolean = false,
-    val isPickingCoordinateOnMap: Boolean = false
+    val isPickingCoordinateOnMap: Boolean = false,
+    val groundElevationMeters: Double? = null,
+    val antennaHeightFeetText: String = "",
+    val txPowerDbmText: String = "",
+    val antennaGainDbiText: String = "",
+    val cableLossDbText: String = "",
+    val modemPresetText: String = "",
+    val isConfigLocked: Boolean = false,
+    val avgCurrentDrawMa: Float = SolarHardwareConfig.DEFAULT_SANDBOX.avgCurrentDrawMa,
+    val batteryCapacityMah: Int = SolarHardwareConfig.DEFAULT_SANDBOX.batteryCapacityMah,
+    val solarPanelWatts: Float = SolarHardwareConfig.DEFAULT_SANDBOX.solarPanelWatts,
+    val batteryChemistry: String = SolarHardwareConfig.DEFAULT_SANDBOX.batteryChemistry,
+    val batteryNominalVoltage: Float = SolarHardwareConfig.DEFAULT_SANDBOX.batteryNominalVoltage,
+    val panelTiltDegrees: Int = SolarHardwareConfig.DEFAULT_SANDBOX.panelTiltDegrees,
+    val hasScreen: Boolean = false,
+    val hasGps: Boolean = false
 )
 
 data class PendingNodeDbImport(
@@ -127,7 +239,7 @@ data class NodeMapUiState(
     val showMqtt: Boolean = true,
     val showRfSightlines: Boolean = true,
     val favoritesOnly: Boolean = false,
-    val selectedHwModels: Set<String> = emptySet(),
+    val pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL,
     val selectedRoles: Set<String> = emptySet(),
     val baseLayer: MapBaseLayer = MapBaseLayer.DARK_MATTER,
     val selectedNode: MeshNode? = null,
@@ -186,6 +298,12 @@ data class NodeMapUiState(
     val aggregateCoverageError: String? = null,
     val isAggregateOfflineTileMissing: Boolean = false,
     val aggregateCoverageResult: AggregateCoverageResult? = null,
+    val isChUtilHeatmapEnabled: Boolean = false,
+    val chUtilHeatmapMetric: ChUtilHeatmapMetric = ChUtilHeatmapMetric.CH_UTIL,
+    val chUtilHeatmapTimeMode: ChUtilHeatmapTimeMode = ChUtilHeatmapTimeMode.LIVE,
+    val chUtilPeak1hByNodeNum: Map<Int, NodeChUtilPeakRow> = emptyMap(),
+    val isNeighborLinksEnabled: Boolean = false,
+    val isTerrainGridEnabled: Boolean = false,
     val pendingImport: PendingNodeDbImport? = null
 ) {
     val hasDatasetOrCustomNodes: Boolean
@@ -196,12 +314,6 @@ data class NodeMapUiState(
             antennaHeightMeters = aggregateCoverageMastMeters,
             fadeMarginDb = fadeMarginPreset.fadeMarginDb
         )
-
-    val availableHwModels: List<String>
-        get() = allNodes
-            .mapNotNull { it.hwModel?.trim()?.takeIf { model -> model.isNotEmpty() } }
-            .distinct()
-            .sorted()
 
     val availableRoles: List<String>
         get() = allNodes
@@ -215,8 +327,8 @@ data class NodeMapUiState(
             showMqtt = showMqtt,
             favoritesOnly = favoritesOnly,
             searchQuery = searchQuery,
-            selectedHwModels = selectedHwModels,
-            selectedRoles = selectedRoles
+            selectedRoles = selectedRoles,
+            pinFilterMode = pinFilterMode
         )
 
     val eligibleAggregateRfNodeCount: Int
@@ -240,8 +352,8 @@ data class NodeMapUiState(
             showMqtt = showMqtt,
             favoritesOnly = favoritesOnly,
             noGpsSearchQuery = noGpsSearchQuery,
-            selectedHwModels = selectedHwModels,
-            selectedRoles = selectedRoles
+            selectedRoles = selectedRoles,
+            pinFilterMode = pinFilterMode
         )
 
     val directRfLinksWithGps: List<DirectRfLink>
@@ -261,11 +373,717 @@ class NodeMapViewModel @JvmOverloads constructor(
     val coordinator: RfWorkspaceCoordinator = RfWorkspaceCoordinator(),
     val environmentHolder: RfEnvironmentStateHolder = RfEnvironmentStateHolder(),
     private val liveSyncRepository: LiveMeshSyncRepository? = null,
-    private val bleRepository: MeshtasticBleRepository? = null
+    private val bleRepository: MeshtasticBleRepository? = null,
+    private val nodeRepository: NodePersistenceRepository = MeshAppRuntime.get(application).nodePersistenceRepository,
+    private val mapStylePrefsRepository: MapStylePrefsRepository = MeshAppRuntime.get(application).mapStylePrefsRepository
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(NodeMapUiState())
     val uiState: StateFlow<NodeMapUiState> = _uiState.asStateFlow()
+
+    val selectedTechSubTab: StateFlow<us.lemesh.nodedb.ui.state.TechSubTab> =
+        coordinator.state
+            .map { it.selectedTechSubTab }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = coordinator.state.value.selectedTechSubTab
+            )
+
+    fun selectTechSubTab(subTab: us.lemesh.nodedb.ui.state.TechSubTab) {
+        coordinator.selectTechSubTab(subTab)
+    }
+
+    private val _selectedMapStyle = MutableStateFlow(
+        MapBaseStyle.fromBaseLayer(viewportHolder.state.value.baseLayer)
+    )
+    val selectedMapStyle: StateFlow<MapBaseStyle> = _selectedMapStyle.asStateFlow()
+
+    val previousMapStyle: StateFlow<MapBaseStyle> = mapStylePrefsRepository.previousStyle
+
+    val showZoomButtons: StateFlow<Boolean> = mapStylePrefsRepository.showZoomButtons
+
+    fun setShowZoomButtons(enabled: Boolean) {
+        mapStylePrefsRepository.setShowZoomButtons(enabled)
+    }
+
+    fun toggleShowZoomButtons() {
+        mapStylePrefsRepository.setShowZoomButtons(!mapStylePrefsRepository.showZoomButtons.value)
+    }
+
+    private val emptyWatchdogConfig = MutableStateFlow(FavoriteWatchdogConfig())
+    private val notificationPrefsRepo = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository
+    }.getOrNull()
+
+    val favoriteWatchdogConfig: StateFlow<FavoriteWatchdogConfig> =
+        notificationPrefsRepo?.favoriteWatchdogConfig ?: emptyWatchdogConfig.asStateFlow()
+
+    fun setWatchdogEnabled(enabled: Boolean) {
+        notificationPrefsRepo?.setWatchdogEnabled(enabled)
+    }
+
+    fun setWatchdogOverdueMinutes(minutes: Int) {
+        notificationPrefsRepo?.setWatchdogOverdueMinutes(minutes)
+    }
+
+    fun setWatchdogLowVoltageEnabled(enabled: Boolean) {
+        notificationPrefsRepo?.setWatchdogLowVoltageEnabled(enabled)
+    }
+
+    fun setWatchdogLowPackVoltageVolts(volts: Float) {
+        notificationPrefsRepo?.setWatchdogLowPackVoltageVolts(volts)
+    }
+
+    fun setWatchdogHighChUtilEnabled(enabled: Boolean) {
+        notificationPrefsRepo?.setWatchdogHighChUtilEnabled(enabled)
+    }
+
+    @Volatile
+    private var hasUserChangedBaseLayer: Boolean = false
+
+    private val emptyFirehose = MutableStateFlow<List<LivePacketEvent>>(emptyList())
+    private val emptyFirmwareLogs = MutableStateFlow<List<FirmwareLogLine>>(emptyList())
+    private val emptyTimestamp = MutableStateFlow<Long?>(null)
+    private val emptyLiveNodeLastHeard = MutableStateFlow<Map<Int, Long>>(emptyMap())
+    private val emptyTraceroutes = MutableStateFlow<List<DecodedTraceroute>>(emptyList())
+    private val emptyActiveTraceroute = MutableStateFlow<DecodedTraceroute?>(null)
+    private val emptyPendingTracerouteTarget = MutableStateFlow<Int?>(null)
+    private val emptyTelemetryPollState = MutableStateFlow(TelemetryPollUiState())
+    private val emptyRangeTestState = MutableStateFlow(RangeTestState())
+    private val emptyProfileSnapshot = MutableStateFlow(RadioProfileSnapshot())
+    private val emptyRemoteAdminState = MutableStateFlow(RemoteAdminUiState())
+    private val emptyDirectedNeighborEdges = MutableStateFlow<List<DirectedNeighborEdgeUi>>(emptyList())
+    private val emptySavedRadioProfiles = MutableStateFlow<List<RadioProfileEntity>>(emptyList())
+
+    val packetFirehose: StateFlow<List<LivePacketEvent>> =
+        bleRepository?.packetFirehose ?: emptyFirehose.asStateFlow()
+
+    private val _firehoseFilterState = MutableStateFlow(FirehoseFilterState())
+    val firehoseFilterState: StateFlow<FirehoseFilterState> = _firehoseFilterState.asStateFlow()
+
+    val filteredPacketFirehose: StateFlow<List<LivePacketEvent>> = combine(
+        packetFirehose,
+        _uiState,
+        _firehoseFilterState
+    ) { packets, mapState, filter ->
+        MeshtasticWireInspector.filterPackets(
+            packets = packets,
+            filter = filter,
+            allNodes = mapState.allNodes
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = emptyList()
+    )
+
+    val firmwareLogs: StateFlow<List<FirmwareLogLine>> =
+        bleRepository?.firmwareLogs ?: emptyFirmwareLogs.asStateFlow()
+
+    val lastPacketTimestampMs: StateFlow<Long?> =
+        bleRepository?.lastPacketTimestampMs ?: emptyTimestamp.asStateFlow()
+
+    val bleLiveNodeLastHeardMs: StateFlow<Map<Int, Long>> =
+        bleRepository?.liveNodeLastHeardMs ?: emptyLiveNodeLastHeard.asStateFlow()
+
+    val directedNeighborEdges: StateFlow<List<DirectedNeighborEdgeUi>> = runCatching {
+        MeshAppRuntime.get(application).rfPlannerDatabase.neighborEdgeDao()
+            .observeAllEdges()
+            .map { NeighborLinkAsymmetry.evaluate(it) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyList()
+            )
+    }.getOrElse { emptyDirectedNeighborEdges.asStateFlow() }
+
+    private val emptyTracerouteRecords = MutableStateFlow<List<TracerouteRecordEntity>>(emptyList())
+
+    val tracerouteHistoryRecords: StateFlow<List<TracerouteRecordEntity>> = runCatching {
+        MeshAppRuntime.get(application).rfPlannerDatabase.tracerouteRecordDao()
+            .observeRecentRecords(limit = 100)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyList()
+            )
+    }.getOrElse { emptyTracerouteRecords.asStateFlow() }
+
+    private val persistedTraceroutes: StateFlow<List<DecodedTraceroute>> =
+        tracerouteHistoryRecords
+            .map { rows -> rows.filter { it.isComplete }.mapNotNull { it.toDecodedTraceroute() } }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyList()
+            )
+
+    val traceroutes: StateFlow<List<DecodedTraceroute>> = combine(
+        bleRepository?.traceroutes ?: emptyTraceroutes.asStateFlow(),
+        persistedTraceroutes
+    ) { liveList, dbList ->
+        if (dbList.isEmpty()) liveList
+        else (liveList + dbList)
+            .distinctBy { Triple(it.packetId, it.requesterNodeNum, it.responderNodeNum) }
+            .sortedByDescending { it.timestampMs }
+            .take(50)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = emptyList()
+    )
+
+    val activeTraceroute: StateFlow<DecodedTraceroute?> =
+        bleRepository?.activeTraceroute ?: emptyActiveTraceroute.asStateFlow()
+
+    val pendingTracerouteTargetNum: StateFlow<Int?> =
+        bleRepository?.pendingTracerouteTargetNum ?: emptyPendingTracerouteTarget.asStateFlow()
+
+    private val _tracerouteCooldownRemainingSec = MutableStateFlow(0)
+    val tracerouteCooldownRemainingSec: StateFlow<Int> = _tracerouteCooldownRemainingSec.asStateFlow()
+    private var tracerouteCooldownJob: Job? = null
+    @Volatile
+    internal var tracerouteCooldownTickMs: Long = 1_000L
+
+    val telemetryPollState: StateFlow<TelemetryPollUiState> =
+        bleRepository?.telemetryPollState ?: emptyTelemetryPollState.asStateFlow()
+
+    val rangeTestState: StateFlow<RangeTestState> =
+        bleRepository?.rangeTestState ?: emptyRangeTestState.asStateFlow()
+
+    val localProfileSnapshot: StateFlow<RadioProfileSnapshot> =
+        bleRepository?.localProfileSnapshot ?: emptyProfileSnapshot.asStateFlow()
+
+    val remoteAdminState: StateFlow<RemoteAdminUiState> =
+        bleRepository?.remoteAdminState ?: emptyRemoteAdminState.asStateFlow()
+
+    val savedRadioProfiles: StateFlow<List<RadioProfileEntity>> = runCatching {
+        MeshAppRuntime.get(application).rfPlannerDatabase.radioProfileDao()
+            .observeAllProfiles()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyList()
+            )
+    }.getOrElse { emptySavedRadioProfiles.asStateFlow() }
+
+    private val emptyNodeTemplates = MutableStateFlow<List<NodeTemplateEntity>>(emptyList())
+
+    val nodeTemplates: StateFlow<List<NodeTemplateEntity>> = runCatching {
+        MeshAppRuntime.get(application).rfPlannerDatabase.nodeTemplateDao()
+            .observeAllTemplates()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyList()
+            )
+    }.getOrElse { emptyNodeTemplates.asStateFlow() }
+
+    fun saveNodeTemplate(template: NodeTemplateEntity, onSaved: (Long) -> Unit = {}) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val insertedId = runCatching {
+                MeshAppRuntime.get(getApplication()).rfPlannerDatabase.nodeTemplateDao().insertTemplate(
+                    template.copy(
+                        name = template.name.trim().ifEmpty { "Site Preset" },
+                        txPowerDbm = template.txPowerDbm.coerceIn(
+                            HardwarePowerDefaults.MIN_TX_POWER_DBM.toDouble(),
+                            HardwarePowerDefaults.MAX_TX_POWER_DBM.toDouble()
+                        ),
+                        mastHeightFeet = template.mastHeightFeet.coerceIn(
+                            HardwarePowerDefaults.MIN_MAST_HEIGHT_FT.toDouble(),
+                            HardwarePowerDefaults.MAX_MAST_HEIGHT_FT.toDouble()
+                        ),
+                        antennaGainDbi = template.antennaGainDbi.coerceIn(
+                            HardwarePowerDefaults.MIN_ANTENNA_GAIN_DBI.toDouble(),
+                            HardwarePowerDefaults.MAX_ANTENNA_GAIN_DBI.toDouble()
+                        ),
+                        cableLossDb = template.cableLossDb.coerceIn(
+                            HardwarePowerDefaults.MIN_CABLE_LOSS_DB.toDouble(),
+                            HardwarePowerDefaults.MAX_CABLE_LOSS_DB.toDouble()
+                        ),
+                        createdAtMs = System.currentTimeMillis()
+                    )
+                )
+            }.getOrDefault(0L)
+            withContext(Dispatchers.Main) { onSaved(insertedId) }
+        }
+    }
+
+    fun deleteNodeTemplate(templateId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                MeshAppRuntime.get(getApplication()).rfPlannerDatabase.nodeTemplateDao().deleteTemplateById(templateId)
+            }
+        }
+    }
+
+    private val telemetryHistoryRepo: TelemetryHistoryRepository? = runCatching {
+        MeshAppRuntime.get(application).telemetryHistoryRepository
+    }.getOrNull()
+
+    private val _selectedTelemetryNodeNum = MutableStateFlow<Int?>(null)
+    val selectedTelemetryNodeNum: StateFlow<Int?> = _selectedTelemetryNodeNum.asStateFlow()
+
+    private val _selectedTelemetryTimeframe = MutableStateFlow(TelemetryTimeframe.D7)
+    val selectedTelemetryTimeframe: StateFlow<TelemetryTimeframe> = _selectedTelemetryTimeframe.asStateFlow()
+
+    private val emptyNodeAverages = MutableStateFlow<Map<Int, NodeMultiSampleAverages>>(emptyMap())
+    private val emptyBleSyncState = MutableStateFlow(BleSyncUiState())
+
+    val nodeMultiSampleAverages: StateFlow<Map<Int, NodeMultiSampleAverages>> =
+        telemetryHistoryRepo?.observeAllNodeAverages(sinceMs = 0L)
+            ?.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyMap()
+            ) ?: emptyNodeAverages.asStateFlow()
+
+    val nodeChUtilAveragesLastHour: StateFlow<Map<Int, NodeMultiSampleAverages>> =
+        telemetryHistoryRepo?.observeNodeChUtilAveragesLastHour()
+            ?.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyMap()
+            ) ?: emptyNodeAverages.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val nodeTelemetryUiState: StateFlow<NodeTelemetryUiState> = combine(
+        _selectedTelemetryNodeNum,
+        _selectedTelemetryTimeframe,
+        _uiState,
+        bleRepository?.uiState ?: emptyBleSyncState
+    ) { selectedNum, timeframe, mapState, bleState ->
+        Triple(selectedNum, timeframe, mapState to bleState)
+    }.flatMapLatest { (selectedNum, timeframe, statePair) ->
+        val (mapState, bleState) = statePair
+        val resolvedNode = if (selectedNum != null) {
+            val uNum = selectedNum.toLong() and 0xFFFFFFFFL
+            mapState.selfNode?.takeIf { it.num == uNum }
+                ?: mapState.allNodes.firstOrNull {
+                    (it.num ?: it.id.removePrefix("!").toLongOrNull(16)) == uNum
+                }
+        } else null
+        val repo = telemetryHistoryRepo
+        if (repo == null || selectedNum == null) {
+            flowOf(
+                TelemetryHistoryRepository.resolveNodeTelemetryUiState(
+                    nodeNum = selectedNum,
+                    timeframe = timeframe,
+                    activeMeshNode = resolvedNode,
+                    bleState = bleState
+                )
+            )
+        } else {
+            combine(
+                repo.observeTelemetrySamples(selectedNum, timeframe),
+                repo.observeAggregateStats(selectedNum, timeframe),
+                repo.observeLatestTelemetrySample(selectedNum)
+            ) { samples, stats, latestSample ->
+                TelemetryHistoryRepository.resolveNodeTelemetryUiState(
+                    nodeNum = selectedNum,
+                    timeframe = timeframe,
+                    activeMeshNode = resolvedNode,
+                    bleState = bleState,
+                    samples = samples,
+                    aggregateStats = stats,
+                    latestAllTimeSample = latestSample
+                )
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = NodeTelemetryUiState()
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val allTelemetrySamplesForSelectedNode: StateFlow<List<TelemetrySampleEntity>> =
+        _selectedTelemetryNodeNum.flatMapLatest { selectedNum ->
+            val repo = telemetryHistoryRepo
+            if (repo == null || selectedNum == null) {
+                flowOf(emptyList())
+            } else {
+                repo.observeAllTelemetrySamplesDesc(selectedNum)
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyList()
+        )
+
+    fun selectTelemetryNode(nodeNum: Int?) {
+        _selectedTelemetryNodeNum.value = nodeNum
+    }
+
+    fun setTelemetryTimeframe(timeframe: TelemetryTimeframe) {
+        _selectedTelemetryTimeframe.value = timeframe
+    }
+
+    private var lastAppliedRfProfile: ConnectedRadioRfProfile = environmentHolder.currentRfProfile
+
+    private val _loraBenchConfig = MutableStateFlow(
+        environmentHolder.currentRfProfile.let { rf ->
+            LoraBenchConfig(
+                activePhyProfile = rf.phyProfile,
+                spreadingFactor = rf.spreadFactor,
+                bandwidthHz = rf.bandwidthHz,
+                codingRateDenom = rf.codingRateDenom,
+                frequencyMhz = rf.frequencyMhz.toFloat(),
+                noiseFigureDb = ConnectedRadioRfProfile.DEFAULT_NOISE_FIGURE_DB.toFloat()
+            ).normalized()
+        }
+    )
+    val loraBenchConfig: StateFlow<LoraBenchConfig> = _loraBenchConfig.asStateFlow()
+
+    private val _measuredOverAirLink = MutableStateFlow<MeasuredOverAirLink?>(null)
+    val measuredOverAirLink: StateFlow<MeasuredOverAirLink?> = _measuredOverAirLink.asStateFlow()
+
+    private val emptyLiveTravel = MutableStateFlow(LiveTravelTelemetry())
+    private val emptyTrackingMode = MutableStateFlow(LocationTrackingMode.AUTO_MOTION)
+    private val emptyHighContrastCabMode = MutableStateFlow(false)
+    private val emptyOutreachContactConfig = MutableStateFlow(OutreachContactConfig())
+
+    val liveTravelTelemetry: StateFlow<LiveTravelTelemetry> = runCatching {
+        MeshAppRuntime.get(application).liveTravelTracker.telemetry
+    }.getOrElse { emptyLiveTravel.asStateFlow() }
+
+    val locationTrackingMode: StateFlow<LocationTrackingMode> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.locationTrackingMode
+    }.getOrElse { emptyTrackingMode.asStateFlow() }
+
+    fun setLocationTrackingMode(mode: LocationTrackingMode) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setLocationTrackingMode(mode)
+        }
+    }
+
+    val highContrastCabMode: StateFlow<Boolean> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.highContrastCabMode
+    }.getOrElse { emptyHighContrastCabMode.asStateFlow() }
+
+    fun setHighContrastCabMode(enabled: Boolean) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setHighContrastCabMode(enabled)
+        }
+    }
+
+    val outreachContactConfig: StateFlow<OutreachContactConfig> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.outreachContactConfig
+    }.getOrElse { emptyOutreachContactConfig.asStateFlow() }
+
+    fun updateOutreachContactConfig(config: OutreachContactConfig) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setOutreachContactConfig(config)
+        }.onFailure {
+            emptyOutreachContactConfig.value = config
+        }
+    }
+
+    fun clearDriveTestTrail() {
+        runCatching {
+            val runtime = MeshAppRuntime.get(getApplication())
+            runtime.surveyTrailRecorder.clearTrail()
+            val myNum = bleRepository?.uiState?.value?.myNodeNum?.toInt()
+            viewModelScope.launch(Dispatchers.IO) {
+                runtime.telemetryHistoryRepository.clearDriveTestTrack(myNum)
+            }
+        }
+    }
+
+    private val _spiderfiedState = MutableStateFlow<SpiderfiedCluster?>(null)
+    val spiderfiedState: StateFlow<SpiderfiedCluster?> = _spiderfiedState.asStateFlow()
+
+    fun triggerSpiderfy(
+        anchor: GeoPoint,
+        nodes: List<MeshNode>,
+        spokes: List<SpiderfySpoke>
+    ) {
+        if (nodes.isEmpty()) {
+            _spiderfiedState.value = null
+            return
+        }
+        _spiderfiedState.value = SpiderfiedCluster(
+            anchorLatLng = anchor,
+            nodes = nodes,
+            spokes = spokes
+        )
+    }
+
+    fun updateSpiderfySpokes(spokes: List<SpiderfySpoke>) {
+        val current = _spiderfiedState.value ?: return
+        _spiderfiedState.value = current.copy(spokes = spokes)
+    }
+
+    fun clearSpiderfy() {
+        _spiderfiedState.value = null
+    }
+
+    fun selectActiveTraceroute(traceroute: DecodedTraceroute?) {
+        bleRepository?.setActiveTraceroute(traceroute)
+    }
+
+    fun clearActiveTraceroute() {
+        bleRepository?.clearActiveTraceroute()
+    }
+
+    private fun startTracerouteCooldown() {
+        tracerouteCooldownJob?.cancel()
+        _tracerouteCooldownRemainingSec.value = TRACEROUTE_COOLDOWN_SECONDS
+        tracerouteCooldownJob = viewModelScope.launch {
+            var remaining = TRACEROUTE_COOLDOWN_SECONDS
+            while (remaining > 0) {
+                kotlinx.coroutines.delay(tracerouteCooldownTickMs)
+                remaining--
+                _tracerouteCooldownRemainingSec.value = remaining
+            }
+        }
+    }
+
+    fun sendTraceroute(targetNodeNum: Int) {
+        if (_tracerouteCooldownRemainingSec.value > 0) return
+        startTracerouteCooldown()
+        viewModelScope.launch {
+            bleRepository?.sendTraceroute(targetNodeNum)
+        }
+    }
+
+    fun requestTracerouteProbe(node: MeshNode) {
+        if (_tracerouteCooldownRemainingSec.value > 0) return
+        val nodeNum = node.num ?: node.id.removePrefix("!").toLongOrNull(16) ?: return
+        startTracerouteCooldown()
+        bleRepository?.requestTraceroute(nodeNum)
+    }
+
+    fun showHistoricalTracerouteOnMap(record: TracerouteRecordEntity) {
+        val decoded = record.toDecodedTraceroute() ?: return
+        bleRepository?.setActiveTraceroute(decoded)
+        coordinator.switchMode(WorkspaceMode.MESH)
+    }
+
+    fun deleteTracerouteRecord(recordId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                MeshAppRuntime.get(getApplication()).rfPlannerDatabase.tracerouteRecordDao()
+                    .deleteRecordById(recordId)
+            }
+        }
+    }
+
+    fun clearAllTracerouteHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                MeshAppRuntime.get(getApplication()).rfPlannerDatabase.tracerouteRecordDao()
+                    .deleteAllRecords()
+            }
+        }
+    }
+
+    fun pollNodeTelemetry(nodeNum: Long, pollType: TelemetryPollType = TelemetryPollType.DEVICE) {
+        bleRepository?.requestNodeTelemetry(targetNodeNum = nodeNum, type = pollType)
+    }
+
+    fun startRangeTest(config: RangeTestConfig, confirmed: Boolean): Boolean {
+        return bleRepository?.startRangeTest(config = config, confirmed = confirmed) == true
+    }
+
+    fun stopRangeTest() {
+        bleRepository?.stopRangeTest()
+    }
+
+    fun updateLoraBenchConfig(config: LoraBenchConfig) {
+        _loraBenchConfig.value = config.normalized()
+    }
+
+    fun clearMeasuredOverAirLink() {
+        _measuredOverAirLink.value = null
+    }
+
+    fun compareTracerouteInRfBench(traceroute: DecodedTraceroute) {
+        val state = _uiState.value
+        val allNodes = state.allNodes
+        val selfNode = state.selfNode
+        fun findNode(num: Int): MeshNode? {
+            val uNum = MeshtasticBleParser.unsignedNodeNum(num)
+            val hex = MeshtasticBleParser.formatNodeId(uNum)
+            return selfNode?.takeIf {
+                (uNum > 0L && it.num == uNum) || it.id.equals(hex, ignoreCase = true)
+            } ?: allNodes.firstOrNull {
+                (uNum > 0L && it.num == uNum) || it.id.equals(hex, ignoreCase = true)
+            }
+        }
+
+        val reqNode = findNode(traceroute.requesterNodeNum)
+        val respNode = findNode(traceroute.responderNodeNum)
+        val firstValidHop = traceroute.forwardHops.firstOrNull { hop ->
+            findNode(hop.fromNodeNum)?.hasValidGps == true && findNode(hop.toNodeNum)?.hasValidGps == true
+        }
+        val aNode = firstValidHop?.let { findNode(it.fromNodeNum) } ?: reqNode
+        val bNode = firstValidHop?.let { findNode(it.toNodeNum) } ?: respNode
+
+        val distanceKm = if (aNode?.hasValidGps == true && bNode?.hasValidGps == true) {
+            MeshGeoUtils.haversineKm(aNode.latitude!!, aNode.longitude!!, bNode.latitude!!, bNode.longitude!!)
+                .coerceIn(0.1, 150.0)
+        } else {
+            _loraBenchConfig.value.distanceKm.toDouble()
+        }
+        val observedSnr = firstValidHop?.snrDb?.toDouble()
+            ?: traceroute.forwardHops.lastOrNull { it.snrDb != null }?.snrDb?.toDouble()
+        val returnSnr = traceroute.returnHops.lastOrNull { it.snrDb != null }?.snrDb?.toDouble()
+        val freqMhz = environmentHolder.currentRfProfile.frequencyMhz.toFloat()
+
+        _loraBenchConfig.update {
+            it.copy(
+                distanceKm = distanceKm.toFloat(),
+                frequencyMhz = freqMhz
+            ).normalized()
+        }
+        _measuredOverAirLink.value = MeasuredOverAirLink(
+            fromLabel = aNode?.displayShortName ?: MeshtasticBleParser.formatNodeId(
+                MeshtasticBleParser.unsignedNodeNum(traceroute.requesterNodeNum)
+            ),
+            toLabel = bNode?.displayShortName ?: MeshtasticBleParser.formatNodeId(
+                MeshtasticBleParser.unsignedNodeNum(traceroute.responderNodeNum)
+            ),
+            distanceKm = distanceKm,
+            observedSnrDb = observedSnr,
+            frequencyMhz = freqMhz.toDouble(),
+            hopCount = maxOf(traceroute.forwardHops.size, 1),
+            returnSnrDb = returnSnr
+        )
+        coordinator.switchMode(WorkspaceMode.TECH)
+        coordinator.selectTechSubTab(TechSubTab.RF_BENCH)
+    }
+
+    fun saveCurrentRadioProfile(name: String) {
+        val repo = bleRepository ?: return
+        val entity = repo.captureCurrentProfileEntity(name)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                MeshAppRuntime.get(getApplication()).rfPlannerDatabase.radioProfileDao().insertProfile(entity)
+            }
+        }
+    }
+
+    fun deleteRadioProfile(profileId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                MeshAppRuntime.get(getApplication()).rfPlannerDatabase.radioProfileDao().deleteProfileById(profileId)
+            }
+        }
+    }
+
+    fun computeProfileDiff(target: RadioProfileEntity): List<ProfileDiffItem> {
+        return bleRepository?.computeProfileDiff(target) ?: emptyList()
+    }
+
+    fun cloneRadioProfile(
+        profile: RadioProfileEntity,
+        confirmed: Boolean,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val ok = bleRepository?.cloneProfileToConnectedRadio(profile = profile, confirmed = confirmed) == true
+            onComplete(ok)
+        }
+    }
+
+    fun importChannelUrl(
+        decoded: DecodedChannelSetUrl,
+        confirmed: Boolean,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val ok = bleRepository?.importChannelSetToConnectedRadio(decodedSet = decoded, confirmed = confirmed) == true
+            onComplete(ok)
+        }
+    }
+
+    fun openRemoteAdminForNode(node: MeshNode) {
+        bleRepository?.prepareRemoteAdminSession(node)
+    }
+
+    fun updateRemoteAdminDraft(
+        role: Config.DeviceConfig.Role? = null,
+        hopLimit: Int? = null,
+        txPowerDbm: Int? = null,
+        deviceIntervalSec: Int? = null,
+        envIntervalSec: Int? = null
+    ) {
+        bleRepository?.updateRemoteAdminDraft(
+            role = role,
+            hopLimit = hopLimit,
+            txPowerDbm = txPowerDbm?.coerceIn(
+                HardwarePowerDefaults.MIN_TX_POWER_DBM_INT,
+                HardwarePowerDefaults.MAX_TX_POWER_DBM_INT
+            ),
+            deviceIntervalSec = deviceIntervalSec,
+            envIntervalSec = envIntervalSec
+        )
+    }
+
+    fun applyRemoteAdminConfig(publicKeyBase64: String?) {
+        viewModelScope.launch {
+            bleRepository?.applyRemoteAdminConfig(publicKeyBase64 = publicKeyBase64)
+        }
+    }
+
+    fun rebootRemoteAdminNode(publicKeyBase64: String?, seconds: Int = 5) {
+        viewModelScope.launch {
+            bleRepository?.rebootRemoteAdminNode(publicKeyBase64 = publicKeyBase64, seconds = seconds)
+        }
+    }
+
+    fun setFirehoseFilterState(newState: FirehoseFilterState) {
+        _firehoseFilterState.value = newState
+    }
+
+    fun updateFirehoseSearchQuery(query: String) {
+        _firehoseFilterState.update { it.copy(searchQuery = query) }
+    }
+
+    fun selectFirehoseNodeFilter(nodeNum: Int?) {
+        _firehoseFilterState.update { it.copy(selectedNodeNum = nodeNum) }
+    }
+
+    fun toggleFirehoseCategory(category: FirehoseCategory) {
+        _firehoseFilterState.update { cur ->
+            val next = if (category in cur.selectedCategories) {
+                cur.selectedCategories - category
+            } else {
+                cur.selectedCategories + category
+            }
+            cur.copy(selectedCategories = next)
+        }
+    }
+
+    fun selectFirehoseHopFilter(hopFilter: HopFilter) {
+        _firehoseFilterState.update { cur ->
+            cur.copy(hopFilter = if (cur.hopFilter == hopFilter) HopFilter.ALL else hopFilter)
+        }
+    }
+
+    fun selectFirehoseSignalFilter(signalFilter: SignalFilter) {
+        _firehoseFilterState.update { cur ->
+            cur.copy(signalFilter = if (cur.signalFilter == signalFilter) SignalFilter.ALL else signalFilter)
+        }
+    }
+
+    fun toggleFirehoseErrorsOnly() {
+        _firehoseFilterState.update { it.copy(errorsOnly = !it.errorsOnly) }
+    }
+
+    fun resetFirehoseFilters() {
+        _firehoseFilterState.value = FirehoseFilterState()
+    }
+
+    fun clearPacketFirehose() {
+        bleRepository?.clearPacketFirehose()
+    }
+
+    fun clearFirmwareLogs() {
+        bleRepository?.clearFirmwareLogs()
+    }
 
     private var losFetchJob: Job? = null
     private var sightlineSolveJob: Job? = null
@@ -274,6 +1092,11 @@ class NodeMapViewModel @JvmOverloads constructor(
     private var aggregateSearchDebounceJob: Job? = null
     private var initialCacheRestoreJob: Job? = null
     private var startupResolutionJob: Job? = null
+    private var activePersistenceJob: Job? = null
+    private var activeImportMutationJob: Job? = null
+    private var roomObserverJob: Job? = null
+    private var datasetMutationEpoch: Long = 0L
+    private var lastRoomAppliedEpoch: Long = -1L
 
     private data class CachedSightlineTerrain(
         val selfLat: Double,
@@ -322,6 +1145,7 @@ class NodeMapViewModel @JvmOverloads constructor(
 
     private var importedBaseNodes: List<MeshNode> = emptyList()
     private var customStoreData: CustomNodeStoreData = CustomNodeStoreData()
+    private var activeCustomStoreJob: Job? = null
 
     private val cacheJsonFile: File
         get() = File(getApplication<Application>().filesDir, CACHED_JSON_FILE)
@@ -364,6 +1188,15 @@ class NodeMapViewModel @JvmOverloads constructor(
                         )
                     }
                 }
+                _selectedMapStyle.value = MapBaseStyle.fromBaseLayer(vp.baseLayer)
+            }
+        }
+        viewModelScope.launch {
+            val initialPersistedLayer = mapStylePrefsRepository.readInitialBaseLayer()
+            if (!hasUserChangedBaseLayer && viewportHolder.state.value.baseLayer != initialPersistedLayer) {
+                viewportHolder.selectBaseLayer(initialPersistedLayer)
+                _uiState.update { it.copy(baseLayer = initialPersistedLayer) }
+                _selectedMapStyle.value = MapBaseStyle.fromBaseLayer(initialPersistedLayer)
             }
         }
         viewModelScope.launch {
@@ -379,18 +1212,74 @@ class NodeMapViewModel @JvmOverloads constructor(
                 }
             }
         }
+        val initialRf = environmentHolder.currentRfProfile
+        _uiState.update {
+            it.copy(
+                losFrequencyText = ConnectedRadioRfProfile.formatFrequencyMhz(initialRf.frequencyMhz),
+                losSensitivityText = String.format(Locale.US, "%.1f", initialRf.rxSensitivityDbm)
+            )
+        }
+        viewModelScope.launch {
+            environmentHolder.connectedRadioRfProfile.collectLatest { rf ->
+                if (rf == lastAppliedRfProfile) return@collectLatest
+                lastAppliedRfProfile = rf
+                _loraBenchConfig.update { bench ->
+                    bench.copy(
+                        activePhyProfile = rf.phyProfile,
+                        spreadingFactor = rf.spreadFactor,
+                        bandwidthHz = rf.bandwidthHz,
+                        codingRateDenom = rf.codingRateDenom,
+                        frequencyMhz = rf.frequencyMhz.toFloat(),
+                        noiseFigureDb = ConnectedRadioRfProfile.DEFAULT_NOISE_FIGURE_DB.toFloat()
+                    ).normalized()
+                }
+                    val nextFreqText = ConnectedRadioRfProfile.formatFrequencyMhz(rf.frequencyMhz)
+                    val nextSensText = String.format(Locale.US, "%.1f", rf.rxSensitivityDbm)
+                    val prev = _uiState.value
+                    if (prev.losFrequencyText != nextFreqText || prev.losSensitivityText != nextSensText) {
+                        _uiState.update {
+                            it.copy(
+                                losFrequencyText = nextFreqText,
+                                losSensitivityText = nextSensText
+                            )
+                        }
+                        recomputeLosWithCachedElevation()
+                        recomputeSolvedSightlinesFromCache()
+                        if (prev.isAggregateCoverageEnabled) {
+                            refreshAggregateCoverage()
+                        }
+                    }
+                }
+        }
         liveSyncRepository?.let { repo ->
             viewModelScope.launch {
+                val historyRepo = MeshAppRuntime.get(getApplication()).telemetryHistoryRepository
                 repo.incomingUpdates.collect { batch ->
                     applyLiveTelemetryUpdates(batch)
+                    historyRepo.recordTelemetryUpdates(batch)
                 }
             }
         }
+        val runtimeBleRepo = MeshAppRuntime.get(getApplication()).bleRepository
         bleRepository?.let { repo ->
-            viewModelScope.launch {
-                repo.incomingUpdates.collect { batch ->
-                    applyLiveTelemetryUpdates(batch)
+            if (repo !== runtimeBleRepo) {
+                viewModelScope.launch {
+                    repo.incomingUpdates.collect { batch ->
+                        applyLiveTelemetryUpdates(batch)
+                    }
                 }
+            }
+        }
+        viewModelScope.launch {
+            runCatching {
+                MeshAppRuntime.get(getApplication()).telemetryHistoryRepository
+                    .observeNodeChUtilPeaksLastHour()
+                    .collectLatest { peaks ->
+                        _uiState.update { state ->
+                            if (state.chUtilPeak1hByNodeNum == peaks) state
+                            else state.copy(chUtilPeak1hByNodeNum = peaks)
+                        }
+                    }
             }
         }
         initialCacheRestoreJob = restoreCachedNodeDb()
@@ -411,12 +1300,25 @@ class NodeMapViewModel @JvmOverloads constructor(
         return true
     }
 
+    fun centerOnNode(node: MeshNode): Boolean {
+        if (!node.hasValidGps) return false
+        val lat = node.latitude ?: return false
+        val lon = node.longitude ?: return false
+        viewportHolder.requestCenterFocus(
+            lat = lat,
+            lon = lon,
+            minZoom = 15.0
+        )
+        return true
+    }
+
     fun setFadeMarginPreset(preset: FadeMarginPreset) {
         environmentHolder.setFadeMarginPreset(preset)
     }
 
     fun applyLiveTelemetryUpdates(updates: List<LiveTelemetryUpdate>) {
         if (updates.isEmpty()) return
+        datasetMutationEpoch++
         importedBaseNodes = NodeInventoryState.mergeLiveTelemetryUpdates(importedBaseNodes, updates)
         val merged = CustomNodeStore.mergeNodes(importedBaseNodes, customStoreData)
         val currentState = _uiState.value
@@ -434,6 +1336,7 @@ class NodeMapViewModel @JvmOverloads constructor(
             allNodes = merged.nodes,
             results = currentState.sightlineFresnelResults
         )
+        bleRepository?.seedKnownNodeNames(merged.nodes)
         _uiState.update { state ->
             state.copy(
                 allNodes = merged.nodes,
@@ -449,6 +1352,11 @@ class NodeMapViewModel @JvmOverloads constructor(
                 sightlineDiagnostics = recomputedDiagnostics
             )
         }
+        val prevPersist = activePersistenceJob
+        activePersistenceJob = viewModelScope.launch {
+            prevPersist?.join()
+            nodeRepository.upsertLiveUpdates(updates)
+        }
         if (currentState.losPointA != null && currentState.losPointB != null && currentState.losResult != null) {
             recomputeLosWithCachedElevation()
         }
@@ -457,62 +1365,144 @@ class NodeMapViewModel @JvmOverloads constructor(
         }
     }
 
+    private fun buildParseResult(nodes: List<MeshNode>): NodeDbParseResult {
+        return NodeDbParseResult(
+            nodes = nodes,
+            selfNode = nodes.firstOrNull { it.isSelf },
+            totalCount = nodes.size,
+            plottedGpsCount = nodes.count { it.hasValidGps },
+            rfCount = nodes.count { !it.viaMqtt },
+            mqttCount = nodes.count { it.viaMqtt },
+            noGpsCount = nodes.count { !it.hasValidGps }
+        )
+    }
+
+    private fun startRoomObserver() {
+        if (roomObserverJob != null) return
+        roomObserverJob = viewModelScope.launch {
+            combine(
+                nodeRepository.observeAllNodes,
+                nodeRepository.datasetMeta
+            ) { nodes, meta ->
+                nodes to meta
+            }.collectLatest { (nodes, meta) ->
+                while (true) {
+                    val pendingPersist = activePersistenceJob
+                    val pendingImport = activeImportMutationJob
+                    var joinedAny = false
+                    if (pendingPersist != null && pendingPersist.isActive) {
+                        pendingPersist.join()
+                        joinedAny = true
+                    }
+                    if (pendingImport != null && pendingImport.isActive) {
+                        pendingImport.join()
+                        joinedAny = true
+                    }
+                    if (!joinedAny) break
+                }
+                val currentEpoch = datasetMutationEpoch
+                val needsFreshRead = lastRoomAppliedEpoch < currentEpoch
+                val resolvedNodes = if (needsFreshRead) {
+                    nodeRepository.getAllNodesOnce()
+                } else {
+                    nodes
+                }
+                val resolvedMeta = nodeRepository.datasetMeta.value
+                if (activePersistenceJob?.isActive == true || activeImportMutationJob?.isActive == true) {
+                    return@collectLatest
+                }
+                lastRoomAppliedEpoch = maxOf(lastRoomAppliedEpoch, datasetMutationEpoch)
+                applyRoomSnapshot(resolvedNodes, resolvedMeta)
+            }
+        }
+    }
+
+    private fun applyRoomSnapshot(nodes: List<MeshNode>, meta: PersistedDatasetMeta) {
+        val current = _uiState.value
+        if (nodes == current.allNodes &&
+            meta.hasLoadedFile == current.hasLoadedFile &&
+            meta.loadedFileName == current.loadedFileName
+        ) {
+            return
+        }
+        importedBaseNodes = nodes.filterNot { it.isManual }
+        val result = buildParseResult(nodes)
+        val updatedSelected = current.selectedNode?.let { sel ->
+            result.nodes.firstOrNull { it.stableKey == sel.stableKey }
+        }
+        inventoryHolder.applyDataset(
+            result = result,
+            fileName = meta.loadedFileName,
+            hasImportedFile = meta.hasLoadedFile,
+            selectedNode = updatedSelected
+        )
+        val recomputedDiagnostics = buildSightlineDiagnostics(
+            selfNode = result.selfNode,
+            allNodes = result.nodes,
+            results = current.sightlineFresnelResults
+        )
+        bleRepository?.seedKnownNodeNames(result.nodes)
+        _uiState.update { state ->
+            state.copy(
+                hasLoadedFile = meta.hasLoadedFile,
+                loadedFileName = meta.loadedFileName,
+                allNodes = result.nodes,
+                selfNode = result.selfNode,
+                totalCount = result.totalCount,
+                plottedGpsCount = result.plottedGpsCount,
+                rfCount = result.rfCount,
+                mqttCount = result.mqttCount,
+                noGpsCount = result.noGpsCount,
+                manualNodeCount = result.nodes.count { it.isManual },
+                editedNodeCount = result.nodes.count { it.isEdited },
+                selectedNode = updatedSelected,
+                sightlineDiagnostics = recomputedDiagnostics,
+                isInitialCacheRestored = true
+            )
+        }
+        if (current.losPointA != null && current.losPointB != null && current.losResult != null) {
+            recomputeLosWithCachedElevation()
+        }
+        if (current.showRfSightlines && result.selfNode?.hasValidGps == true && result.nodes.isNotEmpty()) {
+            refreshSightlineFresnelCalculations()
+        }
+    }
+
     private fun restoreCachedNodeDb(): Job {
         return viewModelScope.launch {
-            val restored = withContext(Dispatchers.IO) {
+            val epochAtStart = datasetMutationEpoch
+            val (loadedStore, migratedOrPersistedNodes, meta) = withContext(Dispatchers.IO) {
+                nodeRepository.migrateLegacyFilesIfRoomEmpty(
+                    cacheJsonFile = cacheJsonFile,
+                    cacheMetaFile = cacheMetaFile,
+                    customStoreFile = customStoreFile
+                )
                 val loadedStore = CustomNodeStore.loadFromFile(customStoreFile)
-                val cachedPair = if (cacheJsonFile.exists()) {
-                    val jsonText = runCatching { cacheJsonFile.readText(Charsets.UTF_8) }.getOrNull()
-                    if (jsonText != null) {
-                        val fileName = runCatching {
-                            if (cacheMetaFile.exists()) {
-                                JSONObject(cacheMetaFile.readText(Charsets.UTF_8))
-                                    .optString("fileName", "cached_nodedb.json")
-                            } else {
-                                "cached_nodedb.json"
-                            }
-                        }.getOrDefault("cached_nodedb.json")
-                        fileName to jsonText
-                    } else null
-                } else null
-                loadedStore to cachedPair
+                val persisted = nodeRepository.getAllNodesOnce()
+                val datasetMeta = nodeRepository.datasetMeta.value
+                Triple(loadedStore, persisted, datasetMeta)
             }
 
-            customStoreData = restored.first
-            val cached = restored.second
-            if (cached == null) {
-                if (customStoreData.manualNodes.isNotEmpty()) {
-                    importedBaseNodes = emptyList()
-                    val merged = CustomNodeStore.mergeNodes(emptyList(), customStoreData)
-                    applyParsedResult(
-                        result = merged,
-                        fileName = null,
-                        hasImportedFile = false,
-                        triggerFitBounds = false
-                    )
-                } else {
-                    _uiState.update { it.copy(isInitialCacheRestored = true) }
-                }
+            if (datasetMutationEpoch != epochAtStart) {
+                _uiState.update { it.copy(isInitialCacheRestored = true) }
+                startRoomObserver()
                 return@launch
             }
 
-            val (fileName, jsonText) = cached
-            val parseResult = withContext(Dispatchers.Default) {
-                NodeDbParser.parse(jsonText)
+            customStoreData = loadedStore
+            importedBaseNodes = migratedOrPersistedNodes.filterNot { it.isManual }
+            if (migratedOrPersistedNodes.isNotEmpty() || meta.hasLoadedFile) {
+                val parsed = buildParseResult(migratedOrPersistedNodes)
+                applyParsedResult(
+                    result = parsed,
+                    fileName = meta.loadedFileName,
+                    hasImportedFile = meta.hasLoadedFile,
+                    triggerFitBounds = false
+                )
+            } else {
+                _uiState.update { it.copy(isInitialCacheRestored = true) }
             }
-            parseResult.onSuccess { result ->
-                importedBaseNodes = result.nodes.filterNot { it.isManual }
-                val merged = CustomNodeStore.mergeNodes(importedBaseNodes, customStoreData)
-                applyParsedResult(merged, fileName, hasImportedFile = true, triggerFitBounds = false)
-            }.onFailure {
-                if (customStoreData.manualNodes.isNotEmpty()) {
-                    importedBaseNodes = emptyList()
-                    val merged = CustomNodeStore.mergeNodes(emptyList(), customStoreData)
-                    applyParsedResult(merged, fileName = null, hasImportedFile = false, triggerFitBounds = false)
-                } else {
-                    _uiState.update { it.copy(isInitialCacheRestored = true) }
-                }
-            }
+            startRoomObserver()
         }
     }
 
@@ -665,7 +1655,11 @@ class NodeMapViewModel @JvmOverloads constructor(
 
     fun confirmPendingImportMerge() {
         val pending = _uiState.value.pendingImport ?: return
-        viewModelScope.launch {
+        val prevImport = activeImportMutationJob
+        activeImportMutationJob = viewModelScope.launch {
+            prevImport?.join()
+            datasetMutationEpoch++
+            activePersistenceJob?.join()
             val outcome = CustomNodeStore.mergeImportedNodeDb(
                 existingBaseNodes = importedBaseNodes,
                 incomingNodes = pending.incomingResult.nodes,
@@ -674,10 +1668,15 @@ class NodeMapViewModel @JvmOverloads constructor(
             importedBaseNodes = outcome.mergedBaseNodes
             customStoreData = outcome.updatedStoreData
 
+            val persistedNodes = nodeRepository.mergeImportedNodes(
+                incomingNodes = pending.incomingResult.nodes,
+                fileName = pending.fileName
+            )
+
             val backupJson = withContext(Dispatchers.Default) {
                 CustomNodeStore.buildNodeDbBackupJson(
-                    nodes = outcome.mergedBaseNodes,
-                    selfNode = outcome.mergedBaseNodes.firstOrNull { it.isSelf },
+                    nodes = persistedNodes,
+                    selfNode = persistedNodes.firstOrNull { it.isSelf },
                     sourceFileName = pending.fileName
                 )
             }
@@ -692,7 +1691,7 @@ class NodeMapViewModel @JvmOverloads constructor(
             val shouldFitBounds = _uiState.value.plottedGpsCount == 0
             _uiState.update { it.copy(pendingImport = null) }
             applyParsedResult(
-                result = outcome.mergedParseResult,
+                result = buildParseResult(persistedNodes),
                 fileName = pending.fileName,
                 hasImportedFile = true,
                 triggerFitBounds = shouldFitBounds
@@ -702,7 +1701,9 @@ class NodeMapViewModel @JvmOverloads constructor(
 
     fun confirmPendingImportReplace() {
         val pending = _uiState.value.pendingImport ?: return
-        viewModelScope.launch {
+        val prevImport = activeImportMutationJob
+        activeImportMutationJob = viewModelScope.launch {
+            prevImport?.join()
             _uiState.update { it.copy(pendingImport = null) }
             applyImportReplace(pending.fileName, pending.jsonText, pending.incomingResult)
         }
@@ -717,6 +1718,8 @@ class NodeMapViewModel @JvmOverloads constructor(
         jsonText: String,
         result: NodeDbParseResult
     ) {
+        datasetMutationEpoch++
+        activePersistenceJob?.join()
         val importedManual = result.nodes.filter { it.isManual }
         val importedRegular = result.nodes.filterNot { it.isManual }
         if (importedManual.isNotEmpty()) {
@@ -731,8 +1734,11 @@ class NodeMapViewModel @JvmOverloads constructor(
                 }
             }
         }
-        importedBaseNodes = importedRegular
-        val merged = CustomNodeStore.mergeNodes(importedBaseNodes, customStoreData)
+        val persistedNodes = nodeRepository.replaceNonVirtualNodes(
+            incomingNodes = result.nodes,
+            fileName = fileName
+        )
+        importedBaseNodes = persistedNodes.filterNot { it.isManual }
         withContext(Dispatchers.IO) {
             runCatching {
                 cacheJsonFile.writeText(jsonText, Charsets.UTF_8)
@@ -740,7 +1746,7 @@ class NodeMapViewModel @JvmOverloads constructor(
                 cacheMetaFile.writeText(meta.toString(), Charsets.UTF_8)
             }
         }
-        applyParsedResult(merged, fileName, hasImportedFile = true, triggerFitBounds = true)
+        applyParsedResult(buildParseResult(persistedNodes), fileName, hasImportedFile = true, triggerFitBounds = true)
     }
 
     private fun applyParsedResult(
@@ -760,6 +1766,7 @@ class NodeMapViewModel @JvmOverloads constructor(
             hasImportedFile = hasImportedFile,
             selectedNode = null
         )
+        bleRepository?.seedKnownNodeNames(result.nodes)
         val nextFitId = if (triggerFitBounds) viewportHolder.requestFitBounds() else viewportHolder.state.value.fitBoundsRequestId
         _uiState.update { state ->
             state.copy(
@@ -804,6 +1811,7 @@ class NodeMapViewModel @JvmOverloads constructor(
                 fitBoundsRequestId = nextFitId
             )
         }
+        lastRoomAppliedEpoch = maxOf(lastRoomAppliedEpoch, datasetMutationEpoch)
         if (_uiState.value.showRfSightlines) {
             refreshSightlineFresnelCalculations()
         }
@@ -851,26 +1859,12 @@ class NodeMapViewModel @JvmOverloads constructor(
     fun toggleFavoritesOnly() {
         inventoryHolder.toggleFavoritesOnly()
         _uiState.update { it.copy(favoritesOnly = !it.favoritesOnly) }
-        if (_uiState.value.showRfSightlines) {
-            refreshSightlineFresnelCalculations()
-        }
-        if (_uiState.value.isAggregateCoverageEnabled) {
-            refreshAggregateCoverage()
-        }
+        refreshPostFilterCalculations()
     }
 
-    fun toggleHwModelFilter(hwModel: String) {
-        val clean = hwModel.trim()
-        if (clean.isEmpty()) return
-        inventoryHolder.toggleHwModelFilter(clean)
-        _uiState.update { state ->
-            val next = if (clean in state.selectedHwModels) {
-                state.selectedHwModels - clean
-            } else {
-                state.selectedHwModels + clean
-            }
-            state.copy(selectedHwModels = next)
-        }
+    fun setMapPinFilterMode(mode: MapPinFilterMode) {
+        inventoryHolder.setPinFilterMode(mode)
+        _uiState.update { it.copy(pinFilterMode = mode) }
         refreshPostFilterCalculations()
     }
 
@@ -897,7 +1891,7 @@ class NodeMapViewModel @JvmOverloads constructor(
                 showMqtt = true,
                 showRfSightlines = true,
                 favoritesOnly = false,
-                selectedHwModels = emptySet(),
+                pinFilterMode = MapPinFilterMode.ALL,
                 selectedRoles = emptySet()
             )
         }
@@ -939,16 +1933,44 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun cycleBaseLayer() {
+        hasUserChangedBaseLayer = true
         val next = viewportHolder.cycleBaseLayer()
         _uiState.update { it.copy(baseLayer = next) }
+        _selectedMapStyle.value = MapBaseStyle.fromBaseLayer(next)
+        mapStylePrefsRepository.setBaseLayer(next)
     }
 
     fun selectBaseLayer(layer: MapBaseLayer) {
+        hasUserChangedBaseLayer = true
         viewportHolder.selectBaseLayer(layer)
         _uiState.update { it.copy(baseLayer = layer) }
+        _selectedMapStyle.value = MapBaseStyle.fromBaseLayer(layer)
+        mapStylePrefsRepository.setBaseLayer(layer)
+    }
+
+    fun selectMapStyle(style: MapBaseStyle) {
+        hasUserChangedBaseLayer = true
+        val layer = style.toBaseLayer()
+        viewportHolder.selectBaseLayer(layer)
+        _uiState.update { it.copy(baseLayer = layer) }
+        _selectedMapStyle.value = style
+        mapStylePrefsRepository.setMapStyle(style)
+    }
+
+    fun flipToPreviousMapStyle(): MapBaseStyle {
+        hasUserChangedBaseLayer = true
+        val target = mapStylePrefsRepository.flipToPreviousStyle()
+        val layer = target.toBaseLayer()
+        viewportHolder.selectBaseLayer(layer)
+        _uiState.update { it.copy(baseLayer = layer) }
+        _selectedMapStyle.value = target
+        return target
     }
 
     fun selectNode(node: MeshNode?) {
+        if (node != null) {
+            _spiderfiedState.value = null
+        }
         inventoryHolder.selectNode(node)
         _uiState.update { it.copy(selectedNode = node) }
     }
@@ -985,6 +2007,30 @@ class NodeMapViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(errorMessage = null) }
     }
 
+    fun toggleChUtilHeatmap() {
+        _uiState.update { it.copy(isChUtilHeatmapEnabled = !it.isChUtilHeatmapEnabled) }
+    }
+
+    fun setChUtilHeatmapEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(isChUtilHeatmapEnabled = enabled) }
+    }
+
+    fun setChUtilHeatmapMetric(metric: ChUtilHeatmapMetric) {
+        _uiState.update { it.copy(chUtilHeatmapMetric = metric) }
+    }
+
+    fun setChUtilHeatmapTimeMode(mode: ChUtilHeatmapTimeMode) {
+        _uiState.update { it.copy(chUtilHeatmapTimeMode = mode) }
+    }
+
+    fun toggleNeighborLinks() {
+        _uiState.update { it.copy(isNeighborLinksEnabled = !it.isNeighborLinksEnabled) }
+    }
+
+    fun toggleTerrainGrid() {
+        _uiState.update { it.copy(isTerrainGridEnabled = !it.isTerrainGridEnabled) }
+    }
+
     fun toggleAddNodeMode() {
         _uiState.update { state ->
             val entering = !state.isAddNodeMode
@@ -1005,7 +2051,15 @@ class NodeMapViewModel @JvmOverloads constructor(
         }
     }
 
-    fun openNewNodeEditor(lat: Double? = null, lon: Double? = null) {
+    fun openNewNodeEditor(
+        lat: Double? = null,
+        lon: Double? = null,
+        defaultLongName: String? = null,
+        defaultShortName: String? = null,
+        defaultAltitudeMeters: Int? = null,
+        defaultRole: String? = null,
+        defaultNotes: String? = null
+    ) {
         val existingNodes = _uiState.value.allNodes
         val (genNum, genId) = CustomNodeStore.generateUniqueManualId(existingNodes)
         val suffix = genId.removePrefix("!").takeLast(4).uppercase(Locale.US)
@@ -1016,20 +2070,20 @@ class NodeMapViewModel @JvmOverloads constructor(
             isEdited = false,
             id = genId,
             num = genNum,
-            longName = "Node $suffix",
-            shortName = suffix,
+            longName = defaultLongName?.takeIf { it.isNotBlank() } ?: "Node $suffix",
+            shortName = defaultShortName?.takeIf { it.isNotBlank() }?.take(4) ?: suffix,
             latitudeText = lat?.let { String.format(Locale.US, "%.6f", it) } ?: "",
             longitudeText = lon?.let { String.format(Locale.US, "%.6f", it) } ?: "",
-            altitudeText = "",
+            altitudeText = defaultAltitudeMeters?.toString() ?: "",
             hwModelText = "HELTEC_V3",
-            roleText = "CLIENT",
+            roleText = defaultRole?.takeIf { it.isNotBlank() } ?: "CLIENT",
             hopsAwayText = "0",
             viaMqtt = false,
             isFavorite = false,
             isSelf = existingNodes.none { it.isSelf },
             snrText = "",
             rssiText = "",
-            notesText = "",
+            notesText = defaultNotes.orEmpty(),
             customColorArgb = null,
             maskLocationOnExport = false,
             isPickingCoordinateOnMap = false
@@ -1043,6 +2097,7 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun openEditNodeEditor(node: MeshNode) {
+        if (node.isConfigLocked) return
         val draft = NodeEditorDraft(
             originalKey = node.stableKey,
             isCreatingNew = false,
@@ -1066,7 +2121,20 @@ class NodeMapViewModel @JvmOverloads constructor(
             notesText = node.notes.orEmpty(),
             customColorArgb = node.customColorArgb,
             maskLocationOnExport = node.isManual && node.maskLocationOnExport,
-            isPickingCoordinateOnMap = false
+            isPickingCoordinateOnMap = false,
+            groundElevationMeters = node.groundElevationMeters,
+            antennaHeightFeetText = node.antennaHeightFeet?.let { String.format(Locale.US, "%.1f", it).trimEnd('0').trimEnd('.') } ?: "",
+            txPowerDbmText = node.txPowerDbm?.let { String.format(Locale.US, "%.1f", it).trimEnd('0').trimEnd('.') } ?: "",
+            antennaGainDbiText = node.antennaGainDbi?.let { String.format(Locale.US, "%.1f", it).trimEnd('0').trimEnd('.') } ?: "",
+            cableLossDbText = node.cableLossDb?.let { String.format(Locale.US, "%.1f", it).trimEnd('0').trimEnd('.') } ?: "",
+            modemPresetText = node.modemPreset.orEmpty(),
+            isConfigLocked = node.isConfigLocked,
+            avgCurrentDrawMa = node.avgCurrentDrawMa,
+            batteryCapacityMah = node.batteryCapacityMah,
+            solarPanelWatts = node.solarPanelWatts,
+            batteryChemistry = node.batteryChemistry,
+            batteryNominalVoltage = node.batteryNominalVoltage,
+            panelTiltDegrees = node.panelTiltDegrees
         )
         _uiState.update { it.copy(editingDraft = draft) }
     }
@@ -1089,6 +2157,12 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun saveNodeEditorDraft(draft: NodeEditorDraft): String? {
+        val targetNode = if (!draft.isCreatingNew && draft.originalKey != null) {
+            _uiState.value.allNodes.firstOrNull { it.stableKey == draft.originalKey }
+        } else null
+        if (draft.isConfigLocked || targetNode?.isConfigLocked == true) {
+            return "Site configuration is locked for this deployed node."
+        }
         val cleanLongName = draft.longName.trim()
         val cleanShortName = draft.shortName.trim()
         var cleanId = draft.id.trim()
@@ -1145,6 +2219,33 @@ class NodeMapViewModel @JvmOverloads constructor(
         val rssiVal = if (rssiRaw.isEmpty()) null else rssiRaw.toIntOrNull()
             ?: return "RSSI must be a whole integer (e.g. -85)."
 
+        val antennaHeightRaw = draft.antennaHeightFeetText.trim()
+        val antennaHeightVal = if (antennaHeightRaw.isEmpty()) null else {
+            antennaHeightRaw.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                ?: return "Mast height must be 0 or greater (feet)."
+        }
+
+        val txPowerRaw = draft.txPowerDbmText.trim()
+        val txPowerVal = if (txPowerRaw.isEmpty()) null else {
+            txPowerRaw.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceIn(
+                HardwarePowerDefaults.MIN_TX_POWER_DBM.toDouble(),
+                HardwarePowerDefaults.MAX_TX_POWER_DBM.toDouble()
+            ) ?: return "TX power must be a valid number (dBm)."
+        }
+
+        val antennaGainRaw = draft.antennaGainDbiText.trim()
+        val antennaGainVal = if (antennaGainRaw.isEmpty()) null else {
+            antennaGainRaw.toDoubleOrNull()?.takeIf { it.isFinite() }
+                ?: return "Antenna gain must be a valid number (dBi)."
+        }
+
+        val cableLossRaw = draft.cableLossDbText.trim()
+        val cableLossVal = if (cableLossRaw.isEmpty()) null else {
+            cableLossRaw.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                ?: return "Cable loss must be 0 or greater (dB)."
+        }
+
+        val modemPresetVal = draft.modemPresetText.trim().ifEmpty { null }
         val hwVal = draft.hwModelText.trim().ifEmpty { null }
         val roleVal = draft.roleText.trim().ifEmpty { null }
         val notesVal = draft.notesText.trim().ifEmpty { null }
@@ -1154,6 +2255,8 @@ class NodeMapViewModel @JvmOverloads constructor(
             }
         }
         val finalLongName = cleanLongName.ifEmpty { finalShortName }
+
+        datasetMutationEpoch++
 
         // Clear any competing self override if the user explicitly marks this node as Self
         var updatedStore = customStoreData
@@ -1166,15 +2269,34 @@ class NodeMapViewModel @JvmOverloads constructor(
                     if (ov.isSelf) ov.copy(isSelf = false) else ov
                 }
             )
+            importedBaseNodes = importedBaseNodes.map {
+                if (it.isSelf) it.copy(isSelf = false) else it
+            }
         }
 
         val savedTargetKey: String
+        val savedRoomNode: MeshNode
+        val roomOverrideLocation: Boolean
+        val roomOverrideTelemetry: Boolean
+        val roomOverrideName: Boolean
+        var previousIdToRemove: String? = null
+
         if (draft.isCreatingNew || draft.isManual) {
             val existingIdx = if (!draft.isCreatingNew && draft.originalKey != null) {
                 updatedStore.manualNodes.indexOfFirst { it.stableKey == draft.originalKey }
             } else -1
 
             val existingBase = existingIdx.takeIf { it >= 0 }?.let { updatedStore.manualNodes[it] }
+                ?: draft.originalKey?.let { key -> _uiState.value.allNodes.firstOrNull { it.stableKey == key } }
+
+            val coordsChanged = existingBase != null && (
+                (existingBase.latitude == null) != (latVal == null) ||
+                    (existingBase.longitude == null) != (lonVal == null) ||
+                    (existingBase.latitude != null && latVal != null && abs(existingBase.latitude - latVal) > 1e-6) ||
+                    (existingBase.longitude != null && lonVal != null && abs(existingBase.longitude - lonVal) > 1e-6)
+                )
+            val resolvedGroundElev = if (coordsChanged) null else (draft.groundElevationMeters ?: existingBase?.groundElevationMeters)
+
             val newNodeBase = MeshNode(
                 num = parsedNum,
                 id = cleanId,
@@ -1199,12 +2321,33 @@ class NodeMapViewModel @JvmOverloads constructor(
                 isManual = true,
                 notes = notesVal,
                 isEdited = existingBase != null,
-                maskLocationOnExport = draft.maskLocationOnExport
+                maskLocationOnExport = draft.maskLocationOnExport,
+                neighborLinks = existingBase?.neighborLinks ?: emptyList(),
+                groundElevationMeters = resolvedGroundElev,
+                antennaHeightFeet = antennaHeightVal,
+                txPowerDbm = txPowerVal,
+                antennaGainDbi = antennaGainVal,
+                cableLossDb = cableLossVal,
+                modemPreset = modemPresetVal,
+                batteryChemistry = BatteryChemistry.fromId(draft.batteryChemistry).id,
+                batteryNominalVoltage = draft.batteryNominalVoltage.coerceIn(3.0f, 24.0f),
+                batteryCapacityMah = draft.batteryCapacityMah.coerceIn(500, 50_000),
+                avgCurrentDrawMa = draft.avgCurrentDrawMa.coerceIn(1.0f, 250.0f),
+                solarPanelWatts = draft.solarPanelWatts.coerceIn(0.0f, 100.0f),
+                panelTiltDegrees = draft.panelTiltDegrees.coerceIn(0, 90),
+                chargeControllerType = existingBase?.chargeControllerType ?: SolarHardwareConfig.DEFAULT_SANDBOX.chargeControllerType,
+                controllerEfficiencyPct = existingBase?.controllerEfficiencyPct ?: SolarHardwareConfig.DEFAULT_SANDBOX.controllerEfficiencyPct,
+                winterHeaterWatts = existingBase?.winterHeaterWatts ?: SolarHardwareConfig.DEFAULT_SANDBOX.winterHeaterWatts,
+                heaterDutyCyclePct = existingBase?.heaterDutyCyclePct ?: SolarHardwareConfig.DEFAULT_SANDBOX.heaterDutyCyclePct,
+                winterDeratingPct = existingBase?.winterDeratingPct ?: SolarHardwareConfig.DEFAULT_SANDBOX.winterDeratingPct
             )
             val newNode = newNodeBase.copy(
                 rawJson = CustomNodeStore.serializeNodeToJsonObject(newNodeBase).toString(2)
             )
             savedTargetKey = newNode.stableKey
+            if (draft.originalKey != null && draft.originalKey != savedTargetKey) {
+                previousIdToRemove = draft.originalKey
+            }
             val nextManualList = updatedStore.manualNodes.toMutableList()
             if (existingIdx >= 0) {
                 nextManualList[existingIdx] = newNode
@@ -1212,10 +2355,15 @@ class NodeMapViewModel @JvmOverloads constructor(
                 nextManualList += newNode
             }
             updatedStore = updatedStore.copy(manualNodes = nextManualList)
+            savedRoomNode = newNode
+            roomOverrideLocation = true
+            roomOverrideTelemetry = false
+            roomOverrideName = true
         } else {
             val originalKey = draft.originalKey ?: cleanId.lowercase(Locale.US)
             val prevOv = updatedStore.overrides[originalKey]
             val baseNode = importedBaseNodes.firstOrNull { it.stableKey == originalKey }
+            val currentUiNode = _uiState.value.allNodes.firstOrNull { it.stableKey == originalKey }
 
             fun coordsMatch(a: Double?, b: Double?): Boolean =
                 (a == null && b == null) || (a != null && b != null && abs(a - b) <= 1e-5)
@@ -1223,23 +2371,35 @@ class NodeMapViewModel @JvmOverloads constructor(
             fun snrMatch(a: Double?, b: Double?): Boolean =
                 (a == null && b == null) || (a != null && b != null && abs(a - b) <= 0.06)
 
-            val refLat = prevOv?.latitude ?: baseNode?.latitude
-            val refLon = prevOv?.longitude ?: baseNode?.longitude
-            val refAlt = prevOv?.altitude ?: baseNode?.altitude
+            val refLat = prevOv?.latitude ?: baseNode?.latitude ?: currentUiNode?.latitude
+            val refLon = prevOv?.longitude ?: baseNode?.longitude ?: currentUiNode?.longitude
+            val refAlt = prevOv?.altitude ?: baseNode?.altitude ?: currentUiNode?.altitude
+            val coordsChanged = !coordsMatch(latVal, refLat) || !coordsMatch(lonVal, refLon)
             val overrideLocation = (prevOv?.overrideLocation == true) ||
-                !coordsMatch(latVal, refLat) ||
-                !coordsMatch(lonVal, refLon) ||
+                coordsChanged ||
                 altVal != refAlt
 
-            val refHops = prevOv?.hopsAway ?: baseNode?.hopsAway
-            val refSnr = prevOv?.snr ?: baseNode?.snr
-            val refRssi = prevOv?.rssi ?: baseNode?.rssi
-            val refMqtt = prevOv?.viaMqtt ?: baseNode?.viaMqtt ?: draft.viaMqtt
+            val refHops = prevOv?.hopsAway ?: baseNode?.hopsAway ?: currentUiNode?.hopsAway
+            val refSnr = prevOv?.snr ?: baseNode?.snr ?: currentUiNode?.snr
+            val refRssi = prevOv?.rssi ?: baseNode?.rssi ?: currentUiNode?.rssi
+            val refMqtt = prevOv?.viaMqtt ?: baseNode?.viaMqtt ?: currentUiNode?.viaMqtt ?: draft.viaMqtt
             val overrideTelemetry = (prevOv?.overrideTelemetry == true) ||
                 hopsVal != refHops ||
                 !snrMatch(snrVal, refSnr) ||
                 rssiVal != refRssi ||
                 draft.viaMqtt != refMqtt
+
+            val refLongName = prevOv?.longName ?: baseNode?.longName ?: currentUiNode?.longName
+            val refShortName = prevOv?.shortName ?: baseNode?.shortName ?: currentUiNode?.shortName
+            val overrideName = (prevOv?.overrideName == true) ||
+                finalLongName != refLongName ||
+                finalShortName != refShortName
+
+            val resolvedGroundElev = if (coordsChanged) {
+                null
+            } else {
+                draft.groundElevationMeters ?: prevOv?.groundElevationMeters ?: currentUiNode?.groundElevationMeters
+            }
 
             val override = NodeOverride(
                 targetKey = originalKey,
@@ -1261,17 +2421,89 @@ class NodeMapViewModel @JvmOverloads constructor(
                 notes = notesVal,
                 customColorArgb = draft.customColorArgb,
                 overrideLocation = overrideLocation,
-                overrideTelemetry = overrideTelemetry
+                overrideTelemetry = overrideTelemetry,
+                overrideName = overrideName,
+                groundElevationMeters = resolvedGroundElev,
+                antennaHeightFeet = antennaHeightVal,
+                txPowerDbm = txPowerVal,
+                antennaGainDbi = antennaGainVal,
+                cableLossDb = cableLossVal,
+                modemPreset = modemPresetVal,
+                batteryChemistry = BatteryChemistry.fromId(draft.batteryChemistry).id,
+                batteryNominalVoltage = draft.batteryNominalVoltage.coerceIn(3.0f, 24.0f),
+                batteryCapacityMah = draft.batteryCapacityMah.coerceIn(500, 50_000),
+                avgCurrentDrawMa = draft.avgCurrentDrawMa.coerceIn(1.0f, 250.0f),
+                solarPanelWatts = draft.solarPanelWatts.coerceIn(0.0f, 100.0f),
+                panelTiltDegrees = draft.panelTiltDegrees.coerceIn(0, 90),
+                chargeControllerType = prevOv?.chargeControllerType ?: currentUiNode?.chargeControllerType,
+                controllerEfficiencyPct = prevOv?.controllerEfficiencyPct ?: currentUiNode?.controllerEfficiencyPct,
+                winterHeaterWatts = prevOv?.winterHeaterWatts ?: currentUiNode?.winterHeaterWatts,
+                heaterDutyCyclePct = prevOv?.heaterDutyCyclePct ?: currentUiNode?.heaterDutyCyclePct,
+                winterDeratingPct = prevOv?.winterDeratingPct ?: currentUiNode?.winterDeratingPct
             )
             savedTargetKey = cleanId.lowercase(Locale.US).ifBlank { originalKey }
+            if (originalKey != savedTargetKey) {
+                previousIdToRemove = originalKey
+            }
             val nextOverrides = updatedStore.overrides.toMutableMap().apply {
                 this[originalKey] = override
             }
             updatedStore = updatedStore.copy(overrides = nextOverrides)
+
+            val seedNode = baseNode ?: currentUiNode
+            savedRoomNode = if (seedNode != null) {
+                override.applyTo(seedNode)
+            } else {
+                MeshNode(
+                    num = parsedNum,
+                    id = cleanId,
+                    longName = finalLongName,
+                    shortName = finalShortName,
+                    hwModel = hwVal,
+                    role = roleVal,
+                    latitude = latVal,
+                    longitude = lonVal,
+                    altitude = altVal,
+                    hopsAway = hopsVal,
+                    viaMqtt = draft.viaMqtt,
+                    isFavorite = draft.isFavorite,
+                    isSelf = draft.isSelf,
+                    snr = snrVal,
+                    rssi = rssiVal,
+                    lastHeard = currentUiNode?.lastHeard,
+                    deviceMetrics = currentUiNode?.deviceMetrics,
+                    environmentMetrics = currentUiNode?.environmentMetrics,
+                    rawJson = "{}",
+                    customColorArgb = draft.customColorArgb,
+                    isManual = false,
+                    notes = notesVal,
+                    isEdited = true,
+                    groundElevationMeters = resolvedGroundElev,
+                    antennaHeightFeet = antennaHeightVal,
+                    txPowerDbm = txPowerVal,
+                    antennaGainDbi = antennaGainVal,
+                    cableLossDb = cableLossVal,
+                    modemPreset = modemPresetVal
+                )
+            }
+            roomOverrideLocation = overrideLocation
+            roomOverrideTelemetry = overrideTelemetry
+            roomOverrideName = overrideName
         }
 
         customStoreData = updatedStore
         persistCustomStoreAsync(updatedStore)
+        val prevPersist = activePersistenceJob
+        activePersistenceJob = viewModelScope.launch {
+            prevPersist?.join()
+            nodeRepository.saveNode(
+                node = savedRoomNode,
+                overrideLocation = roomOverrideLocation,
+                overrideTelemetry = roomOverrideTelemetry,
+                overrideName = roomOverrideName,
+                previousIdToRemove = previousIdToRemove
+            )
+        }
         recomputeMergedNodesAfterEdit(
             focusKey = savedTargetKey,
             keepInspectorOpen = !draft.isCreatingNew && _uiState.value.selectedNode != null
@@ -1287,30 +2519,396 @@ class NodeMapViewModel @JvmOverloads constructor(
 
     fun deleteManualNode(node: MeshNode) {
         if (!node.isManual) return
+        datasetMutationEpoch++
         val key = node.stableKey
         val nextManual = customStoreData.manualNodes.filterNot { it.stableKey == key }
         val nextOverrides = customStoreData.overrides.filterKeys { it != key }
         val updatedStore = customStoreData.copy(manualNodes = nextManual, overrides = nextOverrides)
         customStoreData = updatedStore
         persistCustomStoreAsync(updatedStore)
+        val prevPersist = activePersistenceJob
+        activePersistenceJob = viewModelScope.launch {
+            prevPersist?.join()
+            nodeRepository.deleteNodeById(key)
+        }
         recomputeMergedNodesAfterEdit(focusKey = null, keepInspectorOpen = false)
     }
 
     fun revertNodeEdits(node: MeshNode) {
-        if (node.isManual) return
+        if (node.isManual || node.isConfigLocked) return
+        datasetMutationEpoch++
         val matchKey = importedBaseNodes.firstOrNull { base ->
             val ov = customStoreData.overrides[base.stableKey]
             base.stableKey == node.stableKey ||
                 (ov != null && ov.id.equals(node.id, ignoreCase = true) && ov.num == node.num)
         }?.stableKey ?: node.stableKey
 
-        if (!customStoreData.overrides.containsKey(matchKey)) return
-        val updatedStore = customStoreData.copy(
-            overrides = customStoreData.overrides - matchKey
-        )
+        val baseNode = importedBaseNodes.firstOrNull { it.stableKey == matchKey }?.copy(isEdited = false)
+        if (customStoreData.overrides.containsKey(matchKey)) {
+            val updatedStore = customStoreData.copy(
+                overrides = customStoreData.overrides - matchKey
+            )
+            customStoreData = updatedStore
+            persistCustomStoreAsync(updatedStore)
+        }
+        val prevPersist = activePersistenceJob
+        activePersistenceJob = viewModelScope.launch {
+            prevPersist?.join()
+            nodeRepository.revertNodeEdits(matchKey, baseNode)
+        }
+        recomputeMergedNodesAfterEdit(focusKey = matchKey, keepInspectorOpen = true)
+    }
+
+    fun setNodeConfigLocked(node: MeshNode, locked: Boolean) {
+        datasetMutationEpoch++
+        val matchKey = importedBaseNodes.firstOrNull { base ->
+            val ov = customStoreData.overrides[base.stableKey]
+            base.stableKey == node.stableKey ||
+                (ov != null && ov.id.equals(node.id, ignoreCase = true) && ov.num == node.num)
+        }?.stableKey ?: node.stableKey
+
+        var updatedStore = customStoreData
+        if (node.isManual) {
+            val nextManual = updatedStore.manualNodes.map { existing ->
+                if (existing.stableKey == node.stableKey || existing.stableKey == matchKey) {
+                    val updatedNode = existing.copy(isConfigLocked = locked)
+                    updatedNode.copy(rawJson = CustomNodeStore.serializeNodeToJsonObject(updatedNode).toString(2))
+                } else {
+                    existing
+                }
+            }
+            updatedStore = updatedStore.copy(manualNodes = nextManual)
+        } else {
+            importedBaseNodes = importedBaseNodes.map { base ->
+                if (base.stableKey == matchKey) base.copy(isConfigLocked = locked) else base
+            }
+            val prevOv = updatedStore.overrides[matchKey]
+            val nextOv = if (prevOv != null) {
+                prevOv.copy(isConfigLocked = locked)
+            } else {
+                NodeOverride.fromNode(
+                    targetKey = matchKey,
+                    node = node.copy(isConfigLocked = locked),
+                    overrideLocation = false,
+                    overrideTelemetry = false,
+                    overrideName = false
+                )
+            }
+            updatedStore = updatedStore.copy(
+                overrides = updatedStore.overrides.toMutableMap().apply {
+                    this[matchKey] = nextOv
+                }
+            )
+        }
         customStoreData = updatedStore
         persistCustomStoreAsync(updatedStore)
-        recomputeMergedNodesAfterEdit(focusKey = matchKey, keepInspectorOpen = true)
+        val prevPersist = activePersistenceJob
+        activePersistenceJob = viewModelScope.launch {
+            prevPersist?.join()
+            nodeRepository.setNodeConfigLocked(matchKey, locked)
+        }
+        val keepInspector = _uiState.value.selectedNode?.let {
+            it.stableKey == node.stableKey || it.stableKey == matchKey
+        } == true
+        recomputeMergedNodesAfterEdit(focusKey = matchKey, keepInspectorOpen = keepInspector)
+    }
+
+    fun setNodeFavorite(node: MeshNode, isFavorite: Boolean) {
+        datasetMutationEpoch++
+        val matchKey = importedBaseNodes.firstOrNull { base ->
+            val ov = customStoreData.overrides[base.stableKey]
+            base.stableKey == node.stableKey ||
+                (ov != null && ov.id.equals(node.id, ignoreCase = true) && ov.num == node.num)
+        }?.stableKey ?: node.stableKey
+
+        var updatedStore = customStoreData
+        if (node.isManual) {
+            val nextManual = updatedStore.manualNodes.map { existing ->
+                if (existing.stableKey == node.stableKey || existing.stableKey == matchKey) {
+                    val updatedNode = existing.copy(isFavorite = isFavorite)
+                    updatedNode.copy(rawJson = CustomNodeStore.serializeNodeToJsonObject(updatedNode).toString(2))
+                } else {
+                    existing
+                }
+            }
+            updatedStore = updatedStore.copy(manualNodes = nextManual)
+        } else {
+            importedBaseNodes = importedBaseNodes.map { base ->
+                if (base.stableKey == matchKey) base.copy(isFavorite = isFavorite) else base
+            }
+            val prevOv = updatedStore.overrides[matchKey]
+            val nextOv = if (prevOv != null) {
+                prevOv.copy(isFavorite = isFavorite)
+            } else {
+                NodeOverride.fromNode(
+                    targetKey = matchKey,
+                    node = node.copy(isFavorite = isFavorite),
+                    overrideLocation = false,
+                    overrideTelemetry = false,
+                    overrideName = false
+                )
+            }
+            updatedStore = updatedStore.copy(
+                overrides = updatedStore.overrides.toMutableMap().apply {
+                    this[matchKey] = nextOv
+                }
+            )
+        }
+        customStoreData = updatedStore
+        persistCustomStoreAsync(updatedStore)
+        val prevPersist = activePersistenceJob
+        activePersistenceJob = viewModelScope.launch {
+            prevPersist?.join()
+            nodeRepository.setNodeFavorite(matchKey, isFavorite)
+        }
+        val keepInspector = _uiState.value.selectedNode?.let {
+            it.stableKey == node.stableKey || it.stableKey == matchKey
+        } == true
+        recomputeMergedNodesAfterEdit(focusKey = matchKey, keepInspectorOpen = keepInspector)
+    }
+
+    fun toggleNodeFavoriteByNum(nodeNum: Int) {
+        val matchingNode = _uiState.value.allNodes.firstOrNull { n ->
+            (n.num ?: n.id.trim().removePrefix("!").toLongOrNull(16))?.toInt() == nodeNum
+        }
+        if (matchingNode != null) {
+            setNodeFavorite(matchingNode, !matchingNode.isFavorite)
+            return
+        }
+        val prevPersist = activePersistenceJob
+        activePersistenceJob = viewModelScope.launch {
+            prevPersist?.join()
+            nodeRepository.toggleNodeFavoriteByNum(nodeNum)
+        }
+    }
+
+    fun updateNodeSolarConfig(node: MeshNode, rawConfig: SolarHardwareConfig) {
+        if (node.isConfigLocked) return
+        val config = rawConfig.normalized()
+        datasetMutationEpoch++
+        val matchKey = importedBaseNodes.firstOrNull { base ->
+            val ov = customStoreData.overrides[base.stableKey]
+            base.stableKey == node.stableKey ||
+                (ov != null && ov.id.equals(node.id, ignoreCase = true) && ov.num == node.num)
+        }?.stableKey ?: node.stableKey
+
+        var updatedStore = customStoreData
+        if (node.isManual) {
+            val nextManual = updatedStore.manualNodes.map { existing ->
+                if (existing.stableKey == node.stableKey || existing.stableKey == matchKey) {
+                    val updatedNode = existing.copy(
+                        batteryChemistry = config.batteryChemistry,
+                        batteryNominalVoltage = config.batteryNominalVoltage,
+                        batteryCapacityMah = config.batteryCapacityMah,
+                        avgCurrentDrawMa = config.avgCurrentDrawMa,
+                        solarPanelWatts = config.solarPanelWatts,
+                        panelTiltDegrees = config.panelTiltDegrees,
+                        chargeControllerType = config.chargeControllerType,
+                        controllerEfficiencyPct = config.controllerEfficiencyPct,
+                        winterHeaterWatts = config.winterHeaterWatts,
+                        heaterDutyCyclePct = config.heaterDutyCyclePct,
+                        winterDeratingPct = config.winterDeratingPct
+                    )
+                    updatedNode.copy(rawJson = CustomNodeStore.serializeNodeToJsonObject(updatedNode).toString(2))
+                } else {
+                    existing
+                }
+            }
+            updatedStore = updatedStore.copy(manualNodes = nextManual)
+        } else {
+            importedBaseNodes = importedBaseNodes.map { base ->
+                if (base.stableKey == matchKey) {
+                    base.copy(
+                        batteryChemistry = config.batteryChemistry,
+                        batteryNominalVoltage = config.batteryNominalVoltage,
+                        batteryCapacityMah = config.batteryCapacityMah,
+                        avgCurrentDrawMa = config.avgCurrentDrawMa,
+                        solarPanelWatts = config.solarPanelWatts,
+                        panelTiltDegrees = config.panelTiltDegrees,
+                        chargeControllerType = config.chargeControllerType,
+                        controllerEfficiencyPct = config.controllerEfficiencyPct,
+                        winterHeaterWatts = config.winterHeaterWatts,
+                        heaterDutyCyclePct = config.heaterDutyCyclePct,
+                        winterDeratingPct = config.winterDeratingPct
+                    )
+                } else base
+            }
+            val prevOv = updatedStore.overrides[matchKey]
+            val nextOv = (prevOv ?: NodeOverride.fromNode(
+                targetKey = matchKey,
+                node = node,
+                overrideLocation = false,
+                overrideTelemetry = false,
+                overrideName = false
+            )).copy(
+                batteryChemistry = config.batteryChemistry,
+                batteryNominalVoltage = config.batteryNominalVoltage,
+                batteryCapacityMah = config.batteryCapacityMah,
+                avgCurrentDrawMa = config.avgCurrentDrawMa,
+                solarPanelWatts = config.solarPanelWatts,
+                panelTiltDegrees = config.panelTiltDegrees,
+                chargeControllerType = config.chargeControllerType,
+                controllerEfficiencyPct = config.controllerEfficiencyPct,
+                winterHeaterWatts = config.winterHeaterWatts,
+                heaterDutyCyclePct = config.heaterDutyCyclePct,
+                winterDeratingPct = config.winterDeratingPct
+            )
+            updatedStore = updatedStore.copy(
+                overrides = updatedStore.overrides.toMutableMap().apply {
+                    this[matchKey] = nextOv
+                }
+            )
+        }
+        customStoreData = updatedStore
+        persistCustomStoreAsync(updatedStore)
+        val prevPersist = activePersistenceJob
+        activePersistenceJob = viewModelScope.launch {
+            prevPersist?.join()
+            nodeRepository.updateNodeSolarHardware(matchKey, config)
+        }
+        val keepInspector = _uiState.value.selectedNode?.let {
+            it.stableKey == node.stableKey || it.stableKey == matchKey
+        } == true
+        recomputeMergedNodesAfterEdit(focusKey = matchKey, keepInspectorOpen = keepInspector)
+    }
+
+    fun updateNodeRfConfig(
+        node: MeshNode,
+        antennaHeightFeet: Double?,
+        txPowerDbm: Double?,
+        antennaGainDbi: Double?,
+        cableLossDb: Double?,
+        hwModel: String?,
+        avgCurrentDrawMa: Float = node.avgCurrentDrawMa,
+        batteryCapacityMah: Int = node.batteryCapacityMah,
+        solarPanelWatts: Float = node.solarPanelWatts,
+        batteryChemistry: String = node.batteryChemistry,
+        batteryNominalVoltage: Float = node.batteryNominalVoltage,
+        panelTiltDegrees: Int = node.panelTiltDegrees
+    ) {
+        if (node.isConfigLocked) return
+        val clampedMastFt = antennaHeightFeet?.coerceIn(
+            HardwarePowerDefaults.MIN_MAST_HEIGHT_FT.toDouble(),
+            HardwarePowerDefaults.MAX_MAST_HEIGHT_FT.toDouble()
+        )
+        val clampedTxDbm = txPowerDbm?.coerceIn(
+            HardwarePowerDefaults.MIN_TX_POWER_DBM.toDouble(),
+            HardwarePowerDefaults.MAX_TX_POWER_DBM.toDouble()
+        )
+        val clampedGainDbi = antennaGainDbi?.coerceIn(
+            HardwarePowerDefaults.MIN_ANTENNA_GAIN_DBI.toDouble(),
+            HardwarePowerDefaults.MAX_ANTENNA_GAIN_DBI.toDouble()
+        )
+        val clampedLossDb = cableLossDb?.coerceIn(
+            HardwarePowerDefaults.MIN_CABLE_LOSS_DB.toDouble(),
+            HardwarePowerDefaults.MAX_CABLE_LOSS_DB.toDouble()
+        )
+        val normalizedHw = hwModel?.trim()?.ifEmpty { null }
+        val normalizedChem = BatteryChemistry.fromId(batteryChemistry).id
+        val clampedVolt = batteryNominalVoltage.coerceIn(3.0f, 24.0f)
+        val clampedMah = batteryCapacityMah.coerceIn(500, 50_000)
+        val clampedDrawMa = avgCurrentDrawMa.coerceIn(1.0f, 250.0f)
+        val clampedSolarW = solarPanelWatts.coerceIn(0.0f, 100.0f)
+        val clampedTiltDeg = panelTiltDegrees.coerceIn(0, 90)
+
+        datasetMutationEpoch++
+        val matchKey = importedBaseNodes.firstOrNull { base ->
+            val ov = customStoreData.overrides[base.stableKey]
+            base.stableKey == node.stableKey ||
+                (ov != null && ov.id.equals(node.id, ignoreCase = true) && ov.num == node.num)
+        }?.stableKey ?: node.stableKey
+
+        var updatedStore = customStoreData
+        if (node.isManual) {
+            val nextManual = updatedStore.manualNodes.map { existing ->
+                if (existing.stableKey == node.stableKey || existing.stableKey == matchKey) {
+                    val updatedNode = existing.copy(
+                        antennaHeightFeet = clampedMastFt,
+                        txPowerDbm = clampedTxDbm,
+                        antennaGainDbi = clampedGainDbi,
+                        cableLossDb = clampedLossDb,
+                        hwModel = normalizedHw ?: existing.hwModel,
+                        batteryChemistry = normalizedChem,
+                        batteryNominalVoltage = clampedVolt,
+                        batteryCapacityMah = clampedMah,
+                        avgCurrentDrawMa = clampedDrawMa,
+                        solarPanelWatts = clampedSolarW,
+                        panelTiltDegrees = clampedTiltDeg,
+                        isEdited = true
+                    )
+                    updatedNode.copy(rawJson = CustomNodeStore.serializeNodeToJsonObject(updatedNode).toString(2))
+                } else existing
+            }
+            updatedStore = updatedStore.copy(manualNodes = nextManual)
+        } else {
+            importedBaseNodes = importedBaseNodes.map { base ->
+                if (base.stableKey == matchKey) {
+                    base.copy(
+                        antennaHeightFeet = clampedMastFt,
+                        txPowerDbm = clampedTxDbm,
+                        antennaGainDbi = clampedGainDbi,
+                        cableLossDb = clampedLossDb,
+                        hwModel = normalizedHw ?: base.hwModel,
+                        batteryChemistry = normalizedChem,
+                        batteryNominalVoltage = clampedVolt,
+                        batteryCapacityMah = clampedMah,
+                        avgCurrentDrawMa = clampedDrawMa,
+                        solarPanelWatts = clampedSolarW,
+                        panelTiltDegrees = clampedTiltDeg,
+                        isEdited = true
+                    )
+                } else base
+            }
+            val prevOv = updatedStore.overrides[matchKey]
+            val nextOv = (prevOv ?: NodeOverride.fromNode(
+                targetKey = matchKey,
+                node = node,
+                overrideLocation = false,
+                overrideTelemetry = false,
+                overrideName = false
+            )).copy(
+                antennaHeightFeet = clampedMastFt,
+                txPowerDbm = clampedTxDbm,
+                antennaGainDbi = clampedGainDbi,
+                cableLossDb = clampedLossDb,
+                hwModel = normalizedHw ?: prevOv?.hwModel ?: node.hwModel,
+                batteryChemistry = normalizedChem,
+                batteryNominalVoltage = clampedVolt,
+                batteryCapacityMah = clampedMah,
+                avgCurrentDrawMa = clampedDrawMa,
+                solarPanelWatts = clampedSolarW,
+                panelTiltDegrees = clampedTiltDeg
+            )
+            updatedStore = updatedStore.copy(
+                overrides = updatedStore.overrides.toMutableMap().apply {
+                    this[matchKey] = nextOv
+                }
+            )
+        }
+        customStoreData = updatedStore
+        persistCustomStoreAsync(updatedStore)
+        val prevPersist = activePersistenceJob
+        activePersistenceJob = viewModelScope.launch {
+            prevPersist?.join()
+            nodeRepository.updateNodeRfConfig(
+                nodeId = matchKey,
+                antennaHeightFeet = clampedMastFt,
+                txPowerDbm = clampedTxDbm,
+                antennaGainDbi = clampedGainDbi,
+                cableLossDb = clampedLossDb,
+                hwModel = normalizedHw ?: node.hwModel,
+                batteryChemistry = normalizedChem,
+                batteryNominalVoltage = clampedVolt,
+                batteryCapacityMah = clampedMah,
+                avgCurrentDrawMa = clampedDrawMa,
+                solarPanelWatts = clampedSolarW,
+                panelTiltDegrees = clampedTiltDeg
+            )
+        }
+        val keepInspector = _uiState.value.selectedNode?.let {
+            it.stableKey == node.stableKey || it.stableKey == matchKey
+        } == true
+        recomputeMergedNodesAfterEdit(focusKey = matchKey, keepInspectorOpen = keepInspector)
     }
 
     fun buildNodeDbBackupJson(): String {
@@ -1323,7 +2921,9 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     private fun persistCustomStoreAsync(data: CustomNodeStoreData) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val prevJob = activeCustomStoreJob
+        activeCustomStoreJob = viewModelScope.launch(Dispatchers.IO) {
+            prevJob?.join()
             runCatching { CustomNodeStore.saveToFile(customStoreFile, data) }
         }
     }
@@ -1378,6 +2978,7 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun onMapNodeClick(node: MeshNode) {
+        _spiderfiedState.value = null
         if (_uiState.value.isLosMode) {
             if (!node.hasValidGps) return
             val endpoint = LosEndpoint(
@@ -2378,6 +3979,8 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun clearLoadedJson(clearManualNodesToo: Boolean = false) {
+        _spiderfiedState.value = null
+        datasetMutationEpoch++
         coordinator.cancelJobsWithPrefix("mesh_")
         losFetchJob?.cancel()
         sightlineSolveJob?.cancel()
@@ -2423,19 +4026,51 @@ class NodeMapViewModel @JvmOverloads constructor(
                 savedCameraZoom = state.savedCameraZoom,
                 savedCameraBearingDeg = state.savedCameraBearingDeg,
                 overlayContinuityMode = state.overlayContinuityMode,
-                fadeMarginPreset = state.fadeMarginPreset
+                fadeMarginPreset = state.fadeMarginPreset,
+                isChUtilHeatmapEnabled = state.isChUtilHeatmapEnabled,
+                chUtilHeatmapMetric = state.chUtilHeatmapMetric,
+                chUtilHeatmapTimeMode = state.chUtilHeatmapTimeMode,
+                chUtilPeak1hByNodeNum = state.chUtilPeak1hByNodeNum,
+                isNeighborLinksEnabled = state.isNeighborLinksEnabled
             )
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                if (cacheJsonFile.exists()) cacheJsonFile.delete()
-                if (cacheMetaFile.exists()) cacheMetaFile.delete()
-                CustomNodeStore.saveToFile(customStoreFile, customStoreData)
+        val prevPersist = activePersistenceJob
+        val prevCustomStore = activeCustomStoreJob
+        activePersistenceJob = viewModelScope.launch(Dispatchers.IO) {
+            prevPersist?.join()
+            prevCustomStore?.join()
+            if (clearManualNodesToo) {
+                runCatching {
+                    if (cacheJsonFile.exists()) cacheJsonFile.delete()
+                    if (cacheMetaFile.exists()) cacheMetaFile.delete()
+                    if (customStoreFile.exists()) customStoreFile.delete()
+                }
+                nodeRepository.clearAllNodes()
+            } else {
+                nodeRepository.clearNonVirtualNodes()
+                runCatching {
+                    if (cacheJsonFile.exists()) cacheJsonFile.delete()
+                    if (cacheMetaFile.exists()) cacheMetaFile.delete()
+                    CustomNodeStore.saveToFile(customStoreFile, customStoreData)
+                }
             }
         }
     }
 
+    /**
+     * Explicit user-confirmed full local SQLite wipe ("Clear Local Database" -> "Delete All Nodes").
+     */
+    fun clearLocalDatabase() {
+        clearLoadedJson(clearManualNodesToo = true)
+    }
+
+    override fun onCleared() {
+        tracerouteCooldownJob?.cancel()
+        super.onCleared()
+    }
+
     companion object {
+        const val TRACEROUTE_COOLDOWN_SECONDS = 30
         private const val CACHED_JSON_FILE = "cached_nodedb.json"
         private const val CACHED_META_FILE = "cached_nodedb_meta.json"
         private const val CUSTOM_NODES_FILE = "custom_nodes_store.json"

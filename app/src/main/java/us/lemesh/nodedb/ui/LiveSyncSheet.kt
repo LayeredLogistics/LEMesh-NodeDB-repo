@@ -26,9 +26,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -64,20 +67,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import us.lemesh.nodedb.R
+import us.lemesh.nodedb.data.BleAlertPreferences
 import us.lemesh.nodedb.data.BleSyncUiState
+import us.lemesh.nodedb.data.FavoriteWatchdogConfig
 import us.lemesh.nodedb.data.LiveSyncConfig
 import us.lemesh.nodedb.data.LiveSyncStatus
 import us.lemesh.nodedb.data.LiveSyncTransport
 import us.lemesh.nodedb.data.LiveSyncUiState
 import us.lemesh.nodedb.data.MeshNode
+import us.lemesh.nodedb.data.PersistentNotificationConfig
+import us.lemesh.nodedb.data.SurveyTrailState
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import us.lemesh.nodedb.ui.theme.TacticalCanvas
 import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
 import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
 import us.lemesh.nodedb.ui.theme.TextMuted
 import us.lemesh.nodedb.ui.theme.TextPrimary
@@ -109,16 +116,17 @@ fun LiveSyncToolbarBadge(
         LiveSyncStatus.OFFLINE -> stringResource(R.string.live_sync_status_offline)
     }
 
+    val palette = LocalTacticalPalette.current
     Surface(
         color = if (status == LiveSyncStatus.OFFLINE) {
-            TacticalSurfaceElevated.copy(alpha = 0.94f)
+            palette.level3FloatingHud
         } else {
             accent.copy(alpha = 0.18f)
         },
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(
-            width = 1.dp,
-            color = if (status == LiveSyncStatus.OFFLINE) TacticalOutline else accent.copy(alpha = 0.75f)
+            width = if (status == LiveSyncStatus.OFFLINE) palette.hudBorderWidth else 1.dp,
+            color = if (status == LiveSyncStatus.OFFLINE) palette.hudBorder else accent.copy(alpha = 0.75f)
         ),
         modifier = modifier
             .minimumInteractiveComponentSize()
@@ -146,9 +154,9 @@ fun LiveSyncToolbarBadge(
             Text(
                 text = label,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (status == LiveSyncStatus.OFFLINE) TextPrimary else accent,
+                color = if (status == LiveSyncStatus.OFFLINE) palette.textPrimary else accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -174,14 +182,25 @@ fun LiveSyncBottomSheet(
     bleState: BleSyncUiState = BleSyncUiState(),
     bleActions: BleSyncActions = BleSyncActions(),
     myRadioNode: MeshNode? = null,
+    notificationConfig: PersistentNotificationConfig = PersistentNotificationConfig(),
+    notificationActions: NotificationSettingsActions = NotificationSettingsActions(),
+    surveyTrailState: SurveyTrailState = SurveyTrailState(),
+    bleAlertPrefs: BleAlertPreferences = BleAlertPreferences(),
+    bleAlertActions: BleAlertSettingsActions = BleAlertSettingsActions(),
+    favoriteWatchdogConfig: FavoriteWatchdogConfig = FavoriteWatchdogConfig(),
+    favoriteWatchdogActions: FavoriteWatchdogActions = FavoriteWatchdogActions(),
+    persistedNodeCount: Int = 0,
+    onClearLocalDatabase: () -> Unit = {},
     initialTab: SyncSheetTab = if (uiState.status != LiveSyncStatus.OFFLINE && !bleState.isActiveOrConnected) {
         if (uiState.config.transport == LiveSyncTransport.LOCAL_JSON) SyncSheetTab.LOCAL_JSON else SyncSheetTab.MQTT
     } else {
         SyncSheetTab.BLUETOOTH
     }
 ) {
+    val palette = LocalTacticalPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    var showClearDatabaseDialog by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(initialTab) }
     var transport by remember(uiState.config) { mutableStateOf(uiState.config.transport) }
     var mqttHost by remember(uiState.config) { mutableStateOf(uiState.config.mqttHost) }
@@ -215,8 +234,8 @@ fun LiveSyncBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TacticalSurface,
-        contentColor = TextPrimary
+        containerColor = palette.level0Backdrop,
+        contentColor = palette.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -309,14 +328,21 @@ fun LiveSyncBottomSheet(
                     bleState = bleState,
                     myRadioNode = myRadioNode,
                     actions = bleActions,
-                    onCenterDone = onDismiss
+                    onCenterDone = onDismiss,
+                    notificationConfig = notificationConfig,
+                    notificationActions = notificationActions,
+                    surveyTrailState = surveyTrailState,
+                    bleAlertPrefs = bleAlertPrefs,
+                    bleAlertActions = bleAlertActions,
+                    favoriteWatchdogConfig = favoriteWatchdogConfig,
+                    favoriteWatchdogActions = favoriteWatchdogActions
                 )
             } else {
                 // Status summary & one-tap connect toggle for MQTT / Local JSON
                 Surface(
-                    color = TacticalSurfaceElevated,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, statusAccent.copy(alpha = 0.65f)),
+                    color = palette.level1CardSurface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(palette.cardBorderWidth, statusAccent.copy(alpha = 0.65f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -351,16 +377,16 @@ fun LiveSyncBottomSheet(
                             Text(
                                 text = uiState.config.toRedactedEndpointSummary(),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 10.sp,
-                                color = TextSecondary,
+                                fontSize = 11.sp,
+                                color = palette.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${uiState.packetsReceived} packets • ${uiState.nodesUpdatedCount} node updates",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 10.sp,
-                                color = TextMuted
+                                fontSize = 11.sp,
+                                color = palette.textMuted
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -602,6 +628,107 @@ fun LiveSyncBottomSheet(
                     }
                 }
             }
+
+            Surface(
+                color = palette.level1CardSurface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(palette.cardBorderWidth, AlertErrorRed.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.local_db_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = stringResource(R.string.local_db_section_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    OutlinedButton(
+                        onClick = { showClearDatabaseDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.75f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertErrorRed),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("clear_local_database_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteForever,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.clear_local_db_button, persistedNodeCount),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    if (showClearDatabaseDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDatabaseDialog = false },
+            containerColor = palette.level3FloatingHud,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
+            title = {
+                Text(
+                    text = stringResource(R.string.clear_local_db_dialog_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.clear_local_db_dialog_message),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearDatabaseDialog = false
+                        onClearLocalDatabase()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AlertErrorRed,
+                        contentColor = TacticalCanvas
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("clear_local_db_confirm")
+                ) {
+                    Text(
+                        text = stringResource(R.string.clear_local_db_confirm),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showClearDatabaseDialog = false },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("clear_local_db_cancel")
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        color = TextSecondary
+                    )
+                }
+            },
+            modifier = Modifier.testTag("clear_local_db_dialog")
+        )
     }
 }

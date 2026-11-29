@@ -54,17 +54,13 @@ import us.lemesh.nodedb.data.OfflineDemUiState
 import us.lemesh.nodedb.ui.state.MapViewportState
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
 import us.lemesh.nodedb.ui.theme.TacticalSurfaceBright
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 
 @Composable
 internal fun OfflineMapsDialog(
@@ -82,12 +78,13 @@ internal fun OfflineMapsDialog(
     if (!visible) return
 
     val activeDownload = uiState.activeDownload
+    val palette = LocalTacticalPalette.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = TacticalSurface,
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
+        containerColor = palette.level3FloatingHud,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
         modifier = Modifier.widthIn(max = 560.dp),
         title = {
             Row(
@@ -110,7 +107,7 @@ internal fun OfflineMapsDialog(
                         text = stringResource(R.string.offline_maps_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -132,7 +129,7 @@ internal fun OfflineMapsDialog(
                         text = if (uiState.isOfflineOnlyMode) "OFFLINE-ONLY" else "ONLINE",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         color = if (uiState.isOfflineOnlyMode) NodeSelfAmber else NodeDirectGreen,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -150,16 +147,16 @@ internal fun OfflineMapsDialog(
                 Text(
                     text = stringResource(R.string.offline_maps_subtitle),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
 
                 // Offline-Only DEM Mode Toggle
                 Surface(
-                    color = TacticalSurfaceElevated,
+                    color = palette.level1CardSurface,
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(
-                        1.dp,
-                        if (uiState.isOfflineOnlyMode) NodeSelfAmber.copy(alpha = 0.65f) else TacticalOutline
+                        palette.cardBorderWidth,
+                        if (uiState.isOfflineOnlyMode) NodeSelfAmber.copy(alpha = 0.65f) else palette.cardBorder
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -180,12 +177,12 @@ internal fun OfflineMapsDialog(
                                 text = stringResource(R.string.offline_only_mode_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
+                                color = palette.textPrimary
                             )
                             Text(
                                 text = stringResource(R.string.offline_only_mode_desc),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = palette.textSecondary
                             )
                         }
                         Switch(
@@ -194,7 +191,7 @@ internal fun OfflineMapsDialog(
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = TacticalCanvas,
                                 checkedTrackColor = NodeSelfAmber,
-                                uncheckedThumbColor = TextSecondary,
+                                uncheckedThumbColor = palette.textSecondary,
                                 uncheckedTrackColor = TacticalSurfaceBright
                             ),
                             modifier = Modifier
@@ -206,9 +203,9 @@ internal fun OfflineMapsDialog(
 
                 // Cache Statistics & Clear Action
                 Surface(
-                    color = TacticalCanvas,
+                    color = palette.level2MetricWell,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, TacticalOutline),
+                    border = BorderStroke(1.dp, palette.wellBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -219,10 +216,13 @@ internal fun OfflineMapsDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = stringResource(
-                                R.string.offline_cache_summary,
-                                uiState.cacheSizeMb,
-                                uiState.cachedTileCount
+                            text = formatMetricAnnotatedString(
+                                text = stringResource(
+                                    R.string.offline_cache_summary,
+                                    uiState.cacheSizeMb,
+                                    uiState.cachedTileCount
+                                ),
+                                unitColor = palette.textUnitSuffix
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 11.sp,
@@ -239,11 +239,11 @@ internal fun OfflineMapsDialog(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (uiState.cachedTileCount > 0) AlertErrorRed.copy(alpha = 0.65f) else TacticalOutline
+                                if (uiState.cachedTileCount > 0) AlertErrorRed.copy(alpha = 0.65f) else palette.cardBorder
                             ),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = AlertErrorRed,
-                                disabledContentColor = TextMuted
+                                disabledContentColor = palette.textMuted
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -266,9 +266,9 @@ internal fun OfflineMapsDialog(
                 // Active Download Progress
                 if (activeDownload != null) {
                     Surface(
-                        color = TacticalSurfaceElevated,
+                        color = palette.level1CardSurface,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.7f)),
+                        border = BorderStroke(palette.cardBorderWidth, NodeDirectGreen.copy(alpha = 0.7f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("offline_download_progress_card")
@@ -286,7 +286,7 @@ internal fun OfflineMapsDialog(
                                     text = activeDownload.packTitle,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = TextPrimary,
+                                    color = palette.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -322,7 +322,7 @@ internal fun OfflineMapsDialog(
                                         "Caching AWS Terrarium elevation tiles…"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (activeDownload.failedTiles > 0) AlertErrorRed else TextSecondary
+                                    color = if (activeDownload.failedTiles > 0) AlertErrorRed else palette.textSecondary
                                 )
                                 OutlinedButton(
                                     onClick = onCancelDownload,
@@ -357,7 +357,7 @@ internal fun OfflineMapsDialog(
                         Text(
                             text = err,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
                 }
@@ -374,7 +374,7 @@ internal fun OfflineMapsDialog(
                         Text(
                             text = status,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
                 }
@@ -455,10 +455,11 @@ private fun OfflinePackCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.CloudDownload,
     onDownload: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     Surface(
-        color = TacticalSurfaceElevated,
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, TacticalOutline),
+        border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -478,13 +479,16 @@ private fun OfflinePackCard(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
-                    text = subtitle,
+                    text = formatMetricAnnotatedString(
+                        text = subtitle,
+                        unitColor = palette.textUnitSuffix
+                    ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    color = TextSecondary
+                    fontSize = 11.sp,
+                    color = palette.textSecondary
                 )
             }
             Button(
@@ -496,7 +500,7 @@ private fun OfflinePackCard(
                     containerColor = NodeDirectGreen,
                     contentColor = TacticalCanvas,
                     disabledContainerColor = TacticalSurfaceBright,
-                    disabledContentColor = TextMuted
+                    disabledContentColor = palette.textMuted
                 ),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()

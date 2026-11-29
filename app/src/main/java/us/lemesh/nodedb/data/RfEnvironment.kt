@@ -44,15 +44,26 @@ enum class FadeMarginPreset(
  * Mesh Map (LoS & Aggregate Coverage), Viewshed Planner, and Bridge Finder.
  */
 class RfEnvironmentStateHolder(
-    initialPreset: FadeMarginPreset = FadeMarginPreset.WINTER_CLEAR
+    initialPreset: FadeMarginPreset = FadeMarginPreset.WINTER_CLEAR,
+    initialRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT
 ) {
     private val _fadeMarginPreset = MutableStateFlow(initialPreset)
     val fadeMarginPreset: StateFlow<FadeMarginPreset> = _fadeMarginPreset.asStateFlow()
 
+    private val _connectedRadioRfProfile = MutableStateFlow(initialRfProfile)
+    val connectedRadioRfProfile: StateFlow<ConnectedRadioRfProfile> = _connectedRadioRfProfile.asStateFlow()
+
     val currentFadeMarginDb: Double
         get() = _fadeMarginPreset.value.fadeMarginDb
 
+    val currentRfProfile: ConnectedRadioRfProfile
+        get() = _connectedRadioRfProfile.value
+
     fun setFadeMarginPreset(preset: FadeMarginPreset) {
         _fadeMarginPreset.value = preset
+    }
+
+    fun updateConnectedRadioRfProfile(profile: ConnectedRadioRfProfile) {
+        _connectedRadioRfProfile.value = profile
     }
 }

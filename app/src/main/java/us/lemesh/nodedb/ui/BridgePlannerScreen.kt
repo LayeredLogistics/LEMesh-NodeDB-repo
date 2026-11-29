@@ -59,12 +59,16 @@ import us.lemesh.nodedb.data.FadeMarginPreset
 import us.lemesh.nodedb.data.MapExportEngine
 import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
+import us.lemesh.nodedb.data.OutreachContactConfig
 import us.lemesh.nodedb.data.RelayBridgeEngine
+import us.lemesh.nodedb.data.RelayCandidate
 import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.ui.state.WorkspaceMode
+import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
@@ -75,6 +79,8 @@ import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
 import us.lemesh.nodedb.ui.theme.TextMuted
 import us.lemesh.nodedb.ui.theme.TextPrimary
 import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
+import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -85,9 +91,10 @@ fun BridgePlannerScreen(
     baseLayer: MapBaseLayer,
     onSelectBaseLayer: (MapBaseLayer) -> Unit,
     @Suppress("UNUSED_PARAMETER") onToggleTopBarExpanded: () -> Unit,
-    onSetPlacementMode: (BridgePlacementMode) -> Unit,
-    onSetPlacementTarget: (BridgePlacementTarget) -> Unit,
+    onTogglePlacementMode: (PinPlacementMode) -> Unit = {},
+    onDisarmPlacementMode: () -> Unit = {},
     onMapTap: (Double, Double) -> Unit,
+    onPlacePinFromNodeTap: (MeshNode) -> Unit = {},
     onTxDragEnd: (Double, Double) -> Unit,
     onRxDragEnd: (Double, Double) -> Unit,
     onSelectTxNode: (MeshNode) -> Unit,
@@ -119,7 +126,14 @@ fun BridgePlannerScreen(
     modifier: Modifier = Modifier,
     onSelectProfileMode: (BridgeProfileMode) -> Unit = {},
     onScrubProfileSample: (BridgeProfileSample?) -> Unit = {},
-    onRetryLiveProfile: () -> Unit = {}
+    onRetryLiveProfile: () -> Unit = {},
+    onToggleTxConfigLock: (() -> Unit)? = null,
+    onToggleRxConfigLock: (() -> Unit)? = null,
+    onToggleFixSelection: (String) -> Unit = {},
+    onApplySingleFix: (String) -> Unit = {},
+    onApplySelectedFixes: () -> Unit = {},
+    outreachContactConfig: OutreachContactConfig = OutreachContactConfig(),
+    onSaveCandidateAsNode: ((RelayCandidate) -> Unit)? = null
 ) {
     val plottedNodes = remember(existingNodes) {
         existingNodes.filter { it.hasValidGps }.sortedBy { it.displayLongName.lowercase() }
@@ -127,13 +141,11 @@ fun BridgePlannerScreen(
     var controlsExpanded by rememberSaveable { mutableStateOf(false) }
     var showMapToolsSheet by remember { mutableStateOf(false) }
     var inspectedMapNode by remember { mutableStateOf<MeshNode?>(null) }
-    var dropCenterRequestId by remember { mutableLongStateOf(0L) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var showBridgeExportSheet by rememberSaveable { mutableStateOf(false) }
     var activeMapView by remember { mutableStateOf<MapView?>(null) }
 
-    val activeTarget = uiState.effectivePlacementTarget
-    val isTxTarget = activeTarget == BridgePlacementTarget.TX
-    val placementChoice = uiState.placementMode.toRfChoice()
+    val isPlacementArmed = uiState.placementMode != PinPlacementMode.NONE
 
     val obstructions = remember(uiState.currentResult, uiState.selectedCandidateIndex, uiState.liveDirectHop) {
         val solved = uiState.currentResult
@@ -142,9 +154,6 @@ fun BridgePlannerScreen(
         } else {
             RelayBridgeEngine.buildDirectObstructionList(uiState.liveDirectHop)
         }
-    }
-    val obstructionBadgeCount = remember(obstructions) {
-        obstructions.count { it.point.status != ViewshedPointStatus.CLEAR }
     }
     val selectedObstruction = remember(obstructions, uiState.selectedObstructionId) {
         obstructions.firstOrNull { it.id == uiState.selectedObstructionId }
@@ -170,26 +179,58 @@ fun BridgePlannerScreen(
             bridgeRxLat = uiState.rxLat,
             bridgeRxLon = uiState.rxLon,
             bridgeRadiusKm = uiState.radiusKm,
-            bridgeIsTxTarget = isTxTarget,
             bridgeResult = uiState.currentResult,
             bridgeSelectedCandidateIndex = uiState.selectedCandidateIndex,
+            bridgePreviewCandidateIndex = uiState.previewCandidateIndex,
             bridgeObstructions = obstructions,
             bridgeSelectedObstructionId = uiState.selectedObstructionId,
             bridgeObstructionFocusNonce = uiState.obstructionFocusNonce,
             bridgeLiveDirectHop = uiState.liveDirectHop,
             bridgeScrubbedProfileSample = uiState.scrubbedProfileSample,
-            dropCenterRequestId = dropCenterRequestId,
+            isTxLocked = uiState.txConfigLocked,
+            isRxLocked = uiState.rxConfigLocked,
+            isRfPlacementArmed = isPlacementArmed,
             onMapCoordinateTap = onMapTap,
-            onDropAtMapCenter = onMapTap,
+            onMapOrNodeTapped = { lat, lon, tappedNode ->
+                if (isPlacementArmed) {
+                    val gpsNode = tappedNode?.takeIf { it.hasValidGps }
+                    if (gpsNode != null) {
+                        onPlacePinFromNodeTap(gpsNode)
+                    } else {
+                        onMapTap(lat, lon)
+                    }
+                } else if (tappedNode != null) {
+                    inspectedMapNode = tappedNode
+                }
+            },
             onTxDragEnd = onTxDragEnd,
             onRxDragEnd = onRxDragEnd,
             onEndpointPinTap = { endpoint ->
-                onSetPlacementTarget(
-                    if (endpoint == RfPinEndpoint.TX) BridgePlacementTarget.TX else BridgePlacementTarget.RX
-                )
+                if (isPlacementArmed) {
+                    val target = when (endpoint) {
+                        RfPinEndpoint.TX -> uiState.txLat?.let { lat ->
+                            uiState.txLon?.let { lon -> Triple(lat, lon, uiState.txNode) }
+                        }
+                        RfPinEndpoint.RX -> uiState.rxLat?.let { lat ->
+                            uiState.rxLon?.let { lon -> Triple(lat, lon, uiState.rxNode) }
+                        }
+                    }
+                    if (target != null) {
+                        val gpsNode = target.third?.takeIf { it.hasValidGps }
+                        if (gpsNode != null) {
+                            onPlacePinFromNodeTap(gpsNode)
+                        } else {
+                            onMapTap(target.first, target.second)
+                        }
+                    }
+                }
             },
             onRfNodeTap = { tappedNode ->
-                inspectedMapNode = tappedNode
+                if (isPlacementArmed) {
+                    onPlacePinFromNodeTap(tappedNode)
+                } else {
+                    inspectedMapNode = tappedNode
+                }
             },
             onCandidatePinTap = onSelectCandidate,
             onObstructionPinTap = { obsId ->
@@ -221,18 +262,28 @@ fun BridgePlannerScreen(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    RfQuickPlacementStrip(
-                        placementChoice = placementChoice,
-                        isTxTarget = isTxTarget,
-                        hasSwappableEndpoints = uiState.hasTxSet || uiState.hasRxSet,
+                    PinPlacementControlCluster(
+                        placementMode = uiState.placementMode,
+                        hasTxSet = uiState.hasTxSet,
+                        hasRxSet = uiState.hasRxSet,
                         testTagPrefix = "bridge",
-                        onSelectMode = { onSetPlacementMode(it.toBridgeMode()) },
-                        onDropAtCenter = { dropCenterRequestId++ },
-                        onSwapTxRx = onSwapTxRx
+                        txSiteConfig = uiState.txSiteConfig,
+                        rxSiteConfig = uiState.rxSiteConfig,
+                        isTxLocked = uiState.txConfigLocked,
+                        isRxLocked = uiState.rxConfigLocked,
+                        onTogglePlaceTx = { onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
+                        onTogglePlaceRx = { onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
+                        onSwapTxRx = onSwapTxRx,
+                        onClearPins = onResetAll
                     )
                     BridgeStatusLine(uiState = uiState)
                 }
             }
+
+            ArmedPlacementPromptBanner(
+                placementMode = uiState.placementMode,
+                onCancel = onDisarmPlacementMode
+            )
 
             AnimatedVisibility(visible = uiState.errorMessage != null) {
                 RfFloatingErrorBanner(
@@ -279,27 +330,29 @@ fun BridgePlannerScreen(
                 )
             }
 
+            val palette = LocalTacticalPalette.current
             Surface(
-                color = TacticalSurface.copy(alpha = 0.96f),
+                color = palette.level3FloatingHud,
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, TacticalOutline, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .border(palette.hudBorderWidth, palette.hudBorder, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    BridgeDrawerHeader(
+                    BridgeFinderHeaderCard(
                         uiState = uiState,
                         controlsExpanded = controlsExpanded,
-                        onCalculateBridge = onCalculateBridge,
-                        onOpenProfile = {
-                            onSelectDrawerTab(BridgeDrawerTab.OBSTRUCTIONS)
+                        onCalculateBridge = {
                             controlsExpanded = true
+                            onCalculateBridge()
                         },
-                        onToggleExpanded = { controlsExpanded = !controlsExpanded }
+                        onOpenExport = { showBridgeExportSheet = true },
+                        onToggleExpanded = { controlsExpanded = !controlsExpanded },
+                        showExpandToggle = true
                     )
 
                     AnimatedVisibility(visible = controlsExpanded) {
@@ -309,17 +362,19 @@ fun BridgePlannerScreen(
                                 .padding(top = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            BridgeDrawerTabBar(
+                            BridgeViewSwitcher(
                                 activeTab = uiState.activeDrawerTab,
-                                obstructionCount = obstructionBadgeCount,
+                                directVerdict = resolveDirectVerdict(uiState),
+                                candidateCount = uiState.currentResult?.topCandidates?.size ?: 0,
                                 onSelectTab = onSelectDrawerTab
                             )
 
+                            var draggingSliders by remember { mutableStateOf(emptySet<String>()) }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 400.dp)
-                                    .verticalScroll(rememberScrollState()),
+                                    .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty()),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 when (uiState.activeDrawerTab) {
@@ -345,14 +400,35 @@ fun BridgePlannerScreen(
                                             onRelaySensitivityChange = onRelaySensitivityChange,
                                             onOpacityChange = onOpacityChange,
                                             onCalculateBridge = onCalculateBridge,
-                                            onDismissError = onDismissError
+                                            onDismissError = onDismissError,
+                                            onToggleTxConfigLock = onToggleTxConfigLock,
+                                            onToggleRxConfigLock = onToggleRxConfigLock,
+                                            onSliderDragChange = { key, isDragging ->
+                                                draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+                                            }
                                         )
                                         if (uiState.currentResult != null) {
                                             BridgeScorecardSection(
                                                 result = uiState.currentResult,
                                                 selectedCandidateIndex = uiState.selectedCandidateIndex,
                                                 onSelectCandidate = onSelectCandidate,
-                                                isViewshedStale = uiState.isViewshedStale
+                                                isViewshedStale = uiState.isViewshedStale,
+                                                onFocusCandidate = { idx, cand ->
+                                                    onSelectCandidate(idx)
+                                                    activeMapView?.controller?.animateTo(
+                                                        GeoPoint(cand.latitude, cand.longitude),
+                                                        13.5,
+                                                        450L
+                                                    )
+                                                },
+                                                onSaveCandidateAsNode = onSaveCandidateAsNode,
+                                                txConfigLocked = uiState.txConfigLocked,
+                                                rxConfigLocked = uiState.rxConfigLocked,
+                                                suggestedFixes = uiState.suggestedFixes,
+                                                selectedFixIds = uiState.selectedFixIds,
+                                                onToggleFixSelection = onToggleFixSelection,
+                                                onApplySingleFix = onApplySingleFix,
+                                                onApplySelectedFixes = onApplySelectedFixes
                                             )
                                         } else {
                                             BridgeEmptyPrompt()
@@ -393,7 +469,10 @@ fun BridgePlannerScreen(
                                                 relaySensitivityDbm = uiState.relaySensitivityDbm,
                                                 onRelayPowerChange = onRelayPowerChange,
                                                 onRelayAntennaGainChange = onRelayAntennaGainChange,
-                                                onRelaySensitivityChange = onRelaySensitivityChange
+                                                onRelaySensitivityChange = onRelaySensitivityChange,
+                                                onSliderDragChange = { key, isDragging ->
+                                                    draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+                                                }
                                             )
                                         } else {
                                             BridgeObstructionsEmptyPrompt(
@@ -473,148 +552,42 @@ fun BridgePlannerScreen(
         },
         onDismiss = { showExportDialog = false }
     )
-}
 
-@Composable
-internal fun BridgeDrawerHeader(
-    uiState: BridgeUiState,
-    controlsExpanded: Boolean,
-    onCalculateBridge: () -> Unit,
-    onOpenProfile: () -> Unit,
-    onToggleExpanded: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "TX–RX Bridge Solver",
-                style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary
-            )
-            val topCand = uiState.currentResult?.topCandidates?.firstOrNull()
-            val liveDirect = uiState.liveDirectHop
-            Text(
-                text = when {
-                    topCand != null -> String.format(
-                        Locale.US,
-                        "#1 %+.1f dB margin • %.1f km² overlap",
-                        topCand.worstLinkMarginDb,
-                        uiState.currentResult.mutualOverlapAreaKm2
-                    )
-                    !uiState.areBothEndpointsSet -> "Place both TX and RX pins on the map to solve"
-                    liveDirect != null -> String.format(
-                        Locale.US,
-                        "Direct %s (%+.1f m) • TX %dm / RX %dm",
-                        when (liveDirect.status) {
-                            ViewshedPointStatus.OBSTRUCTED -> "Blocked"
-                            ViewshedPointStatus.GRAZING -> "Grazing"
-                            ViewshedPointStatus.CLEAR -> "Clear"
-                        },
-                        liveDirect.worstClearanceMeters,
-                        uiState.txAntennaHeightMeters.toInt(),
-                        uiState.rxAntennaHeightMeters.toInt()
-                    )
-                    else ->
-                        "TX ${uiState.txAntennaHeightMeters.toInt()}m • RX ${uiState.rxAntennaHeightMeters.toInt()}m • Relay ${uiState.relayAntennaHeightMeters.toInt()}m"
-                },
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
-                color = when {
-                    topCand != null -> NodeDirectGreen
-                    !uiState.areBothEndpointsSet -> NodeSelfAmber
-                    liveDirect?.status == ViewshedPointStatus.OBSTRUCTED -> AlertErrorRed
-                    liveDirect?.status == ViewshedPointStatus.GRAZING -> NodeSelfAmber
-                    liveDirect?.status == ViewshedPointStatus.CLEAR -> NodeDirectGreen
-                    else -> TextSecondary
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (uiState.areBothEndpointsSet &&
-                (uiState.liveDirectHop != null || uiState.currentResult != null || uiState.isLiveProfileLoading)
-            ) {
-                OutlinedButton(
-                    onClick = onOpenProfile,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.65f)),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("bridge_open_profile_button")
-                ) {
-                    Text(
-                        text = stringResource(R.string.bridge_tab_obstructions),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NodeMultiHopSky
-                    )
-                }
-            }
-            Button(
-                onClick = onCalculateBridge,
-                enabled = uiState.areBothEndpointsSet && !uiState.isCalculating,
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = NodeDirectGreen,
-                    contentColor = TacticalCanvas
-                ),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("compact_find_bridge_button")
-            ) {
-                Text(
-                    text = "Solve",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            IconButton(
-                onClick = onToggleExpanded,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("bridge_drawer_toggle")
-            ) {
-                Icon(
-                    imageVector = if (controlsExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                    contentDescription = "Toggle bridge planner controls",
-                    tint = TextSecondary
-                )
-            }
-        }
+    if (showBridgeExportSheet) {
+        BridgeExportSheet(
+            bridgeState = uiState,
+            contactConfig = outreachContactConfig,
+            onDismiss = { showBridgeExportSheet = false }
+        )
     }
 }
 
 @Composable
 internal fun BridgeStatusLine(uiState: BridgeUiState) {
-    val activeTarget = uiState.effectivePlacementTarget
     val distKm = uiState.directDistanceKm
     val bearingDeg = uiState.directBearingDeg
     val statusText = if (distKm != null && bearingDeg != null) {
-        val modeNote = if (uiState.placementMode == BridgePlacementMode.AUTO) {
-            "Auto next: ${if (activeTarget == BridgePlacementTarget.TX) "TX" else "RX"}"
-        } else {
-            "Placing ${activeTarget.label}"
+        val modeSuffix = when (uiState.placementMode) {
+            PinPlacementMode.PLACE_TX -> " • Tap map or node for TX"
+            PinPlacementMode.PLACE_RX -> " • Tap map or node for RX"
+            PinPlacementMode.NONE -> ""
         }
         String.format(
             Locale.US,
-            "TX ↔ RX: %.2f km (%s) • %s",
+            "TX ↔ RX: %.2f km (%s)%s",
             distKm,
             MeshGeoUtils.formatCardinalDirection(bearingDeg),
-            modeNote
+            modeSuffix
         )
     } else {
-        val txBadge = if (uiState.hasTxSet) "TX Set" else "TX Unset"
-        val rxBadge = if (uiState.hasRxSet) "RX Set" else "RX Unset"
-        "$txBadge • $rxBadge • Tap map or Drop ${if (activeTarget == BridgePlacementTarget.TX) "TX" else "RX"}"
+        val txBadge = if (uiState.hasTxSet) "TX: ${uiState.txLabel}" else "TX Unset"
+        val rxBadge = if (uiState.hasRxSet) "RX: ${uiState.rxLabel}" else "RX Unset"
+        val actionHint = when (uiState.placementMode) {
+            PinPlacementMode.PLACE_TX -> "Tap map or node for TX"
+            PinPlacementMode.PLACE_RX -> "Tap map or node for RX"
+            PinPlacementMode.NONE -> "Tap Place TX or Place RX"
+        }
+        "$txBadge • $rxBadge • $actionHint"
     }
 
     Text(
@@ -650,9 +623,18 @@ internal fun BridgeControlsContent(
     onOpacityChange: (Float) -> Unit,
     onCalculateBridge: () -> Unit,
     onDismissError: () -> Unit,
-    onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null
+    onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null,
+    onToggleTxConfigLock: (() -> Unit)? = null,
+    onToggleRxConfigLock: (() -> Unit)? = null,
+    onToggleTxFollowMe: (() -> Unit)? = null,
+    onToggleRxFollowMe: (() -> Unit)? = null,
+    onToggleRibbonPreview: (() -> Unit)? = null,
+    onPlaceTxClick: (() -> Unit)? = null,
+    onPlaceRxClick: (() -> Unit)? = null,
+    onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> },
+    connectedRfProfile: us.lemesh.nodedb.data.ConnectedRadioRfProfile = us.lemesh.nodedb.data.ConnectedRadioRfProfile.DEFAULT
 ) {
-    RfEndpointCard(
+    SiteRadioAndMastCard(
         role = "TX",
         label = uiState.txLabel,
         lat = uiState.txLat,
@@ -660,25 +642,30 @@ internal fun BridgeControlsContent(
         groundElevationMeters = uiState.txGroundElevationMeters,
         isElevLoading = uiState.isTxElevLoading,
         accentColor = NodeSelfAmber,
+        mastHeightMeters = uiState.txAntennaHeightMeters,
+        powerDbm = uiState.txPowerDbm,
+        antennaGainDbi = uiState.txAntennaGainDbi,
+        sensitivityDbm = uiState.txSensitivityDbm,
         plottedNodes = plottedNodes,
+        tagPrefix = "bridge_tx",
         pickNodeTestTag = "bridge_pick_tx_node",
         onSelectNode = onSelectTxNode,
-        extraContent = {
-            BridgeEndpointRadioAccordion(
-                roleLabel = "TX",
-                accentColor = NodeSelfAmber,
-                powerDbm = uiState.txPowerDbm,
-                antennaGainDbi = uiState.txAntennaGainDbi,
-                sensitivityDbm = uiState.txSensitivityDbm,
-                tagPrefix = "bridge_tx",
-                onPowerChange = onTxPowerChange,
-                onAntennaGainChange = onTxAntennaGainChange,
-                onSensitivityChange = onTxSensitivityChange
-            )
-        }
+        onMastHeightChange = onTxHeightChange,
+        onPowerChange = onTxPowerChange,
+        onAntennaGainChange = onTxAntennaGainChange,
+        onSensitivityChange = onTxSensitivityChange,
+        isConfigLocked = uiState.txConfigLocked,
+        onToggleConfigLock = onToggleTxConfigLock,
+        isFollowMeEnabled = uiState.isTxFollowMeEnabled,
+        onToggleFollowMe = onToggleTxFollowMe,
+        isRibbonPreviewEnabled = uiState.isRibbonPreviewEnabled,
+        onToggleRibbonPreview = onToggleRibbonPreview,
+        onPlaceClick = onPlaceTxClick,
+        isPlacementArmed = uiState.placementMode == PinPlacementMode.PLACE_TX,
+        onSliderDragChange = onSliderDragChange
     )
 
-    RfEndpointCard(
+    SiteRadioAndMastCard(
         role = "RX",
         label = uiState.rxLabel,
         lat = uiState.rxLat,
@@ -686,41 +673,27 @@ internal fun BridgeControlsContent(
         groundElevationMeters = uiState.rxGroundElevationMeters,
         isElevLoading = uiState.isRxElevLoading,
         accentColor = NodeMultiHopSky,
+        mastHeightMeters = uiState.rxAntennaHeightMeters,
+        powerDbm = uiState.rxPowerDbm,
+        antennaGainDbi = uiState.rxAntennaGainDbi,
+        sensitivityDbm = uiState.rxSensitivityDbm,
         plottedNodes = plottedNodes,
+        tagPrefix = "bridge_rx",
         pickNodeTestTag = "bridge_pick_rx_node",
         onSelectNode = onSelectRxNode,
-        extraContent = {
-            BridgeEndpointRadioAccordion(
-                roleLabel = "RX",
-                accentColor = NodeMultiHopSky,
-                powerDbm = uiState.rxPowerDbm,
-                antennaGainDbi = uiState.rxAntennaGainDbi,
-                sensitivityDbm = uiState.rxSensitivityDbm,
-                tagPrefix = "bridge_rx",
-                onPowerChange = onRxPowerChange,
-                onAntennaGainChange = onRxAntennaGainChange,
-                onSensitivityChange = onRxSensitivityChange
-            )
-        }
-    )
-
-    RfLabeledSlider(
-        label = "TX Mast AGL",
-        valueText = "${uiState.txAntennaHeightMeters.roundToInt()} m",
-        value = uiState.txAntennaHeightMeters,
-        valueRange = 1f..60f,
-        accentColor = NodeSelfAmber,
-        sliderTestTag = "bridge_tx_mast_slider",
-        onValueChange = onTxHeightChange
-    )
-    RfLabeledSlider(
-        label = "RX Mast AGL",
-        valueText = "${uiState.rxAntennaHeightMeters.roundToInt()} m",
-        value = uiState.rxAntennaHeightMeters,
-        valueRange = 1f..60f,
-        accentColor = NodeMultiHopSky,
-        sliderTestTag = "bridge_rx_mast_slider",
-        onValueChange = onRxHeightChange
+        onMastHeightChange = onRxHeightChange,
+        onPowerChange = onRxPowerChange,
+        onAntennaGainChange = onRxAntennaGainChange,
+        onSensitivityChange = onRxSensitivityChange,
+        isConfigLocked = uiState.rxConfigLocked,
+        onToggleConfigLock = onToggleRxConfigLock,
+        isFollowMeEnabled = uiState.isRxFollowMeEnabled,
+        onToggleFollowMe = onToggleRxFollowMe,
+        isRibbonPreviewEnabled = uiState.isRibbonPreviewEnabled,
+        onToggleRibbonPreview = onToggleRibbonPreview,
+        onPlaceClick = onPlaceRxClick,
+        isPlacementArmed = uiState.placementMode == PinPlacementMode.PLACE_RX,
+        onSliderDragChange = onSliderDragChange
     )
 
     BridgeRelayRadioCard(
@@ -732,7 +705,8 @@ internal fun BridgeControlsContent(
         onRelayHeightChange = onRelayHeightChange,
         onRelayPowerChange = onRelayPowerChange,
         onRelayAntennaGainChange = onRelayAntennaGainChange,
-        onRelaySensitivityChange = onRelaySensitivityChange
+        onRelaySensitivityChange = onRelaySensitivityChange,
+        onSliderDragChange = onSliderDragChange
     )
 
     RfRadioParamsSection(
@@ -754,7 +728,9 @@ internal fun BridgeControlsContent(
         onSensitivityChange = {},
         onOpacityChange = onOpacityChange,
         onDismissError = onDismissError,
-        showPerNodeRadioSliders = false
+        showPerNodeRadioSliders = false,
+        onSliderDragChange = onSliderDragChange,
+        connectedRfProfile = connectedRfProfile
     )
 
     if (onSelectFadeMarginPreset != null) {
@@ -789,73 +765,14 @@ internal fun BridgeControlsContent(
 }
 
 @Composable
-internal fun BridgeDrawerTabBar(
-    activeTab: BridgeDrawerTab,
-    obstructionCount: Int,
-    onSelectTab: (BridgeDrawerTab) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(TacticalCanvas)
-            .border(1.dp, TacticalOutline, RoundedCornerShape(10.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        BridgeDrawerTab.entries.forEach { tab ->
-            val selected = tab == activeTab
-            val label = when (tab) {
-                BridgeDrawerTab.RESULTS -> stringResource(R.string.bridge_tab_results)
-                BridgeDrawerTab.OBSTRUCTIONS -> if (obstructionCount > 0) {
-                    "${stringResource(R.string.bridge_tab_obstructions)} ($obstructionCount)"
-                } else {
-                    stringResource(R.string.bridge_tab_obstructions)
-                }
-            }
-            val accent = if (tab == BridgeDrawerTab.OBSTRUCTIONS && obstructionCount > 0) {
-                NodeSelfAmber
-            } else {
-                NodeDirectGreen
-            }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
-                    .border(
-                        width = if (selected) 1.dp else 0.dp,
-                        color = if (selected) accent.copy(alpha = 0.75f) else Color.Transparent,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    .clickable { onSelectTab(tab) }
-                    .testTag(
-                        if (tab == BridgeDrawerTab.RESULTS) "bridge_tab_results" else "bridge_tab_obstructions"
-                    )
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) accent else TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun BridgeEmptyPrompt() {
+    val palette = LocalTacticalPalette.current
     Surface(
-        color = TacticalSurfaceElevated,
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+            .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(12.dp))
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -864,12 +781,12 @@ internal fun BridgeEmptyPrompt() {
             Text(
                 text = "Ready to Bridge TX ↔ RX",
                 style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary
+                color = palette.textPrimary
             )
             Text(
-                text = "Tap the map or Drop at crosshair to alternate TX & RX, drag either pin directly, adjust mast heights, then tap Find Best Bridge Location.",
+                text = "Tap Place TX and Place RX to position endpoints on the map or snap to existing nodes, drag either pin to fine-tune, then tap Find Best Bridge Location.",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted
+                color = palette.textMuted
             )
         }
     }
@@ -879,12 +796,13 @@ internal fun BridgeEmptyPrompt() {
 internal fun BridgeObstructionsEmptyPrompt(
     onSwitchToResults: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     Surface(
-        color = TacticalSurfaceElevated,
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+            .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(12.dp))
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -893,12 +811,12 @@ internal fun BridgeObstructionsEmptyPrompt(
             Text(
                 text = stringResource(R.string.bridge_obstructions_empty_title),
                 style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary
+                color = palette.textPrimary
             )
             Text(
                 text = stringResource(R.string.bridge_obstructions_empty_subtitle),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted
+                color = palette.textMuted
             )
             OutlinedButton(
                 onClick = onSwitchToResults,
@@ -912,16 +830,4 @@ internal fun BridgeObstructionsEmptyPrompt(
             }
         }
     }
-}
-
-internal fun BridgePlacementMode.toRfChoice(): RfPlacementChoice = when (this) {
-    BridgePlacementMode.AUTO -> RfPlacementChoice.AUTO
-    BridgePlacementMode.TX -> RfPlacementChoice.TX
-    BridgePlacementMode.RX -> RfPlacementChoice.RX
-}
-
-internal fun RfPlacementChoice.toBridgeMode(): BridgePlacementMode = when (this) {
-    RfPlacementChoice.AUTO -> BridgePlacementMode.AUTO
-    RfPlacementChoice.TX -> BridgePlacementMode.TX
-    RfPlacementChoice.RX -> BridgePlacementMode.RX
 }

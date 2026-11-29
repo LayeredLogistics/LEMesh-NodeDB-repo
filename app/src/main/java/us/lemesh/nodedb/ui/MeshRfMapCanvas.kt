@@ -1,18 +1,30 @@
 package us.lemesh.nodedb.ui
 
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
@@ -28,14 +40,24 @@ import us.lemesh.nodedb.data.BridgeHopEvaluation
 import us.lemesh.nodedb.data.BridgeObstructionItem
 import us.lemesh.nodedb.data.BridgeProfileSample
 import us.lemesh.nodedb.data.BridgeResult
+import us.lemesh.nodedb.data.DecodedTraceroute
+import us.lemesh.nodedb.data.DirectedNeighborEdgeUi
+import us.lemesh.nodedb.data.GpsTrackPointEntity
 import us.lemesh.nodedb.data.LidarViewshedResult
 import us.lemesh.nodedb.data.LinkDiagnosticSummary
+import us.lemesh.nodedb.data.LiveTravelTelemetry
+import us.lemesh.nodedb.data.LiveTravelTracker
+import us.lemesh.nodedb.data.LocationTrackingMode
 import us.lemesh.nodedb.data.LosAnalysisResult
 import us.lemesh.nodedb.data.LosEndpoint
 import us.lemesh.nodedb.data.MeshNode
+import us.lemesh.nodedb.data.NodeChUtilPeakRow
 import us.lemesh.nodedb.data.SavedViewshedLayer
+import us.lemesh.nodedb.data.SurveyTrailPoint
+import us.lemesh.nodedb.data.TraceroutePathFilter
 import us.lemesh.nodedb.data.ViewshedResult
 import us.lemesh.nodedb.ui.state.OverlayContinuityMode
+import us.lemesh.nodedb.ui.state.ViewshedRangePreset
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 
 private val DEFAULT_ERIE_COUNTY_PA = GeoPoint(42.1292, -80.0851)
@@ -48,6 +70,7 @@ fun MeshRfMapCanvas(
     mode: WorkspaceMode,
     baseLayer: MapBaseLayer,
     overlayContinuityMode: OverlayContinuityMode = OverlayContinuityMode.KEEP_NODEDB_WITH_RF,
+    viewshedRangePreset: ViewshedRangePreset = ViewshedRangePreset.DEM_10KM,
     nodes: List<MeshNode> = emptyList(),
     selfNode: MeshNode? = null,
     showRfSightlines: Boolean = true,
@@ -63,6 +86,13 @@ fun MeshRfMapCanvas(
     sightlineDiagnostics: Map<String, LinkDiagnosticSummary> = emptyMap(),
     aggregateCoverageResult: AggregateCoverageResult? = null,
     isAggregateCoverageEnabled: Boolean = false,
+    isChUtilHeatmapEnabled: Boolean = false,
+    chUtilHeatmapMetric: ChUtilHeatmapMetric = ChUtilHeatmapMetric.CH_UTIL,
+    chUtilHeatmapTimeMode: ChUtilHeatmapTimeMode = ChUtilHeatmapTimeMode.LIVE,
+    chUtilPeak1hByNodeNum: Map<Int, NodeChUtilPeakRow> = emptyMap(),
+    isNeighborLinksEnabled: Boolean = false,
+    directedNeighborEdges: List<DirectedNeighborEdgeUi> = emptyList(),
+    isTerrainGridEnabled: Boolean = false,
     savedViewshedLayers: List<SavedViewshedLayer> = emptyList(),
     overlayOpacity: Float = 0.68f,
     // Viewshed & Bridge shared endpoint/RF fields
@@ -71,7 +101,6 @@ fun MeshRfMapCanvas(
     viewshedRxLat: Double? = null,
     viewshedRxLon: Double? = null,
     viewshedRadiusKm: Int = 25,
-    viewshedIsTxTarget: Boolean = true,
     viewshedResult: ViewshedResult? = null,
     viewshedRxLinkResult: ViewshedRxLinkResult? = null,
     viewshedPinnedSnapshot: ViewshedResult? = null,
@@ -81,21 +110,31 @@ fun MeshRfMapCanvas(
     bridgeRxLat: Double? = null,
     bridgeRxLon: Double? = null,
     bridgeRadiusKm: Int = 25,
-    bridgeIsTxTarget: Boolean = true,
     bridgeResult: BridgeResult? = null,
     bridgeSelectedCandidateIndex: Int = 0,
+    bridgePreviewCandidateIndex: Int? = null,
     bridgeObstructions: List<BridgeObstructionItem> = emptyList(),
     bridgeSelectedObstructionId: String? = null,
     bridgeObstructionFocusNonce: Long = 0L,
     bridgeLiveDirectHop: BridgeHopEvaluation? = null,
     bridgeScrubbedProfileSample: BridgeProfileSample? = null,
+    isTxLocked: Boolean = false,
+    isRxLocked: Boolean = false,
     // LiDAR / Street fields
     lidarTxLat: Double? = null,
     lidarTxLon: Double? = null,
     lidarRadiusMeters: Int = 500,
     lidarResult: LidarViewshedResult? = null,
-    // Camera / drop requests
-    dropCenterRequestId: Long = 0L,
+    isRfPlacementArmed: Boolean = false,
+    surveyTrailPoints: List<SurveyTrailPoint> = emptyList(),
+    pinnedGpsTrackPoints: List<GpsTrackPointEntity> = emptyList(),
+    activeTraceroute: DecodedTraceroute? = null,
+    traceroutePathFilter: TraceroutePathFilter = TraceroutePathFilter.BOTH,
+    fitTracerouteRequestId: Long = 0L,
+    allNodesForTraceroute: List<MeshNode> = nodes,
+    connectedRadioNodeNum: Long? = null,
+    spiderfiedCluster: SpiderfiedCluster? = null,
+    // Camera requests
     fitBoundsRequestId: Long = 0L,
     centerFocusRequestId: Long = 0L,
     centerFocusLat: Double? = null,
@@ -112,8 +151,11 @@ fun MeshRfMapCanvas(
     onMeshNodeClick: (MeshNode) -> Unit = {},
     onSightlineClick: (MeshNode) -> Unit = onMeshNodeClick,
     onRfNodeTap: (MeshNode) -> Unit = onMeshNodeClick,
+    onTriggerSpiderfy: (GeoPoint, List<MeshNode>, List<SpiderfySpoke>) -> Unit = { _, _, _ -> },
+    onUpdateSpiderfySpokes: (List<SpiderfySpoke>) -> Unit = {},
+    onDismissSpiderfy: () -> Unit = {},
     onMapCoordinateTap: (Double, Double) -> Unit = { _, _ -> },
-    onDropAtMapCenter: (Double, Double) -> Unit = { _, _ -> },
+    onMapOrNodeTapped: ((Double, Double, MeshNode?) -> Unit)? = null,
     onPinDragStart: (WorkspaceMode) -> Unit = {},
     onTxDragEnd: (Double, Double) -> Unit = { _, _ -> },
     onRxDragEnd: (Double, Double) -> Unit = { _, _ -> },
@@ -122,26 +164,48 @@ fun MeshRfMapCanvas(
     onObstructionPinTap: (String) -> Unit = {},
     onStartupZoomStarted: () -> Unit = {},
     onSaveCameraState: (Double, Double, Double, Float) -> Unit = { _, _, _, _ -> },
+    onLiveCameraMetricsChange: (Double, Float) -> Unit = { _, _ -> },
     onMapViewReady: (MapView?) -> Unit = {},
+    liveTravelTelemetry: LiveTravelTelemetry = LiveTravelTelemetry(),
+    cameraFollowMode: CameraFollowMode = CameraFollowMode.FREE_PAN,
+    onUserPanGesture: () -> Unit = {},
+    onDriveTestSegmentTap: (SurveyTrailPoint) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var lastAppliedLayer by remember { mutableStateOf<MapBaseLayer?>(null) }
     var lastHandledFitId by remember { mutableStateOf(0L) }
+    var lastHandledTracerouteFitId by remember { mutableStateOf(0L) }
     var lastHandledCenterFocusId by remember { mutableStateOf(0L) }
     var lastFittedViewshedResult by remember { mutableStateOf<ViewshedResult?>(viewshedResult) }
     var lastFittedBridgeResult by remember { mutableStateOf<BridgeResult?>(bridgeResult) }
     var lastFittedLidarResult by remember { mutableStateOf<LidarViewshedResult?>(lidarResult) }
+    var liveMapZoom by remember { mutableDoubleStateOf(savedCameraZoom ?: STARTUP_TARGET_ZOOM) }
+    var lastSpiderfyZoom by remember { mutableDoubleStateOf(savedCameraZoom ?: STARTUP_TARGET_ZOOM) }
+    var lastFollowMode by remember { mutableStateOf(CameraFollowMode.FREE_PAN) }
+    var touchDownX by remember { mutableFloatStateOf(0f) }
+    var touchDownY by remember { mutableFloatStateOf(0f) }
 
     val dragController = remember { RfPinDragController() }
     val overlayPool = remember { CrispOverlayPool() }
+    val hybridOverlayHolder = remember(context) { HybridOverlayHolder(context.applicationContext) }
 
     val currentMode by rememberUpdatedState(mode)
+    val currentNodes by rememberUpdatedState(nodes)
+    val currentConnectedRadioNodeNum by rememberUpdatedState(connectedRadioNodeNum)
+    val currentSpiderfiedCluster by rememberUpdatedState(spiderfiedCluster)
+    val currentIsMeasureMode by rememberUpdatedState(isMeasureMode)
+    val currentMeasureAnchorA by rememberUpdatedState(measureAnchorA)
+    val currentMeasureAnchorB by rememberUpdatedState(measureAnchorB)
     val currentIsLosMode by rememberUpdatedState(isLosMode)
+    val currentLosPointA by rememberUpdatedState(losPointA)
+    val currentLosPointB by rememberUpdatedState(losPointB)
     val currentIsAddNodeMode by rememberUpdatedState(isAddNodeMode)
+    val currentIsRfPlacementArmed by rememberUpdatedState(isRfPlacementArmed)
     val currentOnMapTap by rememberUpdatedState(onMapCoordinateTap)
-    val currentOnDropCenter by rememberUpdatedState(onDropAtMapCenter)
+    val currentOnMapOrNodeTapped by rememberUpdatedState(onMapOrNodeTapped)
     val currentOnPinDragStart by rememberUpdatedState(onPinDragStart)
     val currentOnTxDragEnd by rememberUpdatedState(onTxDragEnd)
     val currentOnRxDragEnd by rememberUpdatedState(onRxDragEnd)
@@ -149,16 +213,24 @@ fun MeshRfMapCanvas(
     val currentOnMeshNodeClick by rememberUpdatedState(onMeshNodeClick)
     val currentOnSightlineClick by rememberUpdatedState(onSightlineClick)
     val currentOnRfNodeTap by rememberUpdatedState(onRfNodeTap)
+    val currentOnTriggerSpiderfy by rememberUpdatedState(onTriggerSpiderfy)
+    val currentOnUpdateSpiderfySpokes by rememberUpdatedState(onUpdateSpiderfySpokes)
+    val currentOnDismissSpiderfy by rememberUpdatedState(onDismissSpiderfy)
     val currentOnCandidateTap by rememberUpdatedState(onCandidatePinTap)
     val currentOnObstructionTap by rememberUpdatedState(onObstructionPinTap)
     val currentHasStartedStartupZoom by rememberUpdatedState(hasStartedStartupZoom)
     val currentOnStartupZoomStarted by rememberUpdatedState(onStartupZoomStarted)
     val currentOnSaveCameraState by rememberUpdatedState(onSaveCameraState)
+    val currentOnLiveCameraMetricsChange by rememberUpdatedState(onLiveCameraMetricsChange)
     val currentOnMapViewReady by rememberUpdatedState(onMapViewReady)
+    val currentCameraFollowMode by rememberUpdatedState(cameraFollowMode)
+    val currentOnUserPanGesture by rememberUpdatedState(onUserPanGesture)
+    val currentOnDriveTestSegmentTap by rememberUpdatedState(onDriveTestSegmentTap)
 
-    DisposableEffect(Unit) {
+    DisposableEffect(hybridOverlayHolder) {
         onDispose {
             overlayPool.dispose()
+            hybridOverlayHolder.dispose()
         }
     }
 
@@ -171,13 +243,18 @@ fun MeshRfMapCanvas(
 
     RfMapLifecycleEffect(lifecycleOwner = lifecycleOwner, mapView = mapViewRef)
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.clipToBounds()) {
         AndroidView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(0f),
             factory = { context ->
                 Configuration.getInstance().userAgentValue = context.packageName
                 MapView(context).apply {
+                    clipToPadding = true
+                    clipChildren = true
                     setTileSource(rfMapTileSource(baseLayer))
+                    applyTilesOverlayStyle(this, baseLayer)
                     lastAppliedLayer = baseLayer
                     setMultiTouchControls(true)
                     zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
@@ -201,43 +278,43 @@ fun MeshRfMapCanvas(
                             controller.setCenter(initialCenter)
                         }
                         else -> {
+                            val isLidarViewshed = mode == WorkspaceMode.VIEWSHED && viewshedRangePreset.isLidar
                             val txLat = when (mode) {
-                                WorkspaceMode.VIEWSHED -> viewshedTxLat
+                                WorkspaceMode.VIEWSHED -> if (isLidarViewshed) lidarTxLat else viewshedTxLat
                                 WorkspaceMode.BRIDGE -> bridgeTxLat
-                                WorkspaceMode.LIDAR_STREET -> lidarTxLat
-                                WorkspaceMode.MESH -> null
+                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> null
                             }
                             val txLon = when (mode) {
-                                WorkspaceMode.VIEWSHED -> viewshedTxLon
+                                WorkspaceMode.VIEWSHED -> if (isLidarViewshed) lidarTxLon else viewshedTxLon
                                 WorkspaceMode.BRIDGE -> bridgeTxLon
-                                WorkspaceMode.LIDAR_STREET -> lidarTxLon
-                                WorkspaceMode.MESH -> null
+                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> null
                             }
                             val rxLat = when (mode) {
-                                WorkspaceMode.VIEWSHED -> viewshedRxLat
+                                WorkspaceMode.VIEWSHED -> if (isLidarViewshed) null else viewshedRxLat
                                 WorkspaceMode.BRIDGE -> bridgeRxLat
-                                WorkspaceMode.LIDAR_STREET -> null
-                                WorkspaceMode.MESH -> null
+                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> null
                             }
                             val rxLon = when (mode) {
-                                WorkspaceMode.VIEWSHED -> viewshedRxLon
+                                WorkspaceMode.VIEWSHED -> if (isLidarViewshed) null else viewshedRxLon
                                 WorkspaceMode.BRIDGE -> bridgeRxLon
-                                WorkspaceMode.LIDAR_STREET -> null
-                                WorkspaceMode.MESH -> null
+                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> null
                             }
-                            controller.setZoom(if (mode == WorkspaceMode.LIDAR_STREET) 16.0 else 10.5)
+                            controller.setZoom(if (isLidarViewshed) 16.0 else 10.5)
                             controller.setCenter(resolveInitialRfMapCenter(txLat, txLon, rxLat, rxLon, nodes))
                         }
                     }
 
                     addMapListener(object : MapListener {
                         override fun onScroll(event: ScrollEvent?): Boolean {
+                            val zoomNow = zoomLevelDouble
+                            liveMapZoom = zoomNow
+                            currentOnLiveCameraMetricsChange(zoomNow, mapOrientation)
                             if (currentHasStartedStartupZoom || currentMode != WorkspaceMode.MESH) {
                                 val center = mapCenter
                                 currentOnSaveCameraState(
                                     center.latitude,
                                     center.longitude,
-                                    zoomLevelDouble,
+                                    zoomNow,
                                     mapOrientation
                                 )
                             }
@@ -245,101 +322,203 @@ fun MeshRfMapCanvas(
                         }
 
                         override fun onZoom(event: ZoomEvent?): Boolean {
+                            val zoomNow = zoomLevelDouble
+                            liveMapZoom = zoomNow
+                            currentOnLiveCameraMetricsChange(zoomNow, mapOrientation)
                             if (currentHasStartedStartupZoom || currentMode != WorkspaceMode.MESH) {
                                 val center = mapCenter
                                 currentOnSaveCameraState(
                                     center.latitude,
                                     center.longitude,
-                                    zoomLevelDouble,
+                                    zoomNow,
                                     mapOrientation
                                 )
+                            }
+                            val activeSpiderfy = currentSpiderfiedCluster
+                            if (activeSpiderfy != null && abs(zoomNow - lastSpiderfyZoom) > 0.02) {
+                                lastSpiderfyZoom = zoomNow
+                                post {
+                                    val latestSpiderfy = currentSpiderfiedCluster
+                                    if (isAttachedToWindow && latestSpiderfy != null) {
+                                        val pKeys = buildSet {
+                                            currentMeasureAnchorA?.let { add(it.stableKey) }
+                                            currentMeasureAnchorB?.let { add(it.stableKey) }
+                                            currentLosPointA?.node?.let { add(it.stableKey) }
+                                            currentLosPointB?.node?.let { add(it.stableKey) }
+                                        }
+                                        val reprojected = SpiderfyController.computeSpokesForMapView(
+                                            mapView = this@apply,
+                                            anchor = latestSpiderfy.anchorLatLng,
+                                            nodes = latestSpiderfy.nodes,
+                                            connectedRadioNodeNum = currentConnectedRadioNodeNum,
+                                            priorityKeys = pKeys
+                                        )
+                                        currentOnUpdateSpiderfySpokes(reprojected)
+                                    }
+                                }
                             }
                             return false
                         }
                     })
 
+                    val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                    setOnTouchListener { _, event ->
+                        if (currentCameraFollowMode != CameraFollowMode.FREE_PAN) {
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    touchDownX = event.x
+                                    touchDownY = event.y
+                                }
+                                MotionEvent.ACTION_POINTER_DOWN -> {
+                                    currentOnUserPanGesture()
+                                }
+                                MotionEvent.ACTION_MOVE -> {
+                                    if (event.pointerCount > 1 ||
+                                        hypot(event.x - touchDownX, event.y - touchDownY) > touchSlopPx
+                                    ) {
+                                        currentOnUserPanGesture()
+                                    }
+                                }
+                            }
+                        }
+                        false
+                    }
+
+                    currentOnLiveCameraMetricsChange(zoomLevelDouble, mapOrientation)
                     mapViewRef = this
                 }
             },
             update = { mapView ->
                 if (lastAppliedLayer != baseLayer) {
                     mapView.setTileSource(rfMapTileSource(baseLayer))
+                    applyTilesOverlayStyle(mapView, baseLayer)
                     lastAppliedLayer = baseLayer
+                    mapView.invalidate()
                 }
+                currentOnLiveCameraMetricsChange(mapView.zoomLevelDouble, mapView.mapOrientation)
 
+                val isLidarViewshed = mode == WorkspaceMode.VIEWSHED && viewshedRangePreset.isLidar
                 val showContinuityOverlays = overlayContinuityMode == OverlayContinuityMode.KEEP_NODEDB_WITH_RF
                 val activeTxPoint: GeoPoint?
                 val activeRxPoint: GeoPoint?
                 when (mode) {
                     WorkspaceMode.MESH -> {
+                        activeTxPoint = if (viewshedTxLat != null && viewshedTxLon != null) {
+                            GeoPoint(viewshedTxLat, viewshedTxLon)
+                        } else null
+                        activeRxPoint = if (viewshedRxLat != null && viewshedRxLon != null) {
+                            GeoPoint(viewshedRxLat, viewshedRxLon)
+                        } else null
+                    }
+                    WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> {
                         activeTxPoint = null
                         activeRxPoint = null
                     }
                     WorkspaceMode.VIEWSHED -> {
-                        activeTxPoint = if (dragController.draggingTarget == RfPinEndpoint.TX) {
-                            dragController.txMarker?.position
-                        } else if (viewshedTxLat != null && viewshedTxLon != null) {
-                            GeoPoint(viewshedTxLat, viewshedTxLon)
-                        } else null
-                        activeRxPoint = if (dragController.draggingTarget == RfPinEndpoint.RX) {
-                            dragController.rxMarker?.position
-                        } else if (viewshedRxLat != null && viewshedRxLon != null) {
-                            GeoPoint(viewshedRxLat, viewshedRxLon)
-                        } else null
+                        if (isLidarViewshed) {
+                            activeTxPoint = if (dragController.draggingTarget == RfPinEndpoint.TX) {
+                                dragController.txPosition
+                            } else if (lidarTxLat != null && lidarTxLon != null) {
+                                GeoPoint(lidarTxLat, lidarTxLon)
+                            } else null
+                            activeRxPoint = null
+                        } else {
+                            activeTxPoint = if (dragController.draggingTarget == RfPinEndpoint.TX) {
+                                dragController.txPosition
+                            } else if (viewshedTxLat != null && viewshedTxLon != null) {
+                                GeoPoint(viewshedTxLat, viewshedTxLon)
+                            } else null
+                            activeRxPoint = if (dragController.draggingTarget == RfPinEndpoint.RX) {
+                                dragController.rxPosition
+                            } else if (viewshedRxLat != null && viewshedRxLon != null) {
+                                GeoPoint(viewshedRxLat, viewshedRxLon)
+                            } else null
+                        }
                     }
                     WorkspaceMode.BRIDGE -> {
                         activeTxPoint = if (dragController.draggingTarget == RfPinEndpoint.TX) {
-                            dragController.txMarker?.position
+                            dragController.txPosition
                         } else if (bridgeTxLat != null && bridgeTxLon != null) {
                             GeoPoint(bridgeTxLat, bridgeTxLon)
                         } else null
                         activeRxPoint = if (dragController.draggingTarget == RfPinEndpoint.RX) {
-                            dragController.rxMarker?.position
+                            dragController.rxPosition
                         } else if (bridgeRxLat != null && bridgeRxLon != null) {
                             GeoPoint(bridgeRxLat, bridgeRxLon)
                         } else null
                     }
-                    WorkspaceMode.LIDAR_STREET -> {
-                        activeTxPoint = if (dragController.draggingTarget == RfPinEndpoint.TX) {
-                            dragController.txMarker?.position
-                        } else if (lidarTxLat != null && lidarTxLon != null) {
-                            GeoPoint(lidarTxLat, lidarTxLon)
-                        } else null
-                        activeRxPoint = null
-                    }
                 }
 
                 mapView.overlays.clear()
-                dragController.txMarker = null
-                dragController.rxMarker = null
+                if (dragController.draggingTarget == null) {
+                    dragController.txPosition = activeTxPoint
+                    dragController.rxPosition = activeRxPoint
+                }
                 dragController.connectingLine = null
 
                 mapView.overlays.add(
                     MapEventsOverlay(object : MapEventsReceiver {
                         override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
-                            return when (currentMode) {
-                                WorkspaceMode.MESH -> {
-                                    if (currentIsLosMode || currentIsAddNodeMode) {
-                                        currentOnMapTap(p.latitude, p.longitude)
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-                                WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE, WorkspaceMode.LIDAR_STREET -> {
-                                    currentOnMapTap(p.latitude, p.longitude)
-                                    true
-                                }
+                            val hadSpiderfy = currentSpiderfiedCluster != null
+                            if (hadSpiderfy) {
+                                currentOnDismissSpiderfy()
                             }
+                            if (currentIsRfPlacementArmed) {
+                                val unified = currentOnMapOrNodeTapped
+                                if (unified != null) {
+                                    unified(p.latitude, p.longitude, null)
+                                } else {
+                                    currentOnMapTap(p.latitude, p.longitude)
+                                }
+                                return true
+                            }
+                            if (currentMode == WorkspaceMode.MESH && (currentIsLosMode || currentIsAddNodeMode)) {
+                                currentOnMapTap(p.latitude, p.longitude)
+                                return true
+                            }
+                            return hadSpiderfy
                         }
 
                         override fun longPressHelper(p: GeoPoint): Boolean = false
                     })
                 )
 
+                if (baseLayer == MapBaseLayer.ESRI_HYBRID) {
+                    mapView.overlays.addAll(hybridOverlayHolder.getOverlays())
+                }
+
+                // Drive-test RF breadcrumb trail & live travel heading cone render strictly beneath
+                // node pins, clusters, spiderfy spokes, sightlines, and TX/RX pins across all map modes.
+                if (surveyTrailPoints.size >= 2) {
+                    mapView.overlays.add(
+                        DriveTestTrailOverlay(
+                            points = surveyTrailPoints,
+                            onSegmentTap = { tappedPoint -> currentOnDriveTestSegmentTap(tappedPoint) }
+                        )
+                    )
+                }
+                if (liveTravelTelemetry.hasValidPosition &&
+                    liveTravelTelemetry.trackingMode != LocationTrackingMode.RADIO_GPS_ONLY &&
+                    (liveTravelTelemetry.isInActiveTravel || liveTravelTelemetry.speedMps > 0.4f)
+                ) {
+                    mapView.overlays.add(
+                        LiveHeadingConeOverlay(
+                            latitude = liveTravelTelemetry.latitude!!,
+                            longitude = liveTravelTelemetry.longitude!!,
+                            bearingDeg = liveTravelTelemetry.bearingDeg,
+                            accuracyMeters = liveTravelTelemetry.horizontalAccuracyMeters
+                        )
+                    )
+                }
+
                 val activePoolKeys = HashSet<String>()
                 when (mode) {
-                    WorkspaceMode.MESH -> {
+                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> {
+                        val effectiveZoom = if (mapView.zoomLevelDouble > 0.0) {
+                            mapView.zoomLevelDouble
+                        } else {
+                            liveMapZoom
+                        }
                         addMeshMapOverlays(
                             context = mapView.context,
                             mapView = mapView,
@@ -361,33 +540,222 @@ fun MeshRfMapCanvas(
                             isAggregateCoverageEnabled = isAggregateCoverageEnabled,
                             sightlineFresnelResults = sightlineFresnelResults,
                             sightlineDiagnostics = sightlineDiagnostics,
-                            onNodeClick = { node -> currentOnMeshNodeClick(node) },
-                            onSightlineClick = { node -> currentOnSightlineClick(node) }
+                            currentZoom = effectiveZoom,
+                            connectedRadioNodeNum = connectedRadioNodeNum,
+                            spiderfiedCluster = spiderfiedCluster,
+                            onClusterClick = { cluster ->
+                                if (currentIsRfPlacementArmed) {
+                                    currentOnDismissSpiderfy()
+                                    val singleNode = cluster.nodes.singleOrNull()?.takeIf { it.hasValidGps }
+                                    val unified = currentOnMapOrNodeTapped
+                                    if (unified != null) {
+                                        if (singleNode != null) {
+                                            unified(singleNode.latitude!!, singleNode.longitude!!, singleNode)
+                                        } else {
+                                            unified(cluster.center.latitude, cluster.center.longitude, null)
+                                        }
+                                    } else if (singleNode != null) {
+                                        currentOnRfNodeTap(singleNode)
+                                    } else {
+                                        currentOnMapTap(cluster.center.latitude, cluster.center.longitude)
+                                    }
+                                } else {
+                                    val zoomNow = mapView.zoomLevelDouble
+                                    when (val action = SpiderfyController.decideClusterTapAction(cluster, zoomNow)) {
+                                        is ClusterTapAction.ZoomToCluster -> {
+                                            currentOnDismissSpiderfy()
+                                            mapView.controller.animateTo(action.center, action.zoom, 420L)
+                                        }
+                                        is ClusterTapAction.SpiderfyCluster -> {
+                                            lastSpiderfyZoom = zoomNow
+                                            val pKeys = buildSet {
+                                                currentMeasureAnchorA?.let { add(it.stableKey) }
+                                                currentMeasureAnchorB?.let { add(it.stableKey) }
+                                                currentLosPointA?.node?.let { add(it.stableKey) }
+                                                currentLosPointB?.node?.let { add(it.stableKey) }
+                                            }
+                                            val spokes = SpiderfyController.computeSpokesForMapView(
+                                                mapView = mapView,
+                                                anchor = action.anchor,
+                                                nodes = action.nodes,
+                                                connectedRadioNodeNum = currentConnectedRadioNodeNum,
+                                                priorityKeys = pKeys
+                                            )
+                                            currentOnTriggerSpiderfy(action.anchor, action.nodes, spokes)
+                                        }
+                                    }
+                                }
+                            },
+                            onSpiderfiedNodeClick = { node ->
+                                currentOnDismissSpiderfy()
+                                if (currentIsRfPlacementArmed) {
+                                    val lat = node.latitude
+                                    val lon = node.longitude
+                                    val unified = currentOnMapOrNodeTapped
+                                    if (unified != null && lat != null && lon != null) {
+                                        unified(lat, lon, node)
+                                    } else {
+                                        currentOnRfNodeTap(node)
+                                    }
+                                } else {
+                                    currentOnMeshNodeClick(node)
+                                }
+                            },
+                            onNodeClick = { node ->
+                                if (currentIsRfPlacementArmed) {
+                                    currentOnDismissSpiderfy()
+                                    val lat = node.latitude
+                                    val lon = node.longitude
+                                    val unified = currentOnMapOrNodeTapped
+                                    if (unified != null && lat != null && lon != null) {
+                                        unified(lat, lon, node)
+                                    } else {
+                                        currentOnRfNodeTap(node)
+                                    }
+                                } else {
+                                    val lat = node.latitude
+                                    val lon = node.longitude
+                                    val canDisambiguate = !currentIsLosMode && !currentIsMeasureMode && !currentIsAddNodeMode &&
+                                        lat != null && lon != null
+                                    if (canDisambiguate) {
+                                        val zoomNow = mapView.zoomLevelDouble
+                                        val pKeys = buildSet {
+                                            currentMeasureAnchorA?.let { add(it.stableKey) }
+                                            currentMeasureAnchorB?.let { add(it.stableKey) }
+                                            currentLosPointA?.node?.let { add(it.stableKey) }
+                                            currentLosPointB?.node?.let { add(it.stableKey) }
+                                        }
+                                        val anchor = GeoPoint(lat!!, lon!!)
+                                        val hits = SpiderfyController.findOverlappingNodesWithinTouchRadius(
+                                            anchorGeo = anchor,
+                                            nodes = currentNodes,
+                                            zoomLevel = zoomNow,
+                                            connectedRadioNodeNum = currentConnectedRadioNodeNum,
+                                            priorityKeys = pKeys
+                                        )
+                                        if (hits.size >= 2) {
+                                            lastSpiderfyZoom = zoomNow
+                                            val spokes = SpiderfyController.computeSpokesForMapView(
+                                                mapView = mapView,
+                                                anchor = anchor,
+                                                nodes = hits,
+                                                connectedRadioNodeNum = currentConnectedRadioNodeNum,
+                                                priorityKeys = pKeys
+                                            )
+                                            currentOnTriggerSpiderfy(anchor, hits, spokes)
+                                        } else {
+                                            currentOnDismissSpiderfy()
+                                            currentOnMeshNodeClick(node)
+                                        }
+                                    } else {
+                                        currentOnDismissSpiderfy()
+                                        currentOnMeshNodeClick(node)
+                                    }
+                                }
+                            },
+                            onSightlineClick = { node ->
+                                currentOnDismissSpiderfy()
+                                if (currentIsRfPlacementArmed) {
+                                    val lat = node.latitude
+                                    val lon = node.longitude
+                                    val unified = currentOnMapOrNodeTapped
+                                    if (unified != null && lat != null && lon != null) {
+                                        unified(lat, lon, node)
+                                    } else {
+                                        currentOnRfNodeTap(node)
+                                    }
+                                } else {
+                                    currentOnSightlineClick(node)
+                                }
+                            },
+                            activeTxPoint = activeTxPoint,
+                            activeRxPoint = activeRxPoint,
+                            dragController = dragController,
+                            onEndpointPinTap = { endpoint -> currentOnEndpointPinTap(endpoint) },
+                            isRfPlacementArmed = currentIsRfPlacementArmed,
+                            onArmedCoordinateTap = { lat, lon ->
+                                currentOnDismissSpiderfy()
+                                val unified = currentOnMapOrNodeTapped
+                                if (unified != null) {
+                                    unified(lat, lon, null)
+                                } else {
+                                    currentOnMapTap(lat, lon)
+                                }
+                            },
+                            isChUtilHeatmapEnabled = isChUtilHeatmapEnabled && mode == WorkspaceMode.MESH,
+                            chUtilHeatmapMetric = chUtilHeatmapMetric,
+                            chUtilHeatmapTimeMode = chUtilHeatmapTimeMode,
+                            chUtilPeak1hByNodeNum = chUtilPeak1hByNodeNum,
+                            isNeighborLinksEnabled = isNeighborLinksEnabled && mode == WorkspaceMode.MESH,
+                            directedNeighborEdges = directedNeighborEdges,
+                            isTerrainGridEnabled = isTerrainGridEnabled
                         )
                     }
                     WorkspaceMode.VIEWSHED -> {
-                        addViewshedOverlays(
-                            context = mapView.context,
-                            mapView = mapView,
-                            dragController = dragController,
-                            overlayPool = overlayPool,
-                            activePoolKeys = activePoolKeys,
-                            activeTxPoint = activeTxPoint,
-                            activeRxPoint = activeRxPoint,
-                            radiusKm = viewshedRadiusKm,
-                            existingNodes = nodes,
-                            showNodeDbAndSavedLayers = showContinuityOverlays,
-                            currentResult = viewshedResult,
-                            rxLinkResult = viewshedRxLinkResult,
-                            pinnedSnapshot = viewshedPinnedSnapshot,
-                            showSnapshotOnMap = viewshedShowSnapshotOnMap,
-                            savedLayers = savedViewshedLayers,
-                            overlayOpacity = overlayOpacity,
-                            onEndpointPinTap = { endpoint -> currentOnEndpointPinTap(endpoint) },
-                            onNodeTap = { node -> currentOnRfNodeTap(node) }
-                        )
+                        if (isTerrainGridEnabled) {
+                            mapView.overlays.add(TerrainGridOverlay())
+                        }
+                        if (isLidarViewshed) {
+                            addLidarStreetOverlays(
+                                context = mapView.context,
+                                mapView = mapView,
+                                dragController = dragController,
+                                overlayPool = overlayPool,
+                                activePoolKeys = activePoolKeys,
+                                activeTxPoint = activeTxPoint,
+                                radiusMeters = lidarRadiusMeters,
+                                existingNodes = nodes,
+                                showNodeDbAndSavedLayers = showContinuityOverlays,
+                                currentResult = lidarResult,
+                                overlayOpacity = overlayOpacity,
+                                onEndpointPinTap = { endpoint -> currentOnEndpointPinTap(endpoint) },
+                                onNodeTap = { node ->
+                                    val lat = node.latitude
+                                    val lon = node.longitude
+                                    val unified = currentOnMapOrNodeTapped
+                                    if (currentIsRfPlacementArmed && unified != null && lat != null && lon != null) {
+                                        unified(lat, lon, node)
+                                    } else {
+                                        currentOnRfNodeTap(node)
+                                    }
+                                }
+                            )
+                        } else {
+                            addViewshedOverlays(
+                                context = mapView.context,
+                                mapView = mapView,
+                                dragController = dragController,
+                                overlayPool = overlayPool,
+                                activePoolKeys = activePoolKeys,
+                                activeTxPoint = activeTxPoint,
+                                activeRxPoint = activeRxPoint,
+                                radiusKm = viewshedRadiusKm,
+                                existingNodes = nodes,
+                                showNodeDbAndSavedLayers = showContinuityOverlays,
+                                currentResult = viewshedResult,
+                                rxLinkResult = viewshedRxLinkResult,
+                                pinnedSnapshot = viewshedPinnedSnapshot,
+                                showSnapshotOnMap = viewshedShowSnapshotOnMap,
+                                savedLayers = savedViewshedLayers,
+                                overlayOpacity = overlayOpacity,
+                                onEndpointPinTap = { endpoint -> currentOnEndpointPinTap(endpoint) },
+                                onNodeTap = { node ->
+                                    val lat = node.latitude
+                                    val lon = node.longitude
+                                    val unified = currentOnMapOrNodeTapped
+                                    if (currentIsRfPlacementArmed && unified != null && lat != null && lon != null) {
+                                        unified(lat, lon, node)
+                                    } else {
+                                        currentOnRfNodeTap(node)
+                                    }
+                                }
+                            )
+                        }
                     }
                     WorkspaceMode.BRIDGE -> {
+                        if (isTerrainGridEnabled) {
+                            mapView.overlays.add(TerrainGridOverlay())
+                        }
                         addBridgeOverlays(
                             context = mapView.context,
                             mapView = mapView,
@@ -408,30 +776,63 @@ fun MeshRfMapCanvas(
                             liveDirectHop = bridgeLiveDirectHop,
                             scrubbedProfileSample = bridgeScrubbedProfileSample,
                             onEndpointPinTap = { endpoint -> currentOnEndpointPinTap(endpoint) },
-                            onNodeTap = { node -> currentOnRfNodeTap(node) },
+                            onNodeTap = { node ->
+                                val lat = node.latitude
+                                val lon = node.longitude
+                                val unified = currentOnMapOrNodeTapped
+                                if (currentIsRfPlacementArmed && unified != null && lat != null && lon != null) {
+                                    unified(lat, lon, node)
+                                } else {
+                                    currentOnRfNodeTap(node)
+                                }
+                            },
                             onCandidateTap = { idx -> currentOnCandidateTap(idx) },
-                            onObstructionTap = { obsId -> currentOnObstructionTap(obsId) }
-                        )
-                    }
-                    WorkspaceMode.LIDAR_STREET -> {
-                        addLidarStreetOverlays(
-                            context = mapView.context,
-                            mapView = mapView,
-                            dragController = dragController,
-                            overlayPool = overlayPool,
-                            activePoolKeys = activePoolKeys,
-                            activeTxPoint = activeTxPoint,
-                            radiusMeters = lidarRadiusMeters,
-                            existingNodes = nodes,
-                            showNodeDbAndSavedLayers = showContinuityOverlays,
-                            currentResult = lidarResult,
-                            overlayOpacity = overlayOpacity,
-                            onEndpointPinTap = { endpoint -> currentOnEndpointPinTap(endpoint) },
-                            onNodeTap = { node -> currentOnRfNodeTap(node) }
+                            onObstructionTap = { obsId -> currentOnObstructionTap(obsId) },
+                            previewCandidateIndex = bridgePreviewCandidateIndex,
+                            isRfPlacementArmed = currentIsRfPlacementArmed,
+                            onArmedCoordinateTap = { lat, lon ->
+                                val unified = currentOnMapOrNodeTapped
+                                if (unified != null) {
+                                    unified(lat, lon, null)
+                                } else {
+                                    currentOnMapTap(lat, lon)
+                                }
+                            }
                         )
                     }
                 }
                 overlayPool.pruneExcept(activePoolKeys)
+
+                if (pinnedGpsTrackPoints.isNotEmpty()) {
+                    addGpsTrackAndHeatmapOverlays(
+                        context = mapView.context,
+                        mapView = mapView,
+                        points = pinnedGpsTrackPoints,
+                        showHeatmap = true
+                    )
+                }
+
+                if (activeTraceroute != null && (mode == WorkspaceMode.MESH || showContinuityOverlays)) {
+                    addTracerouteOverlays(
+                        mapView = mapView,
+                        traceroute = activeTraceroute,
+                        allNodes = allNodesForTraceroute,
+                        selfNode = selfNode,
+                        pathFilter = traceroutePathFilter
+                    )
+                }
+
+                if (mode != WorkspaceMode.TELEMETRY) {
+                    appendTxRxEndpointOverlay(
+                        context = mapView.context,
+                        mapView = mapView,
+                        dragController = dragController,
+                        activeTxPoint = activeTxPoint,
+                        activeRxPoint = activeRxPoint,
+                        isPlacementArmed = currentIsRfPlacementArmed,
+                        onEndpointPinTap = { endpoint -> currentOnEndpointPinTap(endpoint) }
+                    )
+                }
 
                 if (mode != WorkspaceMode.MESH) {
                     mapView.overlays.add(
@@ -440,7 +841,10 @@ fun MeshRfMapCanvas(
                             onTxDragEnd = { lat, lon -> currentOnTxDragEnd(lat, lon) },
                             onRxDragEnd = { lat, lon -> currentOnRxDragEnd(lat, lon) },
                             onEndpointPinTap = { endpoint -> currentOnEndpointPinTap(endpoint) },
-                            onDragStart = { currentOnPinDragStart(currentMode) }
+                            onDragStart = { currentOnPinDragStart(currentMode) },
+                            isTxLocked = isTxLocked,
+                            isRxLocked = isRxLocked,
+                            isPlacementArmed = currentIsRfPlacementArmed
                         )
                     )
                 }
@@ -464,25 +868,6 @@ fun MeshRfMapCanvas(
                 }
             }
         )
-
-        if (mode == WorkspaceMode.VIEWSHED || mode == WorkspaceMode.BRIDGE || mode == WorkspaceMode.LIDAR_STREET) {
-            RfCrosshairReticle(
-                isTxTarget = when (mode) {
-                    WorkspaceMode.VIEWSHED -> viewshedIsTxTarget
-                    WorkspaceMode.BRIDGE -> bridgeIsTxTarget
-                    WorkspaceMode.LIDAR_STREET -> true
-                    WorkspaceMode.MESH -> true
-                },
-                modifier = Modifier.align(Alignment.Center)
-            )
-        }
-    }
-
-    LaunchedEffect(dropCenterRequestId) {
-        if (dropCenterRequestId <= 0L) return@LaunchedEffect
-        val mapView = mapViewRef ?: return@LaunchedEffect
-        val center = mapView.mapCenter
-        currentOnDropCenter(center.latitude, center.longitude)
     }
 
     LaunchedEffect(startupTargetLat, startupTargetLon, hasStartedStartupZoom, mapViewRef) {
@@ -516,6 +901,26 @@ fun MeshRfMapCanvas(
                 mapView.post {
                     if (mapView.isAttachedToWindow && mapView.width > 0 && mapView.height > 0) {
                         fitMapToPoints(mapView, gpsPoints)
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(fitTracerouteRequestId, activeTraceroute, allNodesForTraceroute, selfNode, mapViewRef) {
+        val mapView = mapViewRef ?: return@LaunchedEffect
+        val trace = activeTraceroute ?: return@LaunchedEffect
+        if (fitTracerouteRequestId > 0L && fitTracerouteRequestId != lastHandledTracerouteFitId) {
+            val geometry = resolveTracerouteGeometry(
+                traceroute = trace,
+                allNodes = allNodesForTraceroute,
+                selfNode = selfNode
+            )
+            if (geometry.allGpsPoints.isNotEmpty()) {
+                lastHandledTracerouteFitId = fitTracerouteRequestId
+                mapView.post {
+                    if (mapView.isAttachedToWindow && mapView.width > 0 && mapView.height > 0) {
+                        fitMapToPoints(mapView, geometry.allGpsPoints)
                     }
                 }
             }
@@ -594,6 +999,94 @@ fun MeshRfMapCanvas(
             mapView.controller.animateTo(targetPoint, 13.0, 450L)
         } else {
             mapView.controller.animateTo(targetPoint)
+        }
+    }
+
+    LaunchedEffect(
+        cameraFollowMode,
+        liveTravelTelemetry.latitude,
+        liveTravelTelemetry.longitude,
+        liveTravelTelemetry.bearingDeg,
+        mapViewRef
+    ) {
+        val mapView = mapViewRef ?: return@LaunchedEffect
+        when (cameraFollowMode) {
+            CameraFollowMode.FREE_PAN -> {
+                lastFollowMode = CameraFollowMode.FREE_PAN
+            }
+            CameraFollowMode.FOLLOW_NORTH_UP -> {
+                val entering = lastFollowMode != CameraFollowMode.FOLLOW_NORTH_UP
+                lastFollowMode = CameraFollowMode.FOLLOW_NORTH_UP
+                if (abs(mapView.mapOrientation) > 0.1f) {
+                    mapView.mapOrientation = 0f
+                    mapView.invalidate()
+                    currentOnLiveCameraMetricsChange(mapView.zoomLevelDouble, 0f)
+                }
+                val lat = liveTravelTelemetry.latitude
+                val lon = liveTravelTelemetry.longitude
+                if (lat != null && lon != null && liveTravelTelemetry.hasValidPosition) {
+                    val targetZoom = if (entering && mapView.zoomLevelDouble < 14.5) 14.5 else mapView.zoomLevelDouble
+                    mapView.controller.animateTo(GeoPoint(lat, lon), targetZoom, 450L)
+                }
+            }
+            CameraFollowMode.DRIVE_COURSE_UP -> {
+                val entering = lastFollowMode != CameraFollowMode.DRIVE_COURSE_UP
+                lastFollowMode = CameraFollowMode.DRIVE_COURSE_UP
+                val bearing = liveTravelTelemetry.bearingDeg
+                val targetOrientation = -bearing
+                mapView.mapOrientation = targetOrientation
+                val targetZoom = if (entering) max(mapView.zoomLevelDouble, 16.5) else mapView.zoomLevelDouble
+                val lat = liveTravelTelemetry.latitude
+                val lon = liveTravelTelemetry.longitude
+                if (lat != null && lon != null && liveTravelTelemetry.hasValidPosition) {
+                    val (aheadLat, aheadLon) = LiveTravelTracker.destinationPoint(
+                        latDeg = lat,
+                        lonDeg = lon,
+                        bearingDeg = bearing.toDouble(),
+                        distanceMeters = 90.0
+                    )
+                    mapView.controller.animateTo(
+                        GeoPoint(aheadLat, aheadLon),
+                        targetZoom,
+                        if (entering) 450L else 300L
+                    )
+                } else if (entering && mapView.zoomLevelDouble < 16.5) {
+                    mapView.controller.setZoom(16.5)
+                }
+                mapView.invalidate()
+                currentOnLiveCameraMetricsChange(targetZoom, targetOrientation)
+            }
+        }
+    }
+}
+
+private fun applyTilesOverlayStyle(mapView: MapView, baseLayer: MapBaseLayer) {
+    val tilesOverlay = mapView.overlayManager?.tilesOverlay ?: return
+    when (baseLayer) {
+        MapBaseLayer.DARK_NO_LABELS -> {
+            // Desaturated monochrome dark graphite treatment so cyan/emerald/amber RF overlays pop
+            val matrix = ColorMatrix().apply { setSaturation(0f) }
+            tilesOverlay.setColorFilter(ColorMatrixColorFilter(matrix))
+            tilesOverlay.loadingBackgroundColor = 0xFF11161D.toInt()
+            tilesOverlay.loadingLineColor = 0xFF1E293B.toInt()
+        }
+        MapBaseLayer.VOYAGER,
+        MapBaseLayer.VOYAGER_NO_LABELS,
+        MapBaseLayer.POSITRON,
+        MapBaseLayer.POSITRON_NO_LABELS,
+        MapBaseLayer.OSM_STANDARD,
+        MapBaseLayer.OPEN_TOPO,
+        MapBaseLayer.ESRI_TERRAIN_RELIEF -> {
+            tilesOverlay.setColorFilter(null)
+            tilesOverlay.loadingBackgroundColor = 0xFFEDE8DF.toInt()
+            tilesOverlay.loadingLineColor = 0xFFD4CFC4.toInt()
+        }
+        MapBaseLayer.DARK_MATTER,
+        MapBaseLayer.ESRI_SATELLITE,
+        MapBaseLayer.ESRI_HYBRID -> {
+            tilesOverlay.setColorFilter(null)
+            tilesOverlay.loadingBackgroundColor = 0xFF090E14.toInt()
+            tilesOverlay.loadingLineColor = 0xFF1E293B.toInt()
         }
     }
 }

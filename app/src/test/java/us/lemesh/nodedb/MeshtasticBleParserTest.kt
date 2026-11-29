@@ -5,10 +5,16 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import okio.ByteString.Companion.toByteString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +50,7 @@ import us.lemesh.nodedb.data.LiveSyncUiState
 import us.lemesh.nodedb.data.LosAnalyzer
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleParser
+import us.lemesh.nodedb.data.MeshtasticBleRepository
 import us.lemesh.nodedb.data.NodeOverride
 import us.lemesh.nodedb.data.ParsedFromRadioEvent
 import us.lemesh.nodedb.data.SavedBleRadio
@@ -549,5 +556,182 @@ class MeshtasticBleParserTest {
         composeRule.onNodeWithTag("ble_saved_radio_card").assertIsDisplayed()
         composeRule.onNodeWithTag("ble_reconnect_saved_button").assertIsDisplayed()
         composeRule.onNodeWithTag("ble_forget_saved_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun retryCountdown_isSingleFlightMonotonicAndClearedOnDisconnectOrReconnect() = runBlocking {
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val repo = MeshtasticBleRepository(context = null, scope = testScope)
+
+        try {
+            // 1. GATT 133 and 8 produce the required radio-busy / awake hint on user connects
+            assertEquals(
+                MeshtasticBleRepository.GATT_CONNECT_HINT_133_OR_8,
+                MeshtasticBleRepository.formatGattFailureMessage(
+                    gattStatus = 133,
+                    isLaunchAutoConnect = false
+                )
+            )
+            assertEquals(
+                MeshtasticBleRepository.GATT_CONNECT_HINT_133_OR_8,
+                MeshtasticBleRepository.formatGattFailureMessage(
+                    gattStatus = 8,
+                    isLaunchAutoConnect = false,
+                    explicitFailureMessage = "Ignored secondary message"
+                )
+            )
+            assertNull(
+                MeshtasticBleRepository.formatGattFailureMessage(
+                    gattStatus = 133,
+                    isLaunchAutoConnect = true
+                )
+            )
+
+            // 2. Starting a second retry countdown replaces the first cleanly without overlapping
+            val observed = mutableListOf<Int>()
+            val firstJob = repo.startRetryCountdownForTest(totalSeconds = 5, stepDelayMs = 40L)
+            kotlinx.coroutines.delay(15L)
+            val secondJob = repo.startRetryCountdownForTest(totalSeconds = 3, stepDelayMs = 35L)
+            assertTrue(firstJob.isCancelled)
+
+            // Collect monotonic countdown ticks from secondJob until natural completion
+            while (secondJob.isActive) {
+                repo.retryCountdownSeconds.value?.let { sec ->
+                    if (observed.lastOrNull() != sec) observed.add(sec)
+                }
+                kotlinx.coroutines.delay(5L)
+            }
+            secondJob.join()
+            assertNull(repo.retryCountdownSeconds.value)
+            assertNull(repo.uiState.value.retryCountdownSeconds)
+            assertTrue(observed.isNotEmpty())
+            assertTrue(observed.zipWithNext().all { (a, b) -> a > b })
+
+            // 3. disconnect() cancels an active timer and clears retryCountdownSeconds immediately
+            val thirdJob = repo.startRetryCountdownForTest(totalSeconds = 6, stepDelayMs = 200L)
+            kotlinx.coroutines.withTimeout(1_000L) {
+                while (repo.retryCountdownSeconds.value == null) {
+                    kotlinx.coroutines.delay(5L)
+                }
+            }
+            assertNotNull(repo.retryCountdownSeconds.value)
+            repo.disconnect()
+            assertTrue(thirdJob.isCancelled)
+            assertNull(repo.retryCountdownSeconds.value)
+            assertNull(repo.uiState.value.retryCountdownSeconds)
+
+            // 4. connect() cancels an active timer immediately before attempting connection
+            val fourthJob = repo.startRetryCountdownForTest(totalSeconds = 6, stepDelayMs = 200L)
+            kotlinx.coroutines.withTimeout(1_000L) {
+                while (repo.retryCountdownSeconds.value == null) {
+                    kotlinx.coroutines.delay(5L)
+                }
+            }
+            assertNotNull(repo.retryCountdownSeconds.value)
+            repo.connect(deviceAddress = "AA:BB:CC:DD:EE:01", deviceName = "T-Echo")
+            assertTrue(fourthJob.isCancelled)
+            assertNull(repo.retryCountdownSeconds.value)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun syncSheetBluetoothTab_showsRetryCountdownGattHintPairingAndCancel() {
+        var cancelClicked = false
+
+        // 1. Reconnecting with countdown & GATT 133 hint
+        composeRule.setContent {
+            LEMeshTheme {
+                LiveSyncBottomSheet(
+                    uiState = LiveSyncUiState(),
+                    onUpdateConfig = {},
+                    onConnect = {},
+                    onDisconnect = {},
+                    onDismissError = {},
+                    onDismiss = {},
+                    bleState = BleSyncUiState(
+                        status = BleConnectionStatus.RECONNECTING,
+                        connectedAddress = "AA:BB:CC:DD:EE:01",
+                        connectedDeviceName = "Meshtastic_3c4d",
+                        reconnectAttempt = 2,
+                        retryCountdownSeconds = 4,
+                        lastGattStatus = 133,
+                        lastError = MeshtasticBleRepository.GATT_CONNECT_HINT_133_OR_8
+                    ),
+                    bleActions = BleSyncActions(
+                        onDisconnect = { cancelClicked = true }
+                    ),
+                    initialTab = SyncSheetTab.BLUETOOTH
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("ble_retry_countdown_text").assertIsDisplayed()
+        composeRule.onNodeWithText("Retrying in 4s...").assertIsDisplayed()
+        composeRule.onNodeWithText(MeshtasticBleRepository.GATT_CONNECT_HINT_133_OR_8).assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
+        composeRule.onNodeWithTag("ble_disconnect_button").performClick()
+        assertTrue(cancelClicked)
+
+        // 2. Active PIN pairing prompt status
+        composeRule.setContent {
+            LEMeshTheme {
+                LiveSyncBottomSheet(
+                    uiState = LiveSyncUiState(),
+                    onUpdateConfig = {},
+                    onConnect = {},
+                    onDisconnect = {},
+                    onDismissError = {},
+                    onDismiss = {},
+                    bleState = BleSyncUiState(
+                        status = BleConnectionStatus.CONNECTING,
+                        connectedAddress = "AA:BB:CC:DD:EE:01",
+                        connectedDeviceName = "Meshtastic_3c4d",
+                        isPairing = true
+                    ),
+                    bleActions = BleSyncActions(),
+                    initialTab = SyncSheetTab.BLUETOOTH
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Pairing with Meshtastic_3c4d (confirm PIN)…").assertIsDisplayed()
+    }
+
+    @Test
+    fun phoneApiUuidsAndDiagnostics_matchUpstreamMeshtasticSpec() {
+        assertEquals(
+            "6ba1b218-15a8-461f-9fa8-5dcae273eafd",
+            MeshtasticBleRepository.MESHTASTIC_SERVICE_UUID.toString().lowercase()
+        )
+        assertEquals(
+            "f75c76d2-129e-4dad-a1dd-7866124401e7",
+            MeshtasticBleRepository.TORADIO_CHAR_UUID.toString().lowercase()
+        )
+        assertEquals(
+            "2c55e69e-4993-11ed-b878-0242ac120002",
+            MeshtasticBleRepository.FROMRADIO_CHAR_UUID.toString().lowercase()
+        )
+        assertEquals(
+            "ed9da18c-a800-4f66-a670-aa7547e34453",
+            MeshtasticBleRepository.FROMNUM_CHAR_UUID.toString().lowercase()
+        )
+
+        val diag = MeshtasticBleRepository.formatMissingPhoneApiCharacteristicsError(
+            listOf(
+                MeshtasticBleRepository.MESHTASTIC_SERVICE_UUID,
+                java.util.UUID.fromString("00001800-0000-1000-8000-00805f9b34fb")
+            )
+        )
+        assertEquals(
+            "Missing PhoneAPI chars. Found services: [6ba1b218-15a8-461f-9fa8-5dcae273eafd, 00001800-0000-1000-8000-00805f9b34fb]",
+            diag
+        )
+        assertEquals(
+            "Missing PhoneAPI chars. Found services: [none]",
+            MeshtasticBleRepository.formatMissingPhoneApiCharacteristicsError(emptyList())
+        )
     }
 }

@@ -65,7 +65,7 @@ object LidarViewshedEngine {
     const val DEFAULT_TX_HEIGHT_FT = 10.0f
     const val DEFAULT_RX_HEIGHT_FT = 5.0f
     const val MIN_RADIUS_METERS = 100
-    const val MAX_RADIUS_METERS = 1500
+    const val MAX_RADIUS_METERS = 2000
     const val DEFAULT_RADIUS_METERS = 500
     const val DEFAULT_CABLE_LOSS_DB = 0.5f
 

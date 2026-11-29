@@ -43,10 +43,12 @@ import us.lemesh.nodedb.data.BridgeObstructionItem
 import us.lemesh.nodedb.data.BridgeProfileMode
 import us.lemesh.nodedb.data.BridgeProfileSample
 import us.lemesh.nodedb.data.BridgeResult
+import us.lemesh.nodedb.data.HardwarePowerDefaults
 import us.lemesh.nodedb.data.RelayBridgeEngine
 import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
@@ -58,6 +60,8 @@ import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
 import us.lemesh.nodedb.ui.theme.TextMuted
 import us.lemesh.nodedb.ui.theme.TextPrimary
 import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
+import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -90,7 +94,8 @@ fun BridgeObstructionsSection(
     onRelayAntennaGainChange: (Float) -> Unit = {},
     onRelaySensitivityChange: (Float) -> Unit = {},
     isLiveProfileOfflineMissing: Boolean = false,
-    onOpenOfflineMaps: (() -> Unit)? = null
+    onOpenOfflineMaps: (() -> Unit)? = null,
+    onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     val activeCandidate = result?.topCandidates?.getOrNull(selectedCandidateIndex)
         ?: result?.topCandidates?.firstOrNull()
@@ -137,12 +142,13 @@ fun BridgeObstructionsSection(
             isOfflineTileMissing = isLiveProfileOfflineMissing,
             onOpenOfflineMaps = onOpenOfflineMaps
         )
+        val palette = LocalTacticalPalette.current
         Surface(
-            color = TacticalCanvas,
+            color = palette.level1CardSurface,
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, TacticalOutline, RoundedCornerShape(10.dp))
+                .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(10.dp))
         ) {
             Column(
                 modifier = Modifier.padding(10.dp),
@@ -168,7 +174,7 @@ fun BridgeObstructionsSection(
                                 else -> "Clear LoS — tightest terrain pinch points"
                             },
                             style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
                 }
@@ -180,17 +186,21 @@ fun BridgeObstructionsSection(
                 }
                 if (activeHopForBanner != null) {
                     Text(
-                        text = String.format(
-                            Locale.US,
-                            "Direct 2-way • TX→RX %+.1f dB (%.1f dBm) • RX→TX %+.1f dB (%.1f dBm)",
-                            activeHopForBanner.linkMarginDb,
-                            activeHopForBanner.predictedRssiDbm,
-                            activeHopForBanner.reverseLinkMarginDb,
-                            activeHopForBanner.reverseRssiDbm
+                        text = formatMetricAnnotatedString(
+                            String.format(
+                                Locale.US,
+                                "Direct 2-way • TX→RX %+.1f dB (%.1f dBm) • RX→TX %+.1f dB (%.1f dBm)",
+                                activeHopForBanner.linkMarginDb,
+                                activeHopForBanner.predictedRssiDbm,
+                                activeHopForBanner.reverseLinkMarginDb,
+                                activeHopForBanner.reverseRssiDbm
+                            ),
+                            unitColor = palette.textUnitSuffix
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 10.sp,
-                        color = if (activeHopForBanner.isBidirectionalViable) TextSecondary else AlertErrorRed
+                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall.tnum(),
+                        color = if (activeHopForBanner.isBidirectionalViable) palette.textSecondary else AlertErrorRed
                     )
                 }
 
@@ -203,7 +213,7 @@ fun BridgeObstructionsSection(
                         Text(
                             text = "Relay:",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
+                            color = palette.textMuted
                         )
                         result!!.topCandidates.forEachIndexed { idx, cand ->
                             val isChosen = idx == selectedCandidateIndex
@@ -214,12 +224,12 @@ fun BridgeObstructionsSection(
                                     Text(
                                         text = if (cand.rank == 1) "#1 Best" else "#${cand.rank}",
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 10.sp
+                                        fontSize = 11.sp
                                     )
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = TacticalSurfaceElevated,
-                                    labelColor = TextSecondary,
+                                    containerColor = palette.level2MetricWell,
+                                    labelColor = palette.textSecondary,
                                     selectedContainerColor = NodeDirectGreen.copy(alpha = 0.2f),
                                     selectedLabelColor = NodeDirectGreen
                                 ),
@@ -234,11 +244,11 @@ fun BridgeObstructionsSection(
         }
 
         Surface(
-            color = TacticalSurfaceElevated,
+            color = palette.level1CardSurface,
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, TacticalOutline, RoundedCornerShape(10.dp))
+                .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(10.dp))
                 .testTag("obstructions_live_mast_controls")
         ) {
             Column(
@@ -261,7 +271,10 @@ fun BridgeObstructionsSection(
                             valueText = "${txHeightMeters.roundToInt()} m",
                             value = txHeightMeters,
                             valueRange = 1f..60f,
+                            step = HardwarePowerDefaults.MAST_HEIGHT_STEP_M,
+                            tickValues = HardwarePowerDefaults.MAST_HEIGHT_NOTCHES_M,
                             accentColor = NodeSelfAmber,
+                            onDragStateChange = { onSliderDragChange("obs_tx_mast", it) },
                             onValueChange = onTxHeightChange
                         )
                     }
@@ -271,7 +284,10 @@ fun BridgeObstructionsSection(
                             valueText = "${rxHeightMeters.roundToInt()} m",
                             value = rxHeightMeters,
                             valueRange = 1f..60f,
+                            step = HardwarePowerDefaults.MAST_HEIGHT_STEP_M,
+                            tickValues = HardwarePowerDefaults.MAST_HEIGHT_NOTCHES_M,
                             accentColor = NodeMultiHopSky,
+                            onDragStateChange = { onSliderDragChange("obs_rx_mast", it) },
                             onValueChange = onRxHeightChange
                         )
                     }
@@ -289,7 +305,8 @@ fun BridgeObstructionsSection(
                 onRelayHeightChange = onRelayHeightChange,
                 onRelayPowerChange = onRelayPowerChange,
                 onRelayAntennaGainChange = onRelayAntennaGainChange,
-                onRelaySensitivityChange = onRelaySensitivityChange
+                onRelaySensitivityChange = onRelaySensitivityChange,
+                onSliderDragChange = onSliderDragChange
             )
         }
 
@@ -343,18 +360,15 @@ private fun ObstructionPeakCard(
     }
     val fresnelPct = (pt.fresnelRatio * 100.0).coerceIn(-999.0, 999.0)
 
-    Surface(
-        color = if (isSelected) TacticalSurfaceBright else TacticalSurfaceElevated,
-        shape = RoundedCornerShape(12.dp),
+    val palette = LocalTacticalPalette.current
+    TacticalStatusCard(
+        statusBarColor = statusColor,
+        containerColor = if (isSelected) palette.level2MetricWell else palette.level1CardSurface,
+        borderColor = if (isSelected) statusColor else palette.cardBorder,
+        borderWidth = if (isSelected) 1.5.dp else palette.cardBorderWidth,
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) statusColor else TacticalOutline,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .clickable(onClick = onClick)
             .minimumInteractiveComponentSize()
             .testTag("obstruction_card_${item.id}")
     ) {
@@ -382,7 +396,7 @@ private fun ObstructionPeakCard(
                             text = "#$overallRank $statusLabel",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = TacticalCanvas
                         )
                     }
@@ -390,17 +404,21 @@ private fun ObstructionPeakCard(
                         text = segmentLabel,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Text(
-                    text = String.format(Locale.US, "%+.1f m • %.0f%% F1", pt.clearanceMeters, fresnelPct),
+                    text = formatMetricAnnotatedString(
+                        String.format(Locale.US, "%+.1f m • %.0f%% F1", pt.clearanceMeters, fresnelPct),
+                        unitColor = palette.textUnitSuffix
+                    ),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
                     color = statusColor
                 )
             }
@@ -419,19 +437,24 @@ private fun ObstructionPeakCard(
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
                     fontWeight = FontWeight.SemiBold,
                     color = NodeMultiHopSky
                 )
                 Text(
-                    text = String.format(
-                        Locale.US,
-                        "%.2f km from %s",
-                        pt.distanceFromOriginKm,
-                        originName
+                    text = formatMetricAnnotatedString(
+                        String.format(
+                            Locale.US,
+                            "%.2f km from %s",
+                            pt.distanceFromOriginKm,
+                            originName
+                        ),
+                        unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    color = TextSecondary
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
+                    color = palette.textSecondary
                 )
             }
 
@@ -441,26 +464,34 @@ private fun ObstructionPeakCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = String.format(
-                        Locale.US,
-                        "Terrain %.0f m ASL (+%.1f m bulge = %.0f m)",
-                        pt.terrainElevationMeters,
-                        pt.earthBulgeMeters,
-                        pt.effectiveTerrainMeters
+                    text = formatMetricAnnotatedString(
+                        String.format(
+                            Locale.US,
+                            "Terrain %.0f m ASL (+%.1f m bulge = %.0f m)",
+                            pt.terrainElevationMeters,
+                            pt.earthBulgeMeters,
+                            pt.effectiveTerrainMeters
+                        ),
+                        unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = String.format(Locale.US, "Ray %.0f m", pt.rayElevationMeters),
+                    text = formatMetricAnnotatedString(
+                        String.format(Locale.US, "Ray %.0f m", pt.rayElevationMeters),
+                        unitColor = palette.textUnitSuffix
+                    ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    color = TextPrimary
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
+                    color = palette.textPrimary
                 )
             }
 
@@ -471,13 +502,13 @@ private fun ObstructionPeakCard(
                 Icon(
                     imageVector = Icons.Default.MyLocation,
                     contentDescription = null,
-                    tint = if (isSelected) statusColor else TextMuted,
+                    tint = if (isSelected) statusColor else palette.textMuted,
                     modifier = Modifier.size(12.dp)
                 )
                 Text(
                     text = if (isSelected) "Highlighted on Bridge map" else "Tap to pinpoint on Bridge map",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) statusColor else TextMuted
+                    color = if (isSelected) statusColor else palette.textMuted
                 )
             }
         }
@@ -503,8 +534,9 @@ fun BridgeSelectedObstructionCallout(
         BridgeLinkSegment.RELAY_TO_RX -> if (relayRank != null) "Relay #$relayRank → RX" else "Relay → RX"
     }
 
+    val palette = LocalTacticalPalette.current
     Surface(
-        color = TacticalSurface.copy(alpha = 0.96f),
+        color = palette.level3FloatingHud,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -527,31 +559,38 @@ fun BridgeSelectedObstructionCallout(
             Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = String.format(
-                        Locale.US,
-                        "%s • %+.1f m (%+.0f%% F1)",
-                        segmentLabel,
-                        pt.clearanceMeters,
-                        pt.fresnelRatio * 100.0
+                    text = formatMetricAnnotatedString(
+                        String.format(
+                            Locale.US,
+                            "%s • %+.1f m (%+.0f%% F1)",
+                            segmentLabel,
+                            pt.clearanceMeters,
+                            pt.fresnelRatio * 100.0
+                        ),
+                        unitColor = palette.textUnitSuffix
                     ),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.tnum(),
                     fontWeight = FontWeight.Bold,
                     color = statusColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = String.format(
-                        Locale.US,
-                        "%.5f, %.5f • Terrain %.0f m / Ray %.0f m ASL",
-                        pt.latitude,
-                        pt.longitude,
-                        pt.terrainElevationMeters,
-                        pt.rayElevationMeters
+                    text = formatMetricAnnotatedString(
+                        String.format(
+                            Locale.US,
+                            "%.5f, %.5f • Terrain %.0f m / Ray %.0f m ASL",
+                            pt.latitude,
+                            pt.longitude,
+                            pt.terrainElevationMeters,
+                            pt.rayElevationMeters
+                        ),
+                        unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    color = TextPrimary,
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

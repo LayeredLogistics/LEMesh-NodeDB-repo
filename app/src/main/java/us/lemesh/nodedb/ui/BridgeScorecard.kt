@@ -19,6 +19,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.rounded.AddLocationAlt
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -27,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,17 +40,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import us.lemesh.nodedb.R
+import us.lemesh.nodedb.data.BridgeFixOption
 import us.lemesh.nodedb.data.BridgeHopEvaluation
 import us.lemesh.nodedb.data.BridgeRankTier
 import us.lemesh.nodedb.data.BridgeResult
+import us.lemesh.nodedb.data.LinkStatus
+import us.lemesh.nodedb.data.RelayBridgeEngine
 import us.lemesh.nodedb.data.RelayCandidate
 import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
@@ -55,7 +69,11 @@ import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
 import us.lemesh.nodedb.ui.theme.TextMuted
 import us.lemesh.nodedb.ui.theme.TextPrimary
 import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
+import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
+
+import kotlin.math.min
 
 @Composable
 fun BridgeScorecardSection(
@@ -64,7 +82,16 @@ fun BridgeScorecardSection(
     onSelectCandidate: (Int) -> Unit,
     modifier: Modifier = Modifier,
     isViewshedStale: Boolean = false,
-    onAlignCandidate: ((RelayCandidate) -> Unit)? = null
+    onAlignCandidate: ((RelayCandidate) -> Unit)? = null,
+    onFocusCandidate: ((Int, RelayCandidate) -> Unit)? = null,
+    onSaveCandidateAsNode: ((RelayCandidate) -> Unit)? = null,
+    txConfigLocked: Boolean = false,
+    rxConfigLocked: Boolean = false,
+    suggestedFixes: List<BridgeFixOption> = emptyList(),
+    selectedFixIds: Set<String> = emptySet(),
+    onToggleFixSelection: (String) -> Unit = {},
+    onApplySingleFix: (String) -> Unit = {},
+    onApplySelectedFixes: () -> Unit = {}
 ) {
     val legendSensitivity = maxOf(
         result.params.txSensitivityDbm,
@@ -140,19 +167,24 @@ fun BridgeScorecardSection(
             )
         }
 
+        val palette = LocalTacticalPalette.current
         Text(
-            text = String.format(
-                Locale.US,
-                "TX %.1f km² • RX %.1f km² • %d sites checked in %d ms (%d tiles)",
-                result.txCoveredAreaKm2,
-                result.rxCoveredAreaKm2,
-                result.candidatesEvaluated,
-                result.computeTimeMs,
-                result.tileCountUsed
+            text = formatMetricAnnotatedString(
+                String.format(
+                    Locale.US,
+                    "TX %.1f km² • RX %.1f km² • %d sites checked in %d ms (%d tiles)",
+                    result.txCoveredAreaKm2,
+                    result.rxCoveredAreaKm2,
+                    result.candidatesEvaluated,
+                    result.computeTimeMs,
+                    result.tileCountUsed
+                ),
+                unitColor = palette.textUnitSuffix
             ),
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 10.sp,
-            color = TextMuted
+            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall.tnum(),
+            color = palette.textMuted
         )
 
         val topTier = result.topCandidates.firstOrNull()?.tier
@@ -188,6 +220,225 @@ fun BridgeScorecardSection(
             }
         }
 
+        if (txConfigLocked && rxConfigLocked) {
+            Surface(
+                color = HorizonColors.Amber.copy(alpha = 0.14f),
+                shape = HorizonShapes.ControlShape,
+                border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bridge_locked_relay_preset_badge")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = HorizonColors.Amber,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.bridge_tx_rx_locked_pill),
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HorizonColors.Amber
+                    )
+                }
+            }
+        }
+
+        if (suggestedFixes.isNotEmpty()) {
+            val selectedFixes = suggestedFixes.filter { it.id in selectedFixIds }
+            val projection = RelayBridgeEngine.computeCombinedProjection(result, selectedFixes)
+            val projColor = when (projection.projectedStatus) {
+                LinkStatus.PASS -> HorizonColors.Emerald
+                LinkStatus.MARGINAL -> HorizonColors.Amber
+                LinkStatus.FAIL -> HorizonColors.Crimson
+            }
+
+            Surface(
+                color = projColor.copy(alpha = 0.14f),
+                shape = HorizonShapes.ControlShape,
+                border = BorderStroke(1.dp, projColor.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bridge_combined_projected_margin")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.bridge_combined_projected_margin),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = String.format(
+                            Locale.US,
+                            "%+.1f dB • %s",
+                            projection.projectedCombinedMarginDb,
+                            projection.projectedStatus.label
+                        ),
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium.tnum(),
+                        color = projColor
+                    )
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.bridge_suggested_fixes_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary
+            )
+
+            suggestedFixes.forEach { fix ->
+                val isSelected = fix.id in selectedFixIds
+                val fixColor = when (fix.projectedStatus) {
+                    LinkStatus.PASS -> HorizonColors.Emerald
+                    LinkStatus.MARGINAL -> HorizonColors.Amber
+                    LinkStatus.FAIL -> HorizonColors.Crimson
+                }
+                Surface(
+                    color = if (isSelected) palette.level2MetricWell else palette.level1CardSurface,
+                    shape = HorizonShapes.ControlShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(HorizonShapes.ControlShape)
+                        .border(
+                            width = if (isSelected) 1.5.dp else palette.cardBorderWidth,
+                            color = if (isSelected) HorizonColors.Emerald else palette.cardBorder,
+                            shape = HorizonShapes.ControlShape
+                        )
+                        .clickable { onToggleFixSelection(fix.id) }
+                        .testTag("bridge_fix_card_${fix.id}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(if (isSelected) HorizonColors.Emerald else fixColor.copy(alpha = 0.22f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "#${fix.rank}",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        color = if (isSelected) TacticalCanvas else fixColor
+                                    )
+                                }
+                                Text(
+                                    text = fix.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = formatMetricAnnotatedString(
+                                        String.format(Locale.US, "%+.1f dB", fix.marginGainDb),
+                                        unitColor = palette.textUnitSuffix
+                                    ),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall.tnum(),
+                                    color = fixColor
+                                )
+                            }
+                            Text(
+                                text = "${fix.deltaDescription} • ${fix.projectedStatus.label}",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall.tnum(),
+                                color = palette.textSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { onApplySingleFix(fix.id) },
+                            shape = HorizonShapes.ControlShape,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            border = BorderStroke(1.dp, fixColor.copy(alpha = 0.7f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = fixColor),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("apply_single_fix_${fix.id}")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.bridge_apply_single_fix),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            val acceptLabel = when (selectedFixes.size) {
+                0 -> "Select Fix(es) to Apply"
+                1 -> {
+                    val only = selectedFixes.first()
+                    String.format(Locale.US, "Accept Fix #%d (%+.1f dB)", only.rank, projection.totalGainDb)
+                }
+                else -> String.format(
+                    Locale.US,
+                    "Accept %d Selected Fixes (%+.1f dB)",
+                    selectedFixes.size,
+                    projection.totalGainDb
+                )
+            }
+            Button(
+                onClick = onApplySelectedFixes,
+                enabled = selectedFixes.isNotEmpty(),
+                shape = HorizonShapes.ControlShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = HorizonColors.Emerald,
+                    contentColor = TacticalCanvas
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("accept_selected_fixes_button")
+            ) {
+                Text(
+                    text = acceptLabel,
+                    style = MaterialTheme.typography.labelLarge.tnum(),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = Icons.Default.EmojiEvents,
@@ -204,10 +455,16 @@ fun BridgeScorecardSection(
         }
 
         result.topCandidates.forEachIndexed { idx, candidate ->
-            RelayCandidateCard(
+            BridgeCandidateCard(
                 candidate = candidate,
+                relayMastMeters = result.params.relayAntennaHeightMeters,
                 isSelected = idx == selectedCandidateIndex,
                 onClick = { onSelectCandidate(idx) },
+                onFocusMap = {
+                    onSelectCandidate(idx)
+                    onFocusCandidate?.invoke(idx, candidate)
+                },
+                onSaveAsNode = onSaveCandidateAsNode?.let { cb -> { cb(candidate) } },
                 onAlign = onAlignCandidate?.let { cb -> { cb(candidate) } }
             )
         }
@@ -215,10 +472,13 @@ fun BridgeScorecardSection(
 }
 
 @Composable
-private fun RelayCandidateCard(
+internal fun BridgeCandidateCard(
     candidate: RelayCandidate,
+    relayMastMeters: Double,
     isSelected: Boolean,
     onClick: () -> Unit,
+    onFocusMap: (() -> Unit)? = null,
+    onSaveAsNode: (() -> Unit)? = null,
     onAlign: (() -> Unit)? = null
 ) {
     val tierColor = when (candidate.tier) {
@@ -232,23 +492,20 @@ private fun RelayCandidateCard(
         BridgeRankTier.OBSTRUCTED_FALLBACK -> "Blocked"
     }
 
-    Surface(
-        color = if (isSelected) TacticalSurfaceBright else TacticalSurfaceElevated,
-        shape = RoundedCornerShape(12.dp),
+    val palette = LocalTacticalPalette.current
+    TacticalStatusCard(
+        statusBarColor = tierColor,
+        containerColor = if (isSelected) palette.level2MetricWell else palette.level1CardSurface,
+        borderColor = if (isSelected) tierColor else palette.cardBorder,
+        borderWidth = if (isSelected) 1.5.dp else palette.cardBorderWidth,
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) tierColor else TacticalOutline,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .clickable(onClick = onClick)
             .testTag("relay_candidate_card_${candidate.rank}")
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -269,7 +526,7 @@ private fun RelayCandidateCard(
                             text = if (candidate.rank == 1) "#1 BEST" else "#${candidate.rank}",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = TacticalCanvas
                         )
                     }
@@ -283,46 +540,158 @@ private fun RelayCandidateCard(
                         Text(
                             text = "• Overlap",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
-                            color = TextSecondary
+                            fontSize = 11.sp,
+                            color = palette.textSecondary
                         )
                     }
                 }
 
                 Text(
-                    text = String.format(Locale.US, "%+.1f dB 2-way", candidate.worstLinkMarginDb),
+                    text = formatMetricAnnotatedString(
+                        String.format(Locale.US, "%+.1f dB 2-way", candidate.worstLinkMarginDb),
+                        unitColor = palette.textUnitSuffix
+                    ),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
                     color = if (candidate.worstLinkMarginDb >= 0.0) tierColor else AlertErrorRed
                 )
             }
 
             Text(
-                text = String.format(
-                    Locale.US,
-                    "%.5f, %.5f  •  Ground %.0f m ASL",
-                    candidate.latitude,
-                    candidate.longitude,
-                    candidate.groundElevationMeters
+                text = formatMetricAnnotatedString(
+                    String.format(
+                        Locale.US,
+                        "%.5f, %.5f • %.0f m ASL • %.0f m AGL",
+                        candidate.latitude,
+                        candidate.longitude,
+                        candidate.groundElevationMeters,
+                        relayMastMeters
+                    ),
+                    unitColor = palette.textUnitSuffix
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 11.sp,
-                color = TextPrimary,
+                style = MaterialTheme.typography.labelSmall.tnum(),
+                color = palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
 
-            BidirectionalHopSummaryBlock(
-                forwardLabel = "TX → Relay",
-                reverseLabel = "Relay → TX",
-                hop = candidate.txHop
+            // 3-Column Recessed Margin Readout
+            MetricWell {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CandidateMarginColumn(
+                        label = "TX → Relay",
+                        marginDb = candidate.txHop.bottleneckLinkMarginDb,
+                        accentColor = if (candidate.txHop.bottleneckLinkMarginDb >= 0.0) palette.emerald else palette.crimson,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CandidateMarginColumn(
+                        label = "Relay → RX",
+                        marginDb = candidate.rxHop.bottleneckLinkMarginDb,
+                        accentColor = if (candidate.rxHop.bottleneckLinkMarginDb >= 0.0) palette.emerald else palette.crimson,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CandidateMarginColumn(
+                        label = "Bottleneck",
+                        marginDb = candidate.worstLinkMarginDb,
+                        accentColor = tierColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // 2-way reverse breakdown line
+            val minFresnelPct = (min(candidate.txHop.minFresnelRatio, candidate.rxHop.minFresnelRatio) * 100.0)
+                .coerceIn(-99.0, 999.0)
+            Text(
+                text = formatMetricAnnotatedString(
+                    String.format(
+                        Locale.US,
+                        "Relay → TX %+.1f dB • RX → Relay %+.1f dB • F1 %.0f%%",
+                        candidate.txHop.reverseLinkMarginDb,
+                        candidate.rxHop.reverseLinkMarginDb,
+                        minFresnelPct
+                    ),
+                    unitColor = palette.textUnitSuffix
+                ),
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall.tnum(),
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            BidirectionalHopSummaryBlock(
-                forwardLabel = "Relay → RX",
-                reverseLabel = "RX → Relay",
-                hop = candidate.rxHop
-            )
+
+            if (onFocusMap != null || onSaveAsNode != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (onFocusMap != null) {
+                        OutlinedButton(
+                            onClick = onFocusMap,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.7f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .testTag("relay_candidate_focus_${candidate.rank}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CenterFocusStrong,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Focus Map",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (onSaveAsNode != null) {
+                        OutlinedButton(
+                            onClick = onSaveAsNode,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.75f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Amber),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .testTag("relay_candidate_save_node_${candidate.rank}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AddLocationAlt,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Save as Node",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
 
             if (onAlign != null) {
                 OutlinedButton(
@@ -332,7 +701,7 @@ private fun RelayCandidateCard(
                     border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 44.dp)
                         .testTag("relay_candidate_align_${candidate.rank}")
                 ) {
                     Icon(
@@ -355,73 +724,123 @@ private fun RelayCandidateCard(
 }
 
 @Composable
+private fun CandidateMarginColumn(
+    label: String,
+    marginDb: Double,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTacticalPalette.current
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = palette.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = formatMetricAnnotatedString(
+                String.format(Locale.US, "%+.1f dB", marginDb),
+                unitColor = palette.textUnitSuffix
+            ),
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelLarge.tnum(),
+            color = accentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
 private fun BidirectionalHopSummaryBlock(
     forwardLabel: String,
     reverseLabel: String,
     hop: BridgeHopEvaluation
 ) {
+    val palette = LocalTacticalPalette.current
     val fresnelPct = (hop.minFresnelRatio * 100.0).coerceIn(-99.0, 999.0)
     val forwardColor = if (!hop.forwardPasses) AlertErrorRed else statusColor(hop.status)
     val reverseColor = if (!hop.reversePasses) AlertErrorRed else statusColor(hop.status)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(TacticalCanvas.copy(alpha = 0.6f))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+    MetricWell {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                text = String.format(Locale.US, "%s • %.1f km • %.0f%% F1", forwardLabel, hop.distanceKm, fresnelPct),
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 10.sp,
-                color = TextSecondary
-            )
-            Text(
-                text = String.format(Locale.US, "%.1f dBm (%+.1f dB)", hop.predictedRssiDbm, hop.linkMarginDb),
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp,
-                color = forwardColor
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = reverseLabel,
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 10.sp,
-                color = TextMuted
-            )
-            Text(
-                text = String.format(Locale.US, "%.1f dBm (%+.1f dB)", hop.reverseRssiDbm, hop.reverseLinkMarginDb),
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp,
-                color = reverseColor
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = formatMetricAnnotatedString(
+                        String.format(Locale.US, "%s • %.1f km • %.0f%% F1", forwardLabel, hop.distanceKm, fresnelPct),
+                        unitColor = palette.textUnitSuffix
+                    ),
+                    style = MaterialTheme.typography.bodySmall.tnum(),
+                    fontSize = 11.sp,
+                    color = palette.textSecondary
+                )
+                Text(
+                    text = formatMetricAnnotatedString(
+                        String.format(Locale.US, "%.1f dBm (%+.1f dB)", hop.predictedRssiDbm, hop.linkMarginDb),
+                        unitColor = palette.textUnitSuffix
+                    ),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
+                    color = forwardColor
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = reverseLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 11.sp,
+                    color = palette.textMuted
+                )
+                Text(
+                    text = formatMetricAnnotatedString(
+                        String.format(Locale.US, "%.1f dBm (%+.1f dB)", hop.reverseRssiDbm, hop.reverseLinkMarginDb),
+                        unitColor = palette.textUnitSuffix
+                    ),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
+                    color = reverseColor
+                )
+            }
         }
     }
 }
 
 @Composable
 fun DualViewshedLegend(sensitivityDbm: Double) {
+    val palette = LocalTacticalPalette.current
     val floorDbm = sensitivityDbm.coerceAtMost(-90.0)
     val yellowDbm = kotlin.math.round(-60.0 + (floorDbm - (-60.0)) * 0.42).toInt()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(TacticalCanvas)
-            .border(1.dp, TacticalOutline, RoundedCornerShape(10.dp))
+            .background(palette.level0Backdrop)
+            .border(1.dp, palette.cardBorder, RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -452,9 +871,9 @@ fun DualViewshedLegend(sensitivityDbm: Double) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 9.sp, color = NodeDirectGreen)
-            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 9.sp, color = Color(0xFFFACC15))
-            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 9.sp, color = Color(0xFFEF4444))
+            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = NodeDirectGreen)
+            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = Color(0xFFFACC15))
+            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = Color(0xFFEF4444))
         }
     }
 }
@@ -472,8 +891,8 @@ private fun LegendDot(color: Color, label: String) {
         Text(
             text = label,
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 10.sp,
-            color = TextSecondary
+            fontSize = 11.sp,
+            color = LocalTacticalPalette.current.textSecondary
         )
     }
 }
@@ -486,38 +905,44 @@ private fun BridgeStatBox(
     modifier: Modifier = Modifier,
     subValue: String? = null
 ) {
-    Column(
+    val palette = LocalTacticalPalette.current
+    MetricWell(
+        shape = RoundedCornerShape(10.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(TacticalSurfaceElevated)
-            .border(1.dp, TacticalOutline, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextMuted
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = value,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
-            color = accentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (subValue != null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = subValue,
+                text = formatMetricAnnotatedString(value, unitColor = palette.textUnitSuffix),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 9.sp,
-                color = TextSecondary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                style = MaterialTheme.typography.labelLarge.tnum(),
+                color = accentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (subValue != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = formatMetricAnnotatedString(subValue, unitColor = palette.textUnitSuffix),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

@@ -48,16 +48,12 @@ import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceBright
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
+import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,6 +68,7 @@ fun DirectRfLinksBottomSheet(
     onAnalyzeLos: (MeshNode) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val maxKm = links.maxOfOrNull { it.distanceKm }
     val avgKm = if (links.isNotEmpty()) links.map { it.distanceKm }.average() else null
@@ -79,8 +76,8 @@ fun DirectRfLinksBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TacticalSurface,
-        contentColor = TextPrimary
+        containerColor = palette.level0Backdrop,
+        contentColor = palette.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -106,7 +103,7 @@ fun DirectRfLinksBottomSheet(
                         Text(
                             text = "Direct RF Link Distances (${links.size})",
                             style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = if (selfNode != null) {
@@ -116,7 +113,7 @@ fun DirectRfLinksBottomSheet(
                             },
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 11.sp,
-                            color = TextSecondary
+                            color = palette.textSecondary
                         )
                     }
                 }
@@ -127,7 +124,7 @@ fun DirectRfLinksBottomSheet(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close direct RF links",
-                        tint = TextSecondary
+                        tint = palette.textSecondary
                     )
                 }
             }
@@ -177,7 +174,7 @@ fun DirectRfLinksBottomSheet(
                         Text(
                             text = if (sortDescending) "Longest First" else "Shortest First",
                             style = MaterialTheme.typography.labelMedium,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
                 }
@@ -199,7 +196,7 @@ fun DirectRfLinksBottomSheet(
                             "No 0-hop direct RF nodes with valid GPS coordinates found."
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                 }
             } else {
@@ -230,28 +227,32 @@ private fun DirectSummaryStat(
     value: String,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(TacticalSurfaceElevated)
-            .border(1.dp, TacticalOutline, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextMuted
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = value,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            color = NodeDirectGreen,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+    val palette = LocalTacticalPalette.current
+    MetricWell(modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = formatMetricAnnotatedString(
+                    text = value,
+                    unitColor = palette.textUnitSuffix,
+                    unitFontSize = 11.sp
+                ),
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium.tnum(),
+                color = NodeDirectGreen,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -262,6 +263,7 @@ private fun DirectRfLinkRow(
     onMeasureOnMap: () -> Unit,
     onAnalyzeLos: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     val node = link.node
     val classification = node.linkClassification
     val cardinal = MeshGeoUtils.formatCardinalDirection(link.bearingDegrees)
@@ -270,26 +272,21 @@ private fun DirectRfLinkRow(
         LinkDiagnosticTier.NOMINAL -> NodeDirectGreen
         LinkDiagnosticTier.CLUTTER_LOSS -> NodeSelfAmber
         LinkDiagnosticTier.SEVERE_ANOMALY -> AlertErrorRed
-        null -> TacticalOutline
+        null -> classification.color
     }
 
-    Surface(
+    TacticalStatusCard(
+        statusBarColor = tierAccent,
+        borderColor = if (diagnostic != null) tierAccent.copy(alpha = 0.72f) else palette.cardBorder,
+        borderWidth = if (diagnostic != null) 1.4.dp else palette.cardBorderWidth,
+        onClick = onAnalyzeLos,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onAnalyzeLos)
-            .testTag("direct_link_row_${node.id}"),
-        color = TacticalSurfaceElevated,
-        shape = RoundedCornerShape(12.dp)
+            .testTag("direct_link_row_${node.id}")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    width = if (diagnostic != null) 1.4.dp else 1.dp,
-                    color = if (diagnostic != null) tierAccent.copy(alpha = 0.72f) else TacticalOutline,
-                    shape = RoundedCornerShape(12.dp)
-                )
                 .padding(12.dp)
         ) {
             Row(
@@ -319,7 +316,7 @@ private fun DirectRfLinkRow(
                     Text(
                         text = node.displayLongName,
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -331,23 +328,33 @@ private fun DirectRfLinkRow(
                         },
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.sp,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = String.format(Locale.US, "%.2f mi", link.distanceMiles),
+                        text = formatMetricAnnotatedString(
+                            text = String.format(Locale.US, "%.2f mi", link.distanceMiles),
+                            unitColor = palette.textUnitSuffix,
+                            unitFontSize = 11.sp
+                        ),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
+                        style = MaterialTheme.typography.titleSmall.tnum(),
                         color = NodeDirectGreen
                     )
                     Text(
-                        text = String.format(Locale.US, "%.2f km", link.distanceKm),
+                        text = formatMetricAnnotatedString(
+                            text = String.format(Locale.US, "%.2f km", link.distanceKm),
+                            unitColor = palette.textUnitSuffix,
+                            unitFontSize = 11.sp
+                        ),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.sp,
-                        color = TextSecondary
+                        style = MaterialTheme.typography.labelSmall.tnum(),
+                        color = palette.textSecondary
                     )
                 }
             }
@@ -367,30 +374,38 @@ private fun DirectRfLinkRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = String.format(
-                            Locale.US,
-                            "ΔSNR %+.1f dB • %s",
-                            diagnostic.deltaSnrDb,
-                            diagnostic.tier.shortLabel
+                        text = formatMetricAnnotatedString(
+                            text = String.format(
+                                Locale.US,
+                                "ΔSNR %+.1f dB • %s",
+                                diagnostic.deltaSnrDb,
+                                diagnostic.tier.shortLabel
+                            ),
+                            unitColor = palette.textUnitSuffix,
+                            unitFontSize = 11.sp
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         color = tierAccent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = String.format(
-                            Locale.US,
-                            "Obs %.1f / Pred %.1f dB",
-                            diagnostic.observedSnrDb,
-                            diagnostic.predictedSnrDb
+                        text = formatMetricAnnotatedString(
+                            text = String.format(
+                                Locale.US,
+                                "Obs %.1f / Pred %.1f dB",
+                                diagnostic.observedSnrDb,
+                                diagnostic.predictedSnrDb
+                            ),
+                            unitColor = palette.textUnitSuffix,
+                            unitFontSize = 11.sp
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 10.sp,
-                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        color = palette.textSecondary,
                         maxLines = 1
                     )
                 }
@@ -408,13 +423,18 @@ private fun DirectRfLinkRow(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(TacticalSurfaceBright.copy(alpha = 0.7f))
+                            .background(palette.level2MetricWell)
+                            .border(1.dp, palette.wellBorder, RoundedCornerShape(6.dp))
                             .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "$snrText  •  $rssiText",
+                            text = formatMetricAnnotatedString(
+                                text = "$snrText  •  $rssiText",
+                                unitColor = palette.textUnitSuffix,
+                                unitFontSize = 11.sp
+                            ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = NodeMultiHopSky
                         )
                     }
@@ -440,7 +460,7 @@ private fun DirectRfLinkRow(
                         Text(
                             text = "Inspect",
                             style = MaterialTheme.typography.labelMedium,
-                            color = TextSecondary
+                            color = palette.textSecondary
                         )
                     }
                     TextButton(
@@ -471,8 +491,10 @@ fun RfLinkRulerBar(
     onOpenDirectLinksSheet: () -> Unit,
     onClear: () -> Unit,
     onDone: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showCardChrome: Boolean = true
 ) {
+    val palette = LocalTacticalPalette.current
     val hasBothCoords = anchorA?.hasValidGps == true && anchorB?.hasValidGps == true
     val distanceKm = if (hasBothCoords) {
         MeshGeoUtils.haversineKm(
@@ -494,16 +516,11 @@ fun RfLinkRulerBar(
         anchorB.altitude - anchorA.altitude
     } else null
 
-    Surface(
-        color = TacticalSurface.copy(alpha = 0.95f),
-        shape = RoundedCornerShape(16.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .border(1.5.dp, NodeSelfAmber.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
-            .testTag("rf_link_ruler_bar")
-    ) {
+    val rulerContent: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.then(
+                if (showCardChrome) Modifier.padding(12.dp) else Modifier
+            ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -531,7 +548,7 @@ fun RfLinkRulerBar(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -562,33 +579,42 @@ fun RfLinkRulerBar(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(TacticalSurfaceElevated)
-                            .border(1.dp, TacticalOutline, RoundedCornerShape(10.dp))
+                            .background(palette.level2MetricWell)
+                            .border(1.dp, palette.wellBorder, RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
                         Column {
                             Text(
-                                text = String.format(Locale.US, "%.2f mi  •  %.2f km", miles, distanceKm),
+                                text = formatMetricAnnotatedString(
+                                    text = String.format(Locale.US, "%.2f mi  •  %.2f km", miles, distanceKm),
+                                    unitColor = palette.textUnitSuffix,
+                                    unitFontSize = 11.sp
+                                ),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
+                                style = MaterialTheme.typography.titleSmall.tnum(),
                                 color = NodeDirectGreen
                             )
                             Text(
-                                text = buildString {
-                                    append(String.format(Locale.US, "Bearing %.0f° %s", bearing, cardinal))
-                                    if (elevDeltaM != null) {
-                                        val sign = if (elevDeltaM >= 0) "+" else ""
-                                        append("  •  ΔElev ${sign}${elevDeltaM}m")
-                                    }
-                                    val snr = anchorB?.snr
-                                    if (snr != null) {
-                                        append(String.format(Locale.US, "  •  SNR %.1f dB", snr))
-                                    }
-                                },
+                                text = formatMetricAnnotatedString(
+                                    text = buildString {
+                                        append(String.format(Locale.US, "Bearing %.0f° %s", bearing, cardinal))
+                                        if (elevDeltaM != null) {
+                                            val sign = if (elevDeltaM >= 0) "+" else ""
+                                            append("  •  ΔElev ${sign}${elevDeltaM}m")
+                                        }
+                                        val snr = anchorB?.snr
+                                        if (snr != null) {
+                                            append(String.format(Locale.US, "  •  SNR %.1f dB", snr))
+                                        }
+                                    },
+                                    unitColor = palette.textUnitSuffix,
+                                    unitFontSize = 11.sp
+                                ),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 11.sp,
-                                color = TextSecondary,
+                                color = palette.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -603,7 +629,7 @@ fun RfLinkRulerBar(
                         "Anchor A set (${anchorA.displayShortName}). Tap a second node on the map to measure."
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
             }
 
@@ -681,11 +707,32 @@ fun RfLinkRulerBar(
                         Text(
                             text = "Clear",
                             style = MaterialTheme.typography.labelMedium,
-                            color = TextSecondary
+                            color = palette.textSecondary
                         )
                     }
                 }
             }
+        }
+    }
+
+    if (showCardChrome) {
+        Surface(
+            color = palette.level3FloatingHud,
+            shape = RoundedCornerShape(12.dp),
+            modifier = modifier
+                .fillMaxWidth()
+                .border(palette.hudBorderWidth, NodeSelfAmber.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
+                .testTag("rf_link_ruler_bar")
+        ) {
+            rulerContent()
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("rf_link_ruler_bar")
+        ) {
+            rulerContent()
         }
     }
 }

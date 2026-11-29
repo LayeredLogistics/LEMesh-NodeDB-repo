@@ -391,6 +391,61 @@ object TerrariumDemRepository {
     }
 
     /**
+     * Loads cached local Terrarium DEM tiles along a TX–RX corridor first, fetching missing
+     * tiles only when online and gracefully omitting any tile unavailable offline.
+     */
+    suspend fun loadCorridorGridBestEffort(
+        context: Context,
+        northLat: Double,
+        southLat: Double,
+        westLon: Double,
+        eastLon: Double,
+        zoom: Int
+    ): TerrariumTileGrid? {
+        val appContext = context.applicationContext
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val (minTx, minTy) = latLonToTile(northLat, westLon, zoom)
+                val (maxTx, maxTy) = latLonToTile(southLat, eastLon, zoom)
+                val coords = buildList {
+                    for (ty in minTy..maxTy) {
+                        for (tx in minTx..maxTx) {
+                            add(TileCoord(zoom, tx, ty))
+                        }
+                    }
+                }
+                val semaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
+                val loadedTiles = coroutineScope {
+                    coords.map { coord ->
+                        async {
+                            semaphore.withPermit {
+                                val cached = memoryCache.get(coord)
+                                val meters = cached ?: runCatching {
+                                    fetchOrLoadTileCoalesced(
+                                        context = appContext,
+                                        coord = coord,
+                                        allowNetworkWhenOffline = false
+                                    )
+                                }.getOrNull()
+                                meters?.let { TerrariumTileGrid.tileKey(coord.x, coord.y) to it }
+                            }
+                        }
+                    }.awaitAll().filterNotNull()
+                }
+                if (loadedTiles.isEmpty()) {
+                    null
+                } else {
+                    TerrariumTileGrid.fromFloatTiles(
+                        zoom = zoom,
+                        tiles = loadedTiles.toMap(),
+                        tileCount = loadedTiles.size
+                    )
+                }
+            }.getOrNull()
+        }
+    }
+
+    /**
      * Ensures a tile PNG is stored under `filesDir/dem_tiles/{z}/{x}/{y}.png` and decoded into memory.
      * Used by [OfflineDemPackManager] for regional pack pre-fetching.
      */

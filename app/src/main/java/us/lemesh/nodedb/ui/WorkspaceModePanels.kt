@@ -45,6 +45,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -61,14 +62,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import org.meshtastic.proto.Config
 import org.osmdroid.views.MapView
 import us.lemesh.nodedb.R
 import us.lemesh.nodedb.data.BridgeObstructionItem
 import us.lemesh.nodedb.data.BridgeProfileMode
 import us.lemesh.nodedb.data.BridgeProfileSample
+import us.lemesh.nodedb.data.ConnectedRadioRfProfile
 import us.lemesh.nodedb.data.FadeMarginPreset
 import us.lemesh.nodedb.data.MeshNode
+import us.lemesh.nodedb.data.NodeTemplateEntity
 import us.lemesh.nodedb.data.RelayCandidate
+import us.lemesh.nodedb.data.RemoteAdminUiState
 import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
@@ -128,10 +133,22 @@ internal fun MeshModeSidePanel(
     onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null,
     onAlignNode: ((MeshNode) -> Unit)? = null,
     onAssignLidarStreet: ((MeshNode) -> Unit)? = null,
+    templates: List<NodeTemplateEntity> = emptyList(),
+    onSaveTemplate: (NodeTemplateEntity) -> Unit = {},
+    onDeleteTemplate: (Long) -> Unit = {},
+    onUpdateNodeRfConfig: ((MeshNode, UnifiedNodeConfigValues) -> Unit)? = null,
+    remoteAdminState: RemoteAdminUiState = RemoteAdminUiState(),
+    onRequestRemoteAdminSync: ((MeshNode) -> Unit)? = null,
+    onUpdateRemoteAdminDraft: ((Config.DeviceConfig.Role?, Int?, Int?, Int?, Int?) -> Unit)? = null,
+    onApplyRemoteAdminConfig: ((String?) -> Unit)? = null,
+    onRebootRemoteAdminNode: ((String?, Int) -> Unit)? = null,
+    onOpenRemoteAdminProfilesQr: (() -> Unit)? = null,
+    connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT,
     modifier: Modifier = Modifier
 ) {
     val selected = uiState.selectedNode
     if (selected != null) {
+        var draggingSliders by remember { mutableStateOf(emptySet<String>()) }
         NodeInspectorContent(
             node = selected,
             selfNode = uiState.selfNode,
@@ -146,9 +163,23 @@ internal fun MeshModeSidePanel(
             } else null,
             onEditNode = onOpenEditNodeEditor,
             onAlignAntenna = onAlignNode,
+            templates = templates,
+            onSaveTemplate = onSaveTemplate,
+            onDeleteTemplate = onDeleteTemplate,
+            onUpdateNodeRfConfig = onUpdateNodeRfConfig,
+            remoteAdminState = remoteAdminState,
+            onRequestRemoteAdminSync = onRequestRemoteAdminSync,
+            onUpdateRemoteAdminDraft = onUpdateRemoteAdminDraft,
+            onApplyRemoteAdminConfig = onApplyRemoteAdminConfig,
+            onRebootRemoteAdminNode = onRebootRemoteAdminNode,
+            onOpenRemoteAdminProfilesQr = onOpenRemoteAdminProfilesQr,
+            connectedRfProfile = connectedRfProfile,
+            onSliderDragChange = { key, dragging ->
+                draggingSliders = updateDraggingSliders(draggingSliders, key, dragging)
+            },
             modifier = modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty())
                 .statusBarsPadding()
                 .padding(16.dp)
                 .testTag("mesh_side_inspector")
@@ -211,7 +242,8 @@ internal fun MeshModeSidePanel(
                     onOpenOfflineMaps = onOpenOfflineMaps,
                     observedDiagnostic = uiState.losObservedDiagnostic,
                     fadeMarginPreset = uiState.fadeMarginPreset,
-                    onSelectFadeMarginPreset = onSelectFadeMarginPreset
+                    onSelectFadeMarginPreset = onSelectFadeMarginPreset,
+                    connectedRfProfile = connectedRfProfile
                 )
             }
             uiState.isMeasureMode -> {
@@ -358,16 +390,21 @@ internal fun ViewshedModeSidePanel(
     onInspectObstructedNode: (MeshNode) -> Unit,
     onDismissError: () -> Unit,
     onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null,
+    onToggleTxFollowMe: (() -> Unit)? = null,
+    onToggleRxFollowMe: (() -> Unit)? = null,
+    onToggleRibbonPreview: (() -> Unit)? = null,
+    connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
     var rxCardOffsetY by remember { mutableIntStateOf(0) }
     val coroutineScope = rememberCoroutineScope()
+    var draggingSliders by remember { mutableStateOf(emptySet<String>()) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(scrollState)
+            .verticalScroll(scrollState, enabled = draggingSliders.isEmpty())
             .statusBarsPadding()
             .padding(14.dp)
             .testTag("viewshed_side_panel"),
@@ -399,7 +436,14 @@ internal fun ViewshedModeSidePanel(
             onToggleShowSnapshotOnMap = onToggleShowSnapshotOnMap,
             onSendToBridge = onSendToBridge,
             onDismissError = onDismissError,
-            onSelectFadeMarginPreset = onSelectFadeMarginPreset
+            onSelectFadeMarginPreset = onSelectFadeMarginPreset,
+            onToggleTxFollowMe = onToggleTxFollowMe,
+            onToggleRxFollowMe = onToggleRxFollowMe,
+            onToggleRibbonPreview = onToggleRibbonPreview,
+            connectedRfProfile = connectedRfProfile,
+            onSliderDragChange = { key, isDragging ->
+                draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+            }
         )
         if (uiState.areBothEndpointsSet) {
             RxLinkCheckCard(
@@ -467,11 +511,15 @@ internal fun BridgeModeSidePanel(
     onOpenOfflineMaps: (() -> Unit)? = null,
     onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null,
     onAlignCandidate: ((RelayCandidate) -> Unit)? = null,
+    onToggleTxFollowMe: (() -> Unit)? = null,
+    onToggleRxFollowMe: (() -> Unit)? = null,
+    onToggleRibbonPreview: (() -> Unit)? = null,
+    onOpenExport: () -> Unit = {},
+    onFocusCandidate: ((Int, RelayCandidate) -> Unit)? = null,
+    onSaveCandidateAsNode: ((RelayCandidate) -> Unit)? = null,
+    connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT,
     modifier: Modifier = Modifier
 ) {
-    val obstructionBadgeCount = remember(obstructions) {
-        obstructions.count { it.point.status != ViewshedPointStatus.CLEAR }
-    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -480,23 +528,26 @@ internal fun BridgeModeSidePanel(
             .testTag("bridge_side_panel"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        BridgeDrawerHeader(
+        BridgeFinderHeaderCard(
             uiState = uiState,
             controlsExpanded = true,
             onCalculateBridge = onCalculateBridge,
-            onOpenProfile = { onSelectDrawerTab(BridgeDrawerTab.OBSTRUCTIONS) },
-            onToggleExpanded = {}
+            onOpenExport = onOpenExport,
+            onToggleExpanded = {},
+            showExpandToggle = false
         )
-        BridgeDrawerTabBar(
+        BridgeViewSwitcher(
             activeTab = uiState.activeDrawerTab,
-            obstructionCount = obstructionBadgeCount,
+            directVerdict = resolveDirectVerdict(uiState),
+            candidateCount = uiState.currentResult?.topCandidates?.size ?: 0,
             onSelectTab = onSelectDrawerTab
         )
+        var draggingSliders by remember { mutableStateOf(emptySet<String>()) }
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             when (uiState.activeDrawerTab) {
@@ -523,7 +574,14 @@ internal fun BridgeModeSidePanel(
                         onOpacityChange = onOpacityChange,
                         onCalculateBridge = onCalculateBridge,
                         onDismissError = onDismissError,
-                        onSelectFadeMarginPreset = onSelectFadeMarginPreset
+                        onSelectFadeMarginPreset = onSelectFadeMarginPreset,
+                        onToggleTxFollowMe = onToggleTxFollowMe,
+                        onToggleRxFollowMe = onToggleRxFollowMe,
+                        onToggleRibbonPreview = onToggleRibbonPreview,
+                        connectedRfProfile = connectedRfProfile,
+                        onSliderDragChange = { key, isDragging ->
+                            draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+                        }
                     )
                     if (uiState.currentResult != null) {
                         BridgeScorecardSection(
@@ -531,7 +589,9 @@ internal fun BridgeModeSidePanel(
                             selectedCandidateIndex = uiState.selectedCandidateIndex,
                             onSelectCandidate = onSelectCandidate,
                             isViewshedStale = uiState.isViewshedStale,
-                            onAlignCandidate = onAlignCandidate
+                            onAlignCandidate = onAlignCandidate,
+                            onFocusCandidate = onFocusCandidate,
+                            onSaveCandidateAsNode = onSaveCandidateAsNode
                         )
                     } else {
                         BridgeEmptyPrompt()
@@ -570,7 +630,10 @@ internal fun BridgeModeSidePanel(
                             onRelayAntennaGainChange = onRelayAntennaGainChange,
                             onRelaySensitivityChange = onRelaySensitivityChange,
                             isLiveProfileOfflineMissing = uiState.isLiveProfileOfflineMissingError,
-                            onOpenOfflineMaps = onOpenOfflineMaps
+                            onOpenOfflineMaps = onOpenOfflineMaps,
+                            onSliderDragChange = { key, isDragging ->
+                                draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+                            }
                         )
                     } else {
                         BridgeObstructionsEmptyPrompt(

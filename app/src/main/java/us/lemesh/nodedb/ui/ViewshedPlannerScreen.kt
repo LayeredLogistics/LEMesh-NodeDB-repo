@@ -74,6 +74,7 @@ import kotlinx.coroutines.launch
 import org.osmdroid.views.MapView
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
@@ -84,6 +85,8 @@ import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
 import us.lemesh.nodedb.ui.theme.TextMuted
 import us.lemesh.nodedb.ui.theme.TextPrimary
 import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
+import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -94,15 +97,17 @@ fun ViewshedPlannerScreen(
     baseLayer: MapBaseLayer,
     onSelectBaseLayer: (MapBaseLayer) -> Unit,
     @Suppress("UNUSED_PARAMETER") onToggleTopBarExpanded: () -> Unit,
-    onSetPlacementMode: (ViewshedPlacementMode) -> Unit,
-    onSetPlacementTarget: (ViewshedPlacementTarget) -> Unit,
-    onSetCustomCoordinate: (Double, Double) -> Unit,
+    onTogglePlacementMode: (PinPlacementMode) -> Unit = {},
+    onDisarmPlacementMode: () -> Unit = {},
+    onPlacePinFromMapTap: (Double, Double) -> Unit = { _, _ -> },
+    onPlacePinFromNodeTap: (MeshNode) -> Unit = {},
     onTxDragEnd: (Double, Double) -> Unit,
     onRxDragEnd: (Double, Double) -> Unit,
     onSelectExistingNode: (MeshNode) -> Unit,
     onSelectRxNode: (MeshNode) -> Unit,
     @Suppress("UNUSED_PARAMETER") onExistingNodeTap: (MeshNode) -> Unit,
     onSwapTxRx: () -> Unit,
+    onClearPins: (() -> Unit)? = null,
     onAntennaHeightChange: (Float) -> Unit,
     onRxAntennaHeightChange: (Float) -> Unit,
     onRadiusKmChange: (Int) -> Unit,
@@ -126,7 +131,12 @@ fun ViewshedPlannerScreen(
     onApplyMastFix: (Float, Float) -> Unit,
     onInspectObstructedNode: (MeshNode) -> Unit,
     onDismissError: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRxPowerChange: (Float) -> Unit = {},
+    onRxAntennaGainChange: (Float) -> Unit = {},
+    onRxSensitivityChange: (Float) -> Unit = {},
+    onToggleTxConfigLock: (() -> Unit)? = null,
+    onToggleRxConfigLock: (() -> Unit)? = null
 ) {
     val plottedNodes = remember(existingNodes) {
         existingNodes.filter { it.hasValidGps }.sortedBy { it.displayLongName.lowercase() }
@@ -136,16 +146,13 @@ fun ViewshedPlannerScreen(
     var showSaveLayerDialog by remember { mutableStateOf(false) }
     var showMapToolsSheet by remember { mutableStateOf(false) }
     var inspectedMapNode by remember { mutableStateOf<MeshNode?>(null) }
-    var dropCenterRequestId by remember { mutableLongStateOf(0L) }
     var showExportDialog by remember { mutableStateOf(false) }
     var activeMapView by remember { mutableStateOf<MapView?>(null) }
     val drawerScrollState = rememberScrollState()
     var rxLinkCardOffsetY by remember { mutableIntStateOf(0) }
     val coroutineScope = rememberCoroutineScope()
 
-    val activeTarget = uiState.effectivePlacementTarget
-    val isTxTarget = activeTarget == ViewshedPlacementTarget.TX
-    val placementChoice = uiState.placementMode.toRfChoice()
+    val isPlacementArmed = uiState.placementMode != PinPlacementMode.NONE
     val hasClearableOverlay = uiState.currentResult != null || uiState.rxLinkResult != null
     val enabledLayersCount = uiState.savedLayers.count { it.isEnabled }
 
@@ -164,24 +171,55 @@ fun ViewshedPlannerScreen(
             viewshedRxLat = uiState.rxLat,
             viewshedRxLon = uiState.rxLon,
             viewshedRadiusKm = uiState.radiusKm,
-            viewshedIsTxTarget = isTxTarget,
             viewshedResult = uiState.currentResult,
             viewshedRxLinkResult = uiState.rxLinkResult,
             viewshedPinnedSnapshot = uiState.pinnedSnapshot,
             viewshedShowSnapshotOnMap = uiState.showSnapshotOnMap,
             savedViewshedLayers = uiState.savedLayers,
-            dropCenterRequestId = dropCenterRequestId,
-            onMapCoordinateTap = onSetCustomCoordinate,
-            onDropAtMapCenter = onSetCustomCoordinate,
+            isTxLocked = uiState.txConfigLocked,
+            isRxLocked = uiState.rxConfigLocked,
+            isRfPlacementArmed = isPlacementArmed,
+            onMapCoordinateTap = onPlacePinFromMapTap,
+            onMapOrNodeTapped = { lat, lon, tappedNode ->
+                if (isPlacementArmed) {
+                    val gpsNode = tappedNode?.takeIf { it.hasValidGps }
+                    if (gpsNode != null) {
+                        onPlacePinFromNodeTap(gpsNode)
+                    } else {
+                        onPlacePinFromMapTap(lat, lon)
+                    }
+                } else if (tappedNode != null) {
+                    inspectedMapNode = tappedNode
+                }
+            },
             onTxDragEnd = onTxDragEnd,
             onRxDragEnd = onRxDragEnd,
             onEndpointPinTap = { endpoint ->
-                onSetPlacementTarget(
-                    if (endpoint == RfPinEndpoint.TX) ViewshedPlacementTarget.TX else ViewshedPlacementTarget.RX
-                )
+                if (isPlacementArmed) {
+                    val target = when (endpoint) {
+                        RfPinEndpoint.TX -> uiState.txLat?.let { lat ->
+                            uiState.txLon?.let { lon -> Triple(lat, lon, uiState.sourceNode) }
+                        }
+                        RfPinEndpoint.RX -> uiState.rxLat?.let { lat ->
+                            uiState.rxLon?.let { lon -> Triple(lat, lon, uiState.rxNode) }
+                        }
+                    }
+                    if (target != null) {
+                        val gpsNode = target.third?.takeIf { it.hasValidGps }
+                        if (gpsNode != null) {
+                            onPlacePinFromNodeTap(gpsNode)
+                        } else {
+                            onPlacePinFromMapTap(target.first, target.second)
+                        }
+                    }
+                }
             },
             onRfNodeTap = { tappedNode ->
-                inspectedMapNode = tappedNode
+                if (isPlacementArmed) {
+                    onPlacePinFromNodeTap(tappedNode)
+                } else {
+                    inspectedMapNode = tappedNode
+                }
             },
             onMapViewReady = { activeMapView = it },
             modifier = Modifier.fillMaxSize()
@@ -211,18 +249,28 @@ fun ViewshedPlannerScreen(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    RfQuickPlacementStrip(
-                        placementChoice = placementChoice,
-                        isTxTarget = isTxTarget,
-                        hasSwappableEndpoints = uiState.hasTxSet || uiState.hasRxSet,
+                    PinPlacementControlCluster(
+                        placementMode = uiState.placementMode,
+                        hasTxSet = uiState.hasTxSet,
+                        hasRxSet = uiState.hasRxSet,
                         testTagPrefix = "viewshed",
-                        onSelectMode = { onSetPlacementMode(it.toViewshedMode()) },
-                        onDropAtCenter = { dropCenterRequestId++ },
-                        onSwapTxRx = onSwapTxRx
+                        txSiteConfig = uiState.txSiteConfig,
+                        rxSiteConfig = uiState.rxSiteConfig,
+                        isTxLocked = uiState.txConfigLocked,
+                        isRxLocked = uiState.rxConfigLocked,
+                        onTogglePlaceTx = { onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
+                        onTogglePlaceRx = { onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
+                        onSwapTxRx = onSwapTxRx,
+                        onClearPins = onClearPins ?: onClearAllAndStartFresh
                     )
                     SiteCoordinatesStrip(uiState = uiState)
                 }
             }
+
+            ArmedPlacementPromptBanner(
+                placementMode = uiState.placementMode,
+                onCancel = onDisarmPlacementMode
+            )
 
             AnimatedVisibility(visible = uiState.errorMessage != null) {
                 RfFloatingErrorBanner(
@@ -259,12 +307,13 @@ fun ViewshedPlannerScreen(
                 )
             }
 
+            val palette = LocalTacticalPalette.current
             Surface(
-                color = TacticalSurface.copy(alpha = 0.96f),
+                color = palette.level3FloatingHud,
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, TacticalOutline, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .border(palette.hudBorderWidth, palette.hudBorder, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             ) {
                 Column(
                     modifier = Modifier
@@ -278,12 +327,13 @@ fun ViewshedPlannerScreen(
                         onToggleExpanded = { controlsExpanded = !controlsExpanded }
                     )
 
+                    var draggingSliders by remember { mutableStateOf(emptySet<String>()) }
                     AnimatedVisibility(visible = controlsExpanded) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 360.dp)
-                                .verticalScroll(drawerScrollState)
+                                .verticalScroll(drawerScrollState, enabled = draggingSliders.isEmpty())
                                 .padding(top = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -299,13 +349,21 @@ fun ViewshedPlannerScreen(
                                 onTxPowerChange = onTxPowerChange,
                                 onAntennaGainChange = onAntennaGainChange,
                                 onSensitivityChange = onSensitivityChange,
+                                onRxPowerChange = onRxPowerChange,
+                                onRxAntennaGainChange = onRxAntennaGainChange,
+                                onRxSensitivityChange = onRxSensitivityChange,
                                 onOpacityChange = onOpacityChange,
                                 onCalculateCoverage = onCalculateCoverage,
                                 onOpenSaveLayerDialog = { showSaveLayerDialog = true },
                                 onTogglePinSnapshot = onTogglePinSnapshot,
                                 onToggleShowSnapshotOnMap = onToggleShowSnapshotOnMap,
                                 onSendToBridge = onSendToBridge,
-                                onDismissError = onDismissError
+                                onDismissError = onDismissError,
+                                onToggleTxConfigLock = onToggleTxConfigLock,
+                                onToggleRxConfigLock = onToggleRxConfigLock,
+                                onSliderDragChange = { key, isDragging ->
+                                    draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+                                }
                             )
                             if (uiState.areBothEndpointsSet) {
                                 RxLinkCheckCard(
@@ -457,31 +515,34 @@ internal fun ViewshedDrawerHeader(
                 color = TextPrimary
             )
             val rxHop = uiState.rxLinkResult?.hop
+            val palette = LocalTacticalPalette.current
+            val summaryText = when {
+                uiState.currentResult != null -> String.format(
+                    Locale.US,
+                    "%.1f km² • %.2f km clear • %d nodes",
+                    uiState.currentResult.coveredAreaKm2,
+                    uiState.currentResult.maxUnobstructedRangeKm,
+                    uiState.currentResult.coveredClearNodes.size
+                )
+                rxHop != null -> String.format(
+                    Locale.US,
+                    "RX Probe: %.1f dBm (%+.1f dB margin)",
+                    rxHop.predictedRssiDbm,
+                    rxHop.linkMarginDb
+                )
+                !uiState.hasTxSet -> "Place TX site on the map to calculate"
+                else ->
+                    "TX ${uiState.antennaHeightMeters.toInt()}m • RX ${uiState.rxAntennaHeightMeters.toInt()}m • ${uiState.radiusKm}km radius"
+            }
             Text(
-                text = when {
-                    uiState.currentResult != null -> String.format(
-                        Locale.US,
-                        "%.1f km² • %.2f km clear • %d nodes",
-                        uiState.currentResult.coveredAreaKm2,
-                        uiState.currentResult.maxUnobstructedRangeKm,
-                        uiState.currentResult.coveredClearNodes.size
-                    )
-                    rxHop != null -> String.format(
-                        Locale.US,
-                        "RX Probe: %.1f dBm (%+.1f dB margin)",
-                        rxHop.predictedRssiDbm,
-                        rxHop.linkMarginDb
-                    )
-                    !uiState.hasTxSet -> "Place TX site on the map to calculate"
-                    else ->
-                        "TX ${uiState.antennaHeightMeters.toInt()}m • RX ${uiState.rxAntennaHeightMeters.toInt()}m • ${uiState.radiusKm}km radius"
-                },
+                text = formatMetricAnnotatedString(summaryText, unitColor = palette.textUnitSuffix),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall.tnum(),
                 color = when {
                     uiState.currentResult != null || rxHop != null -> NodeDirectGreen
                     !uiState.hasTxSet -> NodeSelfAmber
-                    else -> TextSecondary
+                    else -> palette.textSecondary
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -528,33 +589,43 @@ internal fun ViewshedDrawerHeader(
 
 @Composable
 internal fun SiteCoordinatesStrip(uiState: ViewshedUiState) {
-    val activeTarget = uiState.effectivePlacementTarget
     val distKm = uiState.directDistanceKm
     val bearingDeg = uiState.directBearingDeg
 
-    val statusText = if (distKm != null && bearingDeg != null) {
-        val modeNote = if (uiState.placementMode == ViewshedPlacementMode.AUTO) {
-            "Auto next: ${if (activeTarget == ViewshedPlacementTarget.TX) "TX" else "RX"}"
-        } else {
-            "Placing ${activeTarget.label}"
+    val statusText = when {
+        distKm != null && bearingDeg != null -> {
+            val modeSuffix = when (uiState.placementMode) {
+                PinPlacementMode.PLACE_TX -> " • Tap map or node for TX"
+                PinPlacementMode.PLACE_RX -> " • Tap map or node for RX"
+                PinPlacementMode.NONE -> ""
+            }
+            String.format(
+                Locale.US,
+                "TX ↔ RX: %.2f km (%s)%s",
+                distKm,
+                MeshGeoUtils.formatCardinalDirection(bearingDeg),
+                modeSuffix
+            )
         }
-        String.format(
-            Locale.US,
-            "TX ↔ RX: %.2f km (%s) • %s",
-            distKm,
-            MeshGeoUtils.formatCardinalDirection(bearingDeg),
-            modeNote
-        )
-    } else if (uiState.hasTxSet) {
-        val elevText = when {
-            uiState.isGroundElevLoading -> "DEM…"
-            uiState.groundElevationMeters != null -> String.format(Locale.US, "%.0f m ASL", uiState.groundElevationMeters)
-            else -> "Elev N/A"
+        uiState.hasTxSet -> {
+            val elevText = when {
+                uiState.isGroundElevLoading -> "DEM…"
+                uiState.groundElevationMeters != null -> String.format(Locale.US, "%.0f m ASL", uiState.groundElevationMeters)
+                else -> "Elev N/A"
+            }
+            val rxPrompt = if (uiState.placementMode == PinPlacementMode.PLACE_RX) {
+                "Tap map or node for RX"
+            } else {
+                "Tap Place RX (optional)"
+            }
+            "TX: ${uiState.siteLabel} ($elevText) • $rxPrompt"
         }
-        "TX: ${uiState.siteLabel} ($elevText) • Tap or Drop ${if (activeTarget == ViewshedPlacementTarget.TX) "TX" else "RX"}"
-    } else {
-        val rxBadge = if (uiState.hasRxSet) "RX Set" else "RX Unset"
-        "TX Unset • $rxBadge • Tap map or Drop ${if (activeTarget == ViewshedPlacementTarget.TX) "TX" else "RX"}"
+        uiState.hasRxSet -> {
+            "TX Unset • RX: ${uiState.rxLabel} • Tap Place TX"
+        }
+        else -> {
+            "TX Unset • RX Unset • Tap Place TX or Place RX"
+        }
     }
 
     Text(
@@ -587,9 +658,21 @@ internal fun ViewshedControlsContent(
     onToggleShowSnapshotOnMap: () -> Unit,
     onSendToBridge: () -> Unit,
     onDismissError: () -> Unit,
-    onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null
+    onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null,
+    onRxPowerChange: (Float) -> Unit = {},
+    onRxAntennaGainChange: (Float) -> Unit = {},
+    onRxSensitivityChange: (Float) -> Unit = {},
+    onToggleTxConfigLock: (() -> Unit)? = null,
+    onToggleRxConfigLock: (() -> Unit)? = null,
+    onToggleTxFollowMe: (() -> Unit)? = null,
+    onToggleRxFollowMe: (() -> Unit)? = null,
+    onToggleRibbonPreview: (() -> Unit)? = null,
+    onPlaceTxClick: (() -> Unit)? = null,
+    onPlaceRxClick: (() -> Unit)? = null,
+    onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> },
+    connectedRfProfile: us.lemesh.nodedb.data.ConnectedRadioRfProfile = us.lemesh.nodedb.data.ConnectedRadioRfProfile.DEFAULT
 ) {
-    RfEndpointCard(
+    SiteRadioAndMastCard(
         role = "TX",
         label = uiState.siteLabel,
         lat = uiState.txLat,
@@ -597,12 +680,30 @@ internal fun ViewshedControlsContent(
         groundElevationMeters = uiState.groundElevationMeters,
         isElevLoading = uiState.isGroundElevLoading,
         accentColor = NodeSelfAmber,
+        mastHeightMeters = uiState.antennaHeightMeters,
+        powerDbm = uiState.txPowerDbm,
+        antennaGainDbi = uiState.antennaGainDbi,
+        sensitivityDbm = uiState.sensitivityDbm,
         plottedNodes = plottedNodes,
+        tagPrefix = "viewshed_tx",
         pickNodeTestTag = "select_viewshed_tx_node_button",
-        onSelectNode = onSelectTxNode
+        onSelectNode = onSelectTxNode,
+        onMastHeightChange = onAntennaHeightChange,
+        onPowerChange = onTxPowerChange,
+        onAntennaGainChange = onAntennaGainChange,
+        onSensitivityChange = onSensitivityChange,
+        isConfigLocked = uiState.txConfigLocked,
+        onToggleConfigLock = onToggleTxConfigLock,
+        isFollowMeEnabled = uiState.isTxFollowMeEnabled,
+        onToggleFollowMe = onToggleTxFollowMe,
+        isRibbonPreviewEnabled = uiState.isRibbonPreviewEnabled,
+        onToggleRibbonPreview = onToggleRibbonPreview,
+        onPlaceClick = onPlaceTxClick,
+        isPlacementArmed = uiState.placementMode == PinPlacementMode.PLACE_TX,
+        onSliderDragChange = onSliderDragChange
     )
 
-    RfEndpointCard(
+    SiteRadioAndMastCard(
         role = "RX",
         label = uiState.rxLabel,
         lat = uiState.rxLat,
@@ -610,27 +711,27 @@ internal fun ViewshedControlsContent(
         groundElevationMeters = uiState.rxGroundElevationMeters,
         isElevLoading = uiState.isRxElevLoading,
         accentColor = NodeMultiHopSky,
+        mastHeightMeters = uiState.rxAntennaHeightMeters,
+        powerDbm = uiState.rxPowerDbm,
+        antennaGainDbi = uiState.rxAntennaGainDbi,
+        sensitivityDbm = uiState.rxSensitivityDbm,
         plottedNodes = plottedNodes,
+        tagPrefix = "viewshed_rx",
         pickNodeTestTag = "select_viewshed_rx_node_button",
-        onSelectNode = onSelectRxNode
-    )
-
-    RfLabeledSlider(
-        label = "TX Mast AGL",
-        valueText = "${uiState.antennaHeightMeters.roundToInt()} m",
-        value = uiState.antennaHeightMeters,
-        valueRange = 1f..60f,
-        accentColor = NodeSelfAmber,
-        onValueChange = onAntennaHeightChange
-    )
-
-    RfLabeledSlider(
-        label = "RX Mast AGL",
-        valueText = "${uiState.rxAntennaHeightMeters.roundToInt()} m",
-        value = uiState.rxAntennaHeightMeters,
-        valueRange = 1f..60f,
-        accentColor = NodeMultiHopSky,
-        onValueChange = onRxAntennaHeightChange
+        onSelectNode = onSelectRxNode,
+        onMastHeightChange = onRxAntennaHeightChange,
+        onPowerChange = onRxPowerChange,
+        onAntennaGainChange = onRxAntennaGainChange,
+        onSensitivityChange = onRxSensitivityChange,
+        isConfigLocked = uiState.rxConfigLocked,
+        onToggleConfigLock = onToggleRxConfigLock,
+        isFollowMeEnabled = uiState.isRxFollowMeEnabled,
+        onToggleFollowMe = onToggleRxFollowMe,
+        isRibbonPreviewEnabled = uiState.isRibbonPreviewEnabled,
+        onToggleRibbonPreview = onToggleRibbonPreview,
+        onPlaceClick = onPlaceRxClick,
+        isPlacementArmed = uiState.placementMode == PinPlacementMode.PLACE_RX,
+        onSliderDragChange = onSliderDragChange
     )
 
     RfRadioParamsSection(
@@ -651,7 +752,10 @@ internal fun ViewshedControlsContent(
         onAntennaGainChange = onAntennaGainChange,
         onSensitivityChange = onSensitivityChange,
         onOpacityChange = onOpacityChange,
-        onDismissError = onDismissError
+        onDismissError = onDismissError,
+        showPerNodeRadioSliders = false,
+        onSliderDragChange = onSliderDragChange,
+        connectedRfProfile = connectedRfProfile
     )
 
     if (onSelectFadeMarginPreset != null) {
@@ -796,16 +900,4 @@ internal fun ViewshedControlsContent(
             )
         )
     }
-}
-
-internal fun ViewshedPlacementMode.toRfChoice(): RfPlacementChoice = when (this) {
-    ViewshedPlacementMode.AUTO -> RfPlacementChoice.AUTO
-    ViewshedPlacementMode.TX -> RfPlacementChoice.TX
-    ViewshedPlacementMode.RX -> RfPlacementChoice.RX
-}
-
-internal fun RfPlacementChoice.toViewshedMode(): ViewshedPlacementMode = when (this) {
-    RfPlacementChoice.AUTO -> ViewshedPlacementMode.AUTO
-    RfPlacementChoice.TX -> ViewshedPlacementMode.TX
-    RfPlacementChoice.RX -> ViewshedPlacementMode.RX
 }

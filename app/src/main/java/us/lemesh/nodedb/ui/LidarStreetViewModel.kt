@@ -17,7 +17,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import us.lemesh.nodedb.data.ActiveStudySessionRepository
+import us.lemesh.nodedb.data.ActiveStudySessionState
+import us.lemesh.nodedb.data.ConnectedRadioRfProfile
 import us.lemesh.nodedb.data.FadeMarginPreset
+import us.lemesh.nodedb.data.HardwarePowerDefaults
 import us.lemesh.nodedb.data.LidarDataSource
 import us.lemesh.nodedb.data.LidarDemRepository
 import us.lemesh.nodedb.data.LidarElevationPatch
@@ -25,23 +29,26 @@ import us.lemesh.nodedb.data.LidarViewshedEngine
 import us.lemesh.nodedb.data.LidarViewshedParams
 import us.lemesh.nodedb.data.LidarViewshedResult
 import us.lemesh.nodedb.data.LosAnalyzer
+import us.lemesh.nodedb.data.MeshAppRuntime
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.OfflineDemPackManager
 import us.lemesh.nodedb.data.RfEnvironmentStateHolder
 import us.lemesh.nodedb.data.TerrariumDemRepository
 import us.lemesh.nodedb.ui.state.MapViewportStateHolder
 import us.lemesh.nodedb.ui.state.RfWorkspaceCoordinator
+import us.lemesh.nodedb.ui.state.ViewshedRangePreset
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 import java.util.Locale
 import kotlin.math.roundToInt
 
 data class LidarStreetUiState(
-    val txLat: Double? = 42.1292,
-    val txLon: Double? = -80.0851,
-    val siteLabel: String = "Street Survey (Erie, PA)",
+    val txLat: Double? = null,
+    val txLon: Double? = null,
+    val siteLabel: String = "Unset",
     val sourceNode: MeshNode? = null,
     val groundElevationMeters: Double? = null,
     val isGroundElevLoading: Boolean = false,
+    val placementMode: PinPlacementMode = PinPlacementMode.NONE,
     val txHeightFt: Float = LidarViewshedEngine.DEFAULT_TX_HEIGHT_FT,
     val rxHeightFt: Float = LidarViewshedEngine.DEFAULT_RX_HEIGHT_FT,
     val txHeightText: String = "10",
@@ -66,7 +73,8 @@ data class LidarStreetUiState(
     val exportStatusMessage: String? = null,
     val errorMessage: String? = null,
     val currentResult: LidarViewshedResult? = null,
-    val hasUserPositionedSite: Boolean = false
+    val hasUserPositionedSite: Boolean = false,
+    val txSiteConfig: NodeSiteConfigState? = null
 ) {
     val hasTxSet: Boolean
         get() = txLat != null && txLon != null
@@ -79,7 +87,8 @@ class LidarStreetViewModel @JvmOverloads constructor(
     application: Application,
     val viewportHolder: MapViewportStateHolder = MapViewportStateHolder(),
     val coordinator: RfWorkspaceCoordinator = RfWorkspaceCoordinator(),
-    val environmentHolder: RfEnvironmentStateHolder = RfEnvironmentStateHolder()
+    val environmentHolder: RfEnvironmentStateHolder = RfEnvironmentStateHolder(),
+    private val studySessionRepository: ActiveStudySessionRepository = MeshAppRuntime.get(application).activeStudySessionRepository
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(LidarStreetUiState())
@@ -87,10 +96,14 @@ class LidarStreetViewModel @JvmOverloads constructor(
 
     private var groundSampleJob: Job? = null
     private var calculateJob: Job? = null
+    private var lastAppliedRfProfile: ConnectedRadioRfProfile = environmentHolder.currentRfProfile
 
     init {
         OfflineDemPackManager.initialize(getApplication())
-        sampleGroundElevation(42.1292, -80.0851)
+        val initialRf = environmentHolder.currentRfProfile
+        _uiState.update {
+            it.copy(frequencyText = ConnectedRadioRfProfile.formatFrequencyMhz(initialRf.frequencyMhz))
+        }
         viewModelScope.launch {
             viewportHolder.state
                 .map { it.overlayOpacity }
@@ -112,23 +125,195 @@ class LidarStreetViewModel @JvmOverloads constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            environmentHolder.connectedRadioRfProfile.collectLatest { rf ->
+                    if (rf == lastAppliedRfProfile) return@collectLatest
+                    lastAppliedRfProfile = rf
+                    val nextFreqText = ConnectedRadioRfProfile.formatFrequencyMhz(rf.frequencyMhz)
+                    val prev = _uiState.value
+                    if (prev.frequencyText != nextFreqText) {
+                        _uiState.update { it.copy(frequencyText = nextFreqText) }
+                        if (prev.currentResult != null && prev.hasTxSet && !prev.isCalculating) {
+                            calculateViewshed()
+                        }
+                    }
+                }
+        }
+        viewModelScope.launch {
+            studySessionRepository.session.collectLatest { session ->
+                applyStudySession(session)
+            }
+        }
+    }
+
+    private fun buildTxSiteConfigFromState(state: LidarStreetUiState): NodeSiteConfigState? {
+        val lat = state.txLat ?: return null
+        val lon = state.txLon ?: return null
+        val rf = environmentHolder.currentRfProfile
+        val base = state.txSiteConfig
+            ?: state.sourceNode?.let { NodeSiteConfigState.fromMeshNode(it, rf) }
+            ?: NodeSiteConfigState(connectedRfProfile = rf)
+        val node = state.sourceNode
+        val resolvedShort = when {
+            node != null -> node.displayShortName
+            base.shortName.isNotBlank() && state.siteLabel != "TX Site" -> base.shortName
+            state.siteLabel.isNotBlank() && state.siteLabel != "Unset" -> state.siteLabel.take(8)
+            else -> "TX"
+        }
+        return base.copy(
+            latitude = lat,
+            longitude = lon,
+            siteLabel = state.siteLabel.takeUnless { it == "Unset" } ?: "TX Site",
+            shortName = resolvedShort,
+            sourceNodeKey = node?.stableKey ?: base.sourceNodeKey,
+            sourceNodeNum = node?.num ?: base.sourceNodeNum,
+            groundElevationMeters = state.groundElevationMeters,
+            mastHeightFeet = state.txHeightFt.toDouble().coerceIn(0.0, 200.0),
+            txPowerDbm = state.txPowerDbm.toDouble().coerceIn(
+                HardwarePowerDefaults.MIN_TX_POWER_DBM.toDouble(),
+                HardwarePowerDefaults.MAX_TX_POWER_DBM.toDouble()
+            ),
+            antennaGainDbi = state.antennaGainDbi.toDouble(),
+            cableLossDb = state.cableLossDb.toDouble(),
+            isConfigLocked = node?.isConfigLocked ?: base.isConfigLocked,
+            connectedRfProfile = rf
+        )
+    }
+
+    private fun publishTxToStudySession() {
+        val nextTx = buildTxSiteConfigFromState(_uiState.value)
+        _uiState.update { state ->
+            if (ActiveStudySessionRepository.configsEquivalent(state.txSiteConfig, nextTx)) state
+            else state.copy(txSiteConfig = nextTx)
+        }
+        studySessionRepository.assignTx(
+            txSiteConfig = nextTx,
+            sourceTab = WorkspaceMode.VIEWSHED
+        )
+    }
+
+    fun applyStudySession(session: ActiveStudySessionState) {
+        val current = _uiState.value
+        val curTx = current.txSiteConfig ?: buildTxSiteConfigFromState(current)
+        if (ActiveStudySessionRepository.configsEquivalent(curTx, session.txSiteConfig)) {
+            return
+        }
+        val nextTx = session.txSiteConfig
+        val coordOrNodeChanged = current.txLat != nextTx?.latitude ||
+            current.txLon != nextTx?.longitude ||
+            current.sourceNode?.stableKey != nextTx?.sourceNodeKey
+        val nextHeightFt = nextTx?.mastHeightFeet?.toFloat()?.coerceIn(
+            LidarViewshedEngine.MIN_TX_HEIGHT_FT,
+            LidarViewshedEngine.MAX_TX_HEIGHT_FT
+        ) ?: current.txHeightFt
+        val resolvedNode = nextTx?.let { cfg ->
+            if (cfg.sourceNodeKey != null && cfg.latitude != null && cfg.longitude != null) {
+                current.sourceNode?.takeIf { it.stableKey == cfg.sourceNodeKey }?.copy(isConfigLocked = cfg.isConfigLocked)
+                    ?: MeshNode(
+                        id = cfg.sourceNodeKey,
+                        num = cfg.sourceNodeNum,
+                        longName = cfg.siteLabel.ifBlank { "TX Site" },
+                        shortName = cfg.shortName.ifBlank { "TX" },
+                        latitude = cfg.latitude,
+                        longitude = cfg.longitude,
+                        altitude = cfg.groundElevationMeters?.roundToInt(),
+                        groundElevationMeters = cfg.groundElevationMeters,
+                        hwModel = cfg.hwModel,
+                        antennaHeightFeet = cfg.mastHeightFeet,
+                        txPowerDbm = cfg.txPowerDbm,
+                        antennaGainDbi = cfg.antennaGainDbi,
+                        cableLossDb = cfg.cableLossDb,
+                        isConfigLocked = cfg.isConfigLocked
+                    )
+            } else null
+        }
+
+        _uiState.update { state ->
+            val currentPatch = state.activePatch
+            val keepPatch = nextTx?.latitude != null &&
+                nextTx.longitude != null &&
+                currentPatch != null &&
+                currentPatch.containsCoordinate(nextTx.latitude, nextTx.longitude)
+            state.copy(
+                txLat = nextTx?.latitude,
+                txLon = nextTx?.longitude,
+                siteLabel = nextTx?.siteLabel?.takeIf { it.isNotBlank() } ?: if (nextTx != null) "TX Site" else "Unset",
+                sourceNode = resolvedNode,
+                groundElevationMeters = nextTx?.groundElevationMeters
+                    ?: if (coordOrNodeChanged) currentPatch?.takeIf { keepPatch }?.sampleElevation(nextTx?.latitude ?: 0.0, nextTx?.longitude ?: 0.0) else state.groundElevationMeters,
+                txHeightFt = nextHeightFt,
+                txHeightText = nextHeightFt.roundToInt().toString(),
+                txPowerDbm = nextTx?.txPowerDbm?.toFloat()?.coerceIn(
+                    HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    HardwarePowerDefaults.MAX_TX_POWER_DBM
+                ) ?: state.txPowerDbm,
+                antennaGainDbi = nextTx?.antennaGainDbi?.toFloat()?.coerceIn(-3f, 12f) ?: state.antennaGainDbi,
+                cableLossDb = nextTx?.cableLossDb?.toFloat()?.coerceIn(0f, 6f) ?: state.cableLossDb,
+                currentResult = if (nextTx == null || coordOrNodeChanged) null else state.currentResult,
+                hasUserPositionedSite = nextTx != null,
+                txSiteConfig = nextTx
+            )
+        }
+        if (coordOrNodeChanged && nextTx?.latitude != null && nextTx.longitude != null && nextTx.groundElevationMeters == null) {
+            sampleGroundElevation(nextTx.latitude, nextTx.longitude)
+        }
     }
 
     fun setFadeMarginPreset(preset: FadeMarginPreset) {
         environmentHolder.setFadeMarginPreset(preset)
     }
 
-    fun syncDefaultSiteFromSelfNodeIfUnset(selfNode: MeshNode?) {
-        if (selfNode == null || !selfNode.hasValidGps) return
-        val current = _uiState.value
-        if (current.hasUserPositionedSite) return
-        setTxCoordinate(
-            lat = selfNode.latitude!!,
-            lon = selfNode.longitude!!,
-            label = "${selfNode.displayLongName} (${selfNode.displayShortName})",
-            sourceNode = selfNode,
-            markUserPositioned = false
-        )
+    fun togglePlacementMode(mode: PinPlacementMode = PinPlacementMode.PLACE_TX) {
+        _uiState.update { state ->
+            val next = if (mode != PinPlacementMode.PLACE_TX || state.placementMode == PinPlacementMode.PLACE_TX) {
+                PinPlacementMode.NONE
+            } else {
+                PinPlacementMode.PLACE_TX
+            }
+            state.copy(placementMode = next)
+        }
+    }
+
+    fun setPlacementModeExternal(mode: PinPlacementMode) {
+        val sanitized = if (mode == PinPlacementMode.PLACE_TX) PinPlacementMode.PLACE_TX else PinPlacementMode.NONE
+        _uiState.update { state ->
+            if (state.placementMode == sanitized) state else state.copy(placementMode = sanitized)
+        }
+    }
+
+    fun disarmPlacementMode() {
+        _uiState.update { it.copy(placementMode = PinPlacementMode.NONE) }
+    }
+
+    fun onMapOrNodeTapped(
+        lat: Double,
+        lon: Double,
+        tappedNode: MeshNode? = null
+    ): Boolean {
+        if (_uiState.value.placementMode != PinPlacementMode.PLACE_TX) return false
+        val validNode = tappedNode?.takeIf { it.hasValidGps }
+        val hadResult = _uiState.value.currentResult != null
+        if (validNode != null) {
+            selectTxNode(validNode)
+        } else {
+            setTxMapTapCoordinate(lat, lon)
+        }
+        disarmPlacementMode()
+        if (hadResult) {
+            calculateViewshed()
+        }
+        return true
+    }
+
+    fun placePinFromMapTap(lat: Double, lon: Double) {
+        onMapOrNodeTapped(lat = lat, lon = lon, tappedNode = null)
+    }
+
+    fun placePinFromNodeTap(node: MeshNode) {
+        val lat = node.latitude ?: return
+        val lon = node.longitude ?: return
+        if (!node.hasValidGps) return
+        onMapOrNodeTapped(lat = lat, lon = lon, tappedNode = node)
     }
 
     fun setTxMapTapCoordinate(lat: Double, lon: Double) {
@@ -166,7 +351,10 @@ class LidarStreetViewModel @JvmOverloads constructor(
             it.copy(
                 txHeightFt = clippedTxFt,
                 txHeightText = clippedTxFt.roundToInt().toString(),
-                txPowerDbm = preset.txPowerDbm.coerceIn(1f, 30f),
+                txPowerDbm = preset.txPowerDbm.coerceIn(
+                    us.lemesh.nodedb.data.HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    us.lemesh.nodedb.data.HardwarePowerDefaults.MAX_TX_POWER_DBM
+                ),
                 antennaGainDbi = preset.antennaGainDbi.coerceIn(-3f, 12f)
             )
         }
@@ -182,9 +370,38 @@ class LidarStreetViewModel @JvmOverloads constructor(
 
     fun applyNodeHandoffAndCalculate(node: MeshNode) {
         if (!node.hasValidGps) return
+        if (!coordinator.state.value.viewshedRangePreset.isLidar) {
+            coordinator.selectViewshedRangePreset(ViewshedRangePreset.LIDAR_500M)
+        }
         selectTxNode(node)
-        coordinator.recordHandoff(node, WorkspaceMode.LIDAR_STREET)
+        coordinator.recordHandoff(node, WorkspaceMode.VIEWSHED)
         calculateViewshed()
+    }
+
+    fun syncTxSiteIfMoved(lat: Double, lon: Double, label: String, sourceNode: MeshNode?) {
+        val current = _uiState.value
+        if (current.txLat == lat && current.txLon == lon) return
+        setTxCoordinate(
+            lat = lat,
+            lon = lon,
+            label = label,
+            sourceNode = sourceNode,
+            markUserPositioned = true,
+            publishToSession = false
+        )
+    }
+
+    fun applyRangePresetRadius(radiusMeters: Int) {
+        val clamped = radiusMeters.coerceIn(
+            LidarViewshedEngine.MIN_RADIUS_METERS,
+            LidarViewshedEngine.MAX_RADIUS_METERS
+        )
+        _uiState.update {
+            it.copy(
+                radiusMeters = clamped,
+                radiusText = clamped.toString()
+            )
+        }
     }
 
     private fun setTxCoordinate(
@@ -192,7 +409,8 @@ class LidarStreetViewModel @JvmOverloads constructor(
         lon: Double,
         label: String,
         sourceNode: MeshNode?,
-        markUserPositioned: Boolean
+        markUserPositioned: Boolean,
+        publishToSession: Boolean = true
     ) {
         _uiState.update { current ->
             val currentPatch = current.activePatch
@@ -203,11 +421,15 @@ class LidarStreetViewModel @JvmOverloads constructor(
                 siteLabel = label,
                 sourceNode = sourceNode,
                 groundElevationMeters = currentPatch?.takeIf { keepPatch }?.sampleElevation(lat, lon),
+                placementMode = PinPlacementMode.NONE,
                 errorMessage = null,
                 hasUserPositionedSite = current.hasUserPositionedSite || markUserPositioned
             )
         }
         sampleGroundElevation(lat, lon)
+        if (publishToSession) {
+            publishTxToStudySession()
+        }
     }
 
     fun updateTxHeightFromSlider(heightFt: Float) {
@@ -221,6 +443,7 @@ class LidarStreetViewModel @JvmOverloads constructor(
                 txHeightText = rounded.toString()
             )
         }
+        publishTxToStudySession()
     }
 
     fun updateTxHeightFromText(text: String) {
@@ -234,6 +457,9 @@ class LidarStreetViewModel @JvmOverloads constructor(
                     LidarViewshedEngine.MAX_TX_HEIGHT_FT
                 ) ?: current.txHeightFt
             )
+        }
+        if (parsed != null) {
+            publishTxToStudySession()
         }
     }
 
@@ -294,16 +520,26 @@ class LidarStreetViewModel @JvmOverloads constructor(
     }
 
     fun updateTxPowerDbm(dbm: Float) {
-        _uiState.update { it.copy(txPowerDbm = dbm.coerceIn(1f, 30f)) }
+        _uiState.update {
+            it.copy(
+                txPowerDbm = dbm.coerceIn(
+                    HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    HardwarePowerDefaults.MAX_TX_POWER_DBM
+                )
+            )
+        }
+        publishTxToStudySession()
     }
 
     fun updateAntennaGainDbi(dbi: Float) {
         _uiState.update { it.copy(antennaGainDbi = dbi.coerceIn(-3f, 12f)) }
+        publishTxToStudySession()
     }
 
     fun updateCableLossDb(lossDb: Float) {
         val rounded = (lossDb * 2f).roundToInt() / 2f
         _uiState.update { it.copy(cableLossDb = rounded.coerceIn(0f, 6f)) }
+        publishTxToStudySession()
     }
 
     fun updateOverlayOpacity(opacity: Float) {
@@ -335,16 +571,29 @@ class LidarStreetViewModel @JvmOverloads constructor(
         }
     }
 
+    fun clearPins() = resetPinsAndOverlay()
+
     fun resetPinsAndOverlay() {
         calculateJob?.cancel()
+        groundSampleJob?.cancel()
         _uiState.update {
             it.copy(
+                txLat = null,
+                txLon = null,
+                siteLabel = "Unset",
+                sourceNode = null,
+                groundElevationMeters = null,
+                isGroundElevLoading = false,
+                placementMode = PinPlacementMode.NONE,
                 isCalculating = false,
                 statusNote = null,
                 errorMessage = null,
-                currentResult = null
+                currentResult = null,
+                hasUserPositionedSite = false,
+                txSiteConfig = null
             )
         }
+        studySessionRepository.assignTx(txSiteConfig = null, sourceTab = WorkspaceMode.VIEWSHED)
     }
 
     fun dismissError() {
@@ -583,10 +832,13 @@ class LidarStreetViewModel @JvmOverloads constructor(
                     ),
                     radiusMeters = radiusM,
                     frequencyMhz = freqMhz,
-                    txPowerDbm = state.txPowerDbm.toDouble().coerceIn(1.0, 30.0),
+                    txPowerDbm = state.txPowerDbm.toDouble().coerceIn(
+                        us.lemesh.nodedb.data.HardwarePowerDefaults.MIN_TX_POWER_DBM.toDouble(),
+                        us.lemesh.nodedb.data.HardwarePowerDefaults.MAX_TX_POWER_DBM.toDouble()
+                    ),
                     antennaGainDbi = state.antennaGainDbi.toDouble().coerceIn(-3.0, 12.0),
                     cableLossDb = state.cableLossDb.toDouble().coerceIn(0.0, 6.0),
-                    sensitivityDbm = LidarViewshedEngine.SX1262_LONGFAST_SENSITIVITY_DBM,
+                    sensitivityDbm = environmentHolder.currentRfProfile.rxSensitivityDbm,
                     fadeMarginDb = state.fadeMarginPreset.fadeMarginDb
                 )
 

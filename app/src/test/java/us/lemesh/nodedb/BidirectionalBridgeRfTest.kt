@@ -179,6 +179,8 @@ class BidirectionalBridgeRfTest {
     fun `BridgeViewModel swapTxAndRx swaps per-node RF stats and updating RF marks viewshed stale`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val vm = BridgeViewModel(context)
+        vm.setTxCustomCoordinate(42.10, -80.10)
+        vm.setRxCustomCoordinate(42.20, -80.00)
         vm.updateTxPowerDbm(30f)
         vm.updateTxAntennaGainDbi(6.5f)
         vm.updateTxSensitivityDbm(-135f)
@@ -336,8 +338,8 @@ class BidirectionalBridgeRfTest {
                     baseLayer = MapBaseLayer.DARK_MATTER,
                     onSelectBaseLayer = {},
                     onToggleTopBarExpanded = {},
-                    onSetPlacementMode = {},
-                    onSetPlacementTarget = {},
+                    onTogglePlacementMode = {},
+                    onDisarmPlacementMode = {},
                     onMapTap = { _, _ -> },
                     onTxDragEnd = { _, _ -> },
                     onRxDragEnd = { _, _ -> },
@@ -377,9 +379,9 @@ class BidirectionalBridgeRfTest {
         // Verify TX, RX, Relay radio accordions render with 22 dBm / 3.0 dBi defaults
         composeRule.onNodeWithTag("bridge_tx_rf_summary").assertIsDisplayed()
         composeRule.onNodeWithTag("bridge_tx_rf_toggle").performClick()
-        composeRule.onNodeWithTag("bridge_tx_gain_slider").assertIsDisplayed()
-        composeRule.onNodeWithTag("bridge_tx_power_slider").assertIsDisplayed()
-        composeRule.onNodeWithTag("bridge_tx_sensitivity_slider").assertIsDisplayed()
+        composeRule.onNodeWithTag("bridge_tx_gain_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("bridge_tx_power_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("bridge_tx_sensitivity_slider").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("bridge_rx_rf_toggle").performScrollTo().performClick()
         composeRule.onNodeWithTag("bridge_rx_gain_slider").performScrollTo().assertIsDisplayed()

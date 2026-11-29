@@ -6,40 +6,50 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Point
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
+import android.view.MotionEvent
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.drawable.toDrawable
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.GroundOverlay
-import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polygon
-import org.osmdroid.views.overlay.Polyline
 import us.lemesh.nodedb.data.AggregateCoverageResult
 import us.lemesh.nodedb.data.BridgeHopEvaluation
 import us.lemesh.nodedb.data.BridgeObstructionItem
 import us.lemesh.nodedb.data.BridgeProfileSample
 import us.lemesh.nodedb.data.BridgeResult
+import us.lemesh.nodedb.data.DirectedNeighborEdgeUi
+import us.lemesh.nodedb.data.DriveTestSegmentTier
 import us.lemesh.nodedb.data.LayerRenderMode
 import us.lemesh.nodedb.data.LidarViewshedResult
 import us.lemesh.nodedb.data.LinkClassification
 import us.lemesh.nodedb.data.LinkDiagnosticSummary
 import us.lemesh.nodedb.data.LinkDiagnosticTier
+import us.lemesh.nodedb.data.LiveTravelTracker
 import us.lemesh.nodedb.data.LosAnalysisResult
 import us.lemesh.nodedb.data.LosAnalyzer
 import us.lemesh.nodedb.data.LosEndpoint
 import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
+import us.lemesh.nodedb.data.MeshtasticBleParser
+import us.lemesh.nodedb.data.NodeChUtilPeakRow
 import us.lemesh.nodedb.data.RelayCandidate
 import us.lemesh.nodedb.data.RfViabilityTier
 import us.lemesh.nodedb.data.SavedViewshedLayer
+import us.lemesh.nodedb.data.SurveyTrailPoint
 import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.data.ViewshedResult
 import java.util.Locale
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.sin
 
 internal fun fitMapToPoints(mapView: MapView, points: List<GeoPoint>) {
     if (points.isEmpty()) return
@@ -121,9 +131,31 @@ internal fun addMeshMapOverlays(
     isAggregateCoverageEnabled: Boolean,
     sightlineFresnelResults: Map<String, LosAnalysisResult>,
     sightlineDiagnostics: Map<String, LinkDiagnosticSummary> = emptyMap(),
+    currentZoom: Double = 13.0,
+    connectedRadioNodeNum: Long? = null,
+    spiderfiedCluster: SpiderfiedCluster? = null,
+    onClusterClick: (NodeClusterGroup) -> Unit = {},
+    onSpiderfiedNodeClick: (MeshNode) -> Unit = {},
     onNodeClick: (MeshNode) -> Unit,
-    onSightlineClick: (MeshNode) -> Unit
+    onSightlineClick: (MeshNode) -> Unit,
+    activeTxPoint: GeoPoint? = null,
+    activeRxPoint: GeoPoint? = null,
+    dragController: RfPinDragController? = null,
+    onEndpointPinTap: (RfPinEndpoint) -> Unit = {},
+    isRfPlacementArmed: Boolean = false,
+    onArmedCoordinateTap: (Double, Double) -> Unit = { _, _ -> },
+    isChUtilHeatmapEnabled: Boolean = false,
+    chUtilHeatmapMetric: ChUtilHeatmapMetric = ChUtilHeatmapMetric.CH_UTIL,
+    chUtilHeatmapTimeMode: ChUtilHeatmapTimeMode = ChUtilHeatmapTimeMode.LIVE,
+    chUtilPeak1hByNodeNum: Map<Int, NodeChUtilPeakRow> = emptyMap(),
+    isNeighborLinksEnabled: Boolean = false,
+    directedNeighborEdges: List<DirectedNeighborEdgeUi> = emptyList(),
+    isTerrainGridEnabled: Boolean = false,
+    nowMs: Long = System.currentTimeMillis()
 ) {
+    if (isTerrainGridEnabled) {
+        mapView.overlays.add(TerrainGridOverlay())
+    }
     if (isAggregateCoverageEnabled && aggregateCoverageResult != null && aggregateCoverageResult.fields.isNotEmpty()) {
         val aggKey = "nodemap_aggregate_coverage"
         activePoolKeys.add(aggKey)
@@ -153,7 +185,29 @@ internal fun addMeshMapOverlays(
         overlayOpacity = viewshedOverlayOpacity
     )
 
-    val midpointLabels = mutableListOf<Marker>()
+    if (isChUtilHeatmapEnabled && nodes.isNotEmpty()) {
+        mapView.overlays.add(
+            ChUtilHeatmapOverlay(
+                nodes = nodes,
+                metric = chUtilHeatmapMetric,
+                timeMode = chUtilHeatmapTimeMode,
+                peaksLastHour = chUtilPeak1hByNodeNum,
+                nowMs = nowMs
+            )
+        )
+    }
+
+    if (isNeighborLinksEnabled && directedNeighborEdges.isNotEmpty()) {
+        mapView.overlays.add(
+            NeighborLinksOverlay(
+                directedEdges = directedNeighborEdges,
+                nodes = nodes,
+                selfNode = selfNode
+            )
+        )
+    }
+
+    val midpointLabels = mutableListOf<CanvasBitmapOverlay>()
 
     if (showRfSightlines && selfNode != null && selfNode.hasValidGps) {
         val selfLat = selfNode.latitude!!
@@ -181,7 +235,10 @@ internal fun addMeshMapOverlays(
                     (diagnostic == null && fresnelResult != null &&
                         (fresnelResult.viabilityTier == RfViabilityTier.OBSTRUCTED ||
                             fresnelResult.viabilityTier == RfViabilityTier.WEAK_MARGIN))
-                val line = Polyline(mapView).apply {
+                val line = InteractivePolyline(
+                    mapView = mapView,
+                    passThroughWhen = { isRfPlacementArmed }
+                ).apply {
                     setPoints(listOf(selfPoint, targetPoint))
                     outlinePaint.color = lineColor
                     outlinePaint.strokeWidth = if (isDirectZeroHop) 5.5f else 3.4f
@@ -190,9 +247,18 @@ internal fun addMeshMapOverlays(
                     if (isDashed) {
                         outlinePaint.pathEffect = DashPathEffect(floatArrayOf(18f, 12f), 0f)
                     }
-                    setOnClickListener { _, _, _ ->
-                        onSightlineClick(target)
-                        true
+                    setOnClickListener { _, _, eventPos ->
+                        if (isRfPlacementArmed) {
+                            if (eventPos != null) {
+                                onArmedCoordinateTap(eventPos.latitude, eventPos.longitude)
+                                true
+                            } else {
+                                false
+                            }
+                        } else {
+                            onSightlineClick(target)
+                            true
+                        }
                     }
                 }
                 mapView.overlays.add(line)
@@ -217,20 +283,22 @@ internal fun addMeshMapOverlays(
                                 String.format(Locale.US, "%.2f mi", miles)
                             }
                             midpointLabels.add(
-                                Marker(mapView).apply {
-                                    position = midPoint
-                                    setAnchor(0.5f, 0.5f)
-                                    icon = createDistancePillDrawable(
+                                CanvasBitmapOverlay(
+                                    position = midPoint,
+                                    bitmap = createDistancePillBitmap(
                                         context = context,
                                         text = pillLabel,
                                         borderColorInt = effectiveBaseColor ?: 0xFF22C55E.toInt()
-                                    )
-                                    infoWindow = null
-                                    setOnMarkerClickListener { _, _ ->
-                                        onSightlineClick(target)
+                                    ),
+                                    onClick = { tappedPos ->
+                                        if (isRfPlacementArmed) {
+                                            onArmedCoordinateTap(tappedPos.latitude, tappedPos.longitude)
+                                        } else {
+                                            onSightlineClick(target)
+                                        }
                                         true
                                     }
-                                }
+                                )
                             )
                         }
                         (diagnostic != null || fresnelResult != null) && fresnelMidpointPillsShown < 8 -> {
@@ -249,20 +317,22 @@ internal fun addMeshMapOverlays(
                                 String.format(Locale.US, "%.0f%% • %.0fdBm", pct, fresnelResult.predictedRssiDbm)
                             }
                             midpointLabels.add(
-                                Marker(mapView).apply {
-                                    position = midPoint
-                                    setAnchor(0.5f, 0.5f)
-                                    icon = createDistancePillDrawable(
+                                CanvasBitmapOverlay(
+                                    position = midPoint,
+                                    bitmap = createDistancePillBitmap(
                                         context = context,
                                         text = pillText,
                                         borderColorInt = effectiveBaseColor ?: 0xFF22C55E.toInt()
-                                    )
-                                    infoWindow = null
-                                    setOnMarkerClickListener { _, _ ->
-                                        onSightlineClick(target)
+                                    ),
+                                    onClick = { tappedPos ->
+                                        if (isRfPlacementArmed) {
+                                            onArmedCoordinateTap(tappedPos.latitude, tappedPos.longitude)
+                                        } else {
+                                            onSightlineClick(target)
+                                        }
                                         true
                                     }
-                                }
+                                )
                             )
                         }
                     }
@@ -285,7 +355,7 @@ internal fun addMeshMapOverlays(
         val miles = MeshGeoUtils.kmToMiles(km)
 
         mapView.overlays.add(
-            Polyline(mapView).apply {
+            PassivePolyline(mapView).apply {
                 setPoints(listOf(pA, pB))
                 outlinePaint.color = 0xFFF59E0B.toInt()
                 outlinePaint.strokeWidth = 7.0f
@@ -295,16 +365,14 @@ internal fun addMeshMapOverlays(
         )
 
         midpointLabels.add(
-            Marker(mapView).apply {
-                position = GeoPoint((latA + latB) / 2.0, (lonA + lonB) / 2.0)
-                setAnchor(0.5f, 0.5f)
-                icon = createDistancePillDrawable(
+            CanvasBitmapOverlay(
+                position = GeoPoint((latA + latB) / 2.0, (lonA + lonB) / 2.0),
+                bitmap = createDistancePillBitmap(
                     context = context,
                     text = String.format(Locale.US, "%.2f mi • %.2f km", miles, km),
                     borderColorInt = 0xFFF59E0B.toInt()
                 )
-                infoWindow = null
-            }
+            )
         )
     }
 
@@ -319,7 +387,7 @@ internal fun addMeshMapOverlays(
         }
         val lineColor = losResult?.viabilityTier?.androidColorInt ?: 0xFF38BDF8.toInt()
         mapView.overlays.add(
-            Polyline(mapView).apply {
+            PassivePolyline(mapView).apply {
                 setPoints(pathPoints)
                 outlinePaint.color = lineColor
                 outlinePaint.strokeWidth = 7.5f
@@ -352,32 +420,65 @@ internal fun addMeshMapOverlays(
                 )
             }
             midpointLabels.add(
-                Marker(mapView).apply {
-                    position = GeoPoint(worst.latitude, worst.longitude)
-                    setAnchor(0.5f, 0.5f)
-                    icon = createDistancePillDrawable(
+                CanvasBitmapOverlay(
+                    position = GeoPoint(worst.latitude, worst.longitude),
+                    bitmap = createDistancePillBitmap(
                         context = context,
                         text = badgeText,
                         borderColorInt = losResult.viabilityTier.androidColorInt
                     )
-                    infoWindow = null
-                }
+                )
             )
         }
     }
 
     midpointLabels.forEach { mapView.overlays.add(it) }
 
-    val orderedNodes = nodes.sortedBy {
-        when {
-            it == measureAnchorA || it == measureAnchorB -> 2
-            it.isSelf -> 1
-            else -> 0
-        }
+    val priorityKeys = buildSet {
+        measureAnchorA?.let { add(it.stableKey) }
+        measureAnchorB?.let { add(it.stableKey) }
+        losPointA?.node?.let { add(it.stableKey) }
+        losPointB?.node?.let { add(it.stableKey) }
     }
-    orderedNodes.forEach { node ->
-        val lat = node.latitude ?: return@forEach
-        val lon = node.longitude ?: return@forEach
+    val excludedKeys = spiderfiedCluster?.nodes?.mapTo(HashSet()) { it.stableKey }.orEmpty()
+    val clusteringResult = SpiderfyController.clusterNodesForZoom(
+        nodes = nodes,
+        zoomLevel = currentZoom,
+        connectedRadioNodeNum = connectedRadioNodeNum,
+        priorityKeys = priorityKeys,
+        excludedKeys = excludedKeys
+    )
+
+    clusteringResult.clusters.forEach { cluster ->
+        mapView.overlays.add(
+            CanvasBitmapOverlay(
+                position = cluster.center,
+                bitmap = createClusterBadgeBitmap(
+                    context = context,
+                    count = cluster.nodes.size,
+                    containsConnectedRadio = cluster.containsConnectedRadio
+                ),
+                onClick = {
+                    onClusterClick(cluster)
+                    true
+                }
+            )
+        )
+    }
+
+    val density = context.resources.displayMetrics.density
+    val projection = mapView.projection
+    val useProjection = projection != null && mapView.width > 0 && mapView.height > 0
+    val tempPt = android.graphics.Point()
+    val claimedLabelRects = ArrayList<RectF>(clusteringResult.unclusteredNodes.size)
+    val orderedDescending = clusteringResult.unclusteredNodes.sortedWith(
+        compareByDescending<MeshNode> {
+            SpiderfyController.nodeSortPriority(it, connectedRadioNodeNum, priorityKeys)
+        }.thenBy { it.stableKey }
+    )
+    val nodeRenderList = orderedDescending.map { node ->
+        val lat = node.latitude!!
+        val lon = node.longitude!!
         val isAnchor = (isMeasureMode && (
             (measureAnchorA != null && node.id == measureAnchorA.id && node.num == measureAnchorA.num) ||
                 (measureAnchorB != null && node.id == measureAnchorB.id && node.num == measureAnchorB.num)
@@ -385,43 +486,157 @@ internal fun addMeshMapOverlays(
             (losPointA?.node != null && node.id == losPointA.node.id && node.num == losPointA.node.num) ||
                 (losPointB?.node != null && node.id == losPointB.node.id && node.num == losPointB.node.num)
             ))
+        val screenXY = if (useProjection) {
+            projection.toPixels(GeoPoint(lat, lon), tempPt)
+            tempPt.x.toFloat() to tempPt.y.toFloat()
+        } else {
+            val (mx, my) = SpiderfyController.latLonToMercatorDp(lat, lon, currentZoom)
+            (mx * density).toFloat() to (my * density).toFloat()
+        }
+        val pillHalfW = (max(node.displayShortName.take(5).length * 6.5f + 12f, 32f) / 2f) * density
+        val labelTopOffset = 14f * density
+        val labelHeight = 17f * density
+        val labelRect = RectF(
+            screenXY.first - pillHalfW,
+            screenXY.second + labelTopOffset,
+            screenXY.first + pillHalfW,
+            screenXY.second + labelTopOffset + labelHeight
+        )
+        val collides = claimedLabelRects.any { RectF.intersects(it, labelRect) }
+        val showLabel = isAnchor || SpiderfyController.isConnectedRadio(node, connectedRadioNodeNum) || !collides
+        if (showLabel) {
+            claimedLabelRects.add(labelRect)
+        }
+        Triple(node, isAnchor, showLabel)
+    }
 
+    // Draw lowest priority first and highest priority last so top-priority pins always paint on top.
+    val showZoomedChUtilLabels = isChUtilHeatmapEnabled && currentZoom >= 13.5
+    nodeRenderList.asReversed().forEach { (node, isAnchor, showLabel) ->
+        val lat = node.latitude ?: return@forEach
+        val lon = node.longitude ?: return@forEach
+        val subLabelPair = if (showZoomedChUtilLabels && showLabel) {
+            ChUtilHeatmapMath.formatNodeChUtilSubLabel(
+                node = node,
+                metric = chUtilHeatmapMetric,
+                timeMode = chUtilHeatmapTimeMode,
+                peaksLastHour = chUtilPeak1hByNodeNum,
+                nowMs = nowMs
+            )
+        } else {
+            null
+        }
+        val markerBitmap = createNodeMarkerBitmap(
+            context = context,
+            node = node,
+            isHighlighted = isAnchor,
+            showLabelPill = showLabel,
+            chUtilSubLabel = subLabelPair?.first,
+            chUtilSubLabelColorInt = subLabelPair?.second ?: 0xFF10B981.toInt()
+        )
+        val anchorY = when {
+            !showLabel -> 0.5f
+            subLabelPair != null -> 0.25f
+            else -> 0.34f
+        }
         mapView.overlays.add(
-            Marker(mapView).apply {
-                position = GeoPoint(lat, lon)
-                title = node.displayLongName
-                setAnchor(0.5f, 0.34f)
-                icon = createNodeMarkerDrawable(context, node, isHighlighted = isAnchor)
-                infoWindow = null
-                setOnMarkerClickListener { _, _ ->
+            CanvasBitmapOverlay(
+                position = GeoPoint(lat, lon),
+                bitmap = markerBitmap,
+                anchorX = 0.5f,
+                anchorY = anchorY,
+                onClick = {
                     onNodeClick(node)
                     true
                 }
-            }
+            )
         )
+    }
+
+    if (spiderfiedCluster != null && spiderfiedCluster.spokes.isNotEmpty()) {
+        mapView.overlays.add(
+            SpiderfyMapOverlay(
+                anchor = spiderfiedCluster.anchorLatLng,
+                spokes = spiderfiedCluster.spokes
+            )
+        )
+        spiderfiedCluster.spokes.forEach { spoke ->
+            val node = spoke.node
+            val isAnchor = (isMeasureMode && (
+                (measureAnchorA != null && node.id == measureAnchorA.id && node.num == measureAnchorA.num) ||
+                    (measureAnchorB != null && node.id == measureAnchorB.id && node.num == measureAnchorB.num)
+                )) || (isLosMode && (
+                (losPointA?.node != null && node.id == losPointA.node.id && node.num == losPointA.node.num) ||
+                    (losPointB?.node != null && node.id == losPointB.node.id && node.num == losPointB.node.num)
+                ))
+            val spokeSubLabel = if (showZoomedChUtilLabels) {
+                ChUtilHeatmapMath.formatNodeChUtilSubLabel(
+                    node = node,
+                    metric = chUtilHeatmapMetric,
+                    timeMode = chUtilHeatmapTimeMode,
+                    peaksLastHour = chUtilPeak1hByNodeNum,
+                    nowMs = nowMs
+                )
+            } else {
+                null
+            }
+            val spokeBitmap = createNodeMarkerBitmap(
+                context = context,
+                node = node,
+                isHighlighted = isAnchor,
+                showLabelPill = true,
+                chUtilSubLabel = spokeSubLabel?.first,
+                chUtilSubLabelColorInt = spokeSubLabel?.second ?: 0xFF10B981.toInt()
+            )
+            mapView.overlays.add(
+                CanvasBitmapOverlay(
+                    position = spoke.position,
+                    bitmap = spokeBitmap,
+                    anchorX = 0.5f,
+                    anchorY = if (spokeSubLabel != null) 0.25f else 0.34f,
+                    onClick = {
+                        onSpiderfiedNodeClick(node)
+                        true
+                    }
+                )
+            )
+        }
     }
 
     if (isLosMode) {
         if (losPointA != null && losPointA.node == null) {
             mapView.overlays.add(
-                Marker(mapView).apply {
-                    position = GeoPoint(losPointA.latitude, losPointA.longitude)
-                    setAnchor(0.5f, 0.5f)
-                    icon = createDistancePillDrawable(context, "TX • A", 0xFFF59E0B.toInt())
-                    infoWindow = null
-                }
+                CanvasBitmapOverlay(
+                    position = GeoPoint(losPointA.latitude, losPointA.longitude),
+                    bitmap = createDistancePillBitmap(context, "TX • A", 0xFFF59E0B.toInt())
+                )
             )
         }
         if (losPointB != null && losPointB.node == null) {
             mapView.overlays.add(
-                Marker(mapView).apply {
-                    position = GeoPoint(losPointB.latitude, losPointB.longitude)
-                    setAnchor(0.5f, 0.5f)
-                    icon = createDistancePillDrawable(context, "RX • B", 0xFF38BDF8.toInt())
-                    infoWindow = null
-                }
+                CanvasBitmapOverlay(
+                    position = GeoPoint(losPointB.latitude, losPointB.longitude),
+                    bitmap = createDistancePillBitmap(context, "RX • B", 0xFF38BDF8.toInt())
+                )
             )
         }
+    }
+
+    if (activeTxPoint != null && activeRxPoint != null) {
+        val baseline = PassivePolyline(mapView).apply {
+            setPoints(listOf(activeTxPoint, activeRxPoint))
+            outlinePaint.color = 0x9994A3B8.toInt()
+            outlinePaint.strokeWidth = 3.2f
+            outlinePaint.pathEffect = DashPathEffect(floatArrayOf(12f, 10f), 0f)
+            outlinePaint.isAntiAlias = true
+        }
+        dragController?.connectingLine = baseline
+        mapView.overlays.add(baseline)
+    }
+
+    if (dragController != null && (activeTxPoint != null || activeRxPoint != null)) {
+        dragController.txPosition = activeTxPoint
+        dragController.rxPosition = activeRxPoint
     }
 }
 
@@ -510,7 +725,7 @@ internal fun addViewshedOverlays(
 
     if (activeTxPoint != null) {
         mapView.overlays.add(
-            Polygon(mapView).apply {
+            PassivePolygon(mapView).apply {
                 points = Polygon.pointsAsCircle(activeTxPoint, radiusKm * 1000.0)
                 fillPaint.color = 0x00000000
                 outlinePaint.color = 0x8838BDF8.toInt()
@@ -521,7 +736,7 @@ internal fun addViewshedOverlays(
     }
 
     if (activeTxPoint != null && activeRxPoint != null) {
-        val sightline = Polyline(mapView).apply {
+        val sightline = PassivePolyline(mapView).apply {
             setPoints(listOf(activeTxPoint, activeRxPoint))
             if (rxLinkResult != null) {
                 outlinePaint.color = colorForRfHopStatus(rxLinkResult.hop.status)
@@ -547,29 +762,20 @@ internal fun addViewshedOverlays(
             val lon = node.longitude ?: return@forEach
             val isCovered = clearIds.contains("${node.id}_${node.num}")
             mapView.overlays.add(
-                Marker(mapView).apply {
-                    position = GeoPoint(lat, lon)
-                    title = node.displayLongName
-                    setAnchor(0.5f, 0.5f)
-                    icon = createRfNetworkDotDrawable(context, node, isCovered)
-                    infoWindow = null
-                    setOnMarkerClickListener { _, _ ->
+                CanvasBitmapOverlay(
+                    position = GeoPoint(lat, lon),
+                    bitmap = createRfNetworkDotBitmap(context, node, isCovered),
+                    onClick = {
                         onNodeTap(node)
                         true
                     }
-                }
+                )
             )
         }
     }
 
-    appendRfEndpointBadges(
-        context = context,
-        mapView = mapView,
-        dragController = dragController,
-        activeTxPoint = activeTxPoint,
-        activeRxPoint = activeRxPoint,
-        onEndpointPinTap = onEndpointPinTap
-    )
+    dragController.txPosition = activeTxPoint
+    dragController.rxPosition = activeRxPoint
 }
 
 internal fun addBridgeOverlays(
@@ -594,7 +800,10 @@ internal fun addBridgeOverlays(
     onEndpointPinTap: (RfPinEndpoint) -> Unit,
     onNodeTap: (MeshNode) -> Unit,
     onCandidateTap: (Int) -> Unit,
-    onObstructionTap: (String) -> Unit
+    onObstructionTap: (String) -> Unit,
+    previewCandidateIndex: Int? = null,
+    isRfPlacementArmed: Boolean = false,
+    onArmedCoordinateTap: (Double, Double) -> Unit = { _, _ -> }
 ) {
     if (showNodeDbAndSavedLayers) {
         appendSavedViewshedLayers(
@@ -644,7 +853,7 @@ internal fun addBridgeOverlays(
 
     if (activeTxPoint != null) {
         mapView.overlays.add(
-            Polygon(mapView).apply {
+            PassivePolygon(mapView).apply {
                 points = Polygon.pointsAsCircle(activeTxPoint, radiusKm * 1000.0)
                 fillPaint.color = 0x00000000
                 outlinePaint.color = 0x66F59E0B
@@ -655,7 +864,7 @@ internal fun addBridgeOverlays(
     }
     if (activeRxPoint != null) {
         mapView.overlays.add(
-            Polygon(mapView).apply {
+            PassivePolygon(mapView).apply {
                 points = Polygon.pointsAsCircle(activeRxPoint, radiusKm * 1000.0)
                 fillPaint.color = 0x00000000
                 outlinePaint.color = 0x6638BDF8
@@ -666,7 +875,7 @@ internal fun addBridgeOverlays(
     }
 
     if (activeTxPoint != null && activeRxPoint != null) {
-        val baseline = Polyline(mapView).apply {
+        val baseline = PassivePolyline(mapView).apply {
             setPoints(listOf(activeTxPoint, activeRxPoint))
             if (currentResult == null && liveDirectHop != null) {
                 outlinePaint.color = colorForRfHopStatus(liveDirectHop.status)
@@ -682,23 +891,31 @@ internal fun addBridgeOverlays(
         mapView.overlays.add(baseline)
     }
 
-    val selectedCand = currentResult?.topCandidates?.getOrNull(selectedCandidateIndex)
+    val effectiveCandidateIdx = previewCandidateIndex ?: selectedCandidateIndex
+    val isPreviewPath = previewCandidateIndex != null
+    val selectedCand = currentResult?.topCandidates?.getOrNull(effectiveCandidateIdx)
         ?: currentResult?.topCandidates?.firstOrNull()
     if (selectedCand != null && activeTxPoint != null && activeRxPoint != null) {
         val relayPoint = GeoPoint(selectedCand.latitude, selectedCand.longitude)
         mapView.overlays.add(
-            Polyline(mapView).apply {
+            PassivePolyline(mapView).apply {
                 setPoints(listOf(activeTxPoint, relayPoint))
                 outlinePaint.color = colorForRfHopStatus(selectedCand.txHop.status)
                 outlinePaint.strokeWidth = 6f
+                if (isPreviewPath) {
+                    outlinePaint.pathEffect = DashPathEffect(floatArrayOf(18f, 12f), 0f)
+                }
                 outlinePaint.isAntiAlias = true
             }
         )
         mapView.overlays.add(
-            Polyline(mapView).apply {
+            PassivePolyline(mapView).apply {
                 setPoints(listOf(relayPoint, activeRxPoint))
                 outlinePaint.color = colorForRfHopStatus(selectedCand.rxHop.status)
                 outlinePaint.strokeWidth = 6f
+                if (isPreviewPath) {
+                    outlinePaint.pathEffect = DashPathEffect(floatArrayOf(18f, 12f), 0f)
+                }
                 outlinePaint.isAntiAlias = true
             }
         )
@@ -709,17 +926,14 @@ internal fun addBridgeOverlays(
             val lat = node.latitude ?: return@forEach
             val lon = node.longitude ?: return@forEach
             mapView.overlays.add(
-                Marker(mapView).apply {
-                    position = GeoPoint(lat, lon)
-                    title = node.displayLongName
-                    setAnchor(0.5f, 0.5f)
-                    icon = createRfNetworkDotDrawable(context, node, isCoveredClear = false)
-                    infoWindow = null
-                    setOnMarkerClickListener { _, _ ->
+                CanvasBitmapOverlay(
+                    position = GeoPoint(lat, lon),
+                    bitmap = createRfNetworkDotBitmap(context, node, isCoveredClear = false),
+                    onClick = {
                         onNodeTap(node)
                         true
                     }
-                }
+                )
             )
         }
     }
@@ -727,16 +941,18 @@ internal fun addBridgeOverlays(
     currentResult?.topCandidates?.forEachIndexed { idx, candidate ->
         val isSelected = idx == selectedCandidateIndex
         mapView.overlays.add(
-            Marker(mapView).apply {
-                position = GeoPoint(candidate.latitude, candidate.longitude)
-                setAnchor(0.5f, 0.5f)
-                icon = createRelayCandidateDrawable(context, candidate, isSelected)
-                infoWindow = null
-                setOnMarkerClickListener { _, _ ->
-                    onCandidateTap(idx)
-                    true
+            CanvasBitmapOverlay(
+                position = GeoPoint(candidate.latitude, candidate.longitude),
+                bitmap = createRelayCandidateBitmap(context, candidate, isSelected),
+                onClick = {
+                    if (isRfPlacementArmed) {
+                        false
+                    } else {
+                        onCandidateTap(idx)
+                        true
+                    }
                 }
-            }
+            )
         )
     }
 
@@ -744,42 +960,38 @@ internal fun addBridgeOverlays(
         val isSelected = obs.id == selectedObstructionId
         if (obs.point.status != ViewshedPointStatus.CLEAR || isSelected) {
             mapView.overlays.add(
-                Marker(mapView).apply {
-                    position = GeoPoint(obs.point.latitude, obs.point.longitude)
-                    setAnchor(0.5f, 0.5f)
-                    icon = createObstructionMarkerDrawable(
+                CanvasBitmapOverlay(
+                    position = GeoPoint(obs.point.latitude, obs.point.longitude),
+                    bitmap = createObstructionMarkerBitmap(
                         context = context,
                         rank = idx + 1,
                         status = obs.point.status,
                         isSelected = isSelected
-                    )
-                    infoWindow = null
-                    setOnMarkerClickListener { _, _ ->
-                        onObstructionTap(obs.id)
-                        true
+                    ),
+                    onClick = {
+                        if (isRfPlacementArmed) {
+                            false
+                        } else {
+                            onObstructionTap(obs.id)
+                            true
+                        }
                     }
-                }
+                )
             )
         }
     }
 
-    appendRfEndpointBadges(
-        context = context,
-        mapView = mapView,
-        dragController = dragController,
-        activeTxPoint = activeTxPoint,
-        activeRxPoint = activeRxPoint,
-        onEndpointPinTap = onEndpointPinTap
-    )
+    dragController.txPosition = activeTxPoint
+    dragController.rxPosition = activeRxPoint
 
     scrubbedProfileSample?.let { sample ->
         mapView.overlays.add(
-            Marker(mapView).apply {
-                position = GeoPoint(sample.latitude, sample.longitude)
-                setAnchor(0.5f, 0.85f)
-                icon = createTerrainProbeMarkerDrawable(context, sample.terrainElevationMeters)
-                infoWindow = null
-            }
+            CanvasBitmapOverlay(
+                position = GeoPoint(sample.latitude, sample.longitude),
+                bitmap = createTerrainProbeMarkerBitmap(context, sample.terrainElevationMeters),
+                anchorX = 0.5f,
+                anchorY = 0.85f
+            )
         )
     }
 }
@@ -813,7 +1025,7 @@ internal fun addLidarStreetOverlays(
 
     if (activeTxPoint != null) {
         mapView.overlays.add(
-            Polygon(mapView).apply {
+            PassivePolygon(mapView).apply {
                 points = Polygon.pointsAsCircle(activeTxPoint, radiusMeters.toDouble())
                 fillPaint.color = 0x00000000
                 outlinePaint.color = 0x9922C55E.toInt()
@@ -828,70 +1040,47 @@ internal fun addLidarStreetOverlays(
             val lat = node.latitude ?: return@forEach
             val lon = node.longitude ?: return@forEach
             mapView.overlays.add(
-                Marker(mapView).apply {
-                    position = GeoPoint(lat, lon)
-                    title = node.displayLongName
-                    setAnchor(0.5f, 0.5f)
-                    icon = createRfNetworkDotDrawable(context, node, isCoveredClear = false)
-                    infoWindow = null
-                    setOnMarkerClickListener { _, _ ->
+                CanvasBitmapOverlay(
+                    position = GeoPoint(lat, lon),
+                    bitmap = createRfNetworkDotBitmap(context, node, isCoveredClear = false),
+                    onClick = {
                         onNodeTap(node)
                         true
                     }
-                }
+                )
             )
         }
     }
 
-    appendRfEndpointBadges(
-        context = context,
-        mapView = mapView,
-        dragController = dragController,
-        activeTxPoint = activeTxPoint,
-        activeRxPoint = null,
-        onEndpointPinTap = onEndpointPinTap
-    )
+    dragController.txPosition = activeTxPoint
+    dragController.rxPosition = null
 }
 
-private fun appendRfEndpointBadges(
+internal fun appendTxRxEndpointOverlay(
     context: Context,
     mapView: MapView,
     dragController: RfPinDragController,
     activeTxPoint: GeoPoint?,
     activeRxPoint: GeoPoint?,
+    isPlacementArmed: Boolean,
     onEndpointPinTap: (RfPinEndpoint) -> Unit
 ) {
-    if (activeTxPoint != null) {
-        val txMarker = Marker(mapView).apply {
-            position = activeTxPoint
-            isDraggable = false
-            setAnchor(0.5f, 0.5f)
-            icon = createRfEndpointBadgeDrawable(context, "TX", 0xFFF59E0B.toInt())
-            infoWindow = null
-            setOnMarkerClickListener { _, _ ->
-                onEndpointPinTap(RfPinEndpoint.TX)
-                true
-            }
-        }
-        dragController.txMarker = txMarker
-        mapView.overlays.add(txMarker)
+    if (dragController.draggingTarget == null) {
+        dragController.txPosition = activeTxPoint
+        dragController.rxPosition = activeRxPoint
     }
-
-    if (activeRxPoint != null) {
-        val rxMarker = Marker(mapView).apply {
-            position = activeRxPoint
-            isDraggable = false
-            setAnchor(0.5f, 0.5f)
-            icon = createRfEndpointBadgeDrawable(context, "RX", 0xFF38BDF8.toInt())
-            infoWindow = null
-            setOnMarkerClickListener { _, _ ->
-                onEndpointPinTap(RfPinEndpoint.RX)
-                true
-            }
-        }
-        dragController.rxMarker = rxMarker
-        mapView.overlays.add(rxMarker)
+    if (dragController.txPosition == null && dragController.rxPosition == null) {
+        return
     }
+    mapView.overlays.add(
+        TxRxEndpointCanvasOverlay(
+            controller = dragController,
+            txBitmap = createRfEndpointTeardropBitmap(context, "TX", 0xFFF59E0B.toInt()),
+            rxBitmap = createRfEndpointTeardropBitmap(context, "RX", 0xFF06B6D4.toInt()),
+            isPlacementArmed = isPlacementArmed,
+            onEndpointPinTap = onEndpointPinTap
+        )
+    )
 }
 
 private fun isSamePair(
@@ -908,11 +1097,11 @@ private fun isSamePair(
     return (aIsSelf && bIsTarget) || (bIsSelf && aIsTarget)
 }
 
-internal fun createDistancePillDrawable(
+internal fun createDistancePillBitmap(
     context: Context,
     text: String,
     borderColorInt: Int
-): BitmapDrawable {
+): Bitmap {
     val density = context.resources.displayMetrics.density
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFF8FAFC.toInt()
@@ -943,14 +1132,88 @@ internal fun createDistancePillDrawable(
 
     val baseline = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
     canvas.drawText(text, rect.centerX(), baseline, textPaint)
-    return BitmapDrawable(context.resources, bitmap)
+    return bitmap
 }
 
-internal fun createNodeMarkerDrawable(
+internal fun createDistancePillDrawable(
+    context: Context,
+    text: String,
+    borderColorInt: Int
+): BitmapDrawable = BitmapDrawable(context.resources, createDistancePillBitmap(context, text, borderColorInt))
+
+internal fun createClusterBadgeBitmap(
+    context: Context,
+    count: Int,
+    containsConnectedRadio: Boolean
+): Bitmap {
+    val density = context.resources.displayMetrics.density
+    val radiusDp = when {
+        count >= 15 -> 26f
+        count >= 5 -> 22f
+        else -> 18f
+    }
+    val circleRadius = radiusDp * density
+    val strokeWidth = 2f * density
+    val sizePx = ((circleRadius + strokeWidth + 3f * density) * 2f).toInt()
+    val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val c = sizePx / 2f
+
+    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (containsConnectedRadio) 0x3310B981 else 0x3306B6D4
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(c, c, circleRadius + strokeWidth + 2f * density, haloPaint)
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF131C26.toInt()
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(c, c, circleRadius, fillPaint)
+
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (containsConnectedRadio) 0xFF10B981.toInt() else 0xFF06B6D4.toInt()
+        style = Paint.Style.STROKE
+        this.strokeWidth = strokeWidth
+    }
+    canvas.drawCircle(c, c, circleRadius - strokeWidth / 2f, strokePaint)
+
+    val countLabel = if (count >= 1000) {
+        String.format(Locale.US, "%.1fk", count / 1000.0)
+    } else {
+        count.toString()
+    }
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFF8FAFC.toInt()
+        textSize = when {
+            count >= 100 -> 11.5f * density
+            count >= 15 -> 13f * density
+            else -> 12.5f * density
+        }
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        fontFeatureSettings = "tnum"
+        textAlign = Paint.Align.CENTER
+    }
+    val baseline = c - (textPaint.descent() + textPaint.ascent()) / 2f
+    canvas.drawText(countLabel, c, baseline, textPaint)
+
+    return bitmap
+}
+
+internal fun createClusterBadgeDrawable(
+    context: Context,
+    count: Int,
+    containsConnectedRadio: Boolean
+): BitmapDrawable = BitmapDrawable(context.resources, createClusterBadgeBitmap(context, count, containsConnectedRadio))
+
+internal fun createNodeMarkerBitmap(
     context: Context,
     node: MeshNode,
-    isHighlighted: Boolean = false
-): BitmapDrawable {
+    isHighlighted: Boolean = false,
+    showLabelPill: Boolean = true,
+    chUtilSubLabel: String? = null,
+    chUtilSubLabelColorInt: Int = 0xFF10B981.toInt()
+): Bitmap {
     val density = context.resources.displayMetrics.density
     val classification = node.linkClassification
     val colorInt = node.effectiveColorInt
@@ -962,9 +1225,20 @@ internal fun createNodeMarkerDrawable(
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
+    val hasSubLabel = showLabelPill && !chUtilSubLabel.isNullOrBlank()
+    val subTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = chUtilSubLabelColorInt
+        textSize = 9.0f * density
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        fontFeatureSettings = "tnum"
+        textAlign = Paint.Align.CENTER
+    }
     val textWidth = textPaint.measureText(label)
-    val pillWidth = max(textWidth + 12f * density, 32f * density)
+    val subTextWidth = if (hasSubLabel) subTextPaint.measureText(chUtilSubLabel) else 0f
+    val pillWidth = max(max(textWidth + 12f * density, subTextWidth + 10f * density), 32f * density)
     val pillHeight = 16f * density
+    val subPillGap = if (hasSubLabel) 2f * density else 0f
+    val subPillHeight = if (hasSubLabel) 13.5f * density else 0f
 
     val circleRadius = when {
         isHighlighted -> 12.5f * density
@@ -974,10 +1248,18 @@ internal fun createNodeMarkerDrawable(
     }
     val glowRadius = circleRadius + (if (isHighlighted) 6.5f else 4.5f) * density
 
-    val canvasWidth = max(pillWidth + 6f * density, glowRadius * 2f + 6f * density).toInt()
+    val canvasWidth = if (showLabelPill) {
+        max(pillWidth + 6f * density, glowRadius * 2f + 6f * density).toInt()
+    } else {
+        (glowRadius * 2f + 6f * density).toInt()
+    }
     val circleCenterY = glowRadius + 2f * density
     val pillTop = circleCenterY + circleRadius + 3f * density
-    val canvasHeight = (pillTop + pillHeight + 3f * density).toInt()
+    val canvasHeight = if (showLabelPill) {
+        (pillTop + pillHeight + subPillGap + subPillHeight + 3f * density).toInt()
+    } else {
+        (circleCenterY + glowRadius + 2f * density).toInt()
+    }
 
     val bitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
@@ -1034,36 +1316,70 @@ internal fun createNodeMarkerDrawable(
         canvas.drawCircle(cx, circleCenterY, circleRadius - 2.5f * density, ringPaint)
     }
 
-    val pillRect = RectF(
-        cx - pillWidth / 2f,
-        pillTop,
-        cx + pillWidth / 2f,
-        pillTop + pillHeight
-    )
-    val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xEB0F172A.toInt()
-        style = Paint.Style.FILL
-    }
-    val pillStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = (colorInt and 0x00FFFFFF) or 0xCC000000.toInt()
-        style = Paint.Style.STROKE
-        strokeWidth = 1.1f * density
-    }
-    val cornerRadius = 5f * density
-    canvas.drawRoundRect(pillRect, cornerRadius, cornerRadius, pillBgPaint)
-    canvas.drawRoundRect(pillRect, cornerRadius, cornerRadius, pillStrokePaint)
+    if (showLabelPill) {
+        val pillRect = RectF(
+            cx - pillWidth / 2f,
+            pillTop,
+            cx + pillWidth / 2f,
+            pillTop + pillHeight
+        )
+        val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xEB0F172A.toInt()
+            style = Paint.Style.FILL
+        }
+        val pillStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = (colorInt and 0x00FFFFFF) or 0xCC000000.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 1.1f * density
+        }
+        val cornerRadius = 5f * density
+        canvas.drawRoundRect(pillRect, cornerRadius, cornerRadius, pillBgPaint)
+        canvas.drawRoundRect(pillRect, cornerRadius, cornerRadius, pillStrokePaint)
 
-    val textBaseline = pillRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-    canvas.drawText(label, cx, textBaseline, textPaint)
+        val textBaseline = pillRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(label, cx, textBaseline, textPaint)
 
-    return BitmapDrawable(context.resources, bitmap)
+        if (hasSubLabel) {
+            val subTop = pillTop + pillHeight + subPillGap
+            val subRect = RectF(
+                cx - pillWidth / 2f,
+                subTop,
+                cx + pillWidth / 2f,
+                subTop + subPillHeight
+            )
+            val subStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = (chUtilSubLabelColorInt and 0x00FFFFFF) or 0xBB000000.toInt()
+                style = Paint.Style.STROKE
+                strokeWidth = 1.0f * density
+            }
+            val subRadius = 4f * density
+            canvas.drawRoundRect(subRect, subRadius, subRadius, pillBgPaint)
+            canvas.drawRoundRect(subRect, subRadius, subRadius, subStrokePaint)
+            val subBaseline = subRect.centerY() - (subTextPaint.descent() + subTextPaint.ascent()) / 2f
+            canvas.drawText(chUtilSubLabel!!, cx, subBaseline, subTextPaint)
+        }
+    }
+
+    return bitmap
 }
 
-internal fun createRelayCandidateDrawable(
+internal fun createNodeMarkerDrawable(
+    context: Context,
+    node: MeshNode,
+    isHighlighted: Boolean = false,
+    showLabelPill: Boolean = true,
+    chUtilSubLabel: String? = null,
+    chUtilSubLabelColorInt: Int = 0xFF10B981.toInt()
+): BitmapDrawable = BitmapDrawable(
+    context.resources,
+    createNodeMarkerBitmap(context, node, isHighlighted, showLabelPill, chUtilSubLabel, chUtilSubLabelColorInt)
+)
+
+internal fun createRelayCandidateBitmap(
     context: Context,
     candidate: RelayCandidate,
     isSelected: Boolean
-): BitmapDrawable {
+): Bitmap {
     val density = context.resources.displayMetrics.density
     val label = if (candidate.rank == 1) "#1 BEST" else "#${candidate.rank}"
     val accent = when {
@@ -1124,15 +1440,15 @@ internal fun createRelayCandidateDrawable(
     val base = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
     canvas.drawText(label, cx, base, textPaint)
 
-    return bitmap.toDrawable(context.resources)
+    return bitmap
 }
 
-internal fun createObstructionMarkerDrawable(
+internal fun createObstructionMarkerBitmap(
     context: Context,
     rank: Int,
     status: ViewshedPointStatus,
     isSelected: Boolean
-): BitmapDrawable {
+): Bitmap {
     val density = context.resources.displayMetrics.density
     val accent = when (status) {
         ViewshedPointStatus.OBSTRUCTED -> 0xFFEF4444.toInt()
@@ -1182,13 +1498,13 @@ internal fun createObstructionMarkerDrawable(
     val base = c - (textPaint.descent() + textPaint.ascent()) / 2f
     canvas.drawText(rank.toString(), c, base, textPaint)
 
-    return bitmap.toDrawable(context.resources)
+    return bitmap
 }
 
-internal fun createTerrainProbeMarkerDrawable(
+internal fun createTerrainProbeMarkerBitmap(
     context: Context,
     elevationMeters: Double
-): BitmapDrawable {
+): Bitmap {
     val density = context.resources.displayMetrics.density
     val label = "${elevationMeters.toInt()}m"
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1227,5 +1543,439 @@ internal fun createTerrainProbeMarkerDrawable(
     canvas.drawCircle(cx, dotY, dotR, borderPaint)
     canvas.drawCircle(cx, dotY, dotR - 1.5f * density, bgPaint)
 
-    return bitmap.toDrawable(context.resources)
+    return bitmap
 }
+
+/**
+ * Renders the RF-colored drive-test breadcrumb trail beneath node pins, clusters, sightlines,
+ * and TX/RX markers. Tapping any segment returns its stamped [SurveyTrailPoint].
+ */
+internal class DriveTestTrailOverlay(
+    private val points: List<SurveyTrailPoint>,
+    private val onSegmentTap: (SurveyTrailPoint) -> Unit
+) : Overlay() {
+
+    private val p0 = Point()
+    private val p1 = Point()
+
+    override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
+        if (shadow || points.size < 2) return
+        val projection = mapView.projection ?: return
+        val density = mapView.context.resources.displayMetrics.density
+
+        val casingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xCC0B1120.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 9.0f * density
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val emeraldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF10B981.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 5.2f * density
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val amberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFF59E0B.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 5.2f * density
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val crimsonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFEF4444.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 5.2f * density
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val deadZonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF64748B.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 4.6f * density
+            strokeCap = Paint.Cap.ROUND
+            pathEffect = DashPathEffect(floatArrayOf(12f * density, 9f * density), 0f)
+        }
+
+        for (i in 1 until points.size) {
+            val prev = points[i - 1]
+            val curr = points[i]
+            projection.toPixels(GeoPoint(prev.latitude, prev.longitude), p0)
+            projection.toPixels(GeoPoint(curr.latitude, curr.longitude), p1)
+            canvas.drawLine(p0.x.toFloat(), p0.y.toFloat(), p1.x.toFloat(), p1.y.toFloat(), casingPaint)
+            val paint = when (curr.tier) {
+                DriveTestSegmentTier.EMERALD -> emeraldPaint
+                DriveTestSegmentTier.AMBER -> amberPaint
+                DriveTestSegmentTier.CRIMSON -> crimsonPaint
+                DriveTestSegmentTier.DEAD_ZONE -> deadZonePaint
+            }
+            canvas.drawLine(p0.x.toFloat(), p0.y.toFloat(), p1.x.toFloat(), p1.y.toFloat(), paint)
+        }
+    }
+
+    override fun onSingleTapConfirmed(e: MotionEvent, mapView: MapView): Boolean {
+        if (points.size < 2) return false
+        val projection = mapView.projection ?: return false
+        val density = mapView.context.resources.displayMetrics.density
+        val hitThresholdPx = 22f * density
+        var bestDist = Float.MAX_VALUE
+        var bestIdx = -1
+
+        for (i in 1 until points.size) {
+            val prev = points[i - 1]
+            val curr = points[i]
+            projection.toPixels(GeoPoint(prev.latitude, prev.longitude), p0)
+            projection.toPixels(GeoPoint(curr.latitude, curr.longitude), p1)
+            val d = pointToSegmentDistancePx(
+                px = e.x,
+                py = e.y,
+                ax = p0.x.toFloat(),
+                ay = p0.y.toFloat(),
+                bx = p1.x.toFloat(),
+                by = p1.y.toFloat()
+            )
+            if (d <= hitThresholdPx && d < bestDist) {
+                bestDist = d
+                bestIdx = i
+            }
+        }
+        if (bestIdx >= 0) {
+            onSegmentTap(points[bestIdx])
+            return true
+        }
+        return false
+    }
+
+    private fun pointToSegmentDistancePx(
+        px: Float,
+        py: Float,
+        ax: Float,
+        ay: Float,
+        bx: Float,
+        by: Float
+    ): Float {
+        val vx = bx - ax
+        val vy = by - ay
+        val lenSq = vx * vx + vy * vy
+        if (lenSq <= 1e-4f) return hypot(px - ax, py - ay)
+        val t = (((px - ax) * vx + (py - ay) * vy) / lenSq).coerceIn(0f, 1f)
+        val projX = ax + t * vx
+        val projY = ay + t * vy
+        return hypot(px - projX, py - projY)
+    }
+}
+
+/**
+ * Projects a directional translucent cyan heading cone behind the moving radio marker while
+ * automatically honoring OSMDroid's mapOrientation (Course-Up or North-Up).
+ */
+internal class LiveHeadingConeOverlay(
+    private val latitude: Double,
+    private val longitude: Double,
+    private val bearingDeg: Float,
+    private val accuracyMeters: Float? = null
+) : Overlay() {
+
+    private val centerPx = Point()
+    private val leftPx = Point()
+    private val rightPx = Point()
+
+    override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
+        if (shadow || !latitude.isFinite() || !longitude.isFinite()) return
+        val projection = mapView.projection ?: return
+        val density = mapView.context.resources.displayMetrics.density
+
+        val centerGeo = GeoPoint(latitude, longitude)
+        projection.toPixels(centerGeo, centerPx)
+
+        val (leftLat, leftLon) = LiveTravelTracker.destinationPoint(
+            latDeg = latitude,
+            lonDeg = longitude,
+            bearingDeg = bearingDeg.toDouble() - 24.0,
+            distanceMeters = 90.0
+        )
+        val (rightLat, rightLon) = LiveTravelTracker.destinationPoint(
+            latDeg = latitude,
+            lonDeg = longitude,
+            bearingDeg = bearingDeg.toDouble() + 24.0,
+            distanceMeters = 90.0
+        )
+        projection.toPixels(GeoPoint(leftLat, leftLon), leftPx)
+        projection.toPixels(GeoPoint(rightLat, rightLon), rightPx)
+
+        val cx = centerPx.x.toFloat()
+        val cy = centerPx.y.toFloat()
+        val coneLenPx = 38f * density
+
+        val lDx = leftPx.x - cx
+        val lDy = leftPx.y - cy
+        val lLen = hypot(lDx, lDy).coerceAtLeast(1f)
+        val rDx = rightPx.x - cx
+        val rDy = rightPx.y - cy
+        val rLen = hypot(rDx, rDy).coerceAtLeast(1f)
+
+        val lx = cx + (lDx / lLen) * coneLenPx
+        val ly = cy + (lDy / lLen) * coneLenPx
+        val rx = cx + (rDx / rLen) * coneLenPx
+        val ry = cy + (rDy / rLen) * coneLenPx
+
+        val conePath = Path().apply {
+            moveTo(cx, cy)
+            lineTo(lx, ly)
+            lineTo(rx, ry)
+            close()
+        }
+
+        val accuracyPx = if (accuracyMeters != null && accuracyMeters.isFinite() && accuracyMeters in 3f..120f) {
+            projection.metersToPixels(accuracyMeters).coerceIn(14f * density, 52f * density)
+        } else {
+            18f * density
+        }
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x2638BDF8
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(cx, cy, accuracyPx, haloPaint)
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x4D38BDF8
+            style = Paint.Style.FILL
+        }
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xCC38BDF8.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f * density
+        }
+        canvas.drawPath(conePath, fillPaint)
+        canvas.drawPath(conePath, strokePaint)
+    }
+}
+
+internal class NeighborLinksOverlay(
+    private val directedEdges: List<DirectedNeighborEdgeUi>,
+    nodes: List<MeshNode>,
+    selfNode: MeshNode?
+) : Overlay() {
+
+    private data class ResolvedNeighborLine(
+        val fromPoint: GeoPoint,
+        val toPoint: GeoPoint,
+        val edge: DirectedNeighborEdgeUi
+    )
+
+    private val pA = Point()
+    private val pB = Point()
+    private val arrowPath = Path()
+
+    private val resolvedLines: List<ResolvedNeighborLine> = buildList {
+        val gpsByUnsignedNum = HashMap<Long, GeoPoint>(nodes.size + 1)
+        fun register(node: MeshNode) {
+            val lat = node.latitude
+            val lon = node.longitude
+            if (!node.hasValidGps || lat == null || lon == null) return
+            val uNum = node.num ?: node.id.trim().removePrefix("!").toLongOrNull(16)
+            if (uNum != null && uNum > 0L) {
+                gpsByUnsignedNum.putIfAbsent(uNum, GeoPoint(lat, lon))
+            }
+        }
+        selfNode?.let(::register)
+        nodes.forEach(::register)
+
+        directedEdges.forEach { edge ->
+            val uFrom = MeshtasticBleParser.unsignedNodeNum(edge.fromNodeNum)
+            val uTo = MeshtasticBleParser.unsignedNodeNum(edge.toNodeNum)
+            // Deduplicate symmetric bidirectional lines so we draw one crisp link unless asymmetric/one-way
+            if (!edge.isOneWay && !edge.isAsymmetric && uFrom > uTo) {
+                return@forEach
+            }
+            val pFrom = gpsByUnsignedNum[uFrom] ?: return@forEach
+            val pTo = gpsByUnsignedNum[uTo] ?: return@forEach
+            add(ResolvedNeighborLine(pFrom, pTo, edge))
+        }
+    }
+
+    override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
+        if (shadow || resolvedLines.isEmpty()) return
+        val projection = mapView.projection ?: return
+        val density = mapView.context.resources.displayMetrics.density.coerceAtLeast(1f)
+
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        val oneWayDash = DashPathEffect(floatArrayOf(9f * density, 5f * density), 0f)
+        val deltaPillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = 0xEB0B1220.toInt()
+        }
+        val deltaPillBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f * density
+            color = 0xFFF59E0B.toInt()
+        }
+        val deltaPillText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFDE68A.toInt()
+            textSize = 9.5f * density
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+
+        val drawnDeltaPairs = HashSet<Pair<Long, Long>>()
+
+        resolvedLines.forEach { line ->
+            projection.toPixels(line.fromPoint, pA)
+            projection.toPixels(line.toPoint, pB)
+            var x1 = pA.x.toFloat()
+            var y1 = pA.y.toFloat()
+            var x2 = pB.x.toFloat()
+            var y2 = pB.y.toFloat()
+            val dx = x2 - x1
+            val dy = y2 - y1
+            val len = hypot(dx, dy)
+            if (len < 3f) return@forEach
+
+            val edge = line.edge
+            if (!edge.isOneWay && edge.isAsymmetric) {
+                val offsetPx = 4f * density
+                val nx = -dy / len
+                val ny = dx / len
+                x1 += nx * offsetPx
+                y1 += ny * offsetPx
+                x2 += nx * offsetPx
+                y2 += ny * offsetPx
+            }
+
+            val colorInt = when {
+                edge.snrDb > 0f -> 0xD910B981.toInt()
+                edge.snrDb >= -10f -> 0xD9F59E0B.toInt()
+                else -> 0xD9EF4444.toInt()
+            }
+            linePaint.color = colorInt
+            linePaint.strokeWidth = if (edge.isAsymmetric || edge.isOneWay) 2.8f * density else 2.2f * density
+            linePaint.pathEffect = if (edge.isOneWay) oneWayDash else null
+            canvas.drawLine(x1, y1, x2, y2, linePaint)
+
+            if (edge.isOneWay || edge.isAsymmetric) {
+                val tipX = x1 + (x2 - x1) * 0.68f
+                val tipY = y1 + (y2 - y1) * 0.68f
+                val sizePx = 6.5f * density
+                val angle = atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())
+                val spread = 0.52
+                arrowPath.reset()
+                arrowPath.moveTo(tipX, tipY)
+                arrowPath.lineTo(
+                    tipX - (sizePx * cos(angle - spread)).toFloat(),
+                    tipY - (sizePx * sin(angle - spread)).toFloat()
+                )
+                arrowPath.lineTo(
+                    tipX - (sizePx * cos(angle + spread)).toFloat(),
+                    tipY - (sizePx * sin(angle + spread)).toFloat()
+                )
+                arrowPath.close()
+                arrowPaint.color = colorInt
+                canvas.drawPath(arrowPath, arrowPaint)
+            }
+
+            val delta = edge.asymmetryDeltaDb
+            if (!edge.isOneWay && edge.isAsymmetric && delta != null && len >= 60f * density) {
+                val uA = MeshtasticBleParser.unsignedNodeNum(edge.fromNodeNum)
+                val uB = MeshtasticBleParser.unsignedNodeNum(edge.toNodeNum)
+                val pair = if (uA <= uB) uA to uB else uB to uA
+                if (drawnDeltaPairs.add(pair)) {
+                    val label = String.format(Locale.US, "\u0394%.0f dB", delta)
+                    val cx = (x1 + x2) * 0.5f
+                    val cy = (y1 + y2) * 0.5f
+                    val textW = deltaPillText.measureText(label)
+                    val pillW = max(textW + 10f * density, 38f * density)
+                    val pillH = 15f * density
+                    val rect = RectF(cx - pillW / 2f, cy - pillH / 2f, cx + pillW / 2f, cy + pillH / 2f)
+                    canvas.drawRoundRect(rect, 4f * density, 4f * density, deltaPillBg)
+                    canvas.drawRoundRect(rect, 4f * density, 4f * density, deltaPillBorder)
+                    val textY = rect.centerY() - (deltaPillText.descent() + deltaPillText.ascent()) / 2f
+                    canvas.drawText(label, cx, textY, deltaPillText)
+                }
+            }
+        }
+    }
+}
+
+internal class TerrainGridOverlay : Overlay() {
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x5538BDF8
+        strokeWidth = 1.6f
+        style = Paint.Style.STROKE
+        pathEffect = DashPathEffect(floatArrayOf(8f, 6f), 0f)
+    }
+    private val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xCC090E14.toInt()
+        style = Paint.Style.FILL
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF94A3B8.toInt()
+        textSize = 24f
+        typeface = Typeface.MONOSPACE
+    }
+
+    override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
+        if (shadow || mapView.width <= 0 || mapView.height <= 0) return
+        val box = mapView.boundingBox ?: return
+        val latSpan = (box.latNorth - box.latSouth).coerceAtLeast(1e-5)
+        val lonSpan = (box.lonEast - box.lonWest).coerceAtLeast(1e-5)
+        val stepDeg = niceGridStepDeg(maxOf(latSpan, lonSpan))
+        val proj = mapView.projection
+        val pt = Point()
+        val density = mapView.context.resources.displayMetrics.density
+        linePaint.strokeWidth = 1.2f * density
+        labelPaint.textSize = 10.5f * density
+
+        val startLat = kotlin.math.floor(box.latSouth / stepDeg) * stepDeg
+        var lat = startLat
+        var latGuards = 0
+        while (lat <= box.latNorth + stepDeg * 0.1 && latGuards < 24) {
+            latGuards++
+            proj.toPixels(GeoPoint(lat, box.lonWest), pt)
+            val y = pt.y.toFloat()
+            if (y in 0f..mapView.height.toFloat()) {
+                canvas.drawLine(0f, y, mapView.width.toFloat(), y, linePaint)
+                val label = String.format(Locale.US, "%.2f°", lat)
+                val tw = labelPaint.measureText(label)
+                val rect = RectF(6f * density, y - 14f * density, 14f * density + tw, y - 2f * density)
+                canvas.drawRoundRect(rect, 3f * density, 3f * density, pillBgPaint)
+                canvas.drawText(label, 10f * density, y - 4.5f * density, labelPaint)
+            }
+            lat += stepDeg
+        }
+
+        val startLon = kotlin.math.floor(box.lonWest / stepDeg) * stepDeg
+        var lon = startLon
+        var lonGuards = 0
+        while (lon <= box.lonEast + stepDeg * 0.1 && lonGuards < 24) {
+            lonGuards++
+            proj.toPixels(GeoPoint(box.latNorth, lon), pt)
+            val x = pt.x.toFloat()
+            if (x in 0f..mapView.width.toFloat()) {
+                canvas.drawLine(x, 0f, x, mapView.height.toFloat(), linePaint)
+                val label = String.format(Locale.US, "%.2f°", lon)
+                val tw = labelPaint.measureText(label)
+                val rect = RectF(x + 4f * density, 8f * density, x + 12f * density + tw, 22f * density)
+                canvas.drawRoundRect(rect, 3f * density, 3f * density, pillBgPaint)
+                canvas.drawText(label, x + 8f * density, 18.5f * density, labelPaint)
+            }
+            lon += stepDeg
+        }
+    }
+
+    private fun niceGridStepDeg(spanDeg: Double): Double {
+        val raw = spanDeg / 4.0
+        val candidates = doubleArrayOf(0.005, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0)
+        return candidates.firstOrNull { it >= raw } ?: 10.0
+    }
+}
+
+

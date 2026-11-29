@@ -289,11 +289,26 @@ object NodeDbParser {
             val temp = em.optNullableDouble("temperature")
             val humidity = em.optNullableDouble("relativeHumidity") ?: em.optNullableDouble("relative_humidity")
             val pressure = em.optNullableDouble("barometricPressure") ?: em.optNullableDouble("barometric_pressure")
-            if (temp != null || humidity != null || pressure != null) {
+            val envVoltage = em.optNullableDouble("voltage")
+            val envCurrent = em.optNullableDouble("current")
+            val iaq = em.optNullableInt("iaq")
+            val lux = em.optNullableDouble("lux")
+            val windDirection = em.optNullableInt("windDirection") ?: em.optNullableInt("wind_direction")
+            val windSpeed = em.optNullableDouble("windSpeed") ?: em.optNullableDouble("wind_speed")
+            if (temp != null || humidity != null || pressure != null ||
+                envVoltage != null || envCurrent != null || iaq != null ||
+                lux != null || windDirection != null || windSpeed != null
+            ) {
                 EnvironmentMetrics(
                     temperature = temp,
                     relativeHumidity = humidity,
-                    barometricPressure = pressure
+                    barometricPressure = pressure,
+                    voltage = envVoltage,
+                    current = envCurrent,
+                    iaq = iaq,
+                    lux = lux,
+                    windDirection = windDirection,
+                    windSpeed = windSpeed
                 )
             } else null
         }
@@ -303,6 +318,18 @@ object NodeDbParser {
         val isManual = nodeObj.optBoolean("lemeshManual", false)
         val maskLocationOnExport = isManual && nodeObj.optBoolean("lemeshMaskLocation", false)
         val isEdited = nodeObj.optBoolean("lemeshEdited", false)
+        val isConfigLocked = nodeObj.optBoolean("lemeshConfigLocked", false)
+        val batteryChemistry = nodeObj.optNullableString("lemeshBatteryChemistry") ?: BatteryChemistry.LI_ION.id
+        val batteryNominalVoltage = nodeObj.optNullableDouble("lemeshBatteryNominalVoltage")?.toFloat() ?: 3.7f
+        val batteryCapacityMah = nodeObj.optNullableInt("lemeshBatteryCapacityMah") ?: 9600
+        val avgCurrentDrawMa = nodeObj.optNullableDouble("lemeshAvgCurrentDrawMa")?.toFloat() ?: 14.0f
+        val solarPanelWatts = nodeObj.optNullableDouble("lemeshSolarPanelWatts")?.toFloat() ?: 6.0f
+        val panelTiltDegrees = nodeObj.optNullableInt("lemeshPanelTiltDegrees") ?: 60
+        val chargeControllerType = nodeObj.optNullableString("lemeshChargeControllerType") ?: ChargeControllerType.MPPT.id
+        val controllerEfficiencyPct = nodeObj.optNullableInt("lemeshControllerEfficiencyPct") ?: 92
+        val winterHeaterWatts = nodeObj.optNullableDouble("lemeshWinterHeaterWatts")?.toFloat() ?: 0.0f
+        val heaterDutyCyclePct = nodeObj.optNullableInt("lemeshHeaterDutyCyclePct") ?: 35
+        val winterDeratingPct = nodeObj.optNullableInt("lemeshWinterDeratingPct") ?: 45
         val notes = nodeObj.optNullableString("lemeshNotes")
         val explicitIsSelf = if (nodeObj.has("isSelf")) {
             nodeObj.optBoolean("isSelf", false)
@@ -337,7 +364,19 @@ object NodeDbParser {
             notes = notes,
             isEdited = isEdited,
             maskLocationOnExport = maskLocationOnExport,
-            neighborLinks = neighborLinks
+            neighborLinks = neighborLinks,
+            isConfigLocked = isConfigLocked,
+            batteryChemistry = batteryChemistry,
+            batteryNominalVoltage = batteryNominalVoltage,
+            batteryCapacityMah = batteryCapacityMah,
+            avgCurrentDrawMa = avgCurrentDrawMa,
+            solarPanelWatts = solarPanelWatts,
+            panelTiltDegrees = panelTiltDegrees,
+            chargeControllerType = chargeControllerType,
+            controllerEfficiencyPct = controllerEfficiencyPct,
+            winterHeaterWatts = winterHeaterWatts,
+            heaterDutyCyclePct = heaterDutyCyclePct,
+            winterDeratingPct = winterDeratingPct
         )
     }
 

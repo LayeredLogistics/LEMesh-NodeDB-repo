@@ -75,19 +75,14 @@ import us.lemesh.nodedb.R
 import us.lemesh.nodedb.data.LinkClassification
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeFavoritePurple
 import us.lemesh.nodedb.ui.theme.NodeMqttSlate
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
 import us.lemesh.nodedb.ui.theme.TacticalSurfaceBright
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 
 enum class MapToolsLegendMode {
     NODE_MAP,
@@ -101,14 +96,15 @@ fun FloatingMapToolsButton(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalTacticalPalette.current
     Surface(
         onClick = onClick,
-        color = TacticalSurface.copy(alpha = 0.94f),
-        contentColor = TextPrimary,
+        color = palette.level3FloatingHud,
+        contentColor = palette.textPrimary,
         shape = RoundedCornerShape(24.dp),
         tonalElevation = 6.dp,
         shadowElevation = 6.dp,
-        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.55f)),
+        border = BorderStroke(palette.hudBorderWidth, NodeMultiHopSky.copy(alpha = 0.55f)),
         modifier = modifier
             .heightIn(min = 48.dp)
             .minimumInteractiveComponentSize()
@@ -129,7 +125,7 @@ fun FloatingMapToolsButton(
                 text = stringResource(R.string.map_tools_button),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = palette.textPrimary
             )
         }
     }
@@ -158,12 +154,13 @@ fun MapToolsBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val palette = LocalTacticalPalette.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TacticalSurface,
-        contentColor = TextPrimary
+        containerColor = palette.level0Backdrop,
+        contentColor = palette.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -190,7 +187,7 @@ fun MapToolsBottomSheet(
                     Text(
                         text = stringResource(R.string.map_tools_title),
                         style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                 }
                 IconButton(
@@ -202,7 +199,7 @@ fun MapToolsBottomSheet(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close map tools",
-                        tint = TextSecondary
+                        tint = palette.textSecondary
                     )
                 }
             }
@@ -212,7 +209,7 @@ fun MapToolsBottomSheet(
                 Text(
                     text = stringResource(R.string.map_tools_actions),
                     style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -284,9 +281,9 @@ fun MapToolsBottomSheet(
                                 onDismiss()
                             },
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, TacticalOutline),
+                            border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = TacticalSurfaceElevated,
+                                containerColor = palette.level1CardSurface,
                                 contentColor = NodeMultiHopSky
                             ),
                             modifier = Modifier
@@ -343,10 +340,10 @@ fun MapToolsBottomSheet(
                                 onOpenSavedLayers()
                             },
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, TacticalOutline),
+                            border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = TacticalSurfaceElevated,
-                                contentColor = TextPrimary
+                                containerColor = palette.level1CardSurface,
+                                contentColor = palette.textPrimary
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -375,7 +372,7 @@ fun MapToolsBottomSheet(
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.6f)),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = TacticalSurfaceElevated,
+                                containerColor = palette.level1CardSurface,
                                 contentColor = NodeSelfAmber
                             ),
                             modifier = Modifier
@@ -404,7 +401,7 @@ fun MapToolsBottomSheet(
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.6f)),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = TacticalSurfaceElevated,
+                                containerColor = palette.level1CardSurface,
                                 contentColor = AlertErrorRed
                             ),
                             modifier = Modifier
@@ -433,7 +430,7 @@ fun MapToolsBottomSheet(
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.6f)),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = TacticalSurfaceElevated,
+                                containerColor = palette.level1CardSurface,
                                 contentColor = AlertErrorRed
                             ),
                             modifier = Modifier
@@ -455,66 +452,19 @@ fun MapToolsBottomSheet(
                 }
             }
 
-            HorizontalDivider(color = TacticalOutline.copy(alpha = 0.6f))
+            @Suppress("UNUSED_VARIABLE")
+            val unusedBaseLayer = baseLayer
+            @Suppress("UNUSED_VARIABLE")
+            val unusedSelectBaseLayer = onSelectBaseLayer
 
-            // Basemap selector section
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.map_tools_basemap),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    MapBaseLayer.entries.forEach { layer ->
-                        val selected = layer == baseLayer
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectBaseLayer(layer) },
-                            label = {
-                                Text(
-                                    text = layer.displayName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = TacticalSurfaceElevated,
-                                labelColor = TextSecondary,
-                                selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
-                                selectedLabelColor = NodeDirectGreen
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = TacticalOutline,
-                                selectedBorderColor = NodeDirectGreen
-                            ),
-                            modifier = Modifier.testTag("${testTagPrefix}_base_layer_${layer.name.lowercase()}")
-                        )
-                    }
-                }
-                if (baseLayer.requiresCartoKey && !isCartoKeyConfigured()) {
-                    Text(
-                        text = "Set CARTO_API_KEY in AI Studio Secrets for CARTO basemap tiles.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NodeSelfAmber,
-                        fontSize = 10.sp
-                    )
-                }
-            }
-
-            HorizontalDivider(color = TacticalOutline.copy(alpha = 0.6f))
+            HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.6f))
 
             // Contextual Legend section
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = stringResource(R.string.map_tools_legend),
                     style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
                 when (legendMode) {
                     MapToolsLegendMode.NODE_MAP -> {
@@ -534,12 +484,13 @@ fun MapToolsBottomSheet(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NodeMapLegendCard(modifier: Modifier = Modifier) {
+    val palette = LocalTacticalPalette.current
     Surface(
-        color = TacticalCanvas,
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+            .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(12.dp))
     ) {
         FlowRow(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -557,6 +508,7 @@ fun NodeMapLegendCard(modifier: Modifier = Modifier) {
 
 @Composable
 private fun NodeLegendDot(label: String, color: Color) {
+    val palette = LocalTacticalPalette.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
@@ -568,7 +520,7 @@ private fun NodeLegendDot(label: String, color: Color) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = TextPrimary
+            color = palette.textPrimary
         )
     }
 }
@@ -587,25 +539,25 @@ fun NodeMapFiltersSheet(
     onLoadJsonClick: () -> Unit,
     onClearJsonClick: () -> Unit,
     onResetFilters: () -> Unit,
+    onToggleNeighborLinks: (() -> Unit)? = null,
     onToggleAggregateCoverage: (() -> Unit)? = null,
     onToggleAddNodeMode: (() -> Unit)? = null,
-    onToggleHwModelFilter: (String) -> Unit = {},
     onToggleRoleFilter: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val palette = LocalTacticalPalette.current
     val hasCustomFilters = !uiState.showMqtt ||
         !uiState.showRfSightlines ||
         uiState.favoritesOnly ||
         uiState.searchQuery.isNotBlank() ||
-        uiState.selectedHwModels.isNotEmpty() ||
         uiState.selectedRoles.isNotEmpty()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TacticalSurface,
-        contentColor = TextPrimary
+        containerColor = palette.level0Backdrop,
+        contentColor = palette.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -632,7 +584,7 @@ fun NodeMapFiltersSheet(
                     Text(
                         text = stringResource(R.string.map_filters_tools_title),
                         style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -660,7 +612,7 @@ fun NodeMapFiltersSheet(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close filters",
-                            tint = TextSecondary
+                            tint = palette.textSecondary
                         )
                     }
                 }
@@ -668,11 +620,11 @@ fun NodeMapFiltersSheet(
 
             // Dataset & Node Telemetry Summary
             Surface(
-                color = TacticalSurfaceElevated,
+                color = palette.level1CardSurface,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, TacticalOutline, RoundedCornerShape(14.dp))
+                    .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(14.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -687,14 +639,14 @@ fun NodeMapFiltersSheet(
                             Text(
                                 text = stringResource(R.string.filters_dataset_section),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary
+                                color = palette.textSecondary
                             )
                             Text(
                                 text = uiState.loadedFileName ?: "Standby • No NodeDB file loaded",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (uiState.loadedFileName != null) NodeDirectGreen else TextPrimary,
+                                color = if (uiState.loadedFileName != null) NodeDirectGreen else palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -736,7 +688,7 @@ fun NodeMapFiltersSheet(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(TacticalSurface)
+                                        .background(palette.level2MetricWell)
                                         .border(1.dp, AlertErrorRed.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                                 ) {
                                     Icon(
@@ -755,7 +707,7 @@ fun NodeMapFiltersSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        DatasetStatBadge("Total", uiState.totalCount, TextPrimary)
+                        DatasetStatBadge("Total", uiState.totalCount, palette.textPrimary)
                         DatasetStatBadge("GPS", uiState.plottedGpsCount, NodeDirectGreen)
                         DatasetStatBadge("RF", uiState.rfCount, NodeMultiHopSky)
                         DatasetStatBadge("MQTT", uiState.mqttCount, NodeMqttSlate)
@@ -772,7 +724,7 @@ fun NodeMapFiltersSheet(
                 Text(
                     text = stringResource(R.string.filters_visibility_section),
                     style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
                 FilterSwitchRow(
                     icon = Icons.Default.Cloud,
@@ -790,6 +742,16 @@ fun NodeMapFiltersSheet(
                     testTag = "chip_rf_sightlines",
                     onToggle = onToggleRfSightlines
                 )
+                if (onToggleNeighborLinks != null) {
+                    FilterSwitchRow(
+                        icon = Icons.Default.Timeline,
+                        title = stringResource(R.string.layers_neighbor_links),
+                        checked = uiState.isNeighborLinksEnabled,
+                        accent = NodeMultiHopSky,
+                        testTag = "chip_neighbor_links",
+                        onToggle = onToggleNeighborLinks
+                    )
+                }
                 FilterSwitchRow(
                     icon = Icons.Default.Star,
                     title = stringResource(R.string.filter_favorites_only),
@@ -810,53 +772,13 @@ fun NodeMapFiltersSheet(
                 }
             }
 
-            // Hardware Model Filters
-            if (uiState.availableHwModels.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(R.string.filters_hardware_section),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextSecondary
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        uiState.availableHwModels.forEach { hwModel ->
-                            val selected = hwModel in uiState.selectedHwModels
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onToggleHwModelFilter(hwModel) },
-                                label = {
-                                    Text(
-                                        text = hwModel,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = TacticalSurfaceElevated,
-                                    labelColor = TextSecondary,
-                                    selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.22f),
-                                    selectedLabelColor = NodeMultiHopSky
-                                ),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("filter_hw_$hwModel")
-                            )
-                        }
-                    }
-                }
-            }
-
             // Node Role Filters
             if (uiState.availableRoles.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = stringResource(R.string.filters_role_section),
                         style = MaterialTheme.typography.labelLarge,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -876,8 +798,8 @@ fun NodeMapFiltersSheet(
                                     )
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = TacticalSurfaceElevated,
-                                    labelColor = TextSecondary,
+                                    containerColor = palette.level2MetricWell,
+                                    labelColor = palette.textSecondary,
                                     selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
                                     selectedLabelColor = NodeDirectGreen
                                 ),
@@ -895,7 +817,7 @@ fun NodeMapFiltersSheet(
                 Text(
                     text = stringResource(R.string.filters_field_tools_section),
                     style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
                 if (onToggleAddNodeMode != null) {
                     ActionSheetRow(
@@ -942,7 +864,7 @@ fun NodeMapFiltersSheet(
                 Text(
                     text = stringResource(R.string.filters_lists_section),
                     style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
                 ActionSheetRow(
                     icon = Icons.Default.Straighten,
@@ -975,11 +897,12 @@ fun NodeMapFiltersSheet(
 
 @Composable
 private fun DatasetStatBadge(label: String, count: Int, dotColor: Color) {
+    val palette = LocalTacticalPalette.current
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(TacticalSurface)
-            .border(1.dp, TacticalOutline.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+            .background(palette.level2MetricWell)
+            .border(1.dp, palette.wellBorder, RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -993,14 +916,14 @@ private fun DatasetStatBadge(label: String, count: Int, dotColor: Color) {
         Text(
             text = "$label ",
             style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary
+            color = palette.textSecondary
         )
         Text(
             text = count.toString(),
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 11.sp,
-            color = TextPrimary
+            color = palette.textPrimary
         )
     }
 }
@@ -1014,15 +937,16 @@ private fun FilterSwitchRow(
     testTag: String,
     onToggle: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(TacticalSurfaceElevated)
+            .background(palette.level1CardSurface)
             .border(
-                width = 1.dp,
-                color = if (checked) accent.copy(alpha = 0.5f) else TacticalOutline,
+                width = palette.cardBorderWidth,
+                color = if (checked) accent.copy(alpha = 0.5f) else palette.cardBorder,
                 shape = RoundedCornerShape(12.dp)
             )
             .clickable(onClick = onToggle)
@@ -1039,13 +963,13 @@ private fun FilterSwitchRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (checked) accent else TextMuted,
+                tint = if (checked) accent else palette.textMuted,
                 modifier = Modifier.size(18.dp)
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary
+                color = palette.textPrimary
             )
         }
         Switch(
@@ -1054,9 +978,9 @@ private fun FilterSwitchRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = TacticalCanvas,
                 checkedTrackColor = accent,
-                uncheckedThumbColor = TextSecondary,
+                uncheckedThumbColor = palette.textSecondary,
                 uncheckedTrackColor = TacticalSurfaceBright,
-                uncheckedBorderColor = TacticalOutline
+                uncheckedBorderColor = palette.cardBorder
             )
         )
     }
@@ -1072,15 +996,16 @@ private fun ActionSheetRow(
     testTag: String,
     onClick: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (isActive) accent.copy(alpha = 0.14f) else TacticalSurfaceElevated)
+            .background(if (isActive) accent.copy(alpha = 0.14f) else palette.level1CardSurface)
             .border(
-                width = 1.dp,
-                color = if (isActive) accent.copy(alpha = 0.7f) else TacticalOutline,
+                width = palette.cardBorderWidth,
+                color = if (isActive) accent.copy(alpha = 0.7f) else palette.cardBorder,
                 shape = RoundedCornerShape(12.dp)
             )
             .clickable(onClick = onClick)
@@ -1104,7 +1029,7 @@ private fun ActionSheetRow(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                color = TextPrimary
+                color = palette.textPrimary
             )
         }
         Row(
@@ -1130,7 +1055,7 @@ private fun ActionSheetRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = TextSecondary,
+                tint = palette.textSecondary,
                 modifier = Modifier.size(18.dp)
             )
         }

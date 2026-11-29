@@ -63,6 +63,7 @@ import us.lemesh.nodedb.data.BridgeProfileSample
 import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
@@ -73,6 +74,8 @@ import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
 import us.lemesh.nodedb.ui.theme.TextMuted
 import us.lemesh.nodedb.ui.theme.TextPrimary
 import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
+import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -176,12 +179,13 @@ fun BridgeTerrainProfileChart(
     isOfflineTileMissing: Boolean = false,
     onOpenOfflineMaps: (() -> Unit)? = null
 ) {
+    val palette = LocalTacticalPalette.current
     Surface(
-        color = TacticalCanvas,
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+            .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(12.dp))
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -297,17 +301,21 @@ fun BridgeTerrainProfileChart(
                             ViewshedPointStatus.CLEAR -> NodeMultiHopSky
                         }
                         Text(
-                            text = String.format(
-                                Locale.US,
-                                "%.2f km • Terr %.0fm (+%.1fm) • Clr %+.1fm (%.0f%% F1)",
-                                scrubbedSample.distanceFromStartKm,
-                                scrubbedSample.terrainElevationMeters,
-                                scrubbedSample.earthBulgeMeters,
-                                scrubbedSample.clearanceMeters,
-                                (scrubbedSample.fresnelRatio * 100.0).coerceIn(-999.0, 999.0)
+                            text = formatMetricAnnotatedString(
+                                String.format(
+                                    Locale.US,
+                                    "%.2f km • Terr %.0fm (+%.1fm) • Clr %+.1fm (%.0f%% F1)",
+                                    scrubbedSample.distanceFromStartKm,
+                                    scrubbedSample.terrainElevationMeters,
+                                    scrubbedSample.earthBulgeMeters,
+                                    scrubbedSample.clearanceMeters,
+                                    (scrubbedSample.fresnelRatio * 100.0).coerceIn(-999.0, 999.0)
+                                ),
+                                unitColor = palette.textUnitSuffix
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall.tnum(),
                             fontWeight = FontWeight.SemiBold,
                             color = scrubColor,
                             maxLines = 1,
@@ -325,7 +333,7 @@ fun BridgeTerrainProfileChart(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Clear terrain probe",
-                                tint = TextSecondary,
+                                tint = palette.textSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -337,17 +345,21 @@ fun BridgeTerrainProfileChart(
                             ViewshedPointStatus.CLEAR -> NodeDirectGreen
                         }
                         Text(
-                            text = String.format(
-                                Locale.US,
-                                "Peak @ %.2f km • Terr %.0fm • Clr %+.1fm • %.5f, %.5f",
-                                obsDist,
-                                activeObs.point.terrainElevationMeters,
-                                activeObs.point.clearanceMeters,
-                                activeObs.point.latitude,
-                                activeObs.point.longitude
+                            text = formatMetricAnnotatedString(
+                                String.format(
+                                    Locale.US,
+                                    "Peak @ %.2f km • Terr %.0fm • Clr %+.1fm • %.5f, %.5f",
+                                    obsDist,
+                                    activeObs.point.terrainElevationMeters,
+                                    activeObs.point.clearanceMeters,
+                                    activeObs.point.latitude,
+                                    activeObs.point.longitude
+                                ),
+                                unitColor = palette.textUnitSuffix
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall.tnum(),
                             fontWeight = FontWeight.SemiBold,
                             color = obsColor,
                             maxLines = 1,
@@ -404,14 +416,15 @@ private fun BridgeProfileCanvasBox(
     val currentOnSelectObstruction by rememberUpdatedState(onSelectObstruction)
     val currentOnScrubSample by rememberUpdatedState(onScrubSample)
 
+    val palette = LocalTacticalPalette.current
     val axisTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
-        fontSize = 9.sp,
-        color = TextMuted
+        fontSize = 11.sp,
+        color = palette.textMuted
     )
     val peakNumberStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
-        fontSize = 8.5.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         color = TacticalCanvas
     )
@@ -421,10 +434,10 @@ private fun BridgeProfileCanvasBox(
             .fillMaxWidth()
             .height(195.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF070D19))
+            .background(palette.level0Backdrop)
             .pointerInput(profile) {
                 detectTapGestures { offset ->
-                    val leftPad = 38.dp.toPx()
+                    val leftPad = 44.dp.toPx()
                     val rightPad = 10.dp.toPx()
                     val topPad = 10.dp.toPx()
                     val bottomPad = 20.dp.toPx()
@@ -452,7 +465,7 @@ private fun BridgeProfileCanvasBox(
             .pointerInput(profile) {
                 detectHorizontalDragGestures { change, _ ->
                     change.consume()
-                    val leftPad = 38.dp.toPx()
+                    val leftPad = 44.dp.toPx()
                     val rightPad = 10.dp.toPx()
                     val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
                     val sample = findNearestProfileSample(change.position.x, leftPad, plotW, currentProfile)
@@ -462,7 +475,7 @@ private fun BridgeProfileCanvasBox(
             .testTag("bridge_terrain_profile_chart")
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val leftPad = 38.dp.toPx()
+            val leftPad = 44.dp.toPx()
             val rightPad = 10.dp.toPx()
             val topPad = 10.dp.toPx()
             val bottomPad = 20.dp.toPx()
@@ -746,7 +759,7 @@ private fun BridgeProfileCanvasBox(
                     )
                 }
 
-                val halfDiag = (if (isSelected) 7.5f else 5.5f).dp.toPx()
+                val halfDiag = (if (isSelected) 10f else 8.5f).dp.toPx()
                 val diamond = Path().apply {
                     moveTo(px, py - halfDiag)
                     lineTo(px + halfDiag, py)
@@ -837,9 +850,9 @@ private fun ProfileModeChip(
         Text(
             text = label,
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) accentColor else TextSecondary,
+            color = if (selected) accentColor else LocalTacticalPalette.current.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

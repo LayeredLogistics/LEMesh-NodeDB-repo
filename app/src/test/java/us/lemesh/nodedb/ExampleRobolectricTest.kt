@@ -633,30 +633,40 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `bridge viewmodel supports auto alternating placement clear overlay and full pin reset`() = runBlocking {
+    fun `bridge viewmodel supports explicit placement clear overlay and full pin reset`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>() as android.app.Application
         val vm = us.lemesh.nodedb.ui.BridgeViewModel(context)
 
-        // Default starts in AUTO mode targeting TX first
-        assertEquals(us.lemesh.nodedb.ui.BridgePlacementMode.AUTO, vm.uiState.value.placementMode)
-        assertEquals(us.lemesh.nodedb.ui.BridgePlacementTarget.TX, vm.uiState.value.effectivePlacementTarget)
-        assertTrue(vm.uiState.value.areBothEndpointsSet)
+        // Default starts unplaced in NONE mode
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.NONE, vm.uiState.value.placementMode)
+        assertNull(vm.uiState.value.txLat)
+        assertNull(vm.uiState.value.rxLat)
+        assertFalse(vm.uiState.value.areBothEndpointsSet)
 
-        // Auto-alternate: placing TX advances target to RX, placing RX advances back to TX
-        vm.setCoordinateForActiveTarget(42.1000, -80.1000)
+        // Map tap is ignored while disarmed
+        vm.placePinFromMapTap(42.1000, -80.1000)
+        assertNull(vm.uiState.value.txLat)
+        assertNull(vm.uiState.value.rxLat)
+
+        // Arm TX, tap places TX and auto-disarms to NONE
+        vm.togglePlacementMode(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_TX)
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_TX, vm.uiState.value.placementMode)
+        vm.placePinFromMapTap(42.1000, -80.1000)
         assertEquals(42.1000, vm.uiState.value.txLat!!, 1e-5)
-        assertEquals(us.lemesh.nodedb.ui.BridgePlacementTarget.RX, vm.uiState.value.effectivePlacementTarget)
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.NONE, vm.uiState.value.placementMode)
 
-        vm.setCoordinateForActiveTarget(42.2000, -80.0000)
+        // Arm RX, tap places RX and auto-disarms to NONE
+        vm.togglePlacementMode(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_RX)
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_RX, vm.uiState.value.placementMode)
+        vm.placePinFromMapTap(42.2000, -80.0000)
         assertEquals(42.2000, vm.uiState.value.rxLat!!, 1e-5)
-        assertEquals(us.lemesh.nodedb.ui.BridgePlacementTarget.TX, vm.uiState.value.effectivePlacementTarget)
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.NONE, vm.uiState.value.placementMode)
 
-        // Locking RX keeps placement target on RX across multiple taps
-        vm.setPlacementMode(us.lemesh.nodedb.ui.BridgePlacementMode.RX)
-        assertEquals(us.lemesh.nodedb.ui.BridgePlacementTarget.RX, vm.uiState.value.effectivePlacementTarget)
-        vm.setCoordinateForActiveTarget(42.2200, -79.9800)
+        // Re-arm RX and tap updates RX
+        vm.togglePlacementMode(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_RX)
+        vm.placePinFromMapTap(42.2200, -79.9800)
         assertEquals(42.2200, vm.uiState.value.rxLat!!, 1e-5)
-        assertEquals(us.lemesh.nodedb.ui.BridgePlacementTarget.RX, vm.uiState.value.effectivePlacementTarget)
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.NONE, vm.uiState.value.placementMode)
 
         // Inject a dummy BridgeResult to verify Clear Overlay vs Reset Pins
         val dummyBitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
@@ -711,9 +721,9 @@ class ExampleRobolectricTest {
         assertEquals(42.1000, vm.uiState.value.txLat!!, 1e-5)
         assertEquals(42.2200, vm.uiState.value.rxLat!!, 1e-5)
 
-        // 2. Reset Pins clears overlay AND unsets both TX & RX pins, and blocks syncDefaults override
+        // 2. Clear Pins clears overlay AND unsets both TX & RX pins
         stateFlow.value = stateFlow.value.copy(currentResult = dummyResult)
-        vm.resetBridgeAll()
+        vm.clearPins()
         assertNull(vm.uiState.value.currentResult)
         assertNull(vm.uiState.value.txLat)
         assertNull(vm.uiState.value.txLon)
@@ -721,33 +731,7 @@ class ExampleRobolectricTest {
         assertNull(vm.uiState.value.rxLon)
         assertFalse(vm.uiState.value.areBothEndpointsSet)
         assertFalse(vm.uiState.value.hasAnyOverlayOrPins)
-        assertEquals(us.lemesh.nodedb.ui.BridgePlacementMode.AUTO, vm.uiState.value.placementMode)
-        assertEquals(us.lemesh.nodedb.ui.BridgePlacementTarget.TX, vm.uiState.value.effectivePlacementTarget)
-
-        val sampleNode = MeshNode(
-            id = "!00009999",
-            num = 0x9999L,
-            longName = "Node Alpha",
-            shortName = "ALPH",
-            hwModel = "TBEAM",
-            role = "ROUTER",
-            latitude = 42.15,
-            longitude = -80.05,
-            altitude = 200,
-            hopsAway = 0,
-            snr = 8.0,
-            rssi = -70,
-            viaMqtt = false,
-            isFavorite = false,
-            isSelf = true,
-            lastHeard = null,
-            deviceMetrics = null,
-            environmentMetrics = null,
-            rawJson = "{}"
-        )
-        vm.syncDefaultsFromNodesIfUnset(sampleNode, listOf(sampleNode))
-        assertNull(vm.uiState.value.txLat)
-        assertNull(vm.uiState.value.rxLat)
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.NONE, vm.uiState.value.placementMode)
     }
 
     @Test
@@ -758,21 +742,28 @@ class ExampleRobolectricTest {
 
         val vm = us.lemesh.nodedb.ui.ViewshedViewModel(context)
 
-        // Default has TX pre-set and RX unset, so AUTO targets RX first
-        assertTrue(vm.uiState.value.hasTxSet)
+        // Default starts completely unplaced and disarmed
+        assertFalse(vm.uiState.value.hasTxSet)
         assertFalse(vm.uiState.value.hasRxSet)
-        assertEquals(us.lemesh.nodedb.ui.ViewshedPlacementMode.AUTO, vm.uiState.value.placementMode)
-        assertEquals(us.lemesh.nodedb.ui.ViewshedPlacementTarget.RX, vm.uiState.value.effectivePlacementTarget)
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.NONE, vm.uiState.value.placementMode)
 
-        // First tap drops RX and advances AUTO to TX; next drops TX and advances back to RX
-        vm.setCoordinateForActiveTarget(42.1600, -80.0851)
+        // Map tap is ignored when disarmed
+        vm.placePinFromMapTap(42.1600, -80.0851)
+        assertFalse(vm.uiState.value.hasTxSet)
+        assertFalse(vm.uiState.value.hasRxSet)
+
+        // Arm PLACE_RX, tap places RX and disarms; then arm PLACE_TX, tap places TX and disarms
+        vm.togglePlacementMode(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_RX)
+        vm.placePinFromMapTap(42.1600, -80.0851)
         assertTrue(vm.uiState.value.hasRxSet)
         assertEquals(42.1600, vm.uiState.value.rxLat!!, 1e-5)
-        assertEquals(us.lemesh.nodedb.ui.ViewshedPlacementTarget.TX, vm.uiState.value.effectivePlacementTarget)
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.NONE, vm.uiState.value.placementMode)
 
-        vm.setCoordinateForActiveTarget(42.1292, -80.0851)
+        vm.togglePlacementMode(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_TX)
+        vm.placePinFromMapTap(42.1292, -80.0851)
+        assertTrue(vm.uiState.value.hasTxSet)
         assertEquals(42.1292, vm.uiState.value.txLat!!, 1e-5)
-        assertEquals(us.lemesh.nodedb.ui.ViewshedPlacementTarget.RX, vm.uiState.value.effectivePlacementTarget)
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.NONE, vm.uiState.value.placementMode)
 
         // Evaluate RX link on synthetic flat 200m Terrarium grid
         val zoom = 12
@@ -851,7 +842,7 @@ class ExampleRobolectricTest {
         assertTrue(vm.uiState.value.areBothEndpointsSet)
         assertTrue(vm.uiState.value.savedLayers.single().isEnabled)
 
-        // Reset Pins unsets both TX & RX pins, hides all saved layers, and prevents self-node override
+        // Reset Pins unsets both TX & RX pins and hides all saved layers
         vm.clearAllAndStartFresh()
         assertNull(vm.uiState.value.txLat)
         assertNull(vm.uiState.value.txLon)
@@ -860,38 +851,13 @@ class ExampleRobolectricTest {
         assertFalse(vm.uiState.value.hasTxSet)
         assertFalse(vm.uiState.value.hasRxSet)
         assertFalse(vm.uiState.value.hasAnyOverlayOrPins)
-        assertEquals(us.lemesh.nodedb.ui.ViewshedPlacementMode.AUTO, vm.uiState.value.placementMode)
-        assertEquals(us.lemesh.nodedb.ui.ViewshedPlacementTarget.TX, vm.uiState.value.effectivePlacementTarget)
+        assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.NONE, vm.uiState.value.placementMode)
         assertEquals(1, vm.uiState.value.savedLayers.size)
         assertFalse(vm.uiState.value.savedLayers.single().isEnabled)
-
-        val selfNode = MeshNode(
-            id = "!00008888",
-            num = 0x8888L,
-            longName = "Self Site",
-            shortName = "SELF",
-            hwModel = "TBEAM",
-            role = "ROUTER",
-            latitude = 42.15,
-            longitude = -80.05,
-            altitude = 200,
-            hopsAway = 0,
-            snr = 9.0,
-            rssi = -70,
-            viaMqtt = false,
-            isFavorite = false,
-            isSelf = true,
-            lastHeard = null,
-            deviceMetrics = null,
-            environmentMetrics = null,
-            rawJson = "{}"
-        )
-        vm.syncDefaultSiteFromSelfNodeIfUnset(selfNode)
-        assertNull(vm.uiState.value.txLat)
     }
 
     @Test
-    fun `clearLoadedJson wipes disk cache resets map state and allows fresh planner auto sync`() = runBlocking {
+    fun `clearLoadedJson wipes disk cache resets map state and keeps planners unplaced until explicitly armed`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>() as android.app.Application
         val cachedJson = java.io.File(context.filesDir, "cached_nodedb.json")
         val cachedMeta = java.io.File(context.filesDir, "cached_nodedb_meta.json")
@@ -963,8 +929,12 @@ class ExampleRobolectricTest {
             isSelf = false
         )
 
-        viewshedVm.syncDefaultSiteFromSelfNodeIfUnset(newSelf)
-        bridgeVm.syncDefaultsFromNodesIfUnset(newSelf, listOf(newSelf, newRemote))
+        viewshedVm.togglePlacementMode(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_TX)
+        viewshedVm.placePinFromNodeTap(newSelf)
+        bridgeVm.togglePlacementMode(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_TX)
+        bridgeVm.placePinFromNodeTap(newSelf)
+        bridgeVm.togglePlacementMode(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_RX)
+        bridgeVm.placePinFromNodeTap(newRemote)
 
         assertEquals(41.9999, viewshedVm.uiState.value.txLat!!, 1e-4)
         assertEquals("!0000aaaa", viewshedVm.uiState.value.sourceNode?.id)
@@ -1227,8 +1197,9 @@ class ExampleRobolectricTest {
         assertFalse(viewshedVm.uiState.value.areBothEndpointsSet)
         val rejected = bridgeVm.importFromViewshed(viewshedVm.uiState.value, autoSolve = false)
         assertFalse(rejected)
-        // Bridge retains its prior TX coordinate instead of partially overwriting
-        assertEquals(42.1292, bridgeVm.uiState.value.txLat!!, 1e-4)
+        // Bridge retains its unplaced TX coordinate instead of partially overwriting
+        assertNull(bridgeVm.uiState.value.txLat)
+        assertNull(bridgeVm.uiState.value.rxLat)
 
         // 2. Customize Bridge relay height and inject a stale result + error to ensure import preserves relay height and clears stale state
         bridgeVm.updateRelayAntennaHeight(24f)
@@ -1289,12 +1260,6 @@ class ExampleRobolectricTest {
         assertNull(imported.currentResult)
         assertTrue(imported.hasUserPositionedTx)
         assertTrue(imported.hasUserPositionedRx)
-
-        // Ensure background node sync will not clobber imported TX/RX
-        val otherNode = txNode.copy(id = "!00009999", num = 0x9999L, latitude = 41.5, longitude = -79.5)
-        bridgeVm.syncDefaultsFromNodesIfUnset(otherNode, listOf(otherNode))
-        assertEquals(42.1100, bridgeVm.uiState.value.txLat!!, 1e-5)
-        assertEquals(42.2600, bridgeVm.uiState.value.rxLat!!, 1e-5)
 
         // 4. Auto-solve on endpoints closer than 250m surfaces validation message immediately after import
         viewshedVm.setCustomSiteCoordinate(42.1292, -80.0851)
@@ -1765,7 +1730,7 @@ class ExampleRobolectricTest {
     @Test
     fun `carto basemaps include all 6 styles with authenticated rastertiles URLs and dark matter default`() {
         val allLayers = us.lemesh.nodedb.ui.MapBaseLayer.entries
-        assertEquals(8, allLayers.size)
+        assertEquals(10, allLayers.size)
 
         val cartoLayers = allLayers.filter { it.requiresCartoKey }
         assertEquals(

@@ -57,6 +57,7 @@ import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.data.ViewshedResult
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
@@ -68,6 +69,8 @@ import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
 import us.lemesh.nodedb.ui.theme.TextMuted
 import us.lemesh.nodedb.ui.theme.TextPrimary
 import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
+import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -96,12 +99,11 @@ fun RxLinkCheckCard(
         null -> if (isRxLinkLoading) "Sampling…" else "Pending"
     }
 
-    Surface(
-        color = TacticalSurfaceElevated,
-        shape = RoundedCornerShape(12.dp),
+    val palette = LocalTacticalPalette.current
+    TacticalStatusCard(
+        statusBarColor = statusColor,
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, statusColor.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
             .testTag("viewshed_rx_link_card")
     ) {
         Column(
@@ -159,7 +161,7 @@ fun RxLinkCheckCard(
                             text = statusLabel,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = statusColor
                         )
                     }
@@ -186,19 +188,23 @@ fun RxLinkCheckCard(
                     )
                 }
                 Text(
-                    text = String.format(
-                        Locale.US,
-                        "%.2f km (%s) • Worst clear %.1f m (%.0f%% F1) • TX %dm / RX %dm",
-                        hop.distanceKm,
-                        MeshGeoUtils.formatCardinalDirection(rxLink.bearingDegrees),
-                        hop.worstClearanceMeters,
-                        hop.minFresnelRatio * 100.0,
-                        txHeightMeters.roundToInt(),
-                        rxHeightMeters.roundToInt()
+                    text = formatMetricAnnotatedString(
+                        String.format(
+                            Locale.US,
+                            "%.2f km (%s) • Worst clear %.1f m (%.0f%% F1) • TX %dm / RX %dm",
+                            hop.distanceKm,
+                            MeshGeoUtils.formatCardinalDirection(rxLink.bearingDegrees),
+                            hop.worstClearanceMeters,
+                            hop.minFresnelRatio * 100.0,
+                            txHeightMeters.roundToInt(),
+                            rxHeightMeters.roundToInt()
+                        ),
+                        unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    color = TextSecondary
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
+                    color = palette.textSecondary
                 )
 
                 val fixPlan = rxLink.fixPlan
@@ -208,7 +214,7 @@ fun RxLinkCheckCard(
                             .fillMaxWidth()
                             .padding(top = 4.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(TacticalCanvas)
+                            .background(palette.level0Backdrop)
                             .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                             .padding(8.dp)
                             .testTag("viewshed_suggested_fixes_panel"),
@@ -275,14 +281,15 @@ private fun SuggestedFixOptionRow(
         else -> NodeSelfAmber
     }
 
+    val palette = LocalTacticalPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(TacticalSurface)
+            .background(palette.level2MetricWell)
             .border(
                 width = 1.dp,
-                color = if (option.isRecommended) accent.copy(alpha = 0.65f) else TacticalOutline,
+                color = if (option.isRecommended) accent.copy(alpha = 0.65f) else palette.wellBorder,
                 shape = RoundedCornerShape(8.dp)
             )
             .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -316,7 +323,7 @@ private fun SuggestedFixOptionRow(
                             text = stringResource(R.string.viewshed_recommended_badge),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp,
+                            fontSize = 11.sp,
                             color = accent
                         )
                     }
@@ -325,21 +332,25 @@ private fun SuggestedFixOptionRow(
             Text(
                 text = option.subtitle,
                 fontFamily = if (isBridge) MaterialTheme.typography.bodySmall.fontFamily else JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
-                color = TextSecondary,
+                fontSize = 11.sp,
+                color = palette.textSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             option.resultingHop?.let { verified ->
                 Text(
-                    text = String.format(
-                        Locale.US,
-                        "Verified: Clear LoS • %+.1f dB margin • %.0f%% F1",
-                        verified.linkMarginDb,
-                        verified.minFresnelRatio * 100.0
+                    text = formatMetricAnnotatedString(
+                        String.format(
+                            Locale.US,
+                            "Verified: Clear LoS • %+.1f dB margin • %.0f%% F1",
+                            verified.linkMarginDb,
+                            verified.minFresnelRatio * 100.0
+                        ),
+                        unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
                     color = NodeDirectGreen
                 )
             }
@@ -435,11 +446,16 @@ fun ViewshedScorecardSection(
             )
         }
 
+        val palette = LocalTacticalPalette.current
         Text(
-            text = "Computed ${result.computeTimeMs} ms • ${result.tileCountUsed} DEM tiles • Ground ${String.format(Locale.US, "%.0f m ASL", result.groundElevationMeters)}",
+            text = formatMetricAnnotatedString(
+                "Computed ${result.computeTimeMs} ms • ${result.tileCountUsed} DEM tiles • Ground ${String.format(Locale.US, "%.0f m ASL", result.groundElevationMeters)}",
+                unitColor = palette.textUnitSuffix
+            ),
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 10.sp,
-            color = TextMuted
+            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall.tnum(),
+            color = palette.textMuted
         )
 
         // Side-by-Side Snapshot Comparison Card
@@ -452,11 +468,11 @@ fun ViewshedScorecardSection(
 
         // Covered Existing Network Nodes inside Clear LoS Footprint
         Surface(
-            color = TacticalSurfaceElevated,
+            color = palette.level1CardSurface,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+                .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(12.dp))
         ) {
             Column(
                 modifier = Modifier.padding(10.dp),
@@ -478,7 +494,7 @@ fun ViewshedScorecardSection(
                         Text(
                             text = "Clear LoS Network Nodes (${result.coveredClearNodes.size})",
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
                 }
@@ -487,7 +503,7 @@ fun ViewshedScorecardSection(
                     Text(
                         text = "No loaded network nodes fall within the unobstructed Clear LoS footprint at these settings.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted
+                        color = palette.textMuted
                     )
                 } else {
                     result.coveredClearNodes.forEachIndexed { idx, covered ->
@@ -502,11 +518,11 @@ fun ViewshedScorecardSection(
 
         // Obstructed & Partial Network Nodes inside coverage radius
         Surface(
-            color = TacticalSurfaceElevated,
+            color = palette.level1CardSurface,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+                .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(12.dp))
                 .testTag("viewshed_obstructed_nodes_card")
         ) {
             Column(
@@ -611,7 +627,7 @@ private fun ObstructedNodeItem(
                         text = statusBadgeText,
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         color = statusColor
                     )
                 }
@@ -620,16 +636,20 @@ private fun ObstructedNodeItem(
                 String.format(Locale.US, " • %.1f dBm", it)
             }.orEmpty()
             Text(
-                text = String.format(
-                    Locale.US,
-                    "%.2f km (%.2f mi)%s",
-                    obstructed.distanceKm,
-                    obstructed.distanceMiles,
-                    rssiLabel
+                text = formatMetricAnnotatedString(
+                    String.format(
+                        Locale.US,
+                        "%.2f km (%.2f mi)%s",
+                        obstructed.distanceKm,
+                        obstructed.distanceMiles,
+                        rssiLabel
+                    ),
+                    unitColor = LocalTacticalPalette.current.textUnitSuffix
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
-                color = TextSecondary
+                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall.tnum(),
+                color = LocalTacticalPalette.current.textSecondary
             )
             Text(
                 text = obstructed.quickFixHint,
@@ -671,12 +691,13 @@ private fun SnapshotComparisonCard(
     val rangeDelta = current.maxUnobstructedRangeKm - baseline.maxUnobstructedRangeKm
     val nodesDelta = current.coveredClearNodes.size - baseline.coveredClearNodes.size
 
+    val palette = LocalTacticalPalette.current
     Surface(
-        color = TacticalSurfaceElevated,
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, NodeSelfAmber.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+            .border(palette.cardBorderWidth, NodeSelfAmber.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
             .testTag("snapshot_comparison_card")
     ) {
         Column(
@@ -768,6 +789,7 @@ private fun ComparisonRow(
 
 @Composable
 private fun CoveredNodeItem(covered: CoveredNetworkNode) {
+    val palette = LocalTacticalPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -786,33 +808,41 @@ private fun CoveredNodeItem(covered: CoveredNetworkNode) {
                 text = "${covered.node.displayShortName} • ${covered.node.displayLongName}",
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
+                color = palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = String.format(
-                    Locale.US,
-                    "%.2f km (%.2f mi)",
-                    covered.distanceKm,
-                    covered.distanceMiles
+                text = formatMetricAnnotatedString(
+                    String.format(
+                        Locale.US,
+                        "%.2f km (%.2f mi)",
+                        covered.distanceKm,
+                        covered.distanceMiles
+                    ),
+                    unitColor = palette.textUnitSuffix
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
-                color = TextSecondary
+                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall.tnum(),
+                color = palette.textSecondary
             )
         }
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
-                .background(TacticalSurfaceBright)
+                .background(palette.level2MetricWell)
                 .padding(horizontal = 7.dp, vertical = 3.dp)
         ) {
             Text(
-                text = String.format(Locale.US, "%.1f dBm", covered.predictedRssiDbm),
+                text = formatMetricAnnotatedString(
+                    String.format(Locale.US, "%.1f dBm", covered.predictedRssiDbm),
+                    unitColor = palette.textUnitSuffix
+                ),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall.tnum(),
                 color = when {
                     covered.predictedRssiDbm >= -100.0 -> NodeDirectGreen
                     covered.predictedRssiDbm >= -115.0 -> NodeMultiHopSky
@@ -830,48 +860,54 @@ private fun ScorecardStatBox(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    val palette = LocalTacticalPalette.current
+    MetricWell(
+        shape = RoundedCornerShape(10.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(TacticalSurfaceElevated)
-            .border(1.dp, TacticalOutline, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextMuted
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = value,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
-            color = accentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = formatMetricAnnotatedString(value, unitColor = palette.textUnitSuffix),
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                style = MaterialTheme.typography.titleSmall.tnum(),
+                color = accentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
 @Composable
 fun RssiGradientLegend(sensitivityDbm: Double) {
+    val palette = LocalTacticalPalette.current
     val floorDbm = sensitivityDbm.coerceAtMost(-90.0)
     val yellowDbm = kotlin.math.round(-60.0 + (floorDbm - (-60.0)) * 0.42).toInt()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(TacticalCanvas)
-            .border(1.dp, TacticalOutline, RoundedCornerShape(10.dp))
+            .background(palette.level0Backdrop)
+            .border(1.dp, palette.cardBorder, RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = "Predicted RSSI Signal Footprint (FSPL + Diffraction)",
             style = MaterialTheme.typography.labelMedium,
-            color = TextSecondary
+            color = palette.textSecondary
         )
         Box(
             modifier = Modifier
@@ -891,9 +927,9 @@ fun RssiGradientLegend(sensitivityDbm: Double) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 9.sp, color = NodeDirectGreen)
-            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 9.sp, color = Color(0xFFFACC15))
-            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 9.sp, color = Color(0xFFEF4444))
+            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = NodeDirectGreen)
+            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = Color(0xFFFACC15))
+            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = Color(0xFFEF4444))
         }
     }
 }

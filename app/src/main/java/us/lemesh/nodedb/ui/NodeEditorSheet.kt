@@ -1,5 +1,6 @@
 package us.lemesh.nodedb.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,12 +26,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,8 +71,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import us.lemesh.nodedb.R
+import us.lemesh.nodedb.data.BoardPowerPreset
+import us.lemesh.nodedb.data.ConnectedRadioRfProfile
+import us.lemesh.nodedb.data.HardwarePowerDefaults
 import us.lemesh.nodedb.data.NodeColorPalette
+import us.lemesh.nodedb.data.NodeTemplateEntity
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeFavoritePurple
@@ -81,6 +92,7 @@ import us.lemesh.nodedb.ui.theme.TextMuted
 import us.lemesh.nodedb.ui.theme.TextPrimary
 import us.lemesh.nodedb.ui.theme.TextSecondary
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val HW_PRESETS = listOf("HELTEC_V3", "TBEAM", "RAK4631", "STATION_G2", "T_ECHO")
 private val ROLE_PRESETS = listOf("CLIENT", "ROUTER", "REPEATER", "TRACKER")
@@ -91,21 +103,14 @@ fun AddNodeModeBanner(
     onUseMapCenter: () -> Unit,
     onOpenManualForm: () -> Unit,
     onDone: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showCardChrome: Boolean = true
 ) {
-    Surface(
-        color = TacticalSurface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.2.dp, NodeDirectGreen.copy(alpha = 0.75f)),
-        tonalElevation = 6.dp,
-        shadowElevation = 6.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .testTag("add_node_mode_banner")
-    ) {
+    val bannerContent: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.then(
+                if (showCardChrome) Modifier.padding(horizontal = 14.dp, vertical = 10.dp) else Modifier
+            ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -144,7 +149,7 @@ fun AddNodeModeBanner(
                 }
                 OutlinedButton(
                     onClick = onDone,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     border = BorderStroke(1.dp, TacticalOutline),
                     modifier = Modifier
@@ -166,7 +171,7 @@ fun AddNodeModeBanner(
                 ) {
                     Button(
                         onClick = onUseMapCenter,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = NodeDirectGreen,
@@ -191,7 +196,7 @@ fun AddNodeModeBanner(
                     }
                     OutlinedButton(
                         onClick = onOpenManualForm,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -212,6 +217,29 @@ fun AddNodeModeBanner(
             }
         }
     }
+
+    if (showCardChrome) {
+        Surface(
+            color = TacticalSurface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
+            tonalElevation = 6.dp,
+            shadowElevation = 6.dp,
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("add_node_mode_banner")
+        ) {
+            bannerContent()
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("add_node_mode_banner")
+        ) {
+            bannerContent()
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -222,7 +250,11 @@ fun NodeEditorBottomSheet(
     onPickOnMap: (NodeEditorDraft) -> Unit,
     onDeleteManual: (() -> Unit)? = null,
     onRevertEdits: (() -> Unit)? = null,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    templates: List<NodeTemplateEntity> = emptyList(),
+    onSaveTemplate: (NodeTemplateEntity) -> Unit = {},
+    onDeleteTemplate: (Long) -> Unit = {},
+    connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by remember(initialDraft.originalKey, initialDraft.isCreatingNew, initialDraft.latitudeText, initialDraft.longitudeText) {
@@ -231,6 +263,71 @@ fun NodeEditorBottomSheet(
     var validationError by remember(initialDraft.originalKey, initialDraft.isCreatingNew) {
         mutableStateOf<String?>(null)
     }
+    var showAdvancedMetadata by remember(initialDraft.originalKey, initialDraft.isCreatingNew) {
+        mutableStateOf(false)
+    }
+    var draggingSliders by remember { mutableStateOf(emptySet<String>()) }
+    val fieldsEnabled = !draft.isConfigLocked
+
+    val matchedPreset = remember(draft.hwModelText) {
+        BoardPowerPreset.fromHwModel(draft.hwModelText)
+    }
+    val configValues = remember(
+        draft.hwModelText,
+        draft.antennaHeightFeetText,
+        draft.txPowerDbmText,
+        draft.antennaGainDbiText,
+        draft.cableLossDbText,
+        draft.hasScreen,
+        draft.hasGps,
+        draft.avgCurrentDrawMa,
+        draft.batteryCapacityMah,
+        draft.solarPanelWatts,
+        draft.batteryChemistry,
+        draft.batteryNominalVoltage,
+        draft.panelTiltDegrees,
+        matchedPreset
+    ) {
+        UnifiedNodeConfigValues(
+            hwModel = draft.hwModelText.trim().ifEmpty {
+                matchedPreset?.hwModelId ?: BoardPowerPreset.RAK4631.hwModelId
+            },
+            mastHeightFeet = draft.antennaHeightFeetText.toDoubleOrNull() ?: 30.0,
+            txPowerDbm = draft.txPowerDbmText.toDoubleOrNull()
+                ?: matchedPreset?.txPowerDbm?.toDouble()
+                ?: 22.0,
+            antennaGainDbi = draft.antennaGainDbiText.toDoubleOrNull() ?: 3.0,
+            cableLossDb = draft.cableLossDbText.toDoubleOrNull() ?: 0.5,
+            hasScreen = draft.hasScreen,
+            hasGps = draft.hasGps,
+            avgCurrentDrawMa = draft.avgCurrentDrawMa,
+            batteryCapacityMah = draft.batteryCapacityMah,
+            solarPanelWatts = draft.solarPanelWatts,
+            batteryChemistry = draft.batteryChemistry,
+            batteryNominalVoltage = draft.batteryNominalVoltage,
+            panelTiltDegrees = draft.panelTiltDegrees
+        ).normalized()
+    }
+
+    val applyConfigValuesToDraft: (NodeEditorDraft, UnifiedNodeConfigValues) -> NodeEditorDraft =
+        { current, next ->
+            val norm = next.normalized()
+            current.copy(
+                hwModelText = norm.hwModel,
+                antennaHeightFeetText = norm.mastHeightFeet.roundToInt().toString(),
+                txPowerDbmText = norm.txPowerDbm.roundToInt().toString(),
+                antennaGainDbiText = String.format(Locale.US, "%.1f", norm.antennaGainDbi),
+                cableLossDbText = String.format(Locale.US, "%.1f", norm.cableLossDb),
+                hasScreen = norm.hasScreen,
+                hasGps = norm.hasGps,
+                avgCurrentDrawMa = norm.avgCurrentDrawMa,
+                batteryCapacityMah = norm.batteryCapacityMah,
+                solarPanelWatts = norm.solarPanelWatts,
+                batteryChemistry = norm.batteryChemistry,
+                batteryNominalVoltage = norm.batteryNominalVoltage,
+                panelTiltDegrees = norm.panelTiltDegrees
+            )
+        }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -242,7 +339,7 @@ fun NodeEditorBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -286,6 +383,105 @@ fun NodeEditorBottomSheet(
                 }
             }
 
+            if (draft.isConfigLocked) {
+                Surface(
+                    color = HorizonColors.Amber.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("node_editor_locked_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = HorizonColors.Amber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.node_editor_locked_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HorizonColors.Amber
+                        )
+                    }
+                }
+            }
+
+            // Primary Identity & Coordinates
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                EditorTextField(
+                    value = draft.longName,
+                    onValueChange = { draft = draft.copy(longName = it) },
+                    label = "Long Name",
+                    enabled = fieldsEnabled,
+                    modifier = Modifier
+                        .weight(1.5f)
+                        .testTag("editor_long_name_input")
+                )
+                EditorTextField(
+                    value = draft.shortName,
+                    onValueChange = { draft = draft.copy(shortName = it.take(5)) },
+                    label = "Short",
+                    enabled = fieldsEnabled,
+                    modifier = Modifier
+                        .weight(0.75f)
+                        .testTag("editor_short_name_input")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EditorTextField(
+                    value = draft.latitudeText,
+                    onValueChange = { draft = draft.copy(latitudeText = it) },
+                    label = "Latitude",
+                    keyboardType = KeyboardType.Decimal,
+                    enabled = fieldsEnabled,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("editor_lat_input")
+                )
+                EditorTextField(
+                    value = draft.longitudeText,
+                    onValueChange = { draft = draft.copy(longitudeText = it) },
+                    label = "Longitude",
+                    keyboardType = KeyboardType.Decimal,
+                    enabled = fieldsEnabled,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("editor_lon_input")
+                )
+                OutlinedButton(
+                    onClick = { onPickOnMap(draft) },
+                    enabled = fieldsEnabled,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeMultiHopSky),
+                    modifier = Modifier
+                        .heightIn(min = 52.dp)
+                        .testTag("editor_pick_map_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AddLocationAlt,
+                        contentDescription = stringResource(R.string.node_editor_pick_on_map),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // Pin Color Swatches
             Surface(
                 color = TacticalSurfaceElevated,
                 shape = RoundedCornerShape(12.dp),
@@ -333,6 +529,7 @@ fun NodeEditorBottomSheet(
                     ) {
                         FilterChip(
                             selected = draft.customColorArgb == null,
+                            enabled = fieldsEnabled,
                             onClick = { draft = draft.copy(customColorArgb = null) },
                             label = {
                                 Text(
@@ -359,7 +556,9 @@ fun NodeEditorBottomSheet(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .clickable { draft = draft.copy(customColorArgb = option.argb) }
+                                    .clickable(enabled = fieldsEnabled) {
+                                        draft = draft.copy(customColorArgb = option.argb)
+                                    }
                                     .testTag("color_swatch_${option.name.lowercase(Locale.US)}")
                             ) {
                                 Box(
@@ -389,241 +588,34 @@ fun NodeEditorBottomSheet(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                EditorTextField(
-                    value = draft.longName,
-                    onValueChange = { draft = draft.copy(longName = it) },
-                    label = "Long Name",
-                    modifier = Modifier
-                        .weight(1.5f)
-                        .testTag("editor_long_name_input")
-                )
-                EditorTextField(
-                    value = draft.shortName,
-                    onValueChange = { draft = draft.copy(shortName = it.take(5)) },
-                    label = "Short",
-                    modifier = Modifier
-                        .weight(0.75f)
-                        .testTag("editor_short_name_input")
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                EditorTextField(
-                    value = draft.id,
-                    onValueChange = { draft = draft.copy(id = it) },
-                    label = "Node ID (!hex)",
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .testTag("editor_id_input")
-                )
-                EditorTextField(
-                    value = draft.altitudeText,
-                    onValueChange = { draft = draft.copy(altitudeText = it) },
-                    label = "Alt (m)",
-                    keyboardType = KeyboardType.Number,
-                    modifier = Modifier
-                        .weight(0.8f)
-                        .testTag("editor_altitude_input")
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                EditorTextField(
-                    value = draft.latitudeText,
-                    onValueChange = { draft = draft.copy(latitudeText = it) },
-                    label = "Latitude",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("editor_lat_input")
-                )
-                EditorTextField(
-                    value = draft.longitudeText,
-                    onValueChange = { draft = draft.copy(longitudeText = it) },
-                    label = "Longitude",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("editor_lon_input")
-                )
-                OutlinedButton(
-                    onClick = { onPickOnMap(draft) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeMultiHopSky),
-                    modifier = Modifier
-                        .heightIn(min = 52.dp)
-                        .testTag("editor_pick_map_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AddLocationAlt,
-                        contentDescription = stringResource(R.string.node_editor_pick_on_map),
-                        modifier = Modifier.size(18.dp)
-                    )
+            // Streamlined Single-View Unified RF & Hardware Presets Block
+            UnifiedNodeConfigBlock(
+                values = configValues,
+                templates = templates,
+                enabled = fieldsEnabled,
+                mode = UnifiedConfigBlockMode.PLACEMENT,
+                connectedRfProfile = connectedRfProfile,
+                isLocked = draft.isConfigLocked,
+                groundElevationMeters = draft.groundElevationMeters,
+                gpsAltitudeMeters = draft.altitudeText.trim().toIntOrNull(),
+                latitudeDeg = draft.latitudeText.trim().toDoubleOrNull(),
+                mastHeightSliderTag = "editor_antenna_height_ft_slider",
+                mastHeightInputTag = "editor_antenna_height_ft_input",
+                txPowerSliderTag = "editor_tx_power_dbm_slider",
+                txPowerInputTag = "editor_tx_power_dbm_input",
+                antennaGainSliderTag = "editor_antenna_gain_dbi_slider",
+                antennaGainInputTag = "editor_antenna_gain_dbi_input",
+                cableLossSliderTag = "editor_cable_loss_db_slider",
+                cableLossInputTag = "editor_cable_loss_db_input",
+                onValuesChange = { nextValues ->
+                    draft = applyConfigValuesToDraft(draft, nextValues)
+                },
+                onSaveTemplate = onSaveTemplate,
+                onDeleteTemplate = onDeleteTemplate,
+                onSliderDragChange = { key, dragging ->
+                    draggingSliders = updateDraggingSliders(draggingSliders, key, dragging)
                 }
-            }
-
-            EditorTextField(
-                value = draft.hwModelText,
-                onValueChange = { draft = draft.copy(hwModelText = it) },
-                label = "Hardware Model",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("editor_hw_model_input")
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                HW_PRESETS.forEach { preset ->
-                    FilterChip(
-                        selected = draft.hwModelText.equals(preset, ignoreCase = true),
-                        onClick = { draft = draft.copy(hwModelText = preset) },
-                        label = {
-                            Text(
-                                text = preset,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = TacticalSurfaceElevated,
-                            labelColor = TextSecondary,
-                            selectedContainerColor = NodeDirectGreen.copy(alpha = 0.2f),
-                            selectedLabelColor = NodeDirectGreen
-                        ),
-                        modifier = Modifier.heightIn(min = 36.dp)
-                    )
-                }
-            }
-
-            EditorTextField(
-                value = draft.roleText,
-                onValueChange = { draft = draft.copy(roleText = it) },
-                label = "Node Role",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("editor_role_input")
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ROLE_PRESETS.forEach { role ->
-                    FilterChip(
-                        selected = draft.roleText.equals(role, ignoreCase = true),
-                        onClick = { draft = draft.copy(roleText = role) },
-                        label = {
-                            Text(
-                                text = role,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = TacticalSurfaceElevated,
-                            labelColor = TextSecondary,
-                            selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.2f),
-                            selectedLabelColor = NodeMultiHopSky
-                        ),
-                        modifier = Modifier.heightIn(min = 36.dp)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                EditorTextField(
-                    value = draft.hopsAwayText,
-                    onValueChange = { draft = draft.copy(hopsAwayText = it) },
-                    label = "Hops",
-                    keyboardType = KeyboardType.Number,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("editor_hops_input")
-                )
-                EditorTextField(
-                    value = draft.snrText,
-                    onValueChange = { draft = draft.copy(snrText = it) },
-                    label = "SNR (dB)",
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("editor_snr_input")
-                )
-                EditorTextField(
-                    value = draft.rssiText,
-                    onValueChange = { draft = draft.copy(rssiText = it) },
-                    label = "RSSI (dBm)",
-                    keyboardType = KeyboardType.Number,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("editor_rssi_input")
-                )
-            }
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = draft.isSelf,
-                    onClick = { draft = draft.copy(isSelf = !draft.isSelf) },
-                    label = { Text("Self Node") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = TacticalSurfaceElevated,
-                        labelColor = TextSecondary,
-                        selectedContainerColor = NodeSelfAmber.copy(alpha = 0.24f),
-                        selectedLabelColor = NodeSelfAmber
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("editor_toggle_self")
-                )
-                FilterChip(
-                    selected = draft.isFavorite,
-                    onClick = { draft = draft.copy(isFavorite = !draft.isFavorite) },
-                    label = { Text("Favorite") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = TacticalSurfaceElevated,
-                        labelColor = TextSecondary,
-                        selectedContainerColor = NodeFavoritePurple.copy(alpha = 0.24f),
-                        selectedLabelColor = NodeFavoritePurple
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("editor_toggle_favorite")
-                )
-                FilterChip(
-                    selected = draft.viaMqtt,
-                    onClick = { draft = draft.copy(viaMqtt = !draft.viaMqtt) },
-                    label = { Text("Via MQTT") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = TacticalSurfaceElevated,
-                        labelColor = TextSecondary,
-                        selectedContainerColor = NodeMqttSlate.copy(alpha = 0.28f),
-                        selectedLabelColor = TextPrimary
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("editor_toggle_mqtt")
-                )
-            }
 
             if (draft.isCreatingNew || draft.isManual) {
                 Surface(
@@ -662,6 +654,7 @@ fun NodeEditorBottomSheet(
                         }
                         Switch(
                             checked = draft.maskLocationOnExport,
+                            enabled = fieldsEnabled,
                             onCheckedChange = { draft = draft.copy(maskLocationOnExport = it) },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = TacticalCanvas,
@@ -682,10 +675,253 @@ fun NodeEditorBottomSheet(
                 onValueChange = { draft = draft.copy(notesText = it) },
                 label = stringResource(R.string.node_editor_notes_label),
                 singleLine = false,
+                enabled = fieldsEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("editor_notes_input")
             )
+
+            // Secondary Metadata & Signal collapsed accordion
+            Surface(
+                color = TacticalSurfaceElevated,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, TacticalOutline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAdvancedMetadata = !showAdvancedMetadata }
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .testTag("editor_advanced_metadata_toggle"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = null,
+                                tint = NodeMultiHopSky,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.node_editor_advanced_metadata),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary
+                            )
+                        }
+                        Icon(
+                            imageVector = if (showAdvancedMetadata) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (showAdvancedMetadata) "Collapse" else "Expand",
+                            tint = TextSecondary
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showAdvancedMetadata) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                EditorTextField(
+                                    value = draft.id,
+                                    onValueChange = { draft = draft.copy(id = it) },
+                                    label = "Node ID (!hex)",
+                                    enabled = fieldsEnabled,
+                                    modifier = Modifier
+                                        .weight(1.2f)
+                                        .testTag("editor_id_input")
+                                )
+                                EditorTextField(
+                                    value = draft.altitudeText,
+                                    onValueChange = { draft = draft.copy(altitudeText = it) },
+                                    label = "Alt (m)",
+                                    keyboardType = KeyboardType.Number,
+                                    enabled = fieldsEnabled,
+                                    modifier = Modifier
+                                        .weight(0.8f)
+                                        .testTag("editor_altitude_input")
+                                )
+                            }
+
+                            EditorTextField(
+                                value = draft.hwModelText,
+                                onValueChange = { draft = draft.copy(hwModelText = it) },
+                                label = "Hardware Model",
+                                enabled = fieldsEnabled,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("editor_hw_model_input")
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                HW_PRESETS.forEach { preset ->
+                                    FilterChip(
+                                        selected = draft.hwModelText.equals(preset, ignoreCase = true),
+                                        enabled = fieldsEnabled,
+                                        onClick = { draft = draft.copy(hwModelText = preset) },
+                                        label = {
+                                            Text(
+                                                text = preset,
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontSize = 11.sp
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = TacticalCanvas,
+                                            labelColor = TextSecondary,
+                                            selectedContainerColor = NodeDirectGreen.copy(alpha = 0.2f),
+                                            selectedLabelColor = NodeDirectGreen
+                                        ),
+                                        modifier = Modifier.heightIn(min = 36.dp)
+                                    )
+                                }
+                            }
+
+                            EditorTextField(
+                                value = draft.roleText,
+                                onValueChange = { draft = draft.copy(roleText = it) },
+                                label = "Node Role",
+                                enabled = fieldsEnabled,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("editor_role_input")
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ROLE_PRESETS.forEach { role ->
+                                    FilterChip(
+                                        selected = draft.roleText.equals(role, ignoreCase = true),
+                                        enabled = fieldsEnabled,
+                                        onClick = { draft = draft.copy(roleText = role) },
+                                        label = {
+                                            Text(
+                                                text = role,
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontSize = 11.sp
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = TacticalCanvas,
+                                            labelColor = TextSecondary,
+                                            selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.2f),
+                                            selectedLabelColor = NodeMultiHopSky
+                                        ),
+                                        modifier = Modifier.heightIn(min = 36.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                EditorTextField(
+                                    value = draft.hopsAwayText,
+                                    onValueChange = { draft = draft.copy(hopsAwayText = it) },
+                                    label = "Hops",
+                                    keyboardType = KeyboardType.Number,
+                                    enabled = fieldsEnabled,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("editor_hops_input")
+                                )
+                                EditorTextField(
+                                    value = draft.snrText,
+                                    onValueChange = { draft = draft.copy(snrText = it) },
+                                    label = "SNR (dB)",
+                                    keyboardType = KeyboardType.Decimal,
+                                    enabled = fieldsEnabled,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("editor_snr_input")
+                                )
+                                EditorTextField(
+                                    value = draft.rssiText,
+                                    onValueChange = { draft = draft.copy(rssiText = it) },
+                                    label = "RSSI (dBm)",
+                                    keyboardType = KeyboardType.Number,
+                                    enabled = fieldsEnabled,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("editor_rssi_input")
+                                )
+                            }
+
+                            LiveRadioRfTelemetryPill(
+                                profile = connectedRfProfile,
+                                compact = true,
+                                testTag = "editor_live_rf_telemetry_pill"
+                            )
+
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = draft.isSelf,
+                                    enabled = fieldsEnabled,
+                                    onClick = { draft = draft.copy(isSelf = !draft.isSelf) },
+                                    label = { Text("Self Node") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = TacticalCanvas,
+                                        labelColor = TextSecondary,
+                                        selectedContainerColor = NodeSelfAmber.copy(alpha = 0.24f),
+                                        selectedLabelColor = NodeSelfAmber
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("editor_toggle_self")
+                                )
+                                FilterChip(
+                                    selected = draft.isFavorite,
+                                    enabled = fieldsEnabled,
+                                    onClick = { draft = draft.copy(isFavorite = !draft.isFavorite) },
+                                    label = { Text("Favorite") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = TacticalCanvas,
+                                        labelColor = TextSecondary,
+                                        selectedContainerColor = NodeFavoritePurple.copy(alpha = 0.24f),
+                                        selectedLabelColor = NodeFavoritePurple
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("editor_toggle_favorite")
+                                )
+                                FilterChip(
+                                    selected = draft.viaMqtt,
+                                    enabled = fieldsEnabled,
+                                    onClick = { draft = draft.copy(viaMqtt = !draft.viaMqtt) },
+                                    label = { Text("Via MQTT") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = TacticalCanvas,
+                                        labelColor = TextSecondary,
+                                        selectedContainerColor = NodeMqttSlate.copy(alpha = 0.28f),
+                                        selectedLabelColor = TextPrimary
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("editor_toggle_mqtt")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             validationError?.let { err ->
                 Surface(
@@ -710,6 +946,7 @@ fun NodeEditorBottomSheet(
                 if (onDeleteManual != null) {
                     OutlinedButton(
                         onClick = onDeleteManual,
+                        enabled = fieldsEnabled,
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.7f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertErrorRed),
@@ -728,6 +965,7 @@ fun NodeEditorBottomSheet(
                 } else if (onRevertEdits != null) {
                     OutlinedButton(
                         onClick = onRevertEdits,
+                        enabled = fieldsEnabled,
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.7f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeSelfAmber),
@@ -745,11 +983,45 @@ fun NodeEditorBottomSheet(
                     }
                 }
 
+                if (draft.isCreatingNew) {
+                    OutlinedButton(
+                        onClick = {
+                            val suffix = draft.id.removePrefix("!").takeLast(4).uppercase(Locale.US).ifEmpty { "SITE" }
+                            val withConfig = applyConfigValuesToDraft(draft, configValues)
+                            val quickDraft = withConfig.copy(
+                                longName = withConfig.longName.trim().ifEmpty { "Site $suffix" },
+                                shortName = withConfig.shortName.trim().ifEmpty { suffix.take(4) }
+                            )
+                            validationError = onSave(quickDraft)
+                        },
+                        enabled = fieldsEnabled,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.8f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("quick_drop_node_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bolt,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.node_editor_quick_drop),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
                 Button(
                     onClick = {
-                        val err = onSave(draft)
+                        val withConfig = applyConfigValuesToDraft(draft, configValues)
+                        val err = onSave(withConfig)
                         validationError = err
                     },
+                    enabled = fieldsEnabled,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = NodeDirectGreen,
@@ -777,7 +1049,8 @@ private fun EditorTextField(
     label: String,
     modifier: Modifier = Modifier,
     keyboardType: KeyboardType = KeyboardType.Text,
-    singleLine: Boolean = true
+    singleLine: Boolean = true,
+    enabled: Boolean = true
 ) {
     OutlinedTextField(
         value = value,
@@ -789,21 +1062,25 @@ private fun EditorTextField(
                 color = TextMuted
             )
         },
+        enabled = enabled,
         singleLine = singleLine,
         maxLines = if (singleLine) 1 else 3,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         textStyle = MaterialTheme.typography.bodyMedium.copy(
             fontFamily = JetBrainsMonoFontFamily,
-            color = TextPrimary
+            color = if (enabled) TextPrimary else TextMuted
         ),
         shape = RoundedCornerShape(10.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = TacticalSurfaceElevated,
             unfocusedContainerColor = TacticalSurfaceElevated,
+            disabledContainerColor = TacticalSurfaceElevated.copy(alpha = 0.55f),
             focusedBorderColor = NodeDirectGreen,
             unfocusedBorderColor = TacticalOutline,
+            disabledBorderColor = TacticalOutline.copy(alpha = 0.5f),
             focusedTextColor = TextPrimary,
-            unfocusedTextColor = TextPrimary
+            unfocusedTextColor = TextPrimary,
+            disabledTextColor = TextMuted
         ),
         modifier = modifier
     )

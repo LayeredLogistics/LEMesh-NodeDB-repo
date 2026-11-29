@@ -1,0 +1,257 @@
+package us.lemesh.nodedb.data
+
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import us.lemesh.nodedb.feature.rfplanner.bridge.MeshBleForegroundService
+
+/**
+ * Process-wide runtime holder shared between [us.lemesh.nodedb.WorkspaceStateViewModel]
+ * and [MeshBleForegroundService] so BLE telemetry, DataStore notification settings,
+ * and Live Survey Trail state stay synchronized even when the UI is backgrounded.
+ */
+class MeshAppRuntime private constructor(appContext: Context) {
+    private val context: Context = appContext.applicationContext
+    private val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val rfPlannerDatabase: RfPlannerDatabase = RfPlannerDatabase.getInstance(context)
+
+    val nodePersistenceRepository: NodePersistenceRepository =
+        NodePersistenceRepository(dao = rfPlannerDatabase.plannedNodeDao(), context = context)
+
+    val telemetryHistoryRepository: TelemetryHistoryRepository =
+        TelemetryHistoryRepository(dao = rfPlannerDatabase.telemetryHistoryDao())
+
+    val notificationPrefsRepository: NotificationPrefsRepository =
+        NotificationPrefsRepository(context = context)
+
+    val mapStylePrefsRepository: MapStylePrefsRepository =
+        MapStylePrefsRepository(context = context)
+
+    val connectedRadioRfProfileRepository: ConnectedRadioRfProfileRepository =
+        ConnectedRadioRfProfileRepository(context = context)
+
+    val activeStudySessionRepository: ActiveStudySessionRepository =
+        ActiveStudySessionRepository(context = context, scope = runtimeScope)
+
+    val surveyTrailRecorder: SurveyTrailRecorder = SurveyTrailRecorder()
+
+    val bleRepository: MeshtasticBleRepository = MeshtasticBleRepository(context = context)
+
+    val commsRepository: MeshCommsRepository = MeshCommsRepository(
+        dao = rfPlannerDatabase.meshMessageDao(),
+        bleRepository = bleRepository,
+        scope = runtimeScope
+    )
+
+    val liveTravelTracker: LiveTravelTracker = LiveTravelTracker(
+        context = context,
+        bleRepository = bleRepository,
+        prefsRepository = notificationPrefsRepository,
+        surveyTrailRecorder = surveyTrailRecorder,
+        telemetryHistoryRepository = telemetryHistoryRepository,
+        scope = runtimeScope
+    )
+
+    init {
+        bleRepository.foregroundServiceSyncHandler = { ctx, status ->
+            syncServiceFor(ctx, status, notificationPrefsRepository.config.value.enabled)
+        }
+        bleRepository.radioLoraConfigHandler = { lora ->
+            connectedRadioRfProfileRepository.onLoraConfigReceived(lora)
+        }
+        bleRepository.radioPrimaryChannelHandler = { channelName ->
+            connectedRadioRfProfileRepository.onPrimaryChannelReceived(channelName)
+        }
+        runtimeScope.launch {
+            bleRepository.uiState
+                .map { it.status }
+                .distinctUntilChanged()
+                .collect { status ->
+                    connectedRadioRfProfileRepository.onConnectionStatusChanged(status)
+                }
+        }
+
+        runtimeScope.launch {
+            bleRepository.incomingUpdates.collect { updates ->
+                val myNum = bleRepository.uiState.value.myNodeNum
+                nodePersistenceRepository.upsertLiveUpdates(updates)
+                telemetryHistoryRepository.recordTelemetryUpdates(updates)
+                val nowMs = System.currentTimeMillis()
+                val neighborRows = updates.flatMap { upd ->
+                    val fromNum = (upd.nodeNum ?: upd.nodeId.trim().removePrefix("!").toLongOrNull(16))?.toInt()
+                        ?: return@flatMap emptyList()
+                    if (fromNum == 0 || fromNum == -1) return@flatMap emptyList()
+                    upd.neighborLinks.orEmpty().mapNotNull { link ->
+                        val toNum = (link.neighborNum
+                            ?: link.neighborId.trim().removePrefix("!").toLongOrNull(16))?.toInt()
+                            ?: return@mapNotNull null
+                        if (toNum == 0 || toNum == -1 || toNum == fromNum) return@mapNotNull null
+                        val snr = link.snrDb.toFloat()
+                        if (!snr.isFinite()) return@mapNotNull null
+                        val obsMs = PlannedNodeEntity.normalizeTimestampMs(link.lastRxTime) ?: nowMs
+                        NeighborEdgeEntity(
+                            fromNodeNum = fromNum,
+                            toNodeNum = toNum,
+                            snrDb = snr,
+                            lastObservedMs = obsMs
+                        )
+                    }
+                }
+                if (neighborRows.isNotEmpty()) {
+                    runCatching { rfPlannerDatabase.neighborEdgeDao().upsertEdges(neighborRows) }
+                }
+                surveyTrailRecorder.recordTelemetryUpdates(
+                    updates = updates,
+                    myNodeNum = myNum,
+                    packetFirehose = bleRepository.packetFirehose.value
+                )
+                liveTravelTracker.onRadioPositionUpdate(
+                    updates = updates,
+                    myNodeNum = myNum
+                )
+            }
+        }
+
+        runtimeScope.launch {
+            bleRepository.decodedTracerouteEvents.collect { trace ->
+                runCatching {
+                    val uTarget = MeshtasticBleParser.unsignedNodeNum(trace.responderNodeNum)
+                    val hexTarget = MeshtasticBleParser.formatNodeId(uTarget)
+                    val matched = nodePersistenceRepository.getAllNodesOnce().firstOrNull {
+                        (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
+                    }
+                    rfPlannerDatabase.tracerouteRecordDao().insertRecord(
+                        TracerouteRecordEntity.fromDecodedTraceroute(
+                            trace = trace,
+                            targetNodeName = matched?.displayLongName ?: "",
+                            targetShortName = matched?.displayShortName ?: ""
+                        )
+                    )
+                }
+            }
+        }
+
+        runtimeScope.launch {
+            bleRepository.timedOutTracerouteEvents.collect { timeout ->
+                runCatching {
+                    val uTarget = MeshtasticBleParser.unsignedNodeNum(timeout.targetNodeNum)
+                    val hexTarget = MeshtasticBleParser.formatNodeId(uTarget)
+                    val matched = nodePersistenceRepository.getAllNodesOnce().firstOrNull {
+                        (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
+                    }
+                    rfPlannerDatabase.tracerouteRecordDao().insertRecord(
+                        TracerouteRecordEntity.fromTimedOutTraceroute(
+                            requesterNodeNum = timeout.requesterNodeNum,
+                            targetNodeNum = timeout.targetNodeNum,
+                            targetNodeName = matched?.displayLongName ?: "",
+                            targetShortName = matched?.displayShortName ?: "",
+                            timestampMs = timeout.timestampMs,
+                            roundTripMs = timeout.elapsedMs,
+                            packetId = timeout.packetId
+                        )
+                    )
+                }
+            }
+        }
+
+        runtimeScope.launch {
+            combine(
+                bleRepository.uiState,
+                notificationPrefsRepository.config,
+                notificationPrefsRepository.bleAlertPreferences
+            ) { bleState, notifConfig, alertPrefs ->
+                Triple(bleState, notifConfig.enabled, alertPrefs)
+            }.collectLatest { (bleState, enabled, alertPrefs) ->
+                syncServiceFor(context, bleState.status, enabled)
+                val nm = context.getSystemService(android.app.NotificationManager::class.java)
+                if (nm != null) {
+                    MeshBleForegroundService.evaluateAndDispatchDisconnectBanner(
+                        context = context,
+                        notificationManager = nm,
+                        bleState = bleState,
+                        alertPrefs = alertPrefs
+                    )
+                }
+            }
+        }
+
+        runtimeScope.launch {
+            combine(
+                nodePersistenceRepository.observeAllNodes,
+                notificationPrefsRepository.favoriteWatchdogConfig,
+                notificationPrefsRepository.bleAlertPreferences
+            ) { domainNodes, watchdogConfig, alertPrefs ->
+                Triple(domainNodes, watchdogConfig, alertPrefs)
+            }.collectLatest { (domainNodes, watchdogConfig, alertPrefs) ->
+                if (!alertPrefs.muteAllAlerts && watchdogConfig.enabled && domainNodes.isNotEmpty()) {
+                    val nm = context.getSystemService(android.app.NotificationManager::class.java)
+                    if (nm != null) {
+                        MeshBleForegroundService.evaluateAndDispatchFavoriteWatchdogs(
+                            context = context,
+                            notificationManager = nm,
+                            nodes = domainNodes,
+                            watchdogConfig = watchdogConfig,
+                            alertPrefs = alertPrefs
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun syncServiceFor(
+        ctx: Context,
+        status: BleConnectionStatus,
+        notificationsEnabled: Boolean
+    ) {
+        val shouldRunForeground = notificationsEnabled && isBackgroundStreamStatus(status)
+        if (shouldRunForeground) {
+            MeshBleForegroundService.startOrSync(ctx)
+        } else {
+            MeshBleForegroundService.stop(ctx)
+        }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: MeshAppRuntime? = null
+
+        fun get(context: Context): MeshAppRuntime {
+            val appCtx = context.applicationContext
+            val existing = instance
+            if (existing != null && existing.context === appCtx) {
+                return existing
+            }
+            return synchronized(this) {
+                val synced = instance
+                if (synced != null && synced.context === appCtx) {
+                    synced
+                } else {
+                    MeshAppRuntime(appCtx).also { instance = it }
+                }
+            }
+        }
+
+        fun syncForegroundServiceFromRepository(ctx: Context, status: BleConnectionStatus) {
+            val runtime = instance ?: return
+            runtime.syncServiceFor(
+                ctx = ctx,
+                status = status,
+                notificationsEnabled = runtime.notificationPrefsRepository.config.value.enabled
+            )
+        }
+
+        internal fun isBackgroundStreamStatus(status: BleConnectionStatus): Boolean =
+            status == BleConnectionStatus.CONNECTING ||
+                status == BleConnectionStatus.SYNCING ||
+                status == BleConnectionStatus.CONNECTED ||
+                status == BleConnectionStatus.RECONNECTING
+    }
+}

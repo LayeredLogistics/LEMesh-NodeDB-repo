@@ -27,9 +27,29 @@ data class NodeOverride(
     val notes: String?,
     val customColorArgb: Int?,
     val overrideLocation: Boolean = false,
-    val overrideTelemetry: Boolean = false
+    val overrideTelemetry: Boolean = false,
+    val overrideName: Boolean = false,
+    val groundElevationMeters: Double? = null,
+    val antennaHeightFeet: Double? = null,
+    val txPowerDbm: Double? = null,
+    val antennaGainDbi: Double? = null,
+    val cableLossDb: Double? = null,
+    val modemPreset: String? = null,
+    val isConfigLocked: Boolean = false,
+    val batteryChemistry: String? = null,
+    val batteryNominalVoltage: Float? = null,
+    val batteryCapacityMah: Int? = null,
+    val avgCurrentDrawMa: Float? = null,
+    val solarPanelWatts: Float? = null,
+    val panelTiltDegrees: Int? = null,
+    val chargeControllerType: String? = null,
+    val controllerEfficiencyPct: Int? = null,
+    val winterHeaterWatts: Float? = null,
+    val heaterDutyCyclePct: Int? = null,
+    val winterDeratingPct: Int? = null
 ) {
     fun applyTo(base: MeshNode): MeshNode {
+        val lockCoords = overrideLocation || isConfigLocked
         val merged = base.copy(
             id = id,
             num = num,
@@ -37,9 +57,9 @@ data class NodeOverride(
             shortName = shortName,
             hwModel = hwModel,
             role = role,
-            latitude = if (overrideLocation) latitude else (base.latitude ?: latitude),
-            longitude = if (overrideLocation) longitude else (base.longitude ?: longitude),
-            altitude = if (overrideLocation) altitude else (base.altitude ?: altitude),
+            latitude = if (lockCoords) latitude else (base.latitude ?: latitude),
+            longitude = if (lockCoords) longitude else (base.longitude ?: longitude),
+            altitude = if (lockCoords) altitude else (base.altitude ?: altitude),
             hopsAway = if (overrideTelemetry) hopsAway else (base.hopsAway ?: hopsAway),
             viaMqtt = if (overrideTelemetry) viaMqtt else base.viaMqtt,
             isFavorite = isFavorite,
@@ -48,7 +68,29 @@ data class NodeOverride(
             rssi = if (overrideTelemetry) rssi else (base.rssi ?: rssi),
             notes = notes,
             customColorArgb = customColorArgb,
-            isEdited = true
+            isEdited = true,
+            groundElevationMeters = if (lockCoords) {
+                groundElevationMeters ?: base.groundElevationMeters
+            } else {
+                base.groundElevationMeters ?: groundElevationMeters
+            },
+            antennaHeightFeet = antennaHeightFeet ?: base.antennaHeightFeet,
+            txPowerDbm = txPowerDbm ?: base.txPowerDbm,
+            antennaGainDbi = antennaGainDbi ?: base.antennaGainDbi,
+            cableLossDb = cableLossDb ?: base.cableLossDb,
+            modemPreset = modemPreset ?: base.modemPreset,
+            isConfigLocked = isConfigLocked || base.isConfigLocked,
+            batteryChemistry = batteryChemistry ?: base.batteryChemistry,
+            batteryNominalVoltage = batteryNominalVoltage ?: base.batteryNominalVoltage,
+            batteryCapacityMah = batteryCapacityMah ?: base.batteryCapacityMah,
+            avgCurrentDrawMa = avgCurrentDrawMa ?: base.avgCurrentDrawMa,
+            solarPanelWatts = solarPanelWatts ?: base.solarPanelWatts,
+            panelTiltDegrees = panelTiltDegrees ?: base.panelTiltDegrees,
+            chargeControllerType = chargeControllerType ?: base.chargeControllerType,
+            controllerEfficiencyPct = controllerEfficiencyPct ?: base.controllerEfficiencyPct,
+            winterHeaterWatts = winterHeaterWatts ?: base.winterHeaterWatts,
+            heaterDutyCyclePct = heaterDutyCyclePct ?: base.heaterDutyCyclePct,
+            winterDeratingPct = winterDeratingPct ?: base.winterDeratingPct
         )
         return merged.copy(rawJson = CustomNodeStore.serializeNodeToJsonObject(merged).toString(2))
     }
@@ -75,6 +117,25 @@ data class NodeOverride(
             putOpt("customColorHex", customColorArgb?.let { String.format(Locale.US, "#%08X", it) })
             put("overrideLocation", overrideLocation)
             put("overrideTelemetry", overrideTelemetry)
+            put("overrideName", overrideName)
+            putOpt("groundElevationMeters", groundElevationMeters)
+            putOpt("antennaHeightFeet", antennaHeightFeet)
+            putOpt("txPowerDbm", txPowerDbm)
+            putOpt("antennaGainDbi", antennaGainDbi)
+            putOpt("cableLossDb", cableLossDb)
+            putOpt("modemPreset", modemPreset)
+            put("isConfigLocked", isConfigLocked)
+            putOpt("batteryChemistry", batteryChemistry)
+            putOpt("batteryNominalVoltage", batteryNominalVoltage?.toDouble())
+            putOpt("batteryCapacityMah", batteryCapacityMah)
+            putOpt("avgCurrentDrawMa", avgCurrentDrawMa?.toDouble())
+            putOpt("solarPanelWatts", solarPanelWatts?.toDouble())
+            putOpt("panelTiltDegrees", panelTiltDegrees)
+            putOpt("chargeControllerType", chargeControllerType)
+            putOpt("controllerEfficiencyPct", controllerEfficiencyPct)
+            putOpt("winterHeaterWatts", winterHeaterWatts?.toDouble())
+            putOpt("heaterDutyCyclePct", heaterDutyCyclePct)
+            putOpt("winterDeratingPct", winterDeratingPct)
         }
     }
 
@@ -83,7 +144,8 @@ data class NodeOverride(
             targetKey: String,
             node: MeshNode,
             overrideLocation: Boolean = false,
-            overrideTelemetry: Boolean = false
+            overrideTelemetry: Boolean = false,
+            overrideName: Boolean = false
         ): NodeOverride {
             return NodeOverride(
                 targetKey = targetKey,
@@ -105,7 +167,26 @@ data class NodeOverride(
                 notes = node.notes,
                 customColorArgb = node.customColorArgb,
                 overrideLocation = overrideLocation,
-                overrideTelemetry = overrideTelemetry
+                overrideTelemetry = overrideTelemetry,
+                overrideName = overrideName,
+                groundElevationMeters = node.groundElevationMeters,
+                antennaHeightFeet = node.antennaHeightFeet,
+                txPowerDbm = node.txPowerDbm,
+                antennaGainDbi = node.antennaGainDbi,
+                cableLossDb = node.cableLossDb,
+                modemPreset = node.modemPreset,
+                isConfigLocked = node.isConfigLocked,
+                batteryChemistry = node.batteryChemistry,
+                batteryNominalVoltage = node.batteryNominalVoltage,
+                batteryCapacityMah = node.batteryCapacityMah,
+                avgCurrentDrawMa = node.avgCurrentDrawMa,
+                solarPanelWatts = node.solarPanelWatts,
+                panelTiltDegrees = node.panelTiltDegrees,
+                chargeControllerType = node.chargeControllerType,
+                controllerEfficiencyPct = node.controllerEfficiencyPct,
+                winterHeaterWatts = node.winterHeaterWatts,
+                heaterDutyCyclePct = node.heaterDutyCyclePct,
+                winterDeratingPct = node.winterDeratingPct
             )
         }
 
@@ -133,7 +214,26 @@ data class NodeOverride(
                 notes = obj.optString("notes", "").takeIf { it.isNotBlank() && it != "null" },
                 customColorArgb = NodeColorPalette.parseColorHex(colorHex),
                 overrideLocation = obj.optBoolean("overrideLocation", false),
-                overrideTelemetry = obj.optBoolean("overrideTelemetry", false)
+                overrideTelemetry = obj.optBoolean("overrideTelemetry", false),
+                overrideName = obj.optBoolean("overrideName", false),
+                groundElevationMeters = if (obj.has("groundElevationMeters") && !obj.isNull("groundElevationMeters")) obj.optDouble("groundElevationMeters") else null,
+                antennaHeightFeet = if (obj.has("antennaHeightFeet") && !obj.isNull("antennaHeightFeet")) obj.optDouble("antennaHeightFeet") else null,
+                txPowerDbm = if (obj.has("txPowerDbm") && !obj.isNull("txPowerDbm")) obj.optDouble("txPowerDbm") else null,
+                antennaGainDbi = if (obj.has("antennaGainDbi") && !obj.isNull("antennaGainDbi")) obj.optDouble("antennaGainDbi") else null,
+                cableLossDb = if (obj.has("cableLossDb") && !obj.isNull("cableLossDb")) obj.optDouble("cableLossDb") else null,
+                modemPreset = obj.optString("modemPreset", "").takeIf { it.isNotBlank() && it != "null" },
+                isConfigLocked = obj.optBoolean("isConfigLocked", false),
+                batteryChemistry = obj.optString("batteryChemistry", "").takeIf { it.isNotBlank() && it != "null" },
+                batteryNominalVoltage = if (obj.has("batteryNominalVoltage") && !obj.isNull("batteryNominalVoltage")) obj.optDouble("batteryNominalVoltage").toFloat() else null,
+                batteryCapacityMah = if (obj.has("batteryCapacityMah") && !obj.isNull("batteryCapacityMah")) obj.optInt("batteryCapacityMah") else null,
+                avgCurrentDrawMa = if (obj.has("avgCurrentDrawMa") && !obj.isNull("avgCurrentDrawMa")) obj.optDouble("avgCurrentDrawMa").toFloat() else null,
+                solarPanelWatts = if (obj.has("solarPanelWatts") && !obj.isNull("solarPanelWatts")) obj.optDouble("solarPanelWatts").toFloat() else null,
+                panelTiltDegrees = if (obj.has("panelTiltDegrees") && !obj.isNull("panelTiltDegrees")) obj.optInt("panelTiltDegrees") else null,
+                chargeControllerType = obj.optString("chargeControllerType", "").takeIf { it.isNotBlank() && it != "null" },
+                controllerEfficiencyPct = if (obj.has("controllerEfficiencyPct") && !obj.isNull("controllerEfficiencyPct")) obj.optInt("controllerEfficiencyPct") else null,
+                winterHeaterWatts = if (obj.has("winterHeaterWatts") && !obj.isNull("winterHeaterWatts")) obj.optDouble("winterHeaterWatts").toFloat() else null,
+                heaterDutyCyclePct = if (obj.has("heaterDutyCyclePct") && !obj.isNull("heaterDutyCyclePct")) obj.optInt("heaterDutyCyclePct") else null,
+                winterDeratingPct = if (obj.has("winterDeratingPct") && !obj.isNull("winterDeratingPct")) obj.optInt("winterDeratingPct") else null
             )
         }
     }
@@ -237,7 +337,19 @@ object CustomNodeStore {
             existingKeys += key
             val incomingMatch = incomingRegularByKey[key]
             if (incomingMatch != null) {
-                mergedBase += incomingMatch
+                mergedBase += if (existing.isConfigLocked) {
+                    existing.copy(
+                        snr = incomingMatch.snr ?: existing.snr,
+                        rssi = incomingMatch.rssi ?: existing.rssi,
+                        hopsAway = incomingMatch.hopsAway ?: existing.hopsAway,
+                        viaMqtt = incomingMatch.viaMqtt,
+                        lastHeard = maxOf(existing.lastHeard ?: 0L, incomingMatch.lastHeard ?: 0L).takeIf { it > 0L },
+                        deviceMetrics = incomingMatch.deviceMetrics ?: existing.deviceMetrics,
+                        environmentMetrics = incomingMatch.environmentMetrics ?: existing.environmentMetrics
+                    )
+                } else {
+                    incomingMatch
+                }
                 updatedCount++
             } else {
                 mergedBase += existing
@@ -257,11 +369,12 @@ object CustomNodeStore {
         val refreshedOverrides = LinkedHashMap<String, NodeOverride>(storeData.overrides.size)
         storeData.overrides.forEach { (key, ov) ->
             val incoming = incomingRegularByKey[key]
+            val lockCoords = ov.overrideLocation || ov.isConfigLocked
             refreshedOverrides[key] = if (incoming != null) {
                 ov.copy(
-                    latitude = if (ov.overrideLocation) ov.latitude else (incoming.latitude ?: ov.latitude),
-                    longitude = if (ov.overrideLocation) ov.longitude else (incoming.longitude ?: ov.longitude),
-                    altitude = if (ov.overrideLocation) ov.altitude else (incoming.altitude ?: ov.altitude),
+                    latitude = if (lockCoords) ov.latitude else (incoming.latitude ?: ov.latitude),
+                    longitude = if (lockCoords) ov.longitude else (incoming.longitude ?: ov.longitude),
+                    altitude = if (lockCoords) ov.altitude else (incoming.altitude ?: ov.altitude),
                     hopsAway = if (ov.overrideTelemetry) ov.hopsAway else (incoming.hopsAway ?: ov.hopsAway),
                     viaMqtt = if (ov.overrideTelemetry) ov.viaMqtt else incoming.viaMqtt,
                     snr = if (ov.overrideTelemetry) ov.snr else (incoming.snr ?: ov.snr),
@@ -387,6 +500,12 @@ object CustomNodeStore {
                 em.temperature?.let { put("temperature", it) }
                 em.relativeHumidity?.let { put("relativeHumidity", it) }
                 em.barometricPressure?.let { put("barometricPressure", it) }
+                em.voltage?.let { put("voltage", it) }
+                em.current?.let { put("current", it) }
+                em.iaq?.let { put("iaq", it) }
+                em.lux?.let { put("lux", it) }
+                em.windDirection?.let { put("windDirection", it) }
+                em.windSpeed?.let { put("windSpeed", it) }
             }
             if (emObj.length() > 0) obj.put("environmentMetrics", emObj)
         }
@@ -399,6 +518,24 @@ object CustomNodeStore {
         if (node.isManual && node.maskLocationOnExport) obj.put("lemeshMaskLocation", true)
         if (node.isEdited) obj.put("lemeshEdited", true)
         node.notes?.takeIf { it.isNotBlank() }?.let { obj.put("lemeshNotes", it) }
+        node.groundElevationMeters?.let { obj.put("lemeshGroundElevationMeters", it) }
+        node.antennaHeightFeet?.let { obj.put("lemeshAntennaHeightFeet", it) }
+        node.txPowerDbm?.let { obj.put("lemeshTxPowerDbm", it) }
+        node.antennaGainDbi?.let { obj.put("lemeshAntennaGainDbi", it) }
+        node.cableLossDb?.let { obj.put("lemeshCableLossDb", it) }
+        node.modemPreset?.takeIf { it.isNotBlank() }?.let { obj.put("lemeshModemPreset", it) }
+        if (node.isConfigLocked) obj.put("lemeshConfigLocked", true)
+        obj.put("lemeshBatteryChemistry", node.batteryChemistry)
+        obj.put("lemeshBatteryNominalVoltage", node.batteryNominalVoltage.toDouble())
+        obj.put("lemeshBatteryCapacityMah", node.batteryCapacityMah)
+        obj.put("lemeshAvgCurrentDrawMa", node.avgCurrentDrawMa.toDouble())
+        obj.put("lemeshSolarPanelWatts", node.solarPanelWatts.toDouble())
+        obj.put("lemeshPanelTiltDegrees", node.panelTiltDegrees)
+        obj.put("lemeshChargeControllerType", node.chargeControllerType)
+        obj.put("lemeshControllerEfficiencyPct", node.controllerEfficiencyPct)
+        obj.put("lemeshWinterHeaterWatts", node.winterHeaterWatts.toDouble())
+        obj.put("lemeshHeaterDutyCyclePct", node.heaterDutyCyclePct)
+        obj.put("lemeshWinterDeratingPct", node.winterDeratingPct)
 
         return obj
     }

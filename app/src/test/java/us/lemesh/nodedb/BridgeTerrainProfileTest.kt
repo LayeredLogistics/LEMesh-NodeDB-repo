@@ -2,6 +2,10 @@ package us.lemesh.nodedb
 
 import android.app.Application
 import android.graphics.Color
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -40,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
@@ -308,8 +313,13 @@ class BridgeTerrainProfileTest {
         vm.setTxCustomCoordinate(42.1000, -80.0500)
         vm.setRxCustomCoordinate(42.2000, -80.0500)
 
-        delay(420L)
-        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val mainLooper = Shadows.shadowOf(android.os.Looper.getMainLooper())
+        mainLooper.idleFor(350L, TimeUnit.MILLISECONDS)
+        val deadlineMs = System.currentTimeMillis() + 3000L
+        while (vm.uiState.value.liveDirectHop == null && System.currentTimeMillis() < deadlineMs) {
+            delay(25L)
+            mainLooper.idle()
+        }
 
         val state = vm.uiState.value
         assertNull(state.currentResult)
@@ -356,27 +366,29 @@ class BridgeTerrainProfileTest {
 
         composeRule.setContent {
             LEMeshTheme {
-                BridgeObstructionsSection(
-                    result = null,
-                    selectedCandidateIndex = 0,
-                    selectedObstructionId = null,
-                    txHeightMeters = 10f,
-                    rxHeightMeters = 10f,
-                    relayHeightMeters = 15f,
-                    onTxHeightChange = {},
-                    onRxHeightChange = {},
-                    onRelayHeightChange = {},
-                    onSelectCandidate = {},
-                    onSelectObstruction = { selectedObsId = it },
-                    liveDirectHop = hop,
-                    isLiveProfileLoading = false,
-                    liveProfileError = null,
-                    profileMode = BridgeProfileMode.DIRECT,
-                    scrubbedProfileSample = initialScrub,
-                    onSelectProfileMode = { selectedMode = it },
-                    onScrubProfileSample = { if (it == null) clearedScrub = true },
-                    onRetryLiveProfile = {}
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BridgeObstructionsSection(
+                        result = null,
+                        selectedCandidateIndex = 0,
+                        selectedObstructionId = null,
+                        txHeightMeters = 10f,
+                        rxHeightMeters = 10f,
+                        relayHeightMeters = 15f,
+                        onTxHeightChange = {},
+                        onRxHeightChange = {},
+                        onRelayHeightChange = {},
+                        onSelectCandidate = {},
+                        onSelectObstruction = { selectedObsId = it },
+                        liveDirectHop = hop,
+                        isLiveProfileLoading = false,
+                        liveProfileError = null,
+                        profileMode = BridgeProfileMode.DIRECT,
+                        scrubbedProfileSample = initialScrub,
+                        onSelectProfileMode = { selectedMode = it },
+                        onScrubProfileSample = { if (it == null) clearedScrub = true },
+                        onRetryLiveProfile = {}
+                    )
+                }
             }
         }
 

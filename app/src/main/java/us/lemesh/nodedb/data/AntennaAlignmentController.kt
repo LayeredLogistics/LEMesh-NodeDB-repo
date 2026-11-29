@@ -104,7 +104,8 @@ object AntennaAlignmentMath {
  */
 class CompassSensorTracker(
     context: Context,
-    private val onHeadingUpdate: (magneticHeadingDeg: Double, accuracyLow: Boolean) -> Unit
+    private val onHeadingUpdate: (magneticHeadingDeg: Double, accuracyLow: Boolean) -> Unit,
+    private val onOrientationUpdate: ((magneticHeadingDeg: Double, pitchDeg: Double, accuracyLow: Boolean) -> Unit)? = null
 ) : SensorEventListener {
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -117,23 +118,33 @@ class CompassSensorTracker(
     private var lastAccel: FloatArray? = null
     private var lastMag: FloatArray? = null
     private var smoothedHeading: Double? = null
+    private var smoothedPitchDeg: Double? = null
     private var accuracyLow = false
+
+    @Volatile
+    var isRegistered: Boolean = false
+        private set
 
     val hasSensor: Boolean
         get() = rotationSensor != null || (accelSensor != null && magSensor != null)
 
     fun start() {
         val sm = sensorManager ?: return
+        if (isRegistered) return
         if (rotationSensor != null) {
-            sm.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI)
+            isRegistered = sm.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI)
         } else if (accelSensor != null && magSensor != null) {
-            sm.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI)
-            sm.registerListener(this, magSensor, SensorManager.SENSOR_DELAY_UI)
+            val accelOk = sm.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_UI)
+            val magOk = sm.registerListener(this, magSensor, SensorManager.SENSOR_DELAY_UI)
+            isRegistered = accelOk || magOk
         }
     }
 
     fun stop() {
-        sensorManager?.unregisterListener(this)
+        if (isRegistered) {
+            sensorManager?.unregisterListener(this)
+            isRegistered = false
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -141,10 +152,7 @@ class CompassSensorTracker(
             Sensor.TYPE_ROTATION_VECTOR -> {
                 SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
                 SensorManager.getOrientation(rotationMatrix, orientationAngles)
-                val azimuthDeg = AntennaAlignmentMath.normalizeDegrees(Math.toDegrees(orientationAngles[0].toDouble()))
-                val smoothed = AntennaAlignmentMath.smoothHeadingDeg(smoothedHeading, azimuthDeg)
-                smoothedHeading = smoothed
-                onHeadingUpdate(smoothed, accuracyLow)
+                emitOrientation()
             }
             Sensor.TYPE_ACCELEROMETER -> {
                 lastAccel = event.values.copyOf()
@@ -162,15 +170,26 @@ class CompassSensorTracker(
             accuracy == SensorManager.SENSOR_STATUS_ACCURACY_LOW
     }
 
+    private fun emitOrientation() {
+        val azimuthDeg = AntennaAlignmentMath.normalizeDegrees(Math.toDegrees(orientationAngles[0].toDouble()))
+        val smoothedAzimuth = AntennaAlignmentMath.smoothHeadingDeg(smoothedHeading, azimuthDeg)
+        smoothedHeading = smoothedAzimuth
+
+        val rawPitchDeg = kotlin.math.abs(Math.toDegrees(orientationAngles[1].toDouble())).coerceIn(0.0, 90.0)
+        val prevPitch = smoothedPitchDeg
+        val nextPitch = if (prevPitch == null) rawPitchDeg else prevPitch * 0.78 + rawPitchDeg * 0.22
+        smoothedPitchDeg = nextPitch
+
+        onHeadingUpdate(smoothedAzimuth, accuracyLow)
+        onOrientationUpdate?.invoke(smoothedAzimuth, nextPitch, accuracyLow)
+    }
+
     private fun emitFallbackIfReady() {
         val a = lastAccel ?: return
         val m = lastMag ?: return
         if (SensorManager.getRotationMatrix(rotationMatrix, null, a, m)) {
             SensorManager.getOrientation(rotationMatrix, orientationAngles)
-            val azimuthDeg = AntennaAlignmentMath.normalizeDegrees(Math.toDegrees(orientationAngles[0].toDouble()))
-            val smoothed = AntennaAlignmentMath.smoothHeadingDeg(smoothedHeading, azimuthDeg)
-            smoothedHeading = smoothed
-            onHeadingUpdate(smoothed, accuracyLow)
+            emitOrientation()
         }
     }
 

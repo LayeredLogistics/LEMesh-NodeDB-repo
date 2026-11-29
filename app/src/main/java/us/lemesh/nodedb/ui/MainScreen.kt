@@ -142,7 +142,6 @@ fun MainScreen(
     onConfirmPendingImportMerge: () -> Unit = {},
     onConfirmPendingImportReplace: () -> Unit = {},
     onDismissPendingImport: () -> Unit = {},
-    onToggleHwModelFilter: (String) -> Unit = {},
     onToggleRoleFilter: (String) -> Unit = {},
     onResetAllFilters: (() -> Unit)? = null,
     onSelectOverlayContinuityMode: ((OverlayContinuityMode) -> Unit)? = null
@@ -159,7 +158,6 @@ fun MainScreen(
     val activeFilterCount = (if (!uiState.showMqtt) 1 else 0) +
         (if (!uiState.showRfSightlines) 1 else 0) +
         (if (uiState.favoritesOnly) 1 else 0) +
-        uiState.selectedHwModels.size +
         uiState.selectedRoles.size +
         (if (uiState.isLosMode) 1 else 0) +
         (if (uiState.isMeasureMode) 1 else 0) +
@@ -170,7 +168,6 @@ fun MainScreen(
         uiState.searchQuery.isNotBlank() ||
             !uiState.showMqtt ||
             uiState.favoritesOnly ||
-            uiState.selectedHwModels.isNotEmpty() ||
             uiState.selectedRoles.isNotEmpty()
         )
 
@@ -485,7 +482,6 @@ fun MainScreen(
             onResetFilters = resetVisibilityFilters,
             onToggleAggregateCoverage = onToggleAggregateCoverage,
             onToggleAddNodeMode = onToggleAddNodeMode,
-            onToggleHwModelFilter = onToggleHwModelFilter,
             onToggleRoleFilter = onToggleRoleFilter,
             onDismiss = { showFiltersSheet = false }
         )

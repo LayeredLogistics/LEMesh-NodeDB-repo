@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,12 +39,20 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +68,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +79,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -73,11 +88,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import us.lemesh.nodedb.data.ConnectedRadioRfProfile
+import us.lemesh.nodedb.data.HardwarePowerDefaults
 import us.lemesh.nodedb.R
 import us.lemesh.nodedb.data.FadeMarginPreset
 import us.lemesh.nodedb.data.MeshNode
+import us.lemesh.nodedb.data.NodeTemplateEntity
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
@@ -88,13 +107,15 @@ import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
 import us.lemesh.nodedb.ui.theme.TextMuted
 import us.lemesh.nodedb.ui.theme.TextPrimary
 import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
+import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.roundToInt
 
-enum class RfPlacementChoice {
-    AUTO,
-    TX,
-    RX
+enum class PinPlacementMode {
+    NONE,
+    PLACE_TX,
+    PLACE_RX
 }
 
 /**
@@ -129,7 +150,7 @@ fun PropagationFadeMarginStrip(
                     "0 dB clear"
                 },
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = when (selectedPreset) {
                     FadeMarginPreset.WINTER_CLEAR -> NodeDirectGreen
@@ -156,7 +177,7 @@ fun PropagationFadeMarginStrip(
                         Text(
                             text = preset.shortLabel,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -226,164 +247,554 @@ fun RfBaseLayerSelectorChipRow(
                 text = "Set CARTO_API_KEY in AI Studio Secrets for CARTO basemap tiles.",
                 style = MaterialTheme.typography.labelSmall,
                 color = NodeSelfAmber,
-                fontSize = 10.sp
+                fontSize = 11.sp
             )
         }
     }
 }
 
 @Composable
-fun RfQuickPlacementStrip(
-    placementChoice: RfPlacementChoice,
-    isTxTarget: Boolean,
-    hasSwappableEndpoints: Boolean,
+fun PinPlacementControlCluster(
+    placementMode: PinPlacementMode,
+    hasTxSet: Boolean,
+    hasRxSet: Boolean,
     testTagPrefix: String,
-    onSelectMode: (RfPlacementChoice) -> Unit,
-    onDropAtCenter: () -> Unit,
-    onSwapTxRx: () -> Unit,
-    trailingContent: (@Composable () -> Unit)? = null
+    onTogglePlaceTx: () -> Unit,
+    onTogglePlaceRx: () -> Unit = {},
+    onSwapTxRx: () -> Unit = {},
+    onClearPins: () -> Unit,
+    showRxControls: Boolean = true,
+    txSiteConfig: NodeSiteConfigState? = null,
+    rxSiteConfig: NodeSiteConfigState? = null,
+    txSummaryFallback: String? = null,
+    rxSummaryFallback: String? = null,
+    isTxLocked: Boolean = txSiteConfig?.isConfigLocked == true,
+    isRxLocked: Boolean = rxSiteConfig?.isConfigLocked == true,
+    modifier: Modifier = Modifier
 ) {
-    val dropColor = if (isTxTarget) NodeSelfAmber else NodeMultiHopSky
+    val palette = LocalTacticalPalette.current
+    val isTxArmed = placementMode == PinPlacementMode.PLACE_TX
+    val isRxArmed = placementMode == PinPlacementMode.PLACE_RX
+    val hasAnyPin = hasTxSet || (showRxControls && hasRxSet)
+    val amberAccent = NodeSelfAmber
+    val cyanAccent = NodeMultiHopSky
+    var showLockedResetDialog by remember { mutableStateOf(false) }
+
+    val txButtonLabel = when {
+        hasTxSet && txSiteConfig != null -> txSiteConfig.formatHeaderButtonSummary("TX")
+        hasTxSet && !txSummaryFallback.isNullOrBlank() -> txSummaryFallback
+        hasTxSet -> "TX Placed"
+        else -> "Place TX"
+    }
+    val rxButtonLabel = when {
+        hasRxSet && rxSiteConfig != null -> rxSiteConfig.formatHeaderButtonSummary("RX")
+        hasRxSet && !rxSummaryFallback.isNullOrBlank() -> rxSummaryFallback
+        hasRxSet -> "RX Placed"
+        else -> "Place RX"
+    }
+
+    if (showLockedResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showLockedResetDialog = false },
+            containerColor = palette.level1CardSurface,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
+            title = {
+                Text(
+                    text = stringResource(R.string.study_reset_locked_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.study_reset_locked_body),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLockedResetDialog = false
+                        onClearPins()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AlertErrorRed,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .testTag("locked_site_reset_confirm")
+                ) {
+                    Text(stringResource(R.string.study_reset_confirm), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showLockedResetDialog = false },
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .testTag("locked_site_reset_cancel")
+                ) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+            },
+            modifier = Modifier.testTag("locked_site_reset_dialog")
+        )
+    }
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        FilterChip(
-            selected = placementChoice == RfPlacementChoice.AUTO,
-            onClick = { onSelectMode(RfPlacementChoice.AUTO) },
-            label = {
+        Surface(
+            onClick = onTogglePlaceTx,
+            shape = RoundedCornerShape(9.dp),
+            color = if (isTxArmed) amberAccent else palette.level2MetricWell,
+            border = BorderStroke(
+                width = if (isTxArmed) 1.5.dp else 1.dp,
+                color = amberAccent.copy(alpha = if (isTxArmed || hasTxSet) 0.95f else 0.7f)
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 44.dp)
+                .testTag("${testTagPrefix}_place_tx_button")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = if (hasTxSet && isTxLocked) Icons.Rounded.Lock else Icons.Default.LocationOn,
+                    contentDescription = null,
+                    tint = if (isTxArmed) TacticalCanvas else amberAccent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = stringResource(R.string.bridge_mode_auto),
-                    style = MaterialTheme.typography.labelSmall,
+                    text = txButtonLabel,
+                    fontFamily = if (hasTxSet) JetBrainsMonoFontFamily else null,
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isTxArmed) TacticalCanvas else if (hasTxSet) palette.textPrimary else amberAccent,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
-            },
-            colors = FilterChipDefaults.filterChipColors(
-                containerColor = TacticalSurfaceElevated,
-                labelColor = TextSecondary,
-                selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
-                selectedLabelColor = NodeDirectGreen
-            ),
-            modifier = Modifier
-                .weight(0.9f)
-                .testTag("${testTagPrefix}_top_mode_auto")
-        )
-        FilterChip(
-            selected = placementChoice == RfPlacementChoice.TX,
-            onClick = { onSelectMode(RfPlacementChoice.TX) },
-            border = if (placementChoice == RfPlacementChoice.AUTO && isTxTarget) {
-                FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = false,
-                    borderColor = NodeSelfAmber,
-                    borderWidth = 1.5.dp
-                )
-            } else {
-                FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = placementChoice == RfPlacementChoice.TX
-                )
-            },
-            label = {
-                Text(
-                    text = "TX",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            },
-            colors = FilterChipDefaults.filterChipColors(
-                containerColor = TacticalSurfaceElevated,
-                labelColor = if (isTxTarget) NodeSelfAmber else TextSecondary,
-                selectedContainerColor = NodeSelfAmber.copy(alpha = 0.25f),
-                selectedLabelColor = NodeSelfAmber
-            ),
-            modifier = Modifier
-                .weight(0.75f)
-                .testTag("${testTagPrefix}_top_mode_tx")
-        )
-        FilterChip(
-            selected = placementChoice == RfPlacementChoice.RX,
-            onClick = { onSelectMode(RfPlacementChoice.RX) },
-            border = if (placementChoice == RfPlacementChoice.AUTO && !isTxTarget) {
-                FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = false,
-                    borderColor = NodeMultiHopSky,
-                    borderWidth = 1.5.dp
-                )
-            } else {
-                FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = placementChoice == RfPlacementChoice.RX
-                )
-            },
-            label = {
-                Text(
-                    text = "RX",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            },
-            colors = FilterChipDefaults.filterChipColors(
-                containerColor = TacticalSurfaceElevated,
-                labelColor = if (!isTxTarget) NodeMultiHopSky else TextSecondary,
-                selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.25f),
-                selectedLabelColor = NodeMultiHopSky
-            ),
-            modifier = Modifier
-                .weight(0.75f)
-                .testTag("${testTagPrefix}_top_mode_rx")
-        )
-        Button(
-            onClick = onDropAtCenter,
-            shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = dropColor,
-                contentColor = TacticalCanvas
-            ),
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("${testTagPrefix}_drop_center_button")
-        ) {
-            Icon(
-                imageVector = Icons.Default.MyLocation,
-                contentDescription = if (isTxTarget) "Drop TX at map center" else "Drop RX at map center",
-                modifier = Modifier.size(14.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = if (isTxTarget) {
-                    stringResource(R.string.bridge_drop_tx)
+            }
+        }
+
+        if (showRxControls) {
+            Surface(
+                onClick = onSwapTxRx,
+                enabled = hasAnyPin,
+                shape = RoundedCornerShape(9.dp),
+                color = palette.level2MetricWell,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (hasAnyPin) palette.hudBorder else palette.hudBorder.copy(alpha = 0.4f)
+                ),
+                modifier = Modifier
+                    .size(44.dp)
+                    .testTag("${testTagPrefix}_swap_tx_rx_button")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.SwapHoriz,
+                        contentDescription = "Swap TX and RX endpoints",
+                        tint = if (hasAnyPin) palette.textPrimary else palette.textSecondary.copy(alpha = 0.45f),
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+        }
+
+        Surface(
+            onClick = {
+                if (isTxLocked || (showRxControls && isRxLocked)) {
+                    showLockedResetDialog = true
                 } else {
-                    stringResource(R.string.bridge_drop_rx)
-                },
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        IconButton(
-            onClick = onSwapTxRx,
-            enabled = hasSwappableEndpoints,
+                    onClearPins()
+                }
+            },
+            enabled = hasAnyPin,
+            shape = RoundedCornerShape(9.dp),
+            color = palette.level2MetricWell,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (hasAnyPin) AlertErrorRed.copy(alpha = 0.7f) else palette.hudBorder.copy(alpha = 0.4f)
+            ),
             modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("${testTagPrefix}_top_swap_button")
+                .size(44.dp)
+                .testTag("${testTagPrefix}_clear_pins_button")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.RestartAlt,
+                    contentDescription = stringResource(R.string.study_reset_pins_cd),
+                    tint = if (hasAnyPin) AlertErrorRed else palette.textSecondary.copy(alpha = 0.45f),
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+
+        if (showRxControls) {
+            Surface(
+                onClick = onTogglePlaceRx,
+                shape = RoundedCornerShape(9.dp),
+                color = if (isRxArmed) cyanAccent else palette.level2MetricWell,
+                border = BorderStroke(
+                    width = if (isRxArmed) 1.5.dp else 1.dp,
+                    color = cyanAccent.copy(alpha = if (isRxArmed || hasRxSet) 0.95f else 0.7f)
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .testTag("${testTagPrefix}_place_rx_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (hasRxSet && isRxLocked) Icons.Rounded.Lock else Icons.Default.LocationOn,
+                        contentDescription = null,
+                        tint = if (isRxArmed) TacticalCanvas else cyanAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = rxButtonLabel,
+                        fontFamily = if (hasRxSet) JetBrainsMonoFontFamily else null,
+                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall.tnum(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isRxArmed) TacticalCanvas else if (hasRxSet) palette.textPrimary else cyanAccent,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SyncedStudyHeaderBadgeStrip(
+    hasTxSet: Boolean,
+    hasRxSet: Boolean,
+    showRxControls: Boolean = true,
+    isViewshedStale: Boolean = false,
+    onEditTx: (() -> Unit)? = null,
+    onEditRx: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val hasAnyEndpoint = hasTxSet || (showRxControls && hasRxSet)
+    if (!hasAnyEndpoint) return
+    val palette = LocalTacticalPalette.current
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Surface(
+            color = palette.level2MetricWell,
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.75f)),
+            modifier = Modifier
+                .heightIn(min = 34.dp)
+                .testTag("synced_tx_rx_badge")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Sync,
+                    contentDescription = null,
+                    tint = NodeMultiHopSky,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = stringResource(R.string.study_synced_tx_rx_badge),
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NodeMultiHopSky,
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (isViewshedStale) {
+            Surface(
+                color = NodeSelfAmber.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .heightIn(min = 34.dp)
+                    .testTag("viewshed_stale_sync_badge")
+            ) {
+                Text(
+                    text = stringResource(R.string.study_viewshed_stale_badge),
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NodeSelfAmber,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        if (hasTxSet && onEditTx != null) {
+            Surface(
+                onClick = onEditTx,
+                color = palette.level2MetricWell,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .testTag("study_edit_tx_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        tint = NodeSelfAmber,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.study_edit_tx),
+                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NodeSelfAmber,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        if (showRxControls && hasRxSet && onEditRx != null) {
+            Surface(
+                onClick = onEditRx,
+                color = palette.level2MetricWell,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .testTag("study_edit_rx_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        tint = NodeMultiHopSky,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.study_edit_rx),
+                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NodeMultiHopSky,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StudyEndpointConfigSheet(
+    roleLabel: String,
+    siteConfig: NodeSiteConfigState,
+    templates: List<NodeTemplateEntity>,
+    connectedRfProfile: ConnectedRadioRfProfile,
+    onUpdateConfig: (NodeSiteConfigState) -> Unit,
+    onSaveTemplate: (NodeTemplateEntity) -> Unit,
+    onDeleteTemplate: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalTacticalPalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scrollState = rememberScrollState()
+    var isDraggingSlider by remember { mutableStateOf(false) }
+    val isTx = roleLabel.equals("TX", ignoreCase = true)
+    val accent = if (isTx) NodeSelfAmber else NodeMultiHopSky
+    val titleRes = if (isTx) R.string.study_endpoint_tx_title else R.string.study_endpoint_rx_title
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = palette.level1CardSurface,
+        contentColor = palette.textPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .testTag("study_endpoint_config_sheet")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(titleRes),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                    val coords = if (siteConfig.hasValidCoordinates()) {
+                        String.format(
+                            Locale.US,
+                            "%s • %.5f, %.5f",
+                            siteConfig.displayShortTag(roleLabel),
+                            siteConfig.latitude,
+                            siteConfig.longitude
+                        )
+                    } else {
+                        siteConfig.displayShortTag(roleLabel)
+                    }
+                    Text(
+                        text = coords,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall.tnum(),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("study_endpoint_config_close")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close configuration sheet",
+                        tint = palette.textSecondary
+                    )
+                }
+            }
+            HorizontalDivider(color = palette.hudBorder)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState, enabled = !isDraggingSlider)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                UnifiedNodeConfigBlock(
+                    values = siteConfig.toUnifiedValues(),
+                    templates = templates,
+                    enabled = !siteConfig.isConfigLocked,
+                    mode = UnifiedConfigBlockMode.INSPECTOR,
+                    connectedRfProfile = connectedRfProfile,
+                    isLocked = siteConfig.isConfigLocked,
+                    onToggleLock = { locked ->
+                        onUpdateConfig(siteConfig.copy(isConfigLocked = locked))
+                    },
+                    groundElevationMeters = siteConfig.groundElevationMeters,
+                    latitudeDeg = siteConfig.latitude,
+                    onValuesChange = { newValues ->
+                        onUpdateConfig(siteConfig.applyUnifiedValues(newValues, isLocked = siteConfig.isConfigLocked))
+                    },
+                    onSaveTemplate = onSaveTemplate,
+                    onDeleteTemplate = onDeleteTemplate,
+                    onSliderDragChange = { _, dragging ->
+                        isDraggingSlider = dragging
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ArmedPlacementPromptBanner(
+    placementMode: PinPlacementMode,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (placementMode == PinPlacementMode.NONE) return
+    val isTx = placementMode == PinPlacementMode.PLACE_TX
+    val accent = if (isTx) NodeSelfAmber else NodeMultiHopSky
+    val message = if (isTx) {
+        stringResource(R.string.rf_armed_prompt_tx)
+    } else {
+        stringResource(R.string.rf_armed_prompt_rx)
+    }
+
+    Surface(
+        color = TacticalSurface.copy(alpha = 0.94f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.85f)),
+        tonalElevation = 4.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("armed_placement_banner")
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.SwapHoriz,
-                contentDescription = "Swap TX and RX endpoints",
-                tint = if (hasSwappableEndpoints) TextPrimary else TextMuted
+                imageVector = Icons.Default.LocationOn,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
             )
-        }
-        if (trailingContent != null) {
-            trailingContent()
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = onCancel,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("armed_placement_cancel_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Cancel pin placement",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -400,16 +811,20 @@ fun RfEndpointCard(
     plottedNodes: List<MeshNode>,
     pickNodeTestTag: String,
     onSelectNode: (MeshNode) -> Unit,
+    onPlaceClick: (() -> Unit)? = null,
+    isPlacementArmed: Boolean = false,
+    placeButtonTestTag: String? = null,
     extraContent: (@Composable ColumnScope.() -> Unit)? = null
 ) {
+    val palette = LocalTacticalPalette.current
     var pickerExpanded by remember { mutableStateOf(false) }
 
     Surface(
-        color = TacticalSurfaceElevated,
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            .border(palette.cardBorderWidth, accentColor.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -418,7 +833,7 @@ fun RfEndpointCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "$role • $label",
@@ -428,6 +843,35 @@ fun RfEndpointCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (onPlaceClick != null) {
+                    OutlinedButton(
+                        onClick = onPlaceClick,
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (isPlacementArmed) accentColor else Color.Transparent,
+                            contentColor = if (isPlacementArmed) TacticalCanvas else accentColor
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            accentColor.copy(alpha = if (isPlacementArmed) 1f else 0.75f)
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .then(
+                                if (placeButtonTestTag != null) Modifier.testTag(placeButtonTestTag)
+                                else Modifier
+                            )
+                    ) {
+                        Text(
+                            text = "Place $role",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isPlacementArmed) TacticalCanvas else accentColor,
+                            maxLines = 1
+                        )
+                    }
+                }
                 if (plottedNodes.isNotEmpty()) {
                     OutlinedButton(
                         onClick = { pickerExpanded = !pickerExpanded },
@@ -461,17 +905,22 @@ fun RfEndpointCard(
                     else -> "N/A"
                 }
                 Text(
-                    text = String.format(Locale.US, "%.5f, %.5f • Ground %s", lat, lon, elevString),
+                    text = formatMetricAnnotatedString(
+                        text = String.format(Locale.US, "%.5f, %.5f • Ground %s", lat, lon, elevString),
+                        unitColor = palette.textUnitSuffix,
+                        unitFontSize = 11.sp
+                    ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    color = TextSecondary
+                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
+                    color = palette.textSecondary
                 )
             } else {
                 Text(
-                    text = "Not placed • Tap map, Drop at center, or pick a node",
+                    text = "Not Placed — Tap Place $role",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
-                    color = TextMuted
+                    fontSize = 11.sp,
+                    color = palette.textMuted
                 )
             }
 
@@ -546,7 +995,9 @@ fun RfRadioParamsSection(
     onSensitivityChange: (Float) -> Unit,
     onOpacityChange: (Float) -> Unit,
     onDismissError: () -> Unit,
-    showPerNodeRadioSliders: Boolean = true
+    showPerNodeRadioSliders: Boolean = true,
+    onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> },
+    connectedRfProfile: us.lemesh.nodedb.data.ConnectedRadioRfProfile = us.lemesh.nodedb.data.ConnectedRadioRfProfile.DEFAULT
 ) {
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -585,12 +1036,13 @@ fun RfRadioParamsSection(
         }
     }
 
+    val palette = LocalTacticalPalette.current
     Surface(
-        color = TacticalSurfaceElevated,
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+            .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(12.dp))
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -620,30 +1072,34 @@ fun RfRadioParamsSection(
                                 if (showPerNodeRadioSliders) R.string.rf_advanced_section else R.string.bridge_channel_overlay_section
                             ),
                             style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
-                            text = if (showPerNodeRadioSliders) {
-                                String.format(
-                                    Locale.US,
-                                    "%s MHz • %d dBm • %.1f dBi • %d dBm • %d%%",
-                                    frequencyText.ifBlank { "906.875" },
-                                    txPowerDbm.roundToInt(),
-                                    antennaGainDbi,
-                                    sensitivityDbm.roundToInt(),
-                                    (overlayOpacity * 100).roundToInt()
-                                )
-                            } else {
-                                String.format(
-                                    Locale.US,
-                                    "%s MHz • %d%% opacity",
-                                    frequencyText.ifBlank { "906.875" },
-                                    (overlayOpacity * 100).roundToInt()
-                                )
-                            },
+                            text = formatMetricAnnotatedString(
+                                text = if (showPerNodeRadioSliders) {
+                                    String.format(
+                                        Locale.US,
+                                        "%s MHz • %d dBm • %.1f dBi • %d dBm • %d%%",
+                                        frequencyText.ifBlank { "906.875" },
+                                        txPowerDbm.roundToInt(),
+                                        antennaGainDbi,
+                                        sensitivityDbm.roundToInt(),
+                                        (overlayOpacity * 100).roundToInt()
+                                    )
+                                } else {
+                                    String.format(
+                                        Locale.US,
+                                        "%s MHz • %d%% opacity",
+                                        frequencyText.ifBlank { "906.875" },
+                                        (overlayOpacity * 100).roundToInt()
+                                    )
+                                },
+                                unitColor = palette.textUnitSuffix,
+                                unitFontSize = 11.sp
+                            ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
-                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -652,7 +1108,7 @@ fun RfRadioParamsSection(
                 Icon(
                     imageVector = if (advancedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = stringResource(R.string.rf_advanced_section),
-                    tint = TextSecondary
+                    tint = palette.textSecondary
                 )
             }
 
@@ -663,47 +1119,24 @@ fun RfRadioParamsSection(
                         .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = frequencyText,
-                            onValueChange = { incoming ->
-                                if (incoming.isEmpty() || incoming.matches(Regex("^\\d*\\.?\\d*$"))) {
-                                    onFrequencyChange(incoming)
-                                }
-                            },
-                            label = { Text("Freq (MHz)", fontSize = 10.sp) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            textStyle = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = JetBrainsMonoFontFamily,
-                                color = TextPrimary
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = TacticalSurface,
-                                unfocusedContainerColor = TacticalSurface,
-                                focusedBorderColor = NodeMultiHopSky,
-                                unfocusedBorderColor = TacticalOutline
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
+                    LiveRadioRfTelemetryPill(
+                        profile = connectedRfProfile,
+                        compact = true,
+                        testTag = "live_radio_rf_telemetry_pill"
+                    )
 
-                        if (showPerNodeRadioSliders) {
-                            Column(modifier = Modifier.weight(1.3f)) {
-                                RfLabeledSlider(
-                                    label = "TX Power",
-                                    valueText = "${txPowerDbm.roundToInt()} dBm",
-                                    value = txPowerDbm,
-                                    valueRange = 10f..37f,
-                                    accentColor = NodeDirectGreen,
-                                    onValueChange = onTxPowerChange
-                                )
-                            }
-                        }
+                    if (showPerNodeRadioSliders) {
+                        RfLabeledSlider(
+                            label = "TX Power",
+                            valueText = HardwarePowerDefaults.formatTxPowerWithWatts(txPowerDbm),
+                            value = txPowerDbm,
+                            valueRange = HardwarePowerDefaults.MIN_TX_POWER_DBM..HardwarePowerDefaults.MAX_TX_POWER_DBM,
+                            step = HardwarePowerDefaults.TX_POWER_STEP_DBM,
+                            tickValues = HardwarePowerDefaults.TX_POWER_NOTCHES_DBM,
+                            accentColor = NodeDirectGreen,
+                            onDragStateChange = { onSliderDragChange("${radiusTagPrefix}tx_power", it) },
+                            onValueChange = onTxPowerChange
+                        )
                     }
 
                     if (showPerNodeRadioSliders) {
@@ -717,7 +1150,10 @@ fun RfRadioParamsSection(
                                     valueText = String.format(Locale.US, "%.1f dBi", antennaGainDbi),
                                     value = antennaGainDbi,
                                     valueRange = 0f..15f,
+                                    step = HardwarePowerDefaults.ANTENNA_GAIN_STEP_DBI,
+                                    tickValues = HardwarePowerDefaults.ANTENNA_GAIN_NOTCHES_DBI,
                                     accentColor = NodeDirectGreen,
+                                    onDragStateChange = { onSliderDragChange("${radiusTagPrefix}ant_gain", it) },
                                     onValueChange = onAntennaGainChange
                                 )
                             }
@@ -727,7 +1163,10 @@ fun RfRadioParamsSection(
                                     valueText = "${sensitivityDbm.roundToInt()} dBm",
                                     value = sensitivityDbm,
                                     valueRange = -140f..-100f,
+                                    step = 1f,
+                                    tickValues = listOf(-135f, -130f, -120f, -110f),
                                     accentColor = NodeDirectGreen,
+                                    onDragStateChange = { onSliderDragChange("${radiusTagPrefix}rx_sens", it) },
                                     onValueChange = onSensitivityChange
                                 )
                             }
@@ -739,7 +1178,10 @@ fun RfRadioParamsSection(
                         valueText = "${(overlayOpacity * 100).roundToInt()}%",
                         value = overlayOpacity,
                         valueRange = 0.1f..0.95f,
+                        step = 0.05f,
+                        tickValues = listOf(0.25f, 0.5f, 0.75f),
                         accentColor = NodeMultiHopSky,
+                        onDragStateChange = { onSliderDragChange("${radiusTagPrefix}opacity", it) },
                         onValueChange = onOpacityChange
                     )
                 }
@@ -820,8 +1262,70 @@ fun RfLabeledSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     accentColor: Color = NodeDirectGreen,
     sliderTestTag: String? = null,
+    step: Float = 0f,
+    tickValues: List<Float> = emptyList(),
+    onDragStateChange: (Boolean) -> Unit = {},
     onValueChange: (Float) -> Unit
 ) {
+    val hapticFeedback = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    var isDragging by remember { mutableStateOf(false) }
+    val snapValue: (Float) -> Float = { raw ->
+        if (step > 0f) {
+            val isDec = step < 1f
+            val places = if (step < 0.1f) 2 else 1
+            quantizeAndClampNumericValue(
+                raw = raw,
+                valueRange = valueRange,
+                step = step,
+                isDecimal = isDec,
+                decimalPlaces = places
+            )
+        } else {
+            raw.coerceIn(valueRange.start, valueRange.endInclusive)
+        }
+    }
+    var lastSnappedValue by remember(sliderTestTag ?: label) {
+        mutableStateOf(snapValue(value))
+    }
+
+    LaunchedEffect(value, isDragging) {
+        if (!isDragging) {
+            lastSnappedValue = snapValue(value)
+        }
+    }
+
+    LaunchedEffect(interactionSource) {
+        var activeDrags = 0
+        interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> {
+                    activeDrags++
+                    if (!isDragging) {
+                        isDragging = true
+                        onDragStateChange(true)
+                    }
+                }
+                is DragInteraction.Stop, is DragInteraction.Cancel -> {
+                    activeDrags = (activeDrags - 1).coerceAtLeast(0)
+                    if (activeDrags == 0 && isDragging) {
+                        isDragging = false
+                        onDragStateChange(false)
+                    }
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (isDragging) {
+                isDragging = false
+                onDragStateChange(false)
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -840,19 +1344,36 @@ fun RfLabeledSlider(
                 color = TextPrimary
             )
         }
-        Slider(
-            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = accentColor,
-                activeTrackColor = accentColor,
-                inactiveTrackColor = TacticalOutline
-            ),
-            modifier = Modifier
-                .height(30.dp)
-                .let { if (sliderTestTag != null) it.testTag(sliderTestTag) else it }
-        )
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            SliderTrackNotches(
+                valueRange = valueRange,
+                tickValues = tickValues
+            )
+            Slider(
+                value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+                onValueChange = { incoming ->
+                    val snapped = snapValue(incoming)
+                    if (step > 0f && snapped != lastSnappedValue) {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        lastSnappedValue = snapped
+                    }
+                    onValueChange(snapped)
+                },
+                valueRange = valueRange,
+                interactionSource = interactionSource,
+                colors = SliderDefaults.colors(
+                    thumbColor = accentColor,
+                    activeTrackColor = accentColor,
+                    inactiveTrackColor = TacticalOutline
+                ),
+                modifier = Modifier
+                    .height(30.dp)
+                    .let { if (sliderTestTag != null) it.testTag(sliderTestTag) else it }
+            )
+        }
     }
 }
 
@@ -864,8 +1385,8 @@ fun RfPlannerProgressOverlay(
 ) {
     Surface(
         color = TacticalSurface.copy(alpha = 0.94f),
-        shape = RoundedCornerShape(14.dp),
-        modifier = modifier.border(1.dp, borderColor, RoundedCornerShape(14.dp))
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.border(1.dp, borderColor, RoundedCornerShape(12.dp))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -899,14 +1420,15 @@ fun RfNodeSiteActionSheet(
     rxButtonLabel: String = stringResource(R.string.rf_use_as_rx),
     onAlignAntenna: (() -> Unit)? = null
 ) {
+    val palette = LocalTacticalPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val classification = node.linkClassification
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TacticalSurface,
-        contentColor = TextPrimary
+        containerColor = palette.level0Backdrop,
+        contentColor = palette.textPrimary
     ) {
         Column(
             modifier = Modifier

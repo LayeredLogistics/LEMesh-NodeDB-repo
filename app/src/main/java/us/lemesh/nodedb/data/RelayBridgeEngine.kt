@@ -41,11 +41,70 @@ data class BridgeParams(
     val relayPowerDbm: Double = txPowerDbm,
     val relayAntennaGainDbi: Double = antennaGainDbi,
     val relaySensitivityDbm: Double = sensitivityDbm,
-    val fadeMarginDb: Double = 0.0
+    val fadeMarginDb: Double = 0.0,
+    val txConfigLocked: Boolean = false,
+    val rxConfigLocked: Boolean = false
 ) {
     val txAntennaGainDbi: Double get() = antennaGainDbi
     val txSensitivityDbm: Double get() = sensitivityDbm
 }
+
+enum class LinkStatus(val label: String) {
+    PASS("PASS"),
+    MARGINAL("MARGINAL"),
+    FAIL("FAIL")
+}
+
+data class TxRxSiteConfig(
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val label: String = "",
+    val antennaHeightMeters: Double = 10.0,
+    val txPowerDbm: Double = RelayBridgeEngine.DEFAULT_TX_POWER_DBM,
+    val antennaGainDbi: Double = RelayBridgeEngine.DEFAULT_ANTENNA_GAIN_DBI,
+    val sensitivityDbm: Double = RelayBridgeEngine.DEFAULT_SENSITIVITY_DBM,
+    val isConfigLocked: Boolean = false
+)
+
+sealed class FixAction {
+    data class UpdateTxMastAgl(val newHeightMeters: Double) : FixAction()
+    data class UpdateRxMastAgl(val newHeightMeters: Double) : FixAction()
+    data class UpdateTxRf(
+        val txPowerDbm: Double? = null,
+        val antennaGainDbi: Double? = null,
+        val sensitivityDbm: Double? = null
+    ) : FixAction()
+    data class UpdateRxRf(
+        val txPowerDbm: Double? = null,
+        val antennaGainDbi: Double? = null,
+        val sensitivityDbm: Double? = null
+    ) : FixAction()
+    data class DeployRelayCandidate(
+        val candidateIndex: Int,
+        val candidate: RelayCandidate
+    ) : FixAction()
+    data class ChangeModemPreset(
+        val presetName: String,
+        val sensitivityDbm: Double
+    ) : FixAction()
+}
+
+data class BridgeFixOption(
+    val id: String,
+    val rank: Int,
+    val title: String,
+    val deltaDescription: String,
+    val marginGainDb: Double,
+    val projectedCombinedMarginDb: Double,
+    val projectedStatus: LinkStatus,
+    val action: FixAction
+)
+
+data class CombinedFixProjection(
+    val totalGainDb: Double,
+    val projectedCombinedMarginDb: Double,
+    val projectedStatus: LinkStatus
+)
 
 enum class BridgeLinkSegment(val label: String) {
     DIRECT("Direct TX–RX"),
@@ -166,6 +225,63 @@ data class BridgeResult(
     val txField: PolarVisibilityField? = null,
     val rxField: PolarVisibilityField? = null
 )
+
+enum class LiveFresnelLinkTier {
+    CLEAR,
+    GRAZING,
+    BLOCKED
+}
+
+data class LiveFresnelSamplePoint(
+    val index: Int,
+    val distanceKm: Double,
+    val groundElevationM: Double,
+    val earthBulgeM: Double,
+    val effectiveTerrainM: Double,
+    val losRayElevationM: Double,
+    val fresnelRadiusM: Double,
+    val fresnel60LowerM: Double,
+    val fresnel60UpperM: Double,
+    val clearanceM: Double,
+    val fresnelRatio: Double
+) {
+    val fresnel60ClearancePct: Double
+        get() = if (fresnelRadiusM > 0.001) {
+            (clearanceM / (0.60 * fresnelRadiusM)) * 100.0
+        } else if (clearanceM >= 0.0) {
+            100.0
+        } else {
+            0.0
+        }
+}
+
+data class LiveFresnelRibbonData(
+    val samples: List<LiveFresnelSamplePoint>,
+    val totalDistanceKm: Double,
+    val frequencyMhz: Double,
+    val txGroundElevationM: Double,
+    val rxGroundElevationM: Double,
+    val txAntennaHeightM: Double,
+    val rxAntennaHeightM: Double,
+    val bottleneckIndex: Int,
+    val minFresnelClearanceRatio: Double,
+    val obstructionDepthM: Double,
+    val worstClearanceM: Double,
+    val bottleneckDistanceKm: Double,
+    val peakObstacleElevationM: Double,
+    val diffractionLossDb: Double,
+    val linkMarginDb: Double,
+    val tier: LiveFresnelLinkTier,
+    val activeFollowLabel: String,
+    val isPreviewMode: Boolean,
+    val minTerrainElevationM: Double,
+    val maxTerrainElevationM: Double,
+    val maxEnvelopeElevationM: Double,
+    val updatedAtMs: Long
+) {
+    val minFresnel60ClearancePct: Double
+        get() = (minFresnelClearanceRatio / 0.60) * 100.0
+}
 
 object RelayBridgeEngine {
     private const val EARTH_RADIUS_KM = 6371.0088
@@ -1298,5 +1414,553 @@ object RelayBridgeEngine {
 
     private fun mercYToLat(mercY: Double): Double {
         return Math.toDegrees(2.0 * atan2(exp(mercY), 1.0) - PI / 2.0)
+    }
+
+    data class ModemPresetSpec(
+        val name: String,
+        val sensitivityDbm: Double
+    )
+
+    val MODEM_PRESETS: List<ModemPresetSpec> = listOf(
+        ModemPresetSpec("SHORT_TURBO", -118.0),
+        ModemPresetSpec("SHORT_FAST", -121.0),
+        ModemPresetSpec("SHORT_SLOW", -124.0),
+        ModemPresetSpec("MEDIUM_FAST", -126.0),
+        ModemPresetSpec("MEDIUM_SLOW", -128.0),
+        ModemPresetSpec("LONG_FAST", -130.0),
+        ModemPresetSpec("LONG_MODERATE", -134.0),
+        ModemPresetSpec("LONG_SLOW", -136.0),
+        ModemPresetSpec("VERY_LONG_SLOW", -139.0)
+    )
+
+    fun sensitivityForPreset(presetName: String?): Double? {
+        val clean = presetName?.trim()?.uppercase(java.util.Locale.US) ?: return null
+        return MODEM_PRESETS.firstOrNull { it.name == clean }?.sensitivityDbm
+    }
+
+    fun inferModemPresetName(sensitivityDbm: Double): String {
+        return MODEM_PRESETS.minByOrNull { kotlin.math.abs(it.sensitivityDbm - sensitivityDbm) }?.name
+            ?: "LONG_FAST"
+    }
+
+    fun classifyLinkStatus(marginDb: Double, status: ViewshedPointStatus? = null): LinkStatus {
+        return when {
+            status == ViewshedPointStatus.OBSTRUCTED && marginDb < 0.0 -> LinkStatus.FAIL
+            marginDb >= 6.0 && status != ViewshedPointStatus.OBSTRUCTED -> LinkStatus.PASS
+            marginDb >= 0.0 -> LinkStatus.MARGINAL
+            else -> LinkStatus.FAIL
+        }
+    }
+
+    fun generateFixOptions(
+        result: BridgeResult,
+        currentModemPreset: String? = null
+    ): List<BridgeFixOption> {
+        val params = result.params
+        val txLocked = params.txConfigLocked
+        val rxLocked = params.rxConfigLocked
+        val direct = result.directBaseline
+        val directMargin = direct.bottleneckLinkMarginDb
+        val worstSens = max(params.txSensitivityDbm, params.rxSensitivityDbm)
+        val activePresetName = currentModemPreset?.trim()?.takeIf { it.isNotEmpty() }
+            ?: inferModemPresetName(worstSens)
+
+        val options = mutableListOf<BridgeFixOption>()
+
+        // 1. Deploy Relay Candidates (always valid regardless of TX/RX locks)
+        result.topCandidates.take(3).forEachIndexed { idx, cand ->
+            val candStatus = when {
+                cand.tier == BridgeRankTier.MUTUAL_CLEAR_LOS && cand.worstLinkMarginDb >= 6.0 -> LinkStatus.PASS
+                cand.tier != BridgeRankTier.OBSTRUCTED_FALLBACK && cand.worstLinkMarginDb >= 0.0 -> LinkStatus.MARGINAL
+                cand.worstLinkMarginDb >= 6.0 -> LinkStatus.PASS
+                cand.worstLinkMarginDb >= 0.0 -> LinkStatus.MARGINAL
+                else -> LinkStatus.FAIL
+            }
+            val gainDb = (cand.worstLinkMarginDb - directMargin).coerceAtLeast(0.0)
+            val totalPathKm = cand.txHop.distanceKm + cand.rxHop.distanceKm
+            options.add(
+                BridgeFixOption(
+                    id = "relay_${cand.rank}",
+                    rank = 0,
+                    title = "Deploy Relay #${cand.rank}",
+                    deltaDescription = String.format(
+                        java.util.Locale.US,
+                        "Relay #${cand.rank} (%.0fm ASL • %.1f km): %+.1f dB margin",
+                        cand.groundElevationMeters,
+                        totalPathKm,
+                        cand.worstLinkMarginDb
+                    ),
+                    marginGainDb = gainDb,
+                    projectedCombinedMarginDb = cand.worstLinkMarginDb,
+                    projectedStatus = candStatus,
+                    action = FixAction.DeployRelayCandidate(candidateIndex = idx, candidate = cand)
+                )
+            )
+        }
+
+        // 2. TX Mast & RF fixes (strictly omitted when TX is locked)
+        if (!txLocked) {
+            val oldTxH = params.txAntennaHeightMeters
+            if (oldTxH < 52.0) {
+                val newTxH = (oldTxH + 12.0).coerceIn(12.0, 60.0)
+                if (newTxH > oldTxH + 1.5) {
+                    val gainDb = estimateMastGainDb(
+                        deltaMeters = newTxH - oldTxH,
+                        isTxSide = true,
+                        directHop = direct,
+                        totalDistKm = result.directDistanceKm.coerceAtLeast(0.1)
+                    )
+                    val projected = directMargin + gainDb
+                    val nextStatus = if (projected >= 6.0 && direct.worstClearanceMeters + (newTxH - oldTxH) * 0.5 >= 0.0) {
+                        LinkStatus.PASS
+                    } else {
+                        classifyLinkStatus(projected, direct.status)
+                    }
+                    options.add(
+                        BridgeFixOption(
+                            id = "tx_mast",
+                            rank = 0,
+                            title = "Raise TX Mast AGL",
+                            deltaDescription = String.format(
+                                java.util.Locale.US,
+                                "TX Mast: %.0fm \u2192 %.0fm (+%.1f dB)",
+                                oldTxH,
+                                newTxH,
+                                gainDb
+                            ),
+                            marginGainDb = gainDb,
+                            projectedCombinedMarginDb = projected,
+                            projectedStatus = nextStatus,
+                            action = FixAction.UpdateTxMastAgl(newTxH)
+                        )
+                    )
+                }
+            }
+
+            val oldTxPower = params.txPowerDbm
+            val oldTxGain = params.txAntennaGainDbi
+            val targetTxPower = if (oldTxPower < params.rxPowerDbm && oldTxPower < 30.0) {
+                min(30.0, params.rxPowerDbm)
+            } else {
+                oldTxPower
+            }
+            val targetTxGain = if (oldTxGain < 6.0) 6.0 else (oldTxGain + 3.0).coerceAtMost(10.0)
+            val txRfGainDb = (targetTxGain - oldTxGain).coerceAtLeast(0.0) +
+                (targetTxPower - oldTxPower).coerceAtLeast(0.0)
+            if (txRfGainDb >= 1.5) {
+                val projected = directMargin + txRfGainDb
+                options.add(
+                    BridgeFixOption(
+                        id = "tx_rf",
+                        rank = 0,
+                        title = "Upgrade TX Antenna & Radio",
+                        deltaDescription = String.format(
+                            java.util.Locale.US,
+                            "TX RF: %.0fdBm/%.1fdBi \u2192 %.0fdBm/%.1fdBi (+%.1f dB)",
+                            oldTxPower,
+                            oldTxGain,
+                            targetTxPower,
+                            targetTxGain,
+                            txRfGainDb
+                        ),
+                        marginGainDb = txRfGainDb,
+                        projectedCombinedMarginDb = projected,
+                        projectedStatus = classifyLinkStatus(projected, direct.status),
+                        action = FixAction.UpdateTxRf(
+                            txPowerDbm = targetTxPower.takeIf { it > oldTxPower + 0.1 },
+                            antennaGainDbi = targetTxGain.takeIf { it > oldTxGain + 0.1 }
+                        )
+                    )
+                )
+            }
+        }
+
+        // 3. RX Mast & RF fixes (strictly omitted when RX is locked)
+        if (!rxLocked) {
+            val oldRxH = params.rxAntennaHeightMeters
+            if (oldRxH < 52.0) {
+                val newRxH = (oldRxH + 12.0).coerceIn(12.0, 60.0)
+                if (newRxH > oldRxH + 1.5) {
+                    val gainDb = estimateMastGainDb(
+                        deltaMeters = newRxH - oldRxH,
+                        isTxSide = false,
+                        directHop = direct,
+                        totalDistKm = result.directDistanceKm.coerceAtLeast(0.1)
+                    )
+                    val projected = directMargin + gainDb
+                    val nextStatus = if (projected >= 6.0 && direct.worstClearanceMeters + (newRxH - oldRxH) * 0.5 >= 0.0) {
+                        LinkStatus.PASS
+                    } else {
+                        classifyLinkStatus(projected, direct.status)
+                    }
+                    options.add(
+                        BridgeFixOption(
+                            id = "rx_mast",
+                            rank = 0,
+                            title = "Raise RX Mast AGL",
+                            deltaDescription = String.format(
+                                java.util.Locale.US,
+                                "RX Mast: %.0fm \u2192 %.0fm (+%.1f dB)",
+                                oldRxH,
+                                newRxH,
+                                gainDb
+                            ),
+                            marginGainDb = gainDb,
+                            projectedCombinedMarginDb = projected,
+                            projectedStatus = nextStatus,
+                            action = FixAction.UpdateRxMastAgl(newRxH)
+                        )
+                    )
+                }
+            }
+
+            val oldRxPower = params.rxPowerDbm
+            val oldRxGain = params.rxAntennaGainDbi
+            val targetRxPower = if (oldRxPower < params.txPowerDbm && oldRxPower < 30.0) {
+                min(30.0, params.txPowerDbm)
+            } else {
+                oldRxPower
+            }
+            val targetRxGain = if (oldRxGain < 6.0) 6.0 else (oldRxGain + 3.0).coerceAtMost(10.0)
+            val rxRfGainDb = (targetRxGain - oldRxGain).coerceAtLeast(0.0) +
+                (targetRxPower - oldRxPower).coerceAtLeast(0.0)
+            if (rxRfGainDb >= 1.5) {
+                val projected = directMargin + rxRfGainDb
+                options.add(
+                    BridgeFixOption(
+                        id = "rx_rf",
+                        rank = 0,
+                        title = "Upgrade RX Antenna & Radio",
+                        deltaDescription = String.format(
+                            java.util.Locale.US,
+                            "RX RF: %.0fdBm/%.1fdBi \u2192 %.0fdBm/%.1fdBi (+%.1f dB)",
+                            oldRxPower,
+                            oldRxGain,
+                            targetRxPower,
+                            targetRxGain,
+                            rxRfGainDb
+                        ),
+                        marginGainDb = rxRfGainDb,
+                        projectedCombinedMarginDb = projected,
+                        projectedStatus = classifyLinkStatus(projected, direct.status),
+                        action = FixAction.UpdateRxRf(
+                            txPowerDbm = targetRxPower.takeIf { it > oldRxPower + 0.1 },
+                            antennaGainDbi = targetRxGain.takeIf { it > oldRxGain + 0.1 }
+                        )
+                    )
+                )
+            }
+        }
+
+        // 4. Slower / Higher-Sensitivity LoRa Modem Presets (always available regardless of locks)
+        val slowerPresets = MODEM_PRESETS
+            .filter { it.sensitivityDbm < worstSens - 0.5 }
+            .sortedByDescending { it.sensitivityDbm }
+        val chosenPresets = buildList {
+            slowerPresets.firstOrNull()?.let { add(it) }
+            slowerPresets.lastOrNull()?.takeIf { it.name != slowerPresets.firstOrNull()?.name }?.let { add(it) }
+        }
+        chosenPresets.forEach { preset ->
+            val gainDb = (worstSens - preset.sensitivityDbm).coerceAtLeast(0.0)
+            val projected = directMargin + gainDb
+            options.add(
+                BridgeFixOption(
+                    id = "preset_${preset.name.lowercase(java.util.Locale.US)}",
+                    rank = 0,
+                    title = "Switch to ${preset.name}",
+                    deltaDescription = String.format(
+                        java.util.Locale.US,
+                        "Preset: %s \u2192 %s (+%.1f dB)",
+                        activePresetName,
+                        preset.name,
+                        gainDb
+                    ),
+                    marginGainDb = gainDb,
+                    projectedCombinedMarginDb = projected,
+                    projectedStatus = classifyLinkStatus(projected, direct.status),
+                    action = FixAction.ChangeModemPreset(
+                        presetName = preset.name,
+                        sensitivityDbm = preset.sensitivityDbm
+                    )
+                )
+            )
+        }
+
+        // Sort so viable fixes and highest projected margin appear first, then assign rank 1..N
+        val sorted = options.sortedWith(
+            compareByDescending<BridgeFixOption> { it.projectedStatus == LinkStatus.PASS }
+                .thenByDescending { it.projectedStatus == LinkStatus.MARGINAL }
+                .thenByDescending { it.projectedCombinedMarginDb }
+                .thenByDescending { it.marginGainDb }
+        )
+
+        return sorted.mapIndexed { idx, opt -> opt.copy(rank = idx + 1) }
+    }
+
+    fun computeCombinedProjection(
+        result: BridgeResult,
+        selectedFixes: List<BridgeFixOption>
+    ): CombinedFixProjection {
+        val baseMargin = result.directBaseline.bottleneckLinkMarginDb
+        if (selectedFixes.isEmpty()) {
+            return CombinedFixProjection(
+                totalGainDb = 0.0,
+                projectedCombinedMarginDb = baseMargin,
+                projectedStatus = classifyLinkStatus(baseMargin, result.directBaseline.status)
+            )
+        }
+        if (selectedFixes.size == 1) {
+            val single = selectedFixes.first()
+            return CombinedFixProjection(
+                totalGainDb = single.projectedCombinedMarginDb - baseMargin,
+                projectedCombinedMarginDb = single.projectedCombinedMarginDb,
+                projectedStatus = single.projectedStatus
+            )
+        }
+
+        val relayFix = selectedFixes.firstOrNull { it.action is FixAction.DeployRelayCandidate }
+        if (relayFix != null) {
+            val cand = (relayFix.action as FixAction.DeployRelayCandidate).candidate
+            var combinedMargin = cand.worstLinkMarginDb
+            val txBottleneck = cand.txHop.bottleneckLinkMarginDb <= cand.rxHop.bottleneckLinkMarginDb
+            selectedFixes.forEach { fix ->
+                when (fix.action) {
+                    is FixAction.DeployRelayCandidate -> Unit
+                    is FixAction.ChangeModemPreset -> combinedMargin += fix.marginGainDb
+                    is FixAction.UpdateTxMastAgl, is FixAction.UpdateTxRf -> {
+                        combinedMargin += if (txBottleneck) fix.marginGainDb else fix.marginGainDb * 0.5
+                    }
+                    is FixAction.UpdateRxMastAgl, is FixAction.UpdateRxRf -> {
+                        combinedMargin += if (!txBottleneck) fix.marginGainDb else fix.marginGainDb * 0.5
+                    }
+                }
+            }
+            val projectedStatus = when {
+                cand.tier == BridgeRankTier.MUTUAL_CLEAR_LOS && combinedMargin >= 6.0 -> LinkStatus.PASS
+                cand.tier != BridgeRankTier.OBSTRUCTED_FALLBACK && combinedMargin >= 0.0 -> LinkStatus.MARGINAL
+                combinedMargin >= 6.0 -> LinkStatus.PASS
+                combinedMargin >= 0.0 -> LinkStatus.MARGINAL
+                else -> LinkStatus.FAIL
+            }
+            return CombinedFixProjection(
+                totalGainDb = combinedMargin - baseMargin,
+                projectedCombinedMarginDb = combinedMargin,
+                projectedStatus = projectedStatus
+            )
+        }
+
+        val totalGain = selectedFixes.sumOf { it.marginGainDb }
+        val projectedMargin = baseMargin + totalGain
+        val hasMastRaise = selectedFixes.any {
+            it.action is FixAction.UpdateTxMastAgl || it.action is FixAction.UpdateRxMastAgl
+        }
+        val status = if (projectedMargin >= 6.0 && (hasMastRaise || result.directBaseline.status != ViewshedPointStatus.OBSTRUCTED)) {
+            LinkStatus.PASS
+        } else {
+            classifyLinkStatus(projectedMargin, result.directBaseline.status)
+        }
+        return CombinedFixProjection(
+            totalGainDb = totalGain,
+            projectedCombinedMarginDb = projectedMargin,
+            projectedStatus = status
+        )
+    }
+
+    private fun estimateMastGainDb(
+        deltaMeters: Double,
+        isTxSide: Boolean,
+        directHop: BridgeHopEvaluation,
+        totalDistKm: Double
+    ): Double {
+        val obs = directHop.worstObstruction
+        if (obs == null || obs.fresnelRatio >= 0.60) {
+            return (deltaMeters * 0.30).coerceIn(2.0, 6.5)
+        }
+        val frac = (obs.distanceFromOriginKm / totalDistKm).coerceIn(0.05, 0.95)
+        val weight = if (isTxSide) (1.0 - frac) else frac
+        val rayLiftM = deltaMeters * weight
+        val deficitM = (-obs.clearanceMeters + 4.0).coerceAtLeast(3.0)
+        val diffractionGain = (rayLiftM / deficitM).coerceIn(0.15, 1.0) * 10.0
+        return (2.0 + diffractionGain).coerceIn(2.5, 12.0)
+    }
+
+    const val LIVE_RIBBON_SAMPLE_COUNT = 48
+
+    /**
+     * Computes a 48-point great-circle Fresnel clearance & k=4/3 earth-curved terrain profile
+     * for the real-time Follow-Me mini-ribbon. Pure CPU math suitable for Dispatchers.Default.
+     */
+    fun computeLiveFresnelRibbon(
+        txLat: Double,
+        txLon: Double,
+        txAntennaHeightMeters: Double,
+        rxLat: Double,
+        rxLon: Double,
+        rxAntennaHeightMeters: Double,
+        freqMhz: Double = LosAnalyzer.DEFAULT_LORA_US_FREQ_MHZ,
+        eirpDbm: Double = DEFAULT_TX_POWER_DBM + 2.0 * DEFAULT_ANTENNA_GAIN_DBI,
+        sensitivityDbm: Double = DEFAULT_SENSITIVITY_DBM,
+        reverseEirpDbm: Double = eirpDbm,
+        reverseSensitivityDbm: Double = sensitivityDbm,
+        fadeMarginDb: Double = 0.0,
+        txFallbackElevM: Double = 0.0,
+        rxFallbackElevM: Double = txFallbackElevM,
+        activeFollowLabel: String = "TX LIVE",
+        isPreviewMode: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+        elevationSampler: (Double, Double) -> Double?
+    ): LiveFresnelRibbonData {
+        val sampleCount = LIVE_RIBBON_SAMPLE_COUNT
+        val totalKm = MeshGeoUtils.haversineKm(txLat, txLon, rxLat, rxLon).coerceAtLeast(0.01)
+        val safeFreqMhz = freqMhz.takeIf { it.isFinite() && it > 0.0 } ?: LosAnalyzer.DEFAULT_LORA_US_FREQ_MHZ
+        val freqGhz = safeFreqMhz / 1000.0
+
+        val elevA = elevationSampler(txLat, txLon) ?: txFallbackElevM
+        val elevB = elevationSampler(rxLat, rxLon) ?: rxFallbackElevM
+        val safeTxMast = txAntennaHeightMeters.coerceAtLeast(0.5)
+        val safeRxMast = rxAntennaHeightMeters.coerceAtLeast(0.5)
+        val antA = elevA + safeTxMast
+        val antB = elevB + safeRxMast
+
+        val phi1 = Math.toRadians(txLat)
+        val lambda1 = Math.toRadians(txLon)
+        val phi2 = Math.toRadians(rxLat)
+        val lambda2 = Math.toRadians(rxLon)
+        val dPhi = phi2 - phi1
+        val dLambda = lambda2 - lambda1
+        val havA = sin(dPhi / 2.0) * sin(dPhi / 2.0) +
+            cos(phi1) * cos(phi2) * sin(dLambda / 2.0) * sin(dLambda / 2.0)
+        val delta = 2.0 * atan2(sqrt(havA), sqrt(max(0.0, 1.0 - havA)))
+        val sinDelta = sin(delta)
+
+        val samples = ArrayList<LiveFresnelSamplePoint>(sampleCount)
+        var bottleneckIndex = 0
+        var minFresnelRatio = Double.POSITIVE_INFINITY
+        var worstClearanceM = Double.POSITIVE_INFINITY
+        var peakObstacleElevM = Double.NEGATIVE_INFINITY
+        var minTerrainElevM = Double.POSITIVE_INFINITY
+        var maxTerrainElevM = Double.NEGATIVE_INFINITY
+        var maxEnvelopeElevM = Double.NEGATIVE_INFINITY
+
+        for (i in 0 until sampleCount) {
+            val f = i.toDouble() / (sampleCount - 1)
+            val sLat: Double
+            val sLon: Double
+            if (delta < 1e-7 || sinDelta == 0.0) {
+                sLat = txLat + (rxLat - txLat) * f
+                sLon = txLon + (rxLon - txLon) * f
+            } else {
+                val wA = sin((1.0 - f) * delta) / sinDelta
+                val wB = sin(f * delta) / sinDelta
+                val x = wA * cos(phi1) * cos(lambda1) + wB * cos(phi2) * cos(lambda2)
+                val y = wA * cos(phi1) * sin(lambda1) + wB * cos(phi2) * sin(lambda2)
+                val z = wA * sin(phi1) + wB * sin(phi2)
+                sLat = Math.toDegrees(atan2(z, sqrt(x * x + y * y)))
+                sLon = Math.toDegrees(atan2(y, x))
+            }
+
+            val interpFallback = elevA + (elevB - elevA) * f
+            val groundElev = when (i) {
+                0 -> elevA
+                sampleCount - 1 -> elevB
+                else -> elevationSampler(sLat, sLon) ?: interpFallback
+            }
+            val d1Km = f * totalKm
+            val d2Km = (1.0 - f) * totalKm
+            val bulgeM = ((d1Km * d2Km) / (2.0 * EFFECTIVE_EARTH_RADIUS_KM)) * 1000.0
+            val effTerrainM = groundElev + bulgeM
+            val rayElevM = antA + (antB - antA) * f
+            val f1RadiusM = if (d1Km > 0.0 && d2Km > 0.0) {
+                17.32 * sqrt((d1Km * d2Km) / (freqGhz * totalKm))
+            } else {
+                0.0
+            }
+            val fresnel60RadiusM = 0.60 * f1RadiusM
+            val clearanceM = rayElevM - effTerrainM
+            val ratio = if (f1RadiusM > 0.001) clearanceM / f1RadiusM else 1.0
+
+            val pt = LiveFresnelSamplePoint(
+                index = i,
+                distanceKm = d1Km,
+                groundElevationM = groundElev,
+                earthBulgeM = bulgeM,
+                effectiveTerrainM = effTerrainM,
+                losRayElevationM = rayElevM,
+                fresnelRadiusM = f1RadiusM,
+                fresnel60LowerM = rayElevM - fresnel60RadiusM,
+                fresnel60UpperM = rayElevM + fresnel60RadiusM,
+                clearanceM = clearanceM,
+                fresnelRatio = ratio
+            )
+            samples.add(pt)
+
+            if (effTerrainM < minTerrainElevM) minTerrainElevM = effTerrainM
+            if (effTerrainM > maxTerrainElevM) maxTerrainElevM = effTerrainM
+            val upperEnv = max(effTerrainM, rayElevM + fresnel60RadiusM)
+            if (upperEnv > maxEnvelopeElevM) maxEnvelopeElevM = upperEnv
+
+            if (i in 1 until (sampleCount - 1)) {
+                if (ratio < minFresnelRatio || (ratio == minFresnelRatio && clearanceM < worstClearanceM)) {
+                    minFresnelRatio = ratio
+                    worstClearanceM = clearanceM
+                    bottleneckIndex = i
+                }
+                if (groundElev > peakObstacleElevM) {
+                    peakObstacleElevM = groundElev
+                }
+            }
+        }
+
+        if (minFresnelRatio.isInfinite()) {
+            minFresnelRatio = 1.0
+            worstClearanceM = min(safeTxMast, safeRxMast)
+            bottleneckIndex = sampleCount / 2
+        }
+        val bottleneckSample = samples[bottleneckIndex]
+        if (peakObstacleElevM.isInfinite()) {
+            peakObstacleElevM = bottleneckSample.groundElevationM
+        }
+
+        val tier = when {
+            worstClearanceM < 0.0 -> LiveFresnelLinkTier.BLOCKED
+            minFresnelRatio < 0.60 -> LiveFresnelLinkTier.GRAZING
+            else -> LiveFresnelLinkTier.CLEAR
+        }
+
+        val fspl = 20.0 * log10(totalKm) + 20.0 * log10(safeFreqMhz) + 32.44
+        val diffractionLossDb = if (tier != LiveFresnelLinkTier.CLEAR) {
+            ViewshedEngine.knifeEdgeDiffractionLossDb(minFresnelRatio)
+        } else {
+            0.0
+        }
+        val safeFadeDb = fadeMarginDb.coerceAtLeast(0.0)
+        val fwdMargin = eirpDbm - fspl - diffractionLossDb - safeFadeDb - sensitivityDbm
+        val revMargin = reverseEirpDbm - fspl - diffractionLossDb - safeFadeDb - reverseSensitivityDbm
+        val worstMargin = min(fwdMargin, revMargin)
+
+        return LiveFresnelRibbonData(
+            samples = samples,
+            totalDistanceKm = totalKm,
+            frequencyMhz = safeFreqMhz,
+            txGroundElevationM = elevA,
+            rxGroundElevationM = elevB,
+            txAntennaHeightM = safeTxMast,
+            rxAntennaHeightM = safeRxMast,
+            bottleneckIndex = bottleneckIndex,
+            minFresnelClearanceRatio = minFresnelRatio,
+            obstructionDepthM = max(0.0, -worstClearanceM),
+            worstClearanceM = worstClearanceM,
+            bottleneckDistanceKm = bottleneckSample.distanceKm,
+            peakObstacleElevationM = peakObstacleElevM,
+            diffractionLossDb = diffractionLossDb,
+            linkMarginDb = worstMargin,
+            tier = tier,
+            activeFollowLabel = activeFollowLabel,
+            isPreviewMode = isPreviewMode,
+            minTerrainElevationM = minTerrainElevM,
+            maxTerrainElevationM = maxTerrainElevM,
+            maxEnvelopeElevationM = max(maxTerrainElevM, maxEnvelopeElevM),
+            updatedAtMs = nowMs
+        )
     }
 }

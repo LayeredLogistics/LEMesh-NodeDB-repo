@@ -8,13 +8,17 @@ import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
@@ -36,12 +40,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString.Companion.toByteString
+import org.meshtastic.proto.AdminMessage
+import org.meshtastic.proto.Channel as ProtoChannel
+import org.meshtastic.proto.ChannelSettings
+import org.meshtastic.proto.Config as ProtoConfig
+import org.meshtastic.proto.ModuleConfig
+import java.util.Base64
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 enum class BleConnectionStatus(val label: String) {
@@ -52,6 +65,19 @@ enum class BleConnectionStatus(val label: String) {
     CONNECTED("Connected"),
     RECONNECTING("Reconnecting")
 }
+
+enum class BleReconnectPhase(val label: String) {
+    NONE("Idle"),
+    FAST_RECOVERY("Fast Recovery"),
+    ACTIVE_SCAN("Active Scan + Connect"),
+    FIELD_PATROL("Sustained Field Patrol")
+}
+
+data class BleReconnectStep(
+    val phase: BleReconnectPhase,
+    val delayMs: Long,
+    val requiresTargetedScanPulse: Boolean
+)
 
 data class DiscoveredMeshtasticDevice(
     val address: String,
@@ -88,20 +114,47 @@ data class BleSyncUiState(
     val lastPacketEpochSeconds: Long? = null,
     val isAutoConnecting: Boolean = false,
     val autoConnectTimedOut: Boolean = false,
+    val shouldAutoReconnect: Boolean = false,
+    val reconnectPhase: BleReconnectPhase = BleReconnectPhase.NONE,
+    val disconnectDetectedAtMs: Long? = null,
+    val isBluetoothEnabled: Boolean = true,
     val reconnectAttempt: Int = 0,
-    val lastError: String? = null
+    val retryCountdownSeconds: Int? = null,
+    val negotiatedMtu: Int? = null,
+    val isPairing: Boolean = false,
+    val lastGattStatus: Int? = null,
+    val lastError: String? = null,
+    val localBatteryPercent: Int? = null,
+    val localVoltage: Float? = null,
+    val localTempCelsius: Float? = null,
+    val localPressureHpa: Float? = null,
+    val localHumidityPercent: Float? = null,
+    val currentNoiseFloorDbm: Int? = null,
+    val isNoiseFloorEstimated: Boolean = false,
+    val localChannelUtilPercent: Float? = null,
+    val localAirUtilTxPercent: Float? = null,
+    val lastLocalChUtilTimestampMs: Long? = null,
+    val firmwareVersion: String? = null,
+    val connectedRssiDbm: Int? = null
 ) {
     val isActiveOrConnected: Boolean
         get() = status == BleConnectionStatus.CONNECTED ||
             status == BleConnectionStatus.SYNCING ||
             status == BleConnectionStatus.CONNECTING ||
             status == BleConnectionStatus.RECONNECTING
+
+    val lastConnectedDeviceAddress: String?
+        get() = savedRadio?.address ?: connectedAddress
+
+    val lastConnectedDeviceName: String?
+        get() = savedRadio?.name ?: connectedDeviceName
 }
 
 /**
  * Direct Bluetooth Low Energy (BLE) Meshtastic PhoneAPI client.
- * Handles BLE scanning, GATT handshake (MTU 512, FromNum notifications, want_config_id),
- * sequential FromRadio draining, exponential backoff reconnects, and session radio persistence.
+ * Handles BLE scanning, serialized GATT handshake (discoverServices -> MTU -> OS bond ->
+ * FromNum CCCD -> want_config_id), sequential FromRadio draining, indefinite 3-phase
+ * auto-reconnect with Bluetooth adapter recovery, and session radio persistence.
  */
 class MeshtasticBleRepository(
     context: Context? = null,
@@ -111,27 +164,171 @@ class MeshtasticBleRepository(
     private val prefs = appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _uiState = MutableStateFlow(
-        BleSyncUiState(savedRadio = loadSavedRadio())
+        BleSyncUiState(
+            savedRadio = loadSavedRadio(),
+            shouldAutoReconnect = loadPersistedShouldAutoReconnect(),
+            isBluetoothEnabled = runCatching {
+                (appContext?.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)
+                    ?.adapter?.isEnabled
+            }.getOrNull() ?: true
+        )
     )
     val uiState: StateFlow<BleSyncUiState> = _uiState.asStateFlow()
+
+    private val _retryCountdownSeconds = MutableStateFlow<Int?>(null)
+    val retryCountdownSeconds: StateFlow<Int?> = _retryCountdownSeconds.asStateFlow()
+
+    private val _packetFirehose = MutableStateFlow<List<LivePacketEvent>>(emptyList())
+    val packetFirehose: StateFlow<List<LivePacketEvent>> = _packetFirehose.asStateFlow()
+
+    private val _firmwareLogs = MutableStateFlow<List<FirmwareLogLine>>(emptyList())
+    val firmwareLogs: StateFlow<List<FirmwareLogLine>> = _firmwareLogs.asStateFlow()
+
+    private val _lastPacketTimestampMs = MutableStateFlow<Long?>(null)
+    val lastPacketTimestampMs: StateFlow<Long?> = _lastPacketTimestampMs.asStateFlow()
+
+    private val _liveNodeLastHeardMs = MutableStateFlow<Map<Int, Long>>(emptyMap())
+    val liveNodeLastHeardMs: StateFlow<Map<Int, Long>> = _liveNodeLastHeardMs.asStateFlow()
+
+    private val _currentNoiseFloorDbm = MutableStateFlow<Int?>(null)
+    val currentNoiseFloorDbm: StateFlow<Int?> = _currentNoiseFloorDbm.asStateFlow()
+
+    private val _isNoiseFloorEstimated = MutableStateFlow(false)
+    val isNoiseFloorEstimated: StateFlow<Boolean> = _isNoiseFloorEstimated.asStateFlow()
+
+    private val _localChannelUtilPercent = MutableStateFlow<Float?>(null)
+    val localChannelUtilPercent: StateFlow<Float?> = _localChannelUtilPercent.asStateFlow()
+
+    private val _localAirUtilTxPercent = MutableStateFlow<Float?>(null)
+    val localAirUtilTxPercent: StateFlow<Float?> = _localAirUtilTxPercent.asStateFlow()
 
     private val _incomingUpdates = MutableSharedFlow<List<LiveTelemetryUpdate>>(extraBufferCapacity = 64)
     val incomingUpdates: SharedFlow<List<LiveTelemetryUpdate>> = _incomingUpdates.asSharedFlow()
 
-    private val gattOpMutex = Mutex()
+    private val _traceroutes = MutableStateFlow<List<DecodedTraceroute>>(emptyList())
+    val traceroutes: StateFlow<List<DecodedTraceroute>> = _traceroutes.asStateFlow()
+
+    private val _activeTraceroute = MutableStateFlow<DecodedTraceroute?>(null)
+    val activeTraceroute: StateFlow<DecodedTraceroute?> = _activeTraceroute.asStateFlow()
+
+    private val _pendingTracerouteTargetNum = MutableStateFlow<Int?>(null)
+    val pendingTracerouteTargetNum: StateFlow<Int?> = _pendingTracerouteTargetNum.asStateFlow()
+
+    private val _channels = MutableStateFlow<List<MeshChannelConfig>>(listOf(MeshChannelConfig.DEFAULT_PRIMARY))
+    val channels: StateFlow<List<MeshChannelConfig>> = _channels.asStateFlow()
+
+    private val _incomingTextMessages = MutableSharedFlow<IncomingTextMessageEvent>(extraBufferCapacity = 64)
+    val incomingTextMessages: SharedFlow<IncomingTextMessageEvent> = _incomingTextMessages.asSharedFlow()
+
+    private val _routingReceipts = MutableSharedFlow<RoutingReceiptEvent>(extraBufferCapacity = 64)
+    val routingReceipts: SharedFlow<RoutingReceiptEvent> = _routingReceipts.asSharedFlow()
+
+    private val _outgoingSendFailures = MutableSharedFlow<Long>(extraBufferCapacity = 32)
+    val outgoingSendFailures: SharedFlow<Long> = _outgoingSendFailures.asSharedFlow()
+
+    private val _decodedTracerouteEvents = MutableSharedFlow<DecodedTraceroute>(extraBufferCapacity = 32)
+    val decodedTracerouteEvents: SharedFlow<DecodedTraceroute> = _decodedTracerouteEvents.asSharedFlow()
+
+    private val _timedOutTracerouteEvents = MutableSharedFlow<TracerouteTimeoutEvent>(extraBufferCapacity = 16)
+    val timedOutTracerouteEvents: SharedFlow<TracerouteTimeoutEvent> = _timedOutTracerouteEvents.asSharedFlow()
+
+    private val _telemetryPollState = MutableStateFlow(TelemetryPollUiState())
+    val telemetryPollState: StateFlow<TelemetryPollUiState> = _telemetryPollState.asStateFlow()
+
+    private val _rangeTestState = MutableStateFlow(RangeTestState())
+    val rangeTestState: StateFlow<RangeTestState> = _rangeTestState.asStateFlow()
+
+    private val _localProfileSnapshot = MutableStateFlow(RadioProfileSnapshot())
+    val localProfileSnapshot: StateFlow<RadioProfileSnapshot> = _localProfileSnapshot.asStateFlow()
+
+    private val _remoteAdminState = MutableStateFlow(RemoteAdminUiState())
+    val remoteAdminState: StateFlow<RemoteAdminUiState> = _remoteAdminState.asStateFlow()
+
+    private val channelSlotsLock = Any()
+    private val channelSlots = HashMap<Int, Pair<MeshChannelConfig, Boolean>>()
+    private val capturedChannelSlots = HashMap<Int, RadioChannelProfileItem>()
+    @Volatile
+    private var activeModemPresetLabel: String = "LongFast"
+    @Volatile
+    private var activeDefaultHopLimit: Int = 3
+
     private val hasAttemptedLaunchAutoConnect = AtomicBoolean(false)
+    private val connectionAttemptSeq = AtomicLong(0L)
+    private val packetSequence = AtomicLong(0L)
+    private val logSequence = AtomicLong(0L)
+    private val knownNodeNames = ConcurrentHashMap<Long, String>()
+    private val noiseFloorLock = Any()
+    @Volatile
+    private var hardwareNoiseFloorDbm: Int? = null
+    private val recentImpliedNoiseFloors = ArrayDeque<Int>(NOISE_FLOOR_WINDOW_SIZE)
 
     @Volatile
     private var activeGatt: BluetoothGatt? = null
 
     @Volatile
+    private var activeGattQueue: GattOperationQueue? = null
+
+    @Volatile
+    private var activeToRadioChar: BluetoothGattCharacteristic? = null
+
+    @Volatile
     private var shouldStayConnected: Boolean = false
+
+    @Volatile
+    private var shouldAutoReconnectFlag: Boolean = loadPersistedShouldAutoReconnect()
+
+    @Volatile
+    private var phaseEpisodeStartMs: Long? = null
+
+    @Volatile
+    private var phaseEpisodeAttemptIndex: Int = 0
+
+    @Volatile
+    private var reconnectWaitSignal: CompletableDeferred<Boolean>? = null
+
+    @Volatile
+    private var btTurnedOnSignal: CompletableDeferred<Unit>? = null
 
     @Volatile
     private var activeScanCallback: ScanCallback? = null
 
     private var scanTimeoutJob: Job? = null
     private var connectionJob: Job? = null
+    private var retryCountdownJob: Job? = null
+    private var mtuFallbackJob: Job? = null
+    private var pendingTracerouteTimeoutJob: Job? = null
+    @Volatile
+    private var pendingTracerouteStartedMs: Long = 0L
+    @Volatile
+    private var pendingTraceroutePacketId: Int = 0
+    private var telemetryPollTimeoutJob: Job? = null
+    private var rangeTestJob: Job? = null
+    private var bluetoothStateReceiver: BroadcastReceiver? = null
+
+    @Volatile
+    internal var testToRadioSender: (suspend (ByteArray) -> Boolean)? = null
+
+    @Volatile
+    internal var radioLoraConfigHandler: ((org.meshtastic.proto.Config.LoRaConfig) -> Unit)? = null
+
+    @Volatile
+    internal var radioPrimaryChannelHandler: ((String?) -> Unit)? = null
+
+    @Volatile
+    internal var clockMs: () -> Long = { System.currentTimeMillis() }
+
+    @Volatile
+    internal var delayProvider: suspend (Long) -> Unit = { ms -> delay(ms) }
+
+    @Volatile
+    internal var targetedScanPulseHandler: (suspend (String, Long) -> Boolean)? = null
+
+    @Volatile
+    internal var sessionRunnerOverride:
+        (suspend (Long, String, String, Long, Boolean, () -> Unit) -> GattSessionOutcome)? = null
+
+    @Volatile
+    private var lastSessionGattStatus: Int = BluetoothGatt.GATT_SUCCESS
 
     @Volatile
     private var connectDeferred: CompletableDeferred<Boolean>? = null
@@ -143,7 +340,12 @@ class MeshtasticBleRepository(
     private var mtuDeferred: CompletableDeferred<Int>? = null
 
     @Volatile
-    private var servicesDeferred: CompletableDeferred<Boolean>? = null
+    private var bondDeferred: CompletableDeferred<Boolean>? = null
+
+    @Volatile
+    private var initialDiscoverStarted = AtomicBoolean(false)
+
+    private var discoveryEventsChannel = Channel<ServiceDiscoveryOutcome>(Channel.UNLIMITED)
 
     @Volatile
     private var descriptorWriteDeferred: CompletableDeferred<Boolean>? = null
@@ -155,8 +357,84 @@ class MeshtasticBleRepository(
     private var characteristicReadDeferred: CompletableDeferred<ByteArray?>? = null
 
     private var fromNumChannel = Channel<Unit>(Channel.CONFLATED)
+    private var syncRequestChannel = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile
+    internal var foregroundServiceSyncHandler: ((Context, BleConnectionStatus) -> Unit)? = null
 
     private val discoveredMap = LinkedHashMap<String, DiscoveredMeshtasticDevice>()
+
+    init {
+        registerBluetoothAdapterStateReceiver()
+    }
+
+    private fun registerBluetoothAdapterStateReceiver() {
+        val ctx = appContext ?: return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+                val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                handleBluetoothAdapterStateChanged(state)
+            }
+        }
+        bluetoothStateReceiver = receiver
+        runCatching {
+            ContextCompat.registerReceiver(
+                ctx,
+                receiver,
+                IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+        }
+    }
+
+    fun close() {
+        val ctx = appContext
+        val receiver = bluetoothStateReceiver
+        bluetoothStateReceiver = null
+        if (ctx != null && receiver != null) {
+            runCatching { ctx.unregisterReceiver(receiver) }
+        }
+        disconnect()
+    }
+
+    internal fun handleBluetoothAdapterStateChangedForTest(state: Int) {
+        handleBluetoothAdapterStateChanged(state)
+    }
+
+    private fun handleBluetoothAdapterStateChanged(state: Int) {
+        when (state) {
+            BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> {
+                _uiState.update { it.copy(isBluetoothEnabled = false) }
+                if (shouldStayConnected && shouldAutoReconnectFlag) {
+                    closeActiveGatt()
+                    _uiState.update { stateObj ->
+                        stateObj.copy(
+                            status = BleConnectionStatus.RECONNECTING,
+                            reconnectPhase = BleReconnectPhase.FAST_RECOVERY,
+                            lastError = "Bluetooth is turned off. Waiting for Bluetooth to resume auto-reconnect…"
+                        )
+                    }
+                    notifyForegroundServiceStatus(BleConnectionStatus.RECONNECTING)
+                }
+            }
+            BluetoothAdapter.STATE_ON -> {
+                _uiState.update { it.copy(isBluetoothEnabled = true, lastError = null) }
+                btTurnedOnSignal?.complete(Unit)
+                if (shouldAutoReconnectFlag && _uiState.value.status != BleConnectionStatus.CONNECTED) {
+                    // Reset backoff timer cleanly to Phase 1 (1s) when Bluetooth turns back on
+                    phaseEpisodeStartMs = clockMs()
+                    phaseEpisodeAttemptIndex = 0
+                    val activeWait = reconnectWaitSignal
+                    if (activeWait != null && !activeWait.isCompleted) {
+                        activeWait.complete(true)
+                    } else if (connectionJob?.isActive != true && _uiState.value.savedRadio != null) {
+                        reconnectSavedRadio()
+                    }
+                }
+            }
+        }
+    }
 
     private fun bluetoothAdapter(): BluetoothAdapter? {
         val ctx = appContext ?: return null
@@ -287,14 +565,14 @@ class MeshtasticBleRepository(
     }
 
     /**
-     * Attempts a bounded auto-connect to the remembered radio on app startup when BLE
-     * permissions are already granted. Stops after the backoff window and falls back
-     * to the remembered radio quick-connect card if out of range.
+     * Attempts auto-connect to the remembered radio on app startup when BLE permissions
+     * are granted and [BleSyncUiState.shouldAutoReconnect] is active.
      */
     fun attemptLaunchAutoConnectIfPermitted() {
         if (!hasAttemptedLaunchAutoConnect.compareAndSet(false, true)) return
         val ctx = appContext ?: return
         val saved = _uiState.value.savedRadio ?: return
+        if (!_uiState.value.shouldAutoReconnect) return
         if (_uiState.value.isActiveOrConnected) return
         if (!hasBlePermissions(ctx)) return
         val adapter = bluetoothAdapter() ?: return
@@ -303,33 +581,153 @@ class MeshtasticBleRepository(
         connectInternal(
             address = saved.address,
             deviceName = saved.name,
-            isLaunchAutoConnect = true
+            isLaunchAutoConnect = true,
+            useAutoConnect = false
+        )
+    }
+
+    fun connect(
+        deviceAddress: String,
+        deviceName: String? = null,
+        useAutoConnect: Boolean = false
+    ) {
+        val resolvedName = deviceName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: synchronized(discoveredMap) { discoveredMap[deviceAddress]?.name }
+            ?: _uiState.value.savedRadio?.takeIf { it.address == deviceAddress }?.name
+            ?: "Meshtastic Radio"
+        connectInternal(
+            address = deviceAddress,
+            deviceName = resolvedName,
+            isLaunchAutoConnect = false,
+            useAutoConnect = useAutoConnect
         )
     }
 
     fun connectToDevice(device: DiscoveredMeshtasticDevice) {
-        connectInternal(
-            address = device.address,
+        connect(
+            deviceAddress = device.address,
             deviceName = device.name,
-            isLaunchAutoConnect = false
+            useAutoConnect = false
         )
     }
 
     fun reconnectSavedRadio() {
         val saved = _uiState.value.savedRadio ?: return
-        connectInternal(
-            address = saved.address,
+        connect(
+            deviceAddress = saved.address,
             deviceName = saved.name,
-            isLaunchAutoConnect = false
+            useAutoConnect = false
         )
     }
 
+    /**
+     * Immediately cancels any pending reconnect delay timer, resets the tiered backoff
+     * schedule back to Phase 1, and triggers an immediate connection attempt.
+     */
+    fun retryConnectionNow() {
+        val currentStatus = _uiState.value.status
+        if (currentStatus == BleConnectionStatus.CONNECTED || currentStatus == BleConnectionStatus.SYNCING) {
+            return
+        }
+        val saved = _uiState.value.savedRadio
+        shouldAutoReconnectFlag = true
+        persistShouldAutoReconnect(true)
+        phaseEpisodeStartMs = clockMs()
+        phaseEpisodeAttemptIndex = 0
+        cancelRetryCountdown()
+
+        val activeWait = reconnectWaitSignal
+        if (connectionJob?.isActive == true && activeWait != null && !activeWait.isCompleted) {
+            shouldStayConnected = true
+            _uiState.update {
+                it.copy(
+                    shouldAutoReconnect = true,
+                    reconnectPhase = BleReconnectPhase.FAST_RECOVERY,
+                    retryCountdownSeconds = null
+                )
+            }
+            activeWait.complete(true)
+            return
+        }
+
+        if (saved != null) {
+            connectInternal(
+                address = saved.address,
+                deviceName = saved.name,
+                isLaunchAutoConnect = false,
+                useAutoConnect = false,
+                initialReconnectPhase = BleReconnectPhase.FAST_RECOVERY
+            )
+        }
+    }
+
+    fun stopAutoReconnect() {
+        disconnect()
+    }
+
+    fun setAutoReconnectEnabled(enabled: Boolean) {
+        shouldAutoReconnectFlag = enabled
+        persistShouldAutoReconnect(enabled)
+        if (!enabled && _uiState.value.status == BleConnectionStatus.RECONNECTING) {
+            connectionAttemptSeq.incrementAndGet()
+            shouldStayConnected = false
+            phaseEpisodeStartMs = null
+            phaseEpisodeAttemptIndex = 0
+            reconnectWaitSignal?.complete(false)
+            reconnectWaitSignal = null
+            btTurnedOnSignal?.complete(Unit)
+            btTurnedOnSignal = null
+            cancelRetryCountdown()
+            connectionJob?.cancel()
+            connectionJob = null
+            closeActiveGatt()
+            _uiState.update { state ->
+                state.copy(
+                    status = BleConnectionStatus.OFFLINE,
+                    shouldAutoReconnect = false,
+                    isAutoConnecting = false,
+                    reconnectPhase = BleReconnectPhase.NONE,
+                    retryCountdownSeconds = null,
+                    reconnectAttempt = 0
+                )
+            }
+            notifyForegroundServiceStatus(BleConnectionStatus.OFFLINE)
+        } else {
+            _uiState.update { it.copy(shouldAutoReconnect = enabled) }
+        }
+    }
+
+    fun requestNodeDbSync() {
+        val st = _uiState.value.status
+        if (st == BleConnectionStatus.CONNECTED || st == BleConnectionStatus.SYNCING) {
+            syncRequestChannel.trySend(Unit)
+        } else if ((st == BleConnectionStatus.OFFLINE || st == BleConnectionStatus.RECONNECTING) &&
+            _uiState.value.savedRadio != null
+        ) {
+            retryConnectionNow()
+        }
+    }
+
     fun disconnect() {
+        connectionAttemptSeq.incrementAndGet()
         shouldStayConnected = false
+        shouldAutoReconnectFlag = false
+        persistShouldAutoReconnect(false)
+        phaseEpisodeStartMs = null
+        phaseEpisodeAttemptIndex = 0
+        reconnectWaitSignal?.complete(false)
+        reconnectWaitSignal = null
+        btTurnedOnSignal?.complete(Unit)
+        btTurnedOnSignal = null
         stopScanInternal()
+        cancelRetryCountdown()
         connectionJob?.cancel()
         connectionJob = null
         closeActiveGatt()
+        clearLocalRfMetricsState()
+        if (_rangeTestState.value.isActive) {
+            stopRangeTest(RangeTestAutoStopReason.BLE_DISCONNECTED)
+        }
         _uiState.update { state ->
             state.copy(
                 status = BleConnectionStatus.OFFLINE,
@@ -339,61 +737,918 @@ class MeshtasticBleRepository(
                 connectedShortName = null,
                 myNodeNum = null,
                 isAutoConnecting = false,
+                autoConnectTimedOut = false,
+                shouldAutoReconnect = false,
+                reconnectPhase = BleReconnectPhase.NONE,
+                disconnectDetectedAtMs = null,
                 reconnectAttempt = 0,
-                lastError = null
+                retryCountdownSeconds = null,
+                isPairing = false,
+                lastGattStatus = null,
+                lastError = null,
+                localBatteryPercent = null,
+                localVoltage = null,
+                localTempCelsius = null,
+                localPressureHpa = null,
+                localHumidityPercent = null,
+                currentNoiseFloorDbm = null,
+                isNoiseFloorEstimated = false,
+                localChannelUtilPercent = null,
+                localAirUtilTxPercent = null,
+                lastLocalChUtilTimestampMs = null,
+                firmwareVersion = null,
+                connectedRssiDbm = null
             )
         }
+        notifyForegroundServiceStatus(BleConnectionStatus.OFFLINE)
     }
 
     fun forgetSavedRadio() {
         val savedAddr = _uiState.value.savedRadio?.address
-        if (savedAddr != null && _uiState.value.connectedAddress == savedAddr) {
+        if (savedAddr != null && (_uiState.value.connectedAddress == savedAddr || _uiState.value.isActiveOrConnected)) {
             disconnect()
+        } else {
+            shouldAutoReconnectFlag = false
+            persistShouldAutoReconnect(false)
         }
         prefs?.edit()?.clear()?.apply()
         _uiState.update {
             it.copy(
                 savedRadio = null,
-                autoConnectTimedOut = false
+                autoConnectTimedOut = false,
+                shouldAutoReconnect = false
             )
         }
     }
 
     fun dismissError() {
-        _uiState.update { it.copy(lastError = null) }
+        _uiState.update { it.copy(lastError = null, lastGattStatus = null) }
+    }
+
+    fun clearPacketFirehose() {
+        _packetFirehose.value = emptyList()
+    }
+
+    fun clearFirmwareLogs() {
+        _firmwareLogs.value = emptyList()
+    }
+
+    fun seedKnownNodeNames(nodes: List<MeshNode>) {
+        nodes.forEach { node ->
+            val uNum = node.num ?: node.id.removePrefix("!").toLongOrNull(16)
+            val label = node.displayShortName.trim().takeIf { it.isNotEmpty() }
+                ?: node.displayLongName.trim().takeIf { it.isNotEmpty() }
+            if (uNum != null && uNum > 0L && label != null) {
+                knownNodeNames.putIfAbsent(uNum, label)
+            }
+        }
+    }
+
+    fun setActiveTraceroute(traceroute: DecodedTraceroute?) {
+        _activeTraceroute.value = traceroute
+    }
+
+    fun clearActiveTraceroute() {
+        _activeTraceroute.value = null
+    }
+
+    fun requestTraceroute(targetNodeNum: Long): Long {
+        val rawPacketId = Random.nextInt(1, Int.MAX_VALUE)
+        val unsignedPacketId = MeshtasticBleParser.unsignedNodeNum(rawPacketId)
+        val targetInt = targetNodeNum.toInt()
+        val payload = MeshtasticBleParser.buildTracerouteRequestPacket(
+            targetNodeNum = targetInt,
+            packetId = rawPacketId
+        )
+        markTraceroutePending(targetInt, rawPacketId)
+        scope.launch {
+            val wrote = transmitToRadioPayload(payload)
+            if (!wrote && _pendingTracerouteTargetNum.value == targetInt) {
+                pendingTracerouteTimeoutJob?.cancel()
+                pendingTracerouteTimeoutJob = null
+                _pendingTracerouteTargetNum.value = null
+            }
+        }
+        return unsignedPacketId
+    }
+
+    suspend fun sendTraceroute(targetNodeNum: Int): Boolean {
+        val packetId = Random.nextInt(1, Int.MAX_VALUE)
+        val payload = MeshtasticBleParser.buildTracerouteRequestPacket(
+            targetNodeNum = targetNodeNum,
+            packetId = packetId
+        )
+
+        testToRadioSender?.let { customSender ->
+            val ok = runCatching { customSender(payload) }.getOrDefault(false)
+            if (ok) {
+                markTraceroutePending(targetNodeNum, packetId)
+            }
+            return ok
+        }
+
+        if (_uiState.value.status != BleConnectionStatus.CONNECTED || !shouldStayConnected) {
+            return false
+        }
+        val gatt = activeGatt ?: return false
+        val queue = activeGattQueue ?: return false
+        val toRadioChar = activeToRadioChar ?: return false
+
+        val wrote = runCatching {
+            queue.execute {
+                writeCharacteristicBytesLocked(gatt, toRadioChar, payload)
+            }
+        }.getOrDefault(false)
+
+        if (wrote) {
+            markTraceroutePending(targetNodeNum, packetId)
+            fromNumChannel.trySend(Unit)
+        }
+        return wrote
+    }
+
+    private fun markTraceroutePending(targetNodeNum: Int, packetId: Int = 0) {
+        val startedMs = clockMs()
+        pendingTracerouteStartedMs = startedMs
+        pendingTraceroutePacketId = packetId
+        _pendingTracerouteTargetNum.value = targetNodeNum
+        pendingTracerouteTimeoutJob?.cancel()
+        pendingTracerouteTimeoutJob = scope.launch {
+            delayProvider(TRACEROUTE_REPLY_TIMEOUT_MS)
+            if (_pendingTracerouteTargetNum.value == targetNodeNum) {
+                val endMs = clockMs()
+                _pendingTracerouteTargetNum.value = null
+                _timedOutTracerouteEvents.tryEmit(
+                    TracerouteTimeoutEvent(
+                        requesterNodeNum = _uiState.value.myNodeNum?.toInt() ?: 0,
+                        targetNodeNum = targetNodeNum,
+                        packetId = packetId,
+                        timestampMs = endMs,
+                        elapsedMs = (endMs - startedMs).coerceAtLeast(TRACEROUTE_REPLY_TIMEOUT_MS)
+                    )
+                )
+            }
+        }
+    }
+
+    fun requestNodeTelemetry(
+        targetNodeNum: Long,
+        type: TelemetryPollType = TelemetryPollType.DEVICE
+    ): Long {
+        val rawPacketId = Random.nextInt(1, Int.MAX_VALUE)
+        val unsignedPacketId = MeshtasticBleParser.unsignedNodeNum(rawPacketId)
+        val nowMs = clockMs()
+        telemetryPollTimeoutJob?.cancel()
+        _telemetryPollState.value = TelemetryPollUiState(
+            isPending = true,
+            targetNodeNum = targetNodeNum,
+            pollType = type,
+            activePacketId = unsignedPacketId,
+            startedAtMs = nowMs,
+            statusNote = "Polling ${type.shortLabel}…"
+        )
+        val payload = MeshtasticBleParser.buildTelemetryRequestPacket(
+            targetNodeNum = targetNodeNum,
+            packetId = rawPacketId,
+            type = type
+        )
+        scope.launch {
+            val wrote = transmitToRadioPayload(payload)
+            if (!wrote) {
+                telemetryPollTimeoutJob?.cancel()
+                _telemetryPollState.update {
+                    if (it.activePacketId == unsignedPacketId) {
+                        it.copy(isPending = false, statusNote = "Poll failed — BLE not connected")
+                    } else it
+                }
+            }
+        }
+        telemetryPollTimeoutJob = scope.launch {
+            delayProvider(TELEMETRY_POLL_TIMEOUT_MS)
+            _telemetryPollState.update {
+                if (it.isPending && it.activePacketId == unsignedPacketId) {
+                    it.copy(isPending = false, statusNote = "No sensor reply within 12s")
+                } else it
+            }
+        }
+        return unsignedPacketId
+    }
+
+    fun startRangeTest(
+        config: RangeTestConfig,
+        confirmed: Boolean
+    ): Boolean {
+        if (!confirmed) return false
+        val isReady = _uiState.value.status == BleConnectionStatus.CONNECTED || testToRadioSender != null
+        if (!isReady) return false
+
+        val normalized = config.normalized()
+        rangeTestJob?.cancel()
+        val nowMs = clockMs()
+        _rangeTestState.update {
+            it.copy(
+                isActive = true,
+                config = normalized,
+                sentCount = 0,
+                startedAtMs = nowMs,
+                nextTxAtMs = nowMs,
+                lastStopReason = null,
+                anchorLat = null,
+                anchorLon = null,
+                stationarySinceMs = nowMs
+            )
+        }
+        rangeTestJob = scope.launch {
+            var seq = 1
+            while (isActive && _rangeTestState.value.isActive) {
+                val txReady = _uiState.value.status == BleConnectionStatus.CONNECTED || testToRadioSender != null
+                if (!txReady) {
+                    stopRangeTest(RangeTestAutoStopReason.BLE_DISCONNECTED)
+                    break
+                }
+                val payload = MeshtasticBleParser.buildRangeTestPacket(
+                    sequenceNumber = seq,
+                    hopLimit = normalized.maxHopLimit
+                )
+                val wrote = transmitToRadioPayload(payload)
+                val txTimeMs = clockMs()
+                if (!wrote && testToRadioSender == null && _uiState.value.status != BleConnectionStatus.CONNECTED) {
+                    stopRangeTest(RangeTestAutoStopReason.BLE_DISCONNECTED)
+                    break
+                }
+                val currentSent = seq
+                _rangeTestState.update { cur ->
+                    if (!cur.isActive) cur
+                    else cur.copy(
+                        sentCount = currentSent,
+                        nextTxAtMs = if (currentSent < normalized.packetCap) {
+                            txTimeMs + normalized.intervalSec * 1000L
+                        } else null
+                    )
+                }
+                if (currentSent >= normalized.packetCap) {
+                    stopRangeTest(RangeTestAutoStopReason.PACKET_CAP_REACHED)
+                    break
+                }
+                seq++
+                delayProvider(normalized.intervalSec * 1000L)
+                evaluateStationaryAutoStop(clockMs())
+            }
+        }
+        return true
+    }
+
+    fun stopRangeTest(reason: RangeTestAutoStopReason = RangeTestAutoStopReason.MANUAL_STOP) {
+        rangeTestJob?.cancel()
+        rangeTestJob = null
+        _rangeTestState.update { cur ->
+            if (!cur.isActive && cur.lastStopReason != null) cur
+            else cur.copy(
+                isActive = false,
+                nextTxAtMs = null,
+                lastStopReason = reason
+            )
+        }
+    }
+
+    fun clearRangeTestStats() {
+        _rangeTestState.update { cur ->
+            cur.copy(
+                senderStatsByNode = emptyMap(),
+                lastStopReason = if (cur.isActive) null else cur.lastStopReason
+            )
+        }
+    }
+
+    fun recordRangeTestMovementFix(
+        latitude: Double,
+        longitude: Double,
+        nowMs: Long = clockMs()
+    ) {
+        if (!latitude.isFinite() || !longitude.isFinite()) return
+        val cur = _rangeTestState.value
+        if (!cur.isActive) return
+        val anchorLat = cur.anchorLat
+        val anchorLon = cur.anchorLon
+        if (anchorLat == null || anchorLon == null) {
+            _rangeTestState.update {
+                if (!it.isActive) it
+                else it.copy(anchorLat = latitude, anchorLon = longitude, stationarySinceMs = nowMs)
+            }
+            return
+        }
+        val movedM = MeshGeoUtils.haversineKm(anchorLat, anchorLon, latitude, longitude) * 1000.0
+        if (movedM >= RangeTestState.STATIONARY_DISPLACEMENT_METERS) {
+            _rangeTestState.update {
+                if (!it.isActive) it
+                else it.copy(anchorLat = latitude, anchorLon = longitude, stationarySinceMs = nowMs)
+            }
+        } else {
+            val sinceMs = cur.stationarySinceMs ?: nowMs
+            if (cur.stationarySinceMs == null) {
+                _rangeTestState.update {
+                    if (!it.isActive) it else it.copy(stationarySinceMs = sinceMs)
+                }
+            }
+            if ((nowMs - sinceMs) >= RangeTestState.STATIONARY_TIMEOUT_MS) {
+                stopRangeTest(RangeTestAutoStopReason.STATIONARY_TIMEOUT)
+            }
+        }
+    }
+
+    internal fun evaluateStationaryAutoStop(nowMs: Long = clockMs()): Boolean {
+        val cur = _rangeTestState.value
+        if (!cur.isActive) return false
+        val since = cur.stationarySinceMs ?: return false
+        if ((nowMs - since) >= RangeTestState.STATIONARY_TIMEOUT_MS) {
+            stopRangeTest(RangeTestAutoStopReason.STATIONARY_TIMEOUT)
+            return true
+        }
+        return false
+    }
+
+    private fun recordRangeTestRxEvent(event: RangeTestRxEvent) {
+        _rangeTestState.update { cur ->
+            val prev = cur.senderStatsByNode[event.senderNodeNum]
+                ?: RangeTestSenderStats(
+                    senderNodeNum = event.senderNodeNum,
+                    highestSeq = event.sequenceNumber,
+                    receivedCount = 0,
+                    missedSeqs = emptyList(),
+                    lastSnrDb = event.rxSnr,
+                    lastRssiDbm = event.rxRssi,
+                    lastReceivedAtMs = event.timestampMs
+                )
+            val updated = prev.recordSequence(
+                seq = event.sequenceNumber,
+                rxSnr = event.rxSnr,
+                rxRssi = event.rxRssi,
+                timestampMs = event.timestampMs
+            )
+            cur.copy(senderStatsByNode = cur.senderStatsByNode + (event.senderNodeNum to updated))
+        }
+    }
+
+    fun captureCurrentProfileEntity(name: String): RadioProfileEntity =
+        _localProfileSnapshot.value.toEntity(name)
+
+    fun computeProfileDiff(target: RadioProfileEntity): List<ProfileDiffItem> {
+        val cur = _localProfileSnapshot.value
+        val curRole = cur.deviceConfig?.role?.name ?: cur.metadata?.role ?: "UNSET"
+        val curPreset = cur.loraConfig?.let {
+            if (it.use_preset) MeshtasticBleParser.formatModemPresetName(it.modem_preset) else "Custom"
+        } ?: "UNSET"
+        val curHop = cur.loraConfig?.hop_limit?.toString() ?: "UNSET"
+        val curPower = cur.loraConfig?.tx_power?.let { "${it} dBm" } ?: "UNSET"
+        val curRegion = cur.loraConfig?.region?.name ?: "UNSET"
+        val curDevTelem = cur.telemetryConfig?.device_update_interval?.let { "${it}s" } ?: "UNSET"
+        val curChNames = cur.channels.filter { !it.role.equals("DISABLED", true) }
+            .joinToString(", ") { "${it.index}:${it.name}" }.ifBlank { "Default" }
+        val targetChannels = target.decodeChannels()
+        val tgtChNames = targetChannels.filter { !it.role.equals("DISABLED", true) }
+            .joinToString(", ") { "${it.index}:${it.name}" }.ifBlank { "Unchanged" }
+
+        return listOf(
+            ProfileDiffItem("Device Role", curRole, target.role ?: "UNSET"),
+            ProfileDiffItem("Modem Preset", curPreset, target.modemPreset ?: "UNSET"),
+            ProfileDiffItem("Region", curRegion, target.region ?: "UNSET"),
+            ProfileDiffItem("Hop Limit", curHop, target.hopLimit?.toString() ?: "UNSET"),
+            ProfileDiffItem("TX Power", curPower, target.txPowerDbm?.let { "${it} dBm" } ?: "UNSET"),
+            ProfileDiffItem("Telemetry Interval", curDevTelem, target.telemetryDeviceIntervalSec?.let { "${it}s" } ?: "UNSET"),
+            ProfileDiffItem("Channels", curChNames, tgtChNames)
+        )
+    }
+
+    suspend fun cloneProfileToConnectedRadio(
+        profile: RadioProfileEntity,
+        confirmed: Boolean
+    ): Boolean {
+        if (!confirmed) return false
+        val myNum = _uiState.value.myNodeNum ?: return false
+        if (_uiState.value.status != BleConnectionStatus.CONNECTED && testToRadioSender == null) {
+            return false
+        }
+        val decodedCfg = profile.configBlobBase64.takeIf { it.isNotBlank() }?.let { b64 ->
+            runCatching { ProtoConfig.ADAPTER.decode(Base64.getDecoder().decode(b64)) }.getOrNull()
+        }
+        val decodedModCfg = profile.moduleConfigBlobBase64.takeIf { it.isNotBlank() }?.let { b64 ->
+            runCatching { ModuleConfig.ADAPTER.decode(Base64.getDecoder().decode(b64)) }.getOrNull()
+        }
+        val channels = profile.decodeChannels()
+        if (!transmitToRadioPayload(MeshtasticBleParser.buildAdminBeginEditPacket(myNum))) {
+            return false
+        }
+        decodedCfg?.device?.let { dev ->
+            transmitToRadioPayload(
+                MeshtasticBleParser.buildAdminSetConfigPacket(
+                    targetNodeNum = myNum,
+                    config = ProtoConfig(device = dev)
+                )
+            )
+        }
+        decodedCfg?.lora?.let { lora ->
+            transmitToRadioPayload(
+                MeshtasticBleParser.buildAdminSetConfigPacket(
+                    targetNodeNum = myNum,
+                    config = ProtoConfig(lora = lora)
+                )
+            )
+        }
+        decodedModCfg?.telemetry?.let { telem ->
+            transmitToRadioPayload(
+                MeshtasticBleParser.buildAdminSetModuleConfigPacket(
+                    targetNodeNum = myNum,
+                    moduleConfig = ModuleConfig(telemetry = telem)
+                )
+            )
+        }
+        channels.forEach { ch ->
+            val pskBytes = runCatching {
+                if (ch.pskBase64.isBlank()) ByteArray(0) else Base64.getDecoder().decode(ch.pskBase64)
+            }.getOrDefault(ByteArray(0))
+            val roleEnum = runCatching { ProtoChannel.Role.valueOf(ch.role) }
+                .getOrDefault(if (ch.index == 0) ProtoChannel.Role.PRIMARY else ProtoChannel.Role.SECONDARY)
+            transmitToRadioPayload(
+                MeshtasticBleParser.buildAdminSetChannelPacket(
+                    targetNodeNum = myNum,
+                    channel = ProtoChannel(
+                        index = ch.index.coerceIn(0, 7),
+                        settings = ChannelSettings(
+                            channel_num = ch.index.coerceIn(0, 7),
+                            psk = pskBytes.toByteString(),
+                            name = ch.name,
+                            uplink_enabled = ch.uplinkEnabled,
+                            downlink_enabled = ch.downlinkEnabled
+                        ),
+                        role = roleEnum
+                    )
+                )
+            )
+        }
+        return transmitToRadioPayload(MeshtasticBleParser.buildAdminCommitEditPacket(myNum))
+    }
+
+    suspend fun importChannelSetToConnectedRadio(
+        decodedSet: DecodedChannelSetUrl,
+        confirmed: Boolean
+    ): Boolean {
+        if (!confirmed) return false
+        val myNum = _uiState.value.myNodeNum ?: return false
+        if (_uiState.value.status != BleConnectionStatus.CONNECTED && testToRadioSender == null) {
+            return false
+        }
+        if (!transmitToRadioPayload(MeshtasticBleParser.buildAdminBeginEditPacket(myNum))) {
+            return false
+        }
+        decodedSet.loraConfig?.let { lora ->
+            transmitToRadioPayload(
+                MeshtasticBleParser.buildAdminSetConfigPacket(
+                    targetNodeNum = myNum,
+                    config = ProtoConfig(lora = lora)
+                )
+            )
+        }
+        decodedSet.channels.forEach { ch ->
+            val pskBytes = runCatching {
+                if (ch.pskBase64.isBlank()) ByteArray(0) else Base64.getDecoder().decode(ch.pskBase64)
+            }.getOrDefault(ByteArray(0))
+            val roleEnum = if (ch.index == 0) ProtoChannel.Role.PRIMARY else ProtoChannel.Role.SECONDARY
+            transmitToRadioPayload(
+                MeshtasticBleParser.buildAdminSetChannelPacket(
+                    targetNodeNum = myNum,
+                    channel = ProtoChannel(
+                        index = ch.index.coerceIn(0, 7),
+                        settings = ChannelSettings(
+                            channel_num = ch.index.coerceIn(0, 7),
+                            psk = pskBytes.toByteString(),
+                            name = ch.name,
+                            uplink_enabled = ch.uplinkEnabled,
+                            downlink_enabled = ch.downlinkEnabled
+                        ),
+                        role = roleEnum
+                    )
+                )
+            )
+        }
+        return transmitToRadioPayload(MeshtasticBleParser.buildAdminCommitEditPacket(myNum))
+    }
+
+    private fun resolveRemoteAdminAuth(
+        targetNodeNum: Long,
+        publicKeyBase64: String?
+    ): Triple<RemoteAdminAuthMode, ByteArray?, Int> {
+        val myNum = _uiState.value.myNodeNum
+        val adminChIdx = _channels.value.firstOrNull { it.name.equals("admin", ignoreCase = true) }?.index
+        val pkBytes = publicKeyBase64?.takeIf { it.isNotBlank() }?.let { b64 ->
+            runCatching { Base64.getDecoder().decode(b64) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        }
+        return when {
+            myNum != null && myNum == targetNodeNum -> Triple(RemoteAdminAuthMode.PKI_DM, null, 0)
+            pkBytes != null -> Triple(RemoteAdminAuthMode.PKI_DM, pkBytes, 0)
+            adminChIdx != null -> Triple(RemoteAdminAuthMode.ADMIN_CHANNEL, null, adminChIdx)
+            else -> Triple(RemoteAdminAuthMode.UNAVAILABLE, null, 0)
+        }
+    }
+
+    fun prepareRemoteAdminSession(node: MeshNode) {
+        val targetNum = node.num ?: node.id.removePrefix("!").toLongOrNull(16) ?: 0L
+        val (authMode, pkBytes, adminIdx) = resolveRemoteAdminAuth(targetNum, node.publicKeyBase64)
+        val initialRole = node.role?.let { r ->
+            runCatching { ProtoConfig.DeviceConfig.Role.valueOf(r.uppercase(Locale.US)) }.getOrNull()
+        } ?: ProtoConfig.DeviceConfig.Role.CLIENT
+        _remoteAdminState.value = RemoteAdminUiState(
+            targetNodeNum = targetNum.takeIf { it > 0L },
+            targetNodeName = node.displayLongName,
+            authMode = authMode,
+            adminChannelIndex = adminIdx.takeIf { authMode == RemoteAdminAuthMode.ADMIN_CHANNEL },
+            isFetching = authMode != RemoteAdminAuthMode.UNAVAILABLE && targetNum > 0L && _uiState.value.status == BleConnectionStatus.CONNECTED,
+            hwModel = node.hwModel,
+            hasPkc = pkBytes != null,
+            role = initialRole,
+            txPowerDbm = (node.txPowerDbm?.toInt() ?: _localProfileSnapshot.value.loraConfig?.tx_power ?: 30)
+                .coerceIn(HardwarePowerDefaults.MIN_TX_POWER_DBM_INT, HardwarePowerDefaults.MAX_TX_POWER_DBM_INT),
+            hopLimit = _localProfileSnapshot.value.loraConfig?.hop_limit?.takeIf { it in 1..7 } ?: 3,
+            statusMessage = when (authMode) {
+                RemoteAdminAuthMode.PKI_DM -> "Querying remote node via PKI Direct Message…"
+                RemoteAdminAuthMode.ADMIN_CHANNEL -> "Querying remote node via 'admin' channel (#$adminIdx)…"
+                RemoteAdminAuthMode.UNAVAILABLE -> "No PKI public key or configured 'admin' channel found for remote admin."
+            }
+        )
+        if (targetNum > 0L && authMode != RemoteAdminAuthMode.UNAVAILABLE &&
+            (_uiState.value.status == BleConnectionStatus.CONNECTED || testToRadioSender != null)
+        ) {
+            scope.launch {
+                transmitToRadioPayload(
+                    MeshtasticBleParser.buildAdminGetMetadataPacket(
+                        targetNodeNum = targetNum,
+                        channelIndex = adminIdx,
+                        publicKeyBytes = pkBytes
+                    )
+                )
+                transmitToRadioPayload(
+                    MeshtasticBleParser.buildAdminGetConfigPacket(
+                        targetNodeNum = targetNum,
+                        configType = AdminMessage.ConfigType.DEVICE_CONFIG,
+                        channelIndex = adminIdx,
+                        publicKeyBytes = pkBytes
+                    )
+                )
+                transmitToRadioPayload(
+                    MeshtasticBleParser.buildAdminGetConfigPacket(
+                        targetNodeNum = targetNum,
+                        configType = AdminMessage.ConfigType.LORA_CONFIG,
+                        channelIndex = adminIdx,
+                        publicKeyBytes = pkBytes
+                    )
+                )
+                transmitToRadioPayload(
+                    MeshtasticBleParser.buildAdminGetModuleConfigPacket(
+                        targetNodeNum = targetNum,
+                        moduleType = AdminMessage.ModuleConfigType.TELEMETRY_CONFIG,
+                        channelIndex = adminIdx,
+                        publicKeyBytes = pkBytes
+                    )
+                )
+                delayProvider(3_500L)
+                _remoteAdminState.update {
+                    if (it.targetNodeNum == targetNum && it.isFetching) {
+                        it.copy(isFetching = false)
+                    } else it
+                }
+            }
+        }
+    }
+
+    fun updateRemoteAdminDraft(
+        role: ProtoConfig.DeviceConfig.Role? = null,
+        hopLimit: Int? = null,
+        txPowerDbm: Int? = null,
+        deviceIntervalSec: Int? = null,
+        envIntervalSec: Int? = null
+    ) {
+        _remoteAdminState.update { cur ->
+            cur.copy(
+                role = role ?: cur.role,
+                hopLimit = hopLimit?.coerceIn(1, 7) ?: cur.hopLimit,
+                txPowerDbm = txPowerDbm?.coerceIn(
+                    HardwarePowerDefaults.MIN_TX_POWER_DBM_INT,
+                    HardwarePowerDefaults.MAX_TX_POWER_DBM_INT
+                ) ?: cur.txPowerDbm,
+                deviceTelemetryIntervalSec = deviceIntervalSec?.coerceIn(30, 86_400) ?: cur.deviceTelemetryIntervalSec,
+                envTelemetryIntervalSec = envIntervalSec?.coerceIn(30, 86_400) ?: cur.envTelemetryIntervalSec
+            )
+        }
+    }
+
+    suspend fun applyRemoteAdminConfig(publicKeyBase64: String?): Boolean {
+        val st = _remoteAdminState.value
+        val targetNum = st.targetNodeNum ?: return false
+        val (authMode, pkBytes, adminIdx) = resolveRemoteAdminAuth(targetNum, publicKeyBase64)
+        if (authMode == RemoteAdminAuthMode.UNAVAILABLE) {
+            _remoteAdminState.update { it.copy(errorMessage = "Remote Admin auth unavailable (missing PKI key or admin channel)") }
+            return false
+        }
+        _remoteAdminState.update { it.copy(isApplying = true, errorMessage = null, statusMessage = "Sending BeginEdit -> Config -> CommitEdit…") }
+        val baseDev = st.remoteDeviceConfig ?: ProtoConfig.DeviceConfig()
+        val nextDev = baseDev.copy(role = st.role)
+        val baseLora = st.remoteLoraConfig ?: _localProfileSnapshot.value.loraConfig ?: ProtoConfig.LoRaConfig()
+        val nextLora = baseLora.copy(
+            hop_limit = st.hopLimit.coerceIn(1, 7),
+            tx_power = st.txPowerDbm.coerceIn(
+                HardwarePowerDefaults.MIN_TX_POWER_DBM_INT,
+                HardwarePowerDefaults.MAX_TX_POWER_DBM_INT
+            )
+        )
+        val baseTelem = st.remoteTelemetryConfig ?: ModuleConfig.TelemetryConfig()
+        val nextTelem = baseTelem.copy(
+            device_update_interval = st.deviceTelemetryIntervalSec,
+            environment_update_interval = st.envTelemetryIntervalSec
+        )
+
+        val ok1 = transmitToRadioPayload(MeshtasticBleParser.buildAdminBeginEditPacket(targetNum, channelIndex = adminIdx, publicKeyBytes = pkBytes))
+        val ok2 = transmitToRadioPayload(MeshtasticBleParser.buildAdminSetConfigPacket(targetNum, ProtoConfig(device = nextDev), channelIndex = adminIdx, publicKeyBytes = pkBytes))
+        val ok3 = transmitToRadioPayload(MeshtasticBleParser.buildAdminSetConfigPacket(targetNum, ProtoConfig(lora = nextLora), channelIndex = adminIdx, publicKeyBytes = pkBytes))
+        val ok4 = transmitToRadioPayload(MeshtasticBleParser.buildAdminSetModuleConfigPacket(targetNum, ModuleConfig(telemetry = nextTelem), channelIndex = adminIdx, publicKeyBytes = pkBytes))
+        val ok5 = transmitToRadioPayload(MeshtasticBleParser.buildAdminCommitEditPacket(targetNum, channelIndex = adminIdx, publicKeyBytes = pkBytes))
+        val allOk = ok1 && ok2 && ok3 && ok4 && ok5
+        _remoteAdminState.update {
+            it.copy(
+                isApplying = false,
+                statusMessage = if (allOk) "Remote config committed cleanly." else null,
+                errorMessage = if (!allOk) "Failed to transmit one or more admin packets." else null
+            )
+        }
+        return allOk
+    }
+
+    suspend fun rebootRemoteAdminNode(publicKeyBase64: String?, seconds: Int = 5): Boolean {
+        val st = _remoteAdminState.value
+        val targetNum = st.targetNodeNum ?: return false
+        val (authMode, pkBytes, adminIdx) = resolveRemoteAdminAuth(targetNum, publicKeyBase64)
+        if (authMode == RemoteAdminAuthMode.UNAVAILABLE) return false
+        val ok = transmitToRadioPayload(
+            MeshtasticBleParser.buildAdminRebootPacket(
+                targetNodeNum = targetNum,
+                seconds = seconds,
+                channelIndex = adminIdx,
+                publicKeyBytes = pkBytes
+            )
+        )
+        _remoteAdminState.update {
+            it.copy(
+                statusMessage = if (ok) "Reboot command sent (${seconds}s delay)." else null,
+                errorMessage = if (!ok) "Failed to send reboot packet." else null
+            )
+        }
+        return ok
+    }
+
+    private fun handleHandshakeAndAdminDiagnostics(diagnostic: FromRadioDiagnosticResult) {
+        diagnostic.rangeTestRx?.let(::recordRangeTestRxEvent)
+
+        diagnostic.fromRadioConfig?.let { cfg ->
+            _localProfileSnapshot.update { snap ->
+                snap.copy(
+                    deviceConfig = cfg.device ?: snap.deviceConfig,
+                    loraConfig = cfg.lora ?: snap.loraConfig,
+                    capturedAtMs = clockMs()
+                )
+            }
+            cfg.lora?.let { lora ->
+                radioLoraConfigHandler?.invoke(lora)
+            }
+        }
+        diagnostic.fromRadioModuleConfig?.let { modCfg ->
+            _localProfileSnapshot.update { snap ->
+                snap.copy(
+                    telemetryConfig = modCfg.telemetry ?: snap.telemetryConfig,
+                    capturedAtMs = clockMs()
+                )
+            }
+        }
+        diagnostic.fromRadioMetadata?.let { meta ->
+            _localProfileSnapshot.update { snap ->
+                snap.copy(
+                    firmwareVersion = meta.firmwareVersion ?: snap.firmwareVersion,
+                    hwModel = meta.hwModel ?: snap.hwModel,
+                    metadata = meta,
+                    capturedAtMs = clockMs()
+                )
+            }
+            meta.firmwareVersion?.takeIf { it.isNotBlank() }?.let { fw ->
+                _uiState.update { it.copy(firmwareVersion = fw) }
+            }
+        }
+        diagnostic.fromRadioChannel?.let { ch ->
+            val pskB64 = Base64.getEncoder().encodeToString(ch.pskBytes)
+            val item = RadioChannelProfileItem(
+                index = ch.index,
+                name = ch.name,
+                role = ch.role,
+                pskBase64 = pskB64,
+                uplinkEnabled = ch.uplinkEnabled,
+                downlinkEnabled = ch.downlinkEnabled
+            )
+            synchronized(channelSlotsLock) {
+                capturedChannelSlots[ch.index] = item
+                val sorted = capturedChannelSlots.entries.sortedBy { it.key }.map { it.value }
+                _localProfileSnapshot.update { it.copy(channels = sorted, capturedAtMs = clockMs()) }
+            }
+            if (ch.index == 0) {
+                val rawBlank = (diagnostic.event as? ParsedFromRadioEvent.ChannelConfigEvent)?.rawNameBlank == true
+                radioPrimaryChannelHandler?.invoke(if (rawBlank) null else ch.name)
+            }
+        }
+        diagnostic.adminResponse?.let { admin ->
+            val activeTarget = _remoteAdminState.value.targetNodeNum
+            if (activeTarget != null && admin.fromNodeNum == activeTarget) {
+                _remoteAdminState.update { cur ->
+                    val devCfg = admin.config?.device ?: cur.remoteDeviceConfig
+                    val loraCfg = admin.config?.lora ?: cur.remoteLoraConfig
+                    val telemCfg = admin.moduleConfig?.telemetry ?: cur.remoteTelemetryConfig
+                    cur.copy(
+                        isFetching = false,
+                        firmwareVersion = admin.deviceMetadata?.firmwareVersion ?: cur.firmwareVersion,
+                        hwModel = admin.deviceMetadata?.hwModel ?: cur.hwModel,
+                        hasPkc = admin.deviceMetadata?.hasPkc ?: cur.hasPkc,
+                        remoteDeviceConfig = devCfg,
+                        remoteLoraConfig = loraCfg,
+                        remoteTelemetryConfig = telemCfg,
+                        role = devCfg?.role ?: cur.role,
+                        hopLimit = loraCfg?.hop_limit?.takeIf { it in 1..7 } ?: cur.hopLimit,
+                        txPowerDbm = loraCfg?.tx_power?.takeIf { it > 0 } ?: cur.txPowerDbm,
+                        deviceTelemetryIntervalSec = telemCfg?.device_update_interval?.takeIf { it > 0 } ?: cur.deviceTelemetryIntervalSec,
+                        envTelemetryIntervalSec = telemCfg?.environment_update_interval?.takeIf { it > 0 } ?: cur.envTelemetryIntervalSec,
+                        statusMessage = "Remote config synchronized."
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Queues a UTF-8 `TEXT_MESSAGE_APP` packet (`want_ack = true`) for BLE `ToRadio` transmission
+     * and synchronously returns the non-zero unsigned 32-bit `packetId` so the caller can persist
+     * and track `ROUTING_APP` receipts immediately.
+     */
+    fun sendMeshTextMessage(
+        text: String,
+        recipientNodeNum: Long = MeshMessageEntity.BROADCAST_NODE_NUM,
+        channelIndex: Int = 0,
+        hopLimit: Int? = null,
+        explicitPacketId: Int? = null
+    ): Long {
+        val rawPacketId = explicitPacketId?.takeIf { it != 0 } ?: Random.nextInt(1, Int.MAX_VALUE)
+        val unsignedPacketId = MeshtasticBleParser.unsignedNodeNum(rawPacketId)
+        val resolvedHopLimit = (hopLimit ?: activeDefaultHopLimit).coerceIn(1, 7)
+        val payload = MeshtasticBleParser.buildTextMessagePacket(
+            text = text,
+            recipientNodeNum = recipientNodeNum,
+            channelIndex = channelIndex,
+            packetId = rawPacketId,
+            hopLimit = resolvedHopLimit
+        )
+        scope.launch {
+            val wrote = transmitToRadioPayload(payload)
+            if (!wrote) {
+                _outgoingSendFailures.tryEmit(unsignedPacketId)
+            }
+        }
+        return unsignedPacketId
+    }
+
+    internal suspend fun transmitToRadioPayload(payload: ByteArray): Boolean {
+        testToRadioSender?.let { customSender ->
+            return runCatching { customSender(payload) }.getOrDefault(false)
+        }
+        if (_uiState.value.status != BleConnectionStatus.CONNECTED || !shouldStayConnected) {
+            return false
+        }
+        val gatt = activeGatt ?: return false
+        val queue = activeGattQueue ?: return false
+        val toRadioChar = activeToRadioChar ?: return false
+
+        val wrote = runCatching {
+            queue.execute {
+                writeCharacteristicBytesLocked(gatt, toRadioChar, payload)
+            }
+        }.getOrDefault(false)
+        if (wrote) {
+            fromNumChannel.trySend(Unit)
+        }
+        return wrote
+    }
+
+    private fun updateChannelFromConfig(
+        channel: MeshChannelConfig,
+        rawNameBlank: Boolean
+    ) {
+        val resolvedName = if (channel.index == 0 && rawNameBlank) {
+            activeModemPresetLabel
+        } else {
+            channel.name
+        }
+        synchronized(channelSlotsLock) {
+            channelSlots[channel.index] = channel.copy(name = resolvedName) to rawNameBlank
+            rebuildPublishedChannelsLocked()
+        }
+    }
+
+    private fun updateLoraConfigPreset(presetLabel: String, defaultHopLimit: Int) {
+        activeModemPresetLabel = presetLabel
+        activeDefaultHopLimit = defaultHopLimit.coerceIn(1, 7)
+        synchronized(channelSlotsLock) {
+            val existingZero = channelSlots[0]
+            if (existingZero != null && existingZero.second) {
+                channelSlots[0] = existingZero.first.copy(name = presetLabel) to true
+            }
+            rebuildPublishedChannelsLocked()
+        }
+    }
+
+    private fun rebuildPublishedChannelsLocked() {
+        val active = channelSlots.entries
+            .sortedBy { it.key }
+            .map { it.value.first }
+            .filter { !it.isDisabled }
+        _channels.value = if (active.isNotEmpty()) {
+            active
+        } else {
+            listOf(MeshChannelConfig(index = 0, name = activeModemPresetLabel, role = "PRIMARY"))
+        }
+    }
+
+    internal fun setConnectionStatusForTest(status: BleConnectionStatus, myNodeNum: Long? = null) {
+        _uiState.update { state ->
+            state.copy(
+                status = status,
+                myNodeNum = myNodeNum ?: state.myNodeNum
+            )
+        }
+    }
+
+    private fun setRetryCountdown(seconds: Int?) {
+        _retryCountdownSeconds.value = seconds
+        _uiState.update { it.copy(retryCountdownSeconds = seconds) }
+    }
+
+    private fun cancelRetryCountdown() {
+        retryCountdownJob?.cancel()
+        retryCountdownJob = null
+        setRetryCountdown(null)
     }
 
     private fun connectInternal(
         address: String,
         deviceName: String,
-        isLaunchAutoConnect: Boolean
+        isLaunchAutoConnect: Boolean,
+        useAutoConnect: Boolean,
+        initialReconnectPhase: BleReconnectPhase = if (isLaunchAutoConnect) BleReconnectPhase.FAST_RECOVERY else BleReconnectPhase.NONE
     ) {
-        val ctx = appContext
-        if (ctx == null || !hasBlePermissions(ctx)) {
-            _uiState.update {
-                it.copy(
-                    status = BleConnectionStatus.OFFLINE,
-                    isAutoConnecting = false,
-                    lastError = "Grant Bluetooth permissions to connect to your Meshtastic radio."
-                )
-            }
-            return
-        }
-        val adapter = bluetoothAdapter()
-        if (adapter == null || !adapter.isEnabled) {
-            _uiState.update {
-                it.copy(
-                    status = BleConnectionStatus.OFFLINE,
-                    isAutoConnecting = false,
-                    lastError = "Bluetooth is turned off."
-                )
-            }
-            return
-        }
-
+        val attemptId = connectionAttemptSeq.incrementAndGet()
         stopScanInternal()
-        connectionJob?.cancel()
+        cancelRetryCountdown()
+        reconnectWaitSignal?.complete(false)
+        reconnectWaitSignal = null
+        val previousJob = connectionJob
+        connectionJob = null
+        previousJob?.cancel()
         closeActiveGatt()
+
+        val hasOverrides = sessionRunnerOverride != null
+        if (!hasOverrides) {
+            val ctx = appContext
+            if (ctx == null || !hasBlePermissions(ctx)) {
+                shouldStayConnected = false
+                _uiState.update {
+                    it.copy(
+                        status = BleConnectionStatus.OFFLINE,
+                        isScanning = false,
+                        isAutoConnecting = false,
+                        retryCountdownSeconds = null,
+                        isPairing = false,
+                        lastError = "Grant Bluetooth permissions to connect to your Meshtastic radio."
+                    )
+                }
+                return
+            }
+            val adapter = bluetoothAdapter()
+            if (adapter == null || !adapter.isEnabled) {
+                shouldStayConnected = false
+                _uiState.update {
+                    it.copy(
+                        status = BleConnectionStatus.OFFLINE,
+                        isScanning = false,
+                        isAutoConnecting = false,
+                        isBluetoothEnabled = adapter?.isEnabled == true,
+                        retryCountdownSeconds = null,
+                        isPairing = false,
+                        lastError = "Bluetooth is turned off."
+                    )
+                }
+                return
+            }
+        }
 
         val existingSaved = _uiState.value.savedRadio
         val updatedSaved = SavedBleRadio(
@@ -402,11 +1657,18 @@ class MeshtasticBleRepository(
             shortName = if (existingSaved?.address == address) existingSaved.shortName else null
         )
         persistSavedRadio(updatedSaved)
+        persistShouldAutoReconnect(true)
 
         shouldStayConnected = true
+        shouldAutoReconnectFlag = true
+        phaseEpisodeStartMs = if (initialReconnectPhase == BleReconnectPhase.FAST_RECOVERY) clockMs() else null
+        phaseEpisodeAttemptIndex = 0
+        lastSessionGattStatus = BluetoothGatt.GATT_SUCCESS
+        clearLocalRfMetricsState()
+        val nextStatus = if (isLaunchAutoConnect) BleConnectionStatus.RECONNECTING else BleConnectionStatus.CONNECTING
         _uiState.update { state ->
             state.copy(
-                status = if (isLaunchAutoConnect) BleConnectionStatus.RECONNECTING else BleConnectionStatus.CONNECTING,
+                status = nextStatus,
                 isScanning = false,
                 connectedAddress = address,
                 connectedDeviceName = deviceName,
@@ -414,218 +1676,815 @@ class MeshtasticBleRepository(
                 savedRadio = updatedSaved,
                 isAutoConnecting = isLaunchAutoConnect,
                 autoConnectTimedOut = false,
+                shouldAutoReconnect = true,
+                reconnectPhase = initialReconnectPhase,
+                disconnectDetectedAtMs = null,
+                isBluetoothEnabled = true,
                 reconnectAttempt = 0,
-                lastError = null
+                retryCountdownSeconds = null,
+                negotiatedMtu = null,
+                isPairing = false,
+                lastGattStatus = null,
+                lastError = null,
+                localBatteryPercent = null,
+                localVoltage = null,
+                localTempCelsius = null,
+                localPressureHpa = null,
+                localHumidityPercent = null,
+                currentNoiseFloorDbm = null,
+                isNoiseFloorEstimated = false,
+                localChannelUtilPercent = null,
+                localAirUtilTxPercent = null,
+                lastLocalChUtilTimestampMs = null,
+                firmwareVersion = null,
+                connectedRssiDbm = synchronized(discoveredMap) { discoveredMap[address]?.rssiDbm }
             )
         }
+        notifyForegroundServiceStatus(nextStatus)
 
         connectionJob = scope.launch {
+            previousJob?.join()
+            closeActiveGatt()
+            // Allow BLE controller stack 150ms to settle after cancelling scan before connectGatt()
+            delayProvider(SCAN_STOP_SETTLE_MS)
+            if (!isActive || !shouldStayConnected || connectionAttemptSeq.get() != attemptId) {
+                return@launch
+            }
             runConnectionLifecycle(
+                attemptId = attemptId,
                 address = address,
                 deviceName = deviceName,
-                isLaunchAutoConnect = isLaunchAutoConnect
+                isLaunchAutoConnect = isLaunchAutoConnect,
+                useAutoConnect = useAutoConnect
             )
         }
     }
 
     private suspend fun runConnectionLifecycle(
+        attemptId: Long,
         address: String,
         deviceName: String,
-        isLaunchAutoConnect: Boolean
+        isLaunchAutoConnect: Boolean,
+        useAutoConnect: Boolean
     ) {
-        val backoffSchedule = RECONNECT_BACKOFF_MS
-        var retryIndex = 0
+        var totalRetryAttempts = 0
         var everConnected = false
+        var activeLinkEstablishedInEpisode = false
+        var forceImmediateRetry = false
 
         try {
-            while (scope.isActive && shouldStayConnected) {
+            while (
+                scope.isActive &&
+                shouldStayConnected &&
+                shouldAutoReconnectFlag &&
+                connectionAttemptSeq.get() == attemptId
+            ) {
+                // Wait cleanly if Bluetooth is turned off until STATE_ON fires
+                if (sessionRunnerOverride == null && bluetoothAdapter()?.isEnabled == false) {
+                    _uiState.update { state ->
+                        state.copy(
+                            status = BleConnectionStatus.RECONNECTING,
+                            isBluetoothEnabled = false,
+                            reconnectPhase = BleReconnectPhase.FAST_RECOVERY,
+                            retryCountdownSeconds = null,
+                            lastError = "Bluetooth is turned off. Auto-reconnect paused until Bluetooth turns back on."
+                        )
+                    }
+                    notifyForegroundServiceStatus(BleConnectionStatus.RECONNECTING)
+                    val waitForBt = CompletableDeferred<Unit>().also { btTurnedOnSignal = it }
+                    waitForBt.await()
+                    if (!scope.isActive || !shouldStayConnected || !shouldAutoReconnectFlag || connectionAttemptSeq.get() != attemptId) {
+                        break
+                    }
+                    phaseEpisodeStartMs = clockMs()
+                    phaseEpisodeAttemptIndex = 0
+                }
+
+                cancelRetryCountdown()
                 val connectTimeoutMs = if (isLaunchAutoConnect && !everConnected) {
                     LAUNCH_CONNECT_TIMEOUT_MS
                 } else {
                     CONNECT_TIMEOUT_MS
                 }
-                val sessionSucceeded = runSingleGattSession(
-                    address = address,
-                    deviceName = deviceName,
-                    connectTimeoutMs = connectTimeoutMs
-                ) {
-                    everConnected = true
-                    retryIndex = 0
+                activeLinkEstablishedInEpisode = false
+                val override = sessionRunnerOverride
+                val sessionResult = if (override != null) {
+                    override.invoke(
+                        attemptId,
+                        address,
+                        deviceName,
+                        connectTimeoutMs,
+                        useAutoConnect
+                    ) {
+                        everConnected = true
+                        activeLinkEstablishedInEpisode = true
+                        totalRetryAttempts = 0
+                        phaseEpisodeStartMs = null
+                        phaseEpisodeAttemptIndex = 0
+                    }
+                } else {
+                    runSingleGattSession(
+                        attemptId = attemptId,
+                        address = address,
+                        deviceName = deviceName,
+                        connectTimeoutMs = connectTimeoutMs,
+                        useAutoConnect = useAutoConnect
+                    ) {
+                        everConnected = true
+                        activeLinkEstablishedInEpisode = true
+                        totalRetryAttempts = 0
+                        phaseEpisodeStartMs = null
+                        phaseEpisodeAttemptIndex = 0
+                    }
                 }
 
+                // Cleanly close stale GATT handle and wait 300ms for Android BLE stack release
                 closeActiveGatt()
-                if (!shouldStayConnected) break
-
-                if (retryIndex >= backoffSchedule.size) {
-                    shouldStayConnected = false
-                    _uiState.update { state ->
-                        state.copy(
-                            status = BleConnectionStatus.OFFLINE,
-                            connectedAddress = null,
-                            connectedDeviceName = null,
-                            connectedShortName = null,
-                            myNodeNum = null,
-                            isAutoConnecting = false,
-                            autoConnectTimedOut = true,
-                            reconnectAttempt = 0,
-                            lastError = if (isLaunchAutoConnect && !everConnected) {
-                                null
-                            } else {
-                                "Radio link timed out. Tap Reconnect when your radio is back in range."
-                            }
-                        )
-                    }
+                delayProvider(GATT_CLOSE_SETTLE_MS)
+                if (!shouldStayConnected || !shouldAutoReconnectFlag || connectionAttemptSeq.get() != attemptId) {
                     break
                 }
 
-                val waitMs = backoffSchedule[retryIndex]
-                retryIndex++
+                val wasUnexpectedActiveDrop = sessionResult.handshakeSucceeded || activeLinkEstablishedInEpisode
+                val nowMs = clockMs()
+                if (wasUnexpectedActiveDrop || phaseEpisodeStartMs == null) {
+                    phaseEpisodeStartMs = nowMs
+                    phaseEpisodeAttemptIndex = 0
+                }
+                if (wasUnexpectedActiveDrop) {
+                    recordDisconnectFirehoseEvent(deviceName = deviceName, timestampMs = nowMs)
+                }
+
+                val episodeStartMs = phaseEpisodeStartMs ?: nowMs
+                val elapsedSinceDropMs = (nowMs - episodeStartMs).coerceAtLeast(0L)
+                val step = computeReconnectStep(
+                    elapsedSinceDisconnectMs = elapsedSinceDropMs,
+                    attemptIndexInPhaseEpisode = phaseEpisodeAttemptIndex
+                )
+                phaseEpisodeAttemptIndex++
+                totalRetryAttempts++
+
+                val gattHint = formatGattFailureMessage(
+                    gattStatus = sessionResult.gattStatus,
+                    isLaunchAutoConnect = isLaunchAutoConnect && !everConnected,
+                    explicitFailureMessage = sessionResult.errorMessage
+                )
+                val totalSeconds = ((step.delayMs + 999L) / 1000L).toInt().coerceAtLeast(1)
                 _uiState.update { state ->
                     state.copy(
                         status = BleConnectionStatus.RECONNECTING,
-                        reconnectAttempt = retryIndex,
-                        lastError = if (!sessionSucceeded && !isLaunchAutoConnect) {
-                            "BLE link interrupted. Retrying in ${waitMs / 1000L}s…"
+                        reconnectAttempt = totalRetryAttempts,
+                        reconnectPhase = step.phase,
+                        disconnectDetectedAtMs = if (wasUnexpectedActiveDrop) {
+                            nowMs
+                        } else {
+                            state.disconnectDetectedAtMs ?: episodeStartMs
+                        },
+                        retryCountdownSeconds = totalSeconds,
+                        isPairing = false,
+                        lastGattStatus = sessionResult.gattStatus,
+                        lastError = if (!sessionResult.handshakeSucceeded && !wasUnexpectedActiveDrop) {
+                            gattHint ?: state.lastError
+                        } else if (wasUnexpectedActiveDrop) {
+                            "Lost link to $deviceName — auto-reconnecting..."
                         } else {
                             state.lastError
                         }
                     )
                 }
-                delay(waitMs)
+                notifyForegroundServiceStatus(BleConnectionStatus.RECONNECTING)
+
+                val interruptedNow = runSingleRetryCountdown(waitMs = step.delayMs, attemptId = attemptId)
+                if (!shouldStayConnected || !shouldAutoReconnectFlag || connectionAttemptSeq.get() != attemptId) {
+                    break
+                }
+
+                forceImmediateRetry = interruptedNow
+                if (forceImmediateRetry) {
+                    // Reset back to Phase 1 when interrupted by Retry Now or Bluetooth STATE_ON
+                    phaseEpisodeStartMs = clockMs()
+                    phaseEpisodeAttemptIndex = 0
+                    forceImmediateRetry = false
+                } else if (step.requiresTargetedScanPulse) {
+                    // Phase 2: 3s targeted BLE scan pulse filtered by saved MAC + Meshtastic UUID
+                    // to refresh Android's BLE GATT/MAC cache before calling connectGatt.
+                    runTargetedReconnectScanPulse(
+                        address = address,
+                        durationMs = PHASE2_SCAN_PULSE_MS,
+                        attemptId = attemptId
+                    )
+                }
             }
         } catch (ce: CancellationException) {
+            cancelRetryCountdown()
             closeActiveGatt()
             throw ce
         } finally {
+            if (connectionAttemptSeq.get() == attemptId) {
+                cancelRetryCountdown()
+                closeActiveGatt()
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun runTargetedReconnectScanPulse(
+        address: String,
+        durationMs: Long,
+        attemptId: Long
+    ) {
+        if (!scope.isActive || !shouldStayConnected || !shouldAutoReconnectFlag || connectionAttemptSeq.get() != attemptId) {
+            return
+        }
+        val override = targetedScanPulseHandler
+        if (override != null) {
+            runCatching { override.invoke(address, durationMs) }
+            return
+        }
+
+        val ctx = appContext ?: return
+        if (!hasBlePermissions(ctx)) return
+        val adapter = bluetoothAdapter() ?: return
+        if (!adapter.isEnabled) return
+        val scanner = adapter.bluetoothLeScanner ?: return
+
+        val foundTarget = CompletableDeferred<Unit>()
+        val scanCallback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                if (result.device?.address.equals(address, ignoreCase = true)) {
+                    foundTarget.complete(Unit)
+                }
+            }
+
+            override fun onBatchScanResults(results: MutableList<ScanResult>) {
+                if (results.any { it.device?.address.equals(address, ignoreCase = true) }) {
+                    foundTarget.complete(Unit)
+                }
+            }
+        }
+
+        val filter = runCatching {
+            ScanFilter.Builder()
+                .setDeviceAddress(address.uppercase(Locale.US))
+                .setServiceUuid(ParcelUuid(MESHTASTIC_SERVICE_UUID))
+                .build()
+        }.getOrElse {
+            ScanFilter.Builder()
+                .setServiceUuid(ParcelUuid(MESHTASTIC_SERVICE_UUID))
+                .build()
+        }
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .build()
+
+        val started = runCatching {
+            scanner.startScan(listOf(filter), settings, scanCallback)
+            true
+        }.getOrDefault(false)
+
+        if (!started) return
+
+        try {
+            withTimeoutOrNull(durationMs) {
+                foundTarget.await()
+            }
+            // Brief settle after stopping targeted scan before connectGatt
+            delayProvider(SCAN_STOP_SETTLE_MS)
+        } finally {
+            runCatching { scanner.stopScan(scanCallback) }
+        }
+    }
+
+    internal suspend fun runSingleRetryCountdown(
+        waitMs: Long,
+        attemptId: Long = connectionAttemptSeq.get()
+    ): Boolean {
+        cancelRetryCountdown()
+        val wakeSignal = CompletableDeferred<Boolean>()
+        reconnectWaitSignal = wakeSignal
+        val totalSeconds = ((waitMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+        val job = scope.launch {
+            for (sec in totalSeconds downTo 1) {
+                if (!isActive || !shouldStayConnected || connectionAttemptSeq.get() != attemptId || wakeSignal.isCompleted) {
+                    break
+                }
+                setRetryCountdown(sec)
+                delayProvider(1_000L)
+            }
+            if (connectionAttemptSeq.get() == attemptId) {
+                setRetryCountdown(null)
+            }
+            wakeSignal.complete(false)
+        }
+        retryCountdownJob = job
+        return try {
+            val interrupted = wakeSignal.await()
+            if (interrupted && job.isActive) {
+                job.cancel()
+            }
+            job.join()
+            interrupted
+        } finally {
+            if (reconnectWaitSignal === wakeSignal) {
+                reconnectWaitSignal = null
+            }
+            if (retryCountdownJob === job) {
+                retryCountdownJob = null
+            }
+            if (connectionAttemptSeq.get() == attemptId) {
+                setRetryCountdown(null)
+            }
+        }
+    }
+
+    internal fun startRetryCountdownForTest(totalSeconds: Int, stepDelayMs: Long = 1_000L): Job {
+        val attemptId = connectionAttemptSeq.incrementAndGet()
+        shouldStayConnected = true
+        cancelRetryCountdown()
+        val job = scope.launch {
+            for (sec in totalSeconds downTo 1) {
+                if (!isActive || !shouldStayConnected || connectionAttemptSeq.get() != attemptId) break
+                setRetryCountdown(sec)
+                delay(stepDelayMs)
+            }
+            if (connectionAttemptSeq.get() == attemptId) {
+                setRetryCountdown(null)
+            }
+        }
+        retryCountdownJob = job
+        return job
+    }
+
+    internal data class GattSessionOutcome(
+        val handshakeSucceeded: Boolean,
+        val gattStatus: Int? = null,
+        val errorMessage: String? = null
+    )
+
+    private class GattOperationQueue(private val scope: CoroutineScope) {
+        private val channel = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+        private val workerJob: Job = scope.launch {
+            for (operation in channel) {
+                operation()
+            }
+        }
+
+        suspend fun <T> execute(block: suspend () -> T): T {
+            val result = CompletableDeferred<T>()
+            val sendResult = channel.trySend {
+                try {
+                    result.complete(block())
+                } catch (t: Throwable) {
+                    result.completeExceptionally(t)
+                }
+            }
+            if (sendResult.isFailure) {
+                throw CancellationException("GATT operation queue is closed")
+            }
+            return result.await()
+        }
+
+        fun close() {
+            channel.close()
+            workerJob.cancel()
+        }
+    }
+
+    internal data class DiscoveredMeshtasticChars(
+        val service: BluetoothGattService?,
+        val toRadioChar: BluetoothGattCharacteristic?,
+        val fromRadioChar: BluetoothGattCharacteristic?,
+        val fromNumChar: BluetoothGattCharacteristic?,
+        val logRadioChar: BluetoothGattCharacteristic? = null,
+        val discoveredServiceUuids: List<UUID>
+    ) {
+        val allPresent: Boolean
+            get() = service != null && toRadioChar != null && fromRadioChar != null && fromNumChar != null
+    }
+
+    private sealed interface ServiceDiscoveryOutcome {
+        data class Ready(val chars: DiscoveredMeshtasticChars) : ServiceDiscoveryOutcome
+        data object AwaitingBond : ServiceDiscoveryOutcome
+        data class MissingChars(val foundServiceUuids: List<UUID>) : ServiceDiscoveryOutcome
+        data class Failed(val gattStatus: Int) : ServiceDiscoveryOutcome
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun findMeshtasticChars(gatt: BluetoothGatt): DiscoveredMeshtasticChars {
+        val services = gatt.services.orEmpty()
+        val service = gatt.getService(MESHTASTIC_SERVICE_UUID)
+            ?: services.firstOrNull {
+                it.uuid.toString().equals(MESHTASTIC_SERVICE_UUID.toString(), ignoreCase = true)
+            }
+        val chars = service?.characteristics.orEmpty()
+        fun findChar(uuid: UUID): BluetoothGattCharacteristic? =
+            service?.getCharacteristic(uuid)
+                ?: chars.firstOrNull { it.uuid.toString().equals(uuid.toString(), ignoreCase = true) }
+
+        val logRadio = findChar(LOGRADIO_CHAR_UUID) ?: findChar(LOGRADIO_LEGACY_CHAR_UUID)
+
+        return DiscoveredMeshtasticChars(
+            service = service,
+            toRadioChar = findChar(TORADIO_CHAR_UUID),
+            fromRadioChar = findChar(FROMRADIO_CHAR_UUID),
+            fromNumChar = findChar(FROMNUM_CHAR_UUID),
+            logRadioChar = logRadio,
+            discoveredServiceUuids = services.mapNotNull { it.uuid }
+        )
+    }
+
+    private fun refreshDeviceCache(gatt: BluetoothGatt): Boolean {
+        return runCatching {
+            val refreshMethod = gatt.javaClass.getMethod("refresh")
+            refreshMethod.invoke(gatt) as? Boolean ?: false
+        }.getOrDefault(false)
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun runSingleGattSession(
+        attemptId: Long,
+        address: String,
+        deviceName: String,
+        connectTimeoutMs: Long,
+        useAutoConnect: Boolean,
+        onHandshakeComplete: () -> Unit
+    ): GattSessionOutcome {
+        val ctx = appContext ?: return GattSessionOutcome(false)
+        val adapter = bluetoothAdapter() ?: return GattSessionOutcome(false)
+        if (!adapter.isEnabled) return GattSessionOutcome(false, errorMessage = "Bluetooth is turned off.")
+
+        val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return GattSessionOutcome(false)
+
+        lastSessionGattStatus = BluetoothGatt.GATT_SUCCESS
+        connectDeferred = CompletableDeferred()
+        disconnectSignal = CompletableDeferred()
+        mtuDeferred = CompletableDeferred()
+        bondDeferred = CompletableDeferred()
+        initialDiscoverStarted.set(false)
+        discoveryEventsChannel = Channel(Channel.UNLIMITED)
+        fromNumChannel = Channel(Channel.CONFLATED)
+        syncRequestChannel = Channel(Channel.CONFLATED)
+
+        val gattQueue = GattOperationQueue(scope)
+        val bondReceiver = registerBondStateReceiver(ctx, attemptId, address)
+        try {
+            val callback = createGattCallback(attemptId)
+            val gatt = runCatching {
+                device.connectGatt(ctx, useAutoConnect, callback, BluetoothDevice.TRANSPORT_LE)
+            }.getOrNull() ?: return GattSessionOutcome(false, lastSessionGattStatus)
+            activeGatt = gatt
+
+            val connected = withTimeoutOrNull(connectTimeoutMs) {
+                connectDeferred?.await() == true
+            }
+            if (connected != true) {
+                val statusCode = lastSessionGattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS }
+                    ?: if (connected == null) GATT_CONN_TIMEOUT_STATUS else null
+                closeActiveGatt()
+                return GattSessionOutcome(false, gattStatus = statusCode)
+            }
+
+            // Cache refresh, 300ms delay, MTU 512, 1500ms discovery fallback, and post-bond
+            // service discovery are driven from BluetoothGattCallback + bondReceiver.
+            val resolvedOutcome = awaitResolvedMeshtasticCharacteristics(
+                device = device,
+                gatt = gatt,
+                attemptId = attemptId
+            )
+            val discoveredChars = when (resolvedOutcome) {
+                is ServiceDiscoveryOutcome.Ready -> resolvedOutcome.chars
+                is ServiceDiscoveryOutcome.MissingChars -> {
+                    return GattSessionOutcome(
+                        handshakeSucceeded = false,
+                        gattStatus = lastSessionGattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS },
+                        errorMessage = formatMissingPhoneApiCharacteristicsError(resolvedOutcome.foundServiceUuids)
+                    )
+                }
+                is ServiceDiscoveryOutcome.Failed -> {
+                    return GattSessionOutcome(
+                        handshakeSucceeded = false,
+                        gattStatus = resolvedOutcome.gattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS },
+                        errorMessage = "Failed to discover Meshtastic GATT service (status ${resolvedOutcome.gattStatus})."
+                    )
+                }
+                ServiceDiscoveryOutcome.AwaitingBond -> {
+                    return GattSessionOutcome(
+                        handshakeSucceeded = false,
+                        gattStatus = lastSessionGattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS },
+                        errorMessage = "Bluetooth pairing did not complete. Confirm the PIN prompt on Android and try again."
+                    )
+                }
+            }
+
+            val toRadioChar = discoveredChars.toRadioChar!!
+            val fromRadioChar = discoveredChars.fromRadioChar!!
+            val fromNumChar = discoveredChars.fromNumChar!!
+
+            // Enable notifications on FromNum and wait for onDescriptorWrite before ToRadio write
+            val notificationsEnabled = gattQueue.execute {
+                enableFromNumNotificationsLocked(gatt, fromNumChar)
+            }
+            if (!notificationsEnabled) {
+                val statusCode = lastSessionGattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS }
+                return GattSessionOutcome(
+                    handshakeSucceeded = false,
+                    gattStatus = statusCode,
+                    errorMessage = "Failed to enable FromNum notifications on $deviceName."
+                )
+            }
+
+            // Optional: subscribe to Meshtastic logradio notifications if advertised
+            discoveredChars.logRadioChar?.let { logChar ->
+                gattQueue.execute {
+                    enableFromNumNotificationsLocked(gatt, logChar)
+                }
+            }
+
+            // Transition to Syncing & request full NodeDB handshake via want_config_id
+            _uiState.update { state ->
+                state.copy(
+                    status = BleConnectionStatus.SYNCING,
+                    connectedAddress = address,
+                    connectedDeviceName = deviceName,
+                    isAutoConnecting = false,
+                    isPairing = false,
+                    lastGattStatus = null,
+                    lastError = null
+                )
+            }
+
+            val wantConfigId = Random.nextInt(1, Int.MAX_VALUE)
+            val wantConfigBytes = MeshtasticBleParser.buildWantConfigPacket(wantConfigId)
+            val wroteWantConfig = gattQueue.execute {
+                writeCharacteristicBytesLocked(gatt, toRadioChar, wantConfigBytes)
+            }
+            if (!wroteWantConfig) {
+                val statusCode = lastSessionGattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS }
+                return GattSessionOutcome(
+                    handshakeSucceeded = false,
+                    gattStatus = statusCode,
+                    errorMessage = "Failed to send want_config handshake to $deviceName."
+                )
+            }
+
+            // Drain initial NodeDB handshake from FromRadio until empty (serialized via gattQueue)
+            val syncedConfig = drainFromRadioLoop(
+                gatt = gatt,
+                gattQueue = gattQueue,
+                fromRadioChar = fromRadioChar,
+                expectedConfigId = wantConfigId
+            )
+
+            // Immediately request LocalStats (noise_floor + channel stats) after want_config dump
+            _uiState.value.myNodeNum?.takeIf { it > 0L }?.let { myNum ->
+                if (shouldStayConnected && disconnectSignal?.isCompleted != true) {
+                    val localStatsReq = MeshtasticBleParser.buildLocalStatsRequestPacket(myNum)
+                    val wroteReq = runCatching {
+                        gattQueue.execute {
+                            writeCharacteristicBytesLocked(gatt, toRadioChar, localStatsReq)
+                        }
+                    }.getOrDefault(false)
+                    if (wroteReq) {
+                        fromNumChannel.trySend(Unit)
+                    }
+                }
+            }
+
+            activeGattQueue = gattQueue
+            activeToRadioChar = toRadioChar
+            onHandshakeComplete()
+            _uiState.update { state ->
+                state.copy(
+                    status = BleConnectionStatus.CONNECTED,
+                    isAutoConnecting = false,
+                    autoConnectTimedOut = false,
+                    reconnectAttempt = 0,
+                    retryCountdownSeconds = null,
+                    isPairing = false,
+                    lastGattStatus = null,
+                    lastError = null
+                )
+            }
+            notifyForegroundServiceStatus(BleConnectionStatus.CONNECTED)
+            runCatching { gatt.readRemoteRssi() }
+
+            // Keep draining whenever FromNum or Sync Now signals queued packets, until link drops or cancelled
+            val drop = disconnectSignal ?: return GattSessionOutcome(syncedConfig)
+            val syncForwardJob = scope.launch {
+                while (isActive && shouldStayConnected && !drop.isCompleted && connectionAttemptSeq.get() == attemptId) {
+                    syncRequestChannel.receiveCatching().getOrNull() ?: break
+                    if (!shouldStayConnected || drop.isCompleted || connectionAttemptSeq.get() != attemptId) break
+                    val manualSyncId = Random.nextInt(1, Int.MAX_VALUE)
+                    val manualWantConfig = MeshtasticBleParser.buildWantConfigPacket(manualSyncId)
+                    val wrote = runCatching {
+                        gattQueue.execute {
+                            writeCharacteristicBytesLocked(gatt, toRadioChar, manualWantConfig)
+                        }
+                    }.getOrDefault(false)
+                    if (wrote) {
+                        fromNumChannel.trySend(Unit)
+                    }
+                }
+            }
+            try {
+                while (scope.isActive && shouldStayConnected && !drop.isCompleted && connectionAttemptSeq.get() == attemptId) {
+                    val notified = withTimeoutOrNull(IDLE_POLL_CHECK_MS) {
+                        fromNumChannel.receive()
+                        true
+                    } ?: false
+                    if (drop.isCompleted || !shouldStayConnected || connectionAttemptSeq.get() != attemptId) break
+                    if (notified) {
+                        drainFromRadioLoop(
+                            gatt = gatt,
+                            gattQueue = gattQueue,
+                            fromRadioChar = fromRadioChar,
+                            expectedConfigId = null
+                        )
+                    }
+                    runCatching { gatt.readRemoteRssi() }
+                }
+            } finally {
+                syncForwardJob.cancel()
+            }
+            return GattSessionOutcome(
+                handshakeSucceeded = true,
+                gattStatus = lastSessionGattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS }
+            )
+        } finally {
+            activeGattQueue = null
+            activeToRadioChar = null
+            runCatching { ctx.unregisterReceiver(bondReceiver) }
+            gattQueue.close()
+            _uiState.update { it.copy(isPairing = false) }
             closeActiveGatt()
         }
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun runSingleGattSession(
-        address: String,
-        deviceName: String,
-        connectTimeoutMs: Long,
-        onHandshakeComplete: () -> Unit
-    ): Boolean {
-        val ctx = appContext ?: return false
-        val adapter = bluetoothAdapter() ?: return false
-        if (!adapter.isEnabled) return false
-
-        val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return false
-
-        connectDeferred = CompletableDeferred()
-        disconnectSignal = CompletableDeferred()
-        fromNumChannel = Channel(Channel.CONFLATED)
-
-        val callback = createGattCallback()
-        val gatt = runCatching {
-            device.connectGatt(ctx, false, callback, BluetoothDevice.TRANSPORT_LE)
-        }.getOrNull() ?: return false
-        activeGatt = gatt
-
-        val connected = withTimeoutOrNull(connectTimeoutMs) {
-            connectDeferred?.await() == true
-        } == true
-        if (!connected) return false
-
-        // Request 512-byte MTU so larger NodeInfo/MeshPacket protobufs fit cleanly
-        gattOpMutex.withLock {
-            val deferred = CompletableDeferred<Int>()
-            mtuDeferred = deferred
-            if (gatt.requestMtu(REQUESTED_MTU)) {
-                withTimeoutOrNull(GATT_OP_TIMEOUT_MS) { deferred.await() }
+    private fun registerBondStateReceiver(
+        ctx: Context,
+        attemptId: Long,
+        targetAddress: String
+    ): BroadcastReceiver {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != BluetoothDevice.ACTION_BOND_STATE_CHANGED) return
+                if (connectionAttemptSeq.get() != attemptId) return
+                val changedDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                }
+                if (changedDevice?.address != targetAddress) return
+                val bondState = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+                val prevBondState = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.BOND_NONE)
+                when (bondState) {
+                    BluetoothDevice.BOND_BONDING -> {
+                        _uiState.update { it.copy(isPairing = true) }
+                    }
+                    BluetoothDevice.BOND_BONDED -> {
+                        _uiState.update { it.copy(isPairing = false) }
+                        bondDeferred?.complete(true)
+                        // Re-discover services after bonding so encrypted/authenticated
+                        // PhoneAPI characteristics become visible immediately after PIN entry.
+                        if (shouldStayConnected && connectionAttemptSeq.get() == attemptId) {
+                            activeGatt?.let { gatt ->
+                                runCatching { gatt.discoverServices() }
+                            }
+                        }
+                    }
+                    BluetoothDevice.BOND_NONE -> {
+                        _uiState.update { it.copy(isPairing = false) }
+                        if (prevBondState == BluetoothDevice.BOND_BONDING) {
+                            bondDeferred?.complete(false)
+                        }
+                    }
+                }
             }
-            mtuDeferred = null
         }
-
-        // Discover Meshtastic PhoneAPI GATT service & characteristics
-        val discovered = gattOpMutex.withLock {
-            val deferred = CompletableDeferred<Boolean>()
-            servicesDeferred = deferred
-            if (gatt.discoverServices()) {
-                withTimeoutOrNull(SERVICE_DISCOVERY_TIMEOUT_MS) { deferred.await() } == true
-            } else {
-                false
-            }.also { servicesDeferred = null }
-        }
-        if (!discovered) {
-            _uiState.update { it.copy(lastError = "Failed to discover Meshtastic GATT service.") }
-            return false
-        }
-
-        val service = gatt.getService(MESHTASTIC_SERVICE_UUID)
-        val toRadioChar = service?.getCharacteristic(TO_RADIO_CHARACTERISTIC_UUID)
-        val fromRadioChar = service?.getCharacteristic(FROM_RADIO_CHARACTERISTIC_UUID)
-        val fromNumChar = service?.getCharacteristic(FROM_NUM_CHARACTERISTIC_UUID)
-        if (service == null || toRadioChar == null || fromRadioChar == null || fromNumChar == null) {
-            _uiState.update {
-                it.copy(lastError = "$deviceName does not expose Meshtastic BLE PhoneAPI characteristics.")
-            }
-            return false
-        }
-
-        // Enable notifications on FromNum
-        enableFromNumNotifications(gatt, fromNumChar)
-
-        // Transition to Syncing & request full NodeDB handshake via want_config_id
-        _uiState.update { state ->
-            state.copy(
-                status = BleConnectionStatus.SYNCING,
-                connectedAddress = address,
-                connectedDeviceName = deviceName,
-                isAutoConnecting = false,
-                lastError = null
-            )
-        }
-
-        val wantConfigId = Random.nextInt(1, Int.MAX_VALUE)
-        val wantConfigBytes = MeshtasticBleParser.buildWantConfigPacket(wantConfigId)
-        val wroteWantConfig = writeCharacteristicBytes(gatt, toRadioChar, wantConfigBytes)
-        if (!wroteWantConfig) {
-            _uiState.update { it.copy(lastError = "Failed to send want_config handshake to $deviceName.") }
-            return false
-        }
-
-        // Drain initial NodeDB handshake from FromRadio until empty
-        val syncedConfig = drainFromRadioLoop(
-            gatt = gatt,
-            fromRadioChar = fromRadioChar,
-            expectedConfigId = wantConfigId
+        ContextCompat.registerReceiver(
+            ctx,
+            receiver,
+            IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+            ContextCompat.RECEIVER_EXPORTED
         )
+        return receiver
+    }
 
-        onHandshakeComplete()
-        _uiState.update { state ->
-            state.copy(
-                status = BleConnectionStatus.CONNECTED,
-                isAutoConnecting = false,
-                autoConnectTimedOut = false,
-                reconnectAttempt = 0,
-                lastError = null
-            )
+    private suspend fun receiveNextDiscoveryOutcome(timeoutMs: Long): ServiceDiscoveryOutcome? {
+        if (disconnectSignal?.isCompleted == true) return null
+        return withTimeoutOrNull(timeoutMs) {
+            discoveryEventsChannel.receiveCatching().getOrNull()
         }
+    }
 
-        // Keep draining whenever FromNum signals newly queued packets, until link drops or cancelled
-        val drop = disconnectSignal ?: return syncedConfig
-        while (scope.isActive && shouldStayConnected && !drop.isCompleted) {
-            val notified = withTimeoutOrNull(IDLE_POLL_CHECK_MS) {
-                fromNumChannel.receive()
-                true
-            } ?: false
-            if (drop.isCompleted || !shouldStayConnected) break
-            if (notified) {
-                drainFromRadioLoop(
-                    gatt = gatt,
-                    fromRadioChar = fromRadioChar,
-                    expectedConfigId = null
-                )
+    @SuppressLint("MissingPermission")
+    private suspend fun awaitResolvedMeshtasticCharacteristics(
+        device: BluetoothDevice,
+        gatt: BluetoothGatt,
+        attemptId: Long
+    ): ServiceDiscoveryOutcome {
+        val initialTimeoutMs = POST_CONNECT_MTU_DELAY_MS + MTU_DISCOVER_FALLBACK_DELAY_MS + SERVICE_DISCOVERY_TIMEOUT_MS
+        var outcome = receiveNextDiscoveryOutcome(initialTimeoutMs)
+            ?: return ServiceDiscoveryOutcome.Failed(
+                lastSessionGattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS } ?: GATT_CONN_TIMEOUT_STATUS
+            )
+
+        var bondAttempted = false
+        while (scope.isActive && shouldStayConnected && connectionAttemptSeq.get() == attemptId) {
+            val currentBondState = runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
+            when (outcome) {
+                ServiceDiscoveryOutcome.AwaitingBond -> {
+                    _uiState.update { it.copy(isPairing = true) }
+                    val bonded = awaitBondCompletion(device)
+                    if (!bonded) return ServiceDiscoveryOutcome.AwaitingBond
+                    outcome = receiveNextDiscoveryOutcome(SERVICE_DISCOVERY_TIMEOUT_MS)
+                        ?: return ServiceDiscoveryOutcome.Failed(
+                            lastSessionGattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS } ?: GATT_CONN_TIMEOUT_STATUS
+                        )
+                }
+                is ServiceDiscoveryOutcome.Ready -> {
+                    if (currentBondState == BluetoothDevice.BOND_BONDED) {
+                        return outcome
+                    }
+                    if (!bondAttempted) {
+                        bondAttempted = true
+                        while (discoveryEventsChannel.tryReceive().isSuccess) {
+                            // Clear pre-bond discovery events before triggering/awaiting bonding
+                        }
+                        if (currentBondState == BluetoothDevice.BOND_NONE) {
+                            _uiState.update { it.copy(isPairing = true) }
+                            val started = runCatching { device.createBond() }.getOrDefault(false)
+                            if (!started && runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE) != BluetoothDevice.BOND_BONDED) {
+                                return ServiceDiscoveryOutcome.AwaitingBond
+                            }
+                        } else {
+                            _uiState.update { it.copy(isPairing = true) }
+                        }
+                        val bonded = awaitBondCompletion(device)
+                        if (!bonded) return ServiceDiscoveryOutcome.AwaitingBond
+                        val refreshedOutcome = receiveNextDiscoveryOutcome(SERVICE_DISCOVERY_TIMEOUT_MS)
+                        if (disconnectSignal?.isCompleted == true) {
+                            return ServiceDiscoveryOutcome.Failed(lastSessionGattStatus)
+                        }
+                        outcome = refreshedOutcome ?: outcome
+                    } else {
+                        return outcome
+                    }
+                }
+                is ServiceDiscoveryOutcome.MissingChars -> {
+                    if (currentBondState != BluetoothDevice.BOND_BONDED && !bondAttempted) {
+                        bondAttempted = true
+                        while (discoveryEventsChannel.tryReceive().isSuccess) {
+                            // Clear pre-bond discovery events
+                        }
+                        if (currentBondState == BluetoothDevice.BOND_NONE) {
+                            _uiState.update { it.copy(isPairing = true) }
+                            val started = runCatching { device.createBond() }.getOrDefault(false)
+                            if (!started && runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE) != BluetoothDevice.BOND_BONDED) {
+                                return outcome
+                            }
+                        } else {
+                            _uiState.update { it.copy(isPairing = true) }
+                        }
+                        val bonded = awaitBondCompletion(device)
+                        if (!bonded) return ServiceDiscoveryOutcome.AwaitingBond
+                        val refreshedOutcome = receiveNextDiscoveryOutcome(SERVICE_DISCOVERY_TIMEOUT_MS)
+                        if (disconnectSignal?.isCompleted == true) {
+                            return ServiceDiscoveryOutcome.Failed(lastSessionGattStatus)
+                        }
+                        outcome = refreshedOutcome ?: outcome
+                    } else {
+                        return outcome
+                    }
+                }
+                is ServiceDiscoveryOutcome.Failed -> return outcome
             }
         }
-        return true
+        return ServiceDiscoveryOutcome.Failed(lastSessionGattStatus)
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun awaitBondCompletion(device: BluetoothDevice): Boolean {
+        if (runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE) == BluetoothDevice.BOND_BONDED) {
+            _uiState.update { it.copy(isPairing = false) }
+            return true
+        }
+        val activeDeferred = bondDeferred?.takeIf { !it.isCompleted } ?: CompletableDeferred<Boolean>().also {
+            bondDeferred = it
+        }
+        val completed = withTimeoutOrNull(BOND_TIMEOUT_MS) {
+            activeDeferred.await()
+        }
+        _uiState.update { it.copy(isPairing = false) }
+        return completed == true ||
+            runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE) == BluetoothDevice.BOND_BONDED
     }
 
     private suspend fun drainFromRadioLoop(
         gatt: BluetoothGatt,
+        gattQueue: GattOperationQueue,
         fromRadioChar: BluetoothGattCharacteristic,
         expectedConfigId: Int?
     ): Boolean {
@@ -637,19 +2496,48 @@ class MeshtasticBleRepository(
 
         while (scope.isActive && shouldStayConnected && framesRead < MAX_DRAIN_FRAMES_PER_BURST) {
             if (disconnectSignal?.isCompleted == true) break
-            val bytes = readCharacteristicBytes(gatt, fromRadioChar)
+            val bytes = gattQueue.execute {
+                readCharacteristicBytesLocked(gatt, fromRadioChar)
+            }
             if (bytes == null || bytes.isEmpty()) break
             framesRead++
 
+            val nowMs = System.currentTimeMillis()
             val currentMyNodeNum = _uiState.value.myNodeNum
-            val parsed = withContext(Dispatchers.Default) {
-                MeshtasticBleParser.parseFromRadio(
+            val diagnostic = withContext(Dispatchers.Default) {
+                MeshtasticBleParser.parseFromRadioWithDiagnostics(
                     bytes = bytes,
-                    myNodeNum = currentMyNodeNum
+                    myNodeNum = currentMyNodeNum,
+                    nowMs = nowMs,
+                    sequenceId = packetSequence.incrementAndGet(),
+                    nodeNameResolver = { num -> knownNodeNames[num] }
                 )
             }
 
-            when (parsed) {
+            diagnostic.packetEvent?.let { pkt ->
+                recordPacketEvent(pkt)
+            }
+            diagnostic.decodedTraceroute?.let { trace ->
+                recordDecodedTraceroute(trace)
+            }
+            handleHandshakeAndAdminDiagnostics(diagnostic)
+            diagnostic.incomingTextMessage?.let { textMsg ->
+                _incomingTextMessages.tryEmit(textMsg)
+            }
+            diagnostic.routingReceipt?.let { receipt ->
+                _routingReceipts.tryEmit(receipt)
+            }
+            if (diagnostic.otaRxRssi != null && diagnostic.otaRxSnr != null) {
+                recordOverTheAirPacketReception(
+                    rxSnr = diagnostic.otaRxSnr,
+                    rxRssi = diagnostic.otaRxRssi
+                )
+            }
+            diagnostic.firmwareLog?.let { logLine ->
+                recordFirmwareLogLine(logLine)
+            }
+
+            when (val parsed = diagnostic.event) {
                 is ParsedFromRadioEvent.MyNodeInfoEvent -> {
                     _uiState.update { it.copy(myNodeNum = parsed.myNodeNum) }
                 }
@@ -660,7 +2548,48 @@ class MeshtasticBleRepository(
                     }
                 }
 
+                is ParsedFromRadioEvent.LoraConfigEvent -> {
+                    updateLoraConfigPreset(
+                        presetLabel = parsed.modemPresetLabel,
+                        defaultHopLimit = parsed.defaultHopLimit
+                    )
+                }
+
+                is ParsedFromRadioEvent.ChannelConfigEvent -> {
+                    updateChannelFromConfig(
+                        channel = parsed.channel,
+                        rawNameBlank = parsed.rawNameBlank
+                    )
+                }
+
                 is ParsedFromRadioEvent.TelemetryBatchEvent -> {
+                    parsed.updates.forEach { upd ->
+                        val num = upd.nodeNum
+                        val name = upd.shortName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: upd.longName?.trim()?.takeIf { it.isNotEmpty() }
+                        if (num != null && name != null) {
+                            knownNodeNames[num] = name
+                        }
+                        val resolvedNum = num ?: upd.nodeId.trim().removePrefix("!").toLongOrNull(16)
+                        val heardMs = PlannedNodeEntity.normalizeTimestampMs(upd.lastHeard)
+                            ?: if (!parsed.isNodeInfoRecord) nowMs else null
+                        if (resolvedNum != null && heardMs != null) {
+                            recordLiveNodeHeard(resolvedNum.toInt(), heardMs)
+                        }
+                        if (!parsed.isNodeInfoRecord && resolvedNum != null && _telemetryPollState.value.isPending &&
+                            _telemetryPollState.value.targetNodeNum == resolvedNum
+                        ) {
+                            telemetryPollTimeoutJob?.cancel()
+                            _telemetryPollState.update {
+                                it.copy(
+                                    isPending = false,
+                                    lastCompletedAtMs = nowMs,
+                                    statusNote = "Sensor telemetry updated"
+                                )
+                            }
+                        }
+                    }
+                    applyLocalRadioTelemetryUpdates(parsed.updates)
                     pendingBatch.addAll(parsed.updates)
                     if (parsed.isNodeInfoRecord) {
                         nodesIncrement += parsed.updates.size
@@ -678,6 +2607,12 @@ class MeshtasticBleRepository(
                     }
                 }
 
+                is ParsedFromRadioEvent.LogRecordEvent -> {
+                    if (diagnostic.firmwareLog == null) {
+                        recordFirmwareLogLine(parsed.logLine)
+                    }
+                }
+
                 ParsedFromRadioEvent.Ignored -> Unit
             }
         }
@@ -688,6 +2623,341 @@ class MeshtasticBleRepository(
         return sawConfigComplete
     }
 
+    internal fun processIncomingFromRadioBytesForTest(
+        bytes: ByteArray,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        val currentMyNodeNum = _uiState.value.myNodeNum
+        val diagnostic = MeshtasticBleParser.parseFromRadioWithDiagnostics(
+            bytes = bytes,
+            myNodeNum = currentMyNodeNum,
+            nowMs = nowMs,
+            sequenceId = packetSequence.incrementAndGet(),
+            nodeNameResolver = { num -> knownNodeNames[num] }
+        )
+        diagnostic.packetEvent?.let(::recordPacketEvent)
+        diagnostic.decodedTraceroute?.let(::recordDecodedTraceroute)
+        handleHandshakeAndAdminDiagnostics(diagnostic)
+        diagnostic.incomingTextMessage?.let { textMsg ->
+            _incomingTextMessages.tryEmit(textMsg)
+        }
+        diagnostic.routingReceipt?.let { receipt ->
+            _routingReceipts.tryEmit(receipt)
+        }
+        if (diagnostic.otaRxRssi != null && diagnostic.otaRxSnr != null) {
+            recordOverTheAirPacketReception(
+                rxSnr = diagnostic.otaRxSnr,
+                rxRssi = diagnostic.otaRxRssi
+            )
+        }
+        diagnostic.firmwareLog?.let(::recordFirmwareLogLine)
+        when (val parsed = diagnostic.event) {
+            is ParsedFromRadioEvent.TelemetryBatchEvent -> {
+                parsed.updates.forEach { upd ->
+                    val num = upd.nodeNum
+                    val name = upd.shortName?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: upd.longName?.trim()?.takeIf { it.isNotEmpty() }
+                    if (num != null && name != null) {
+                        knownNodeNames[num] = name
+                    }
+                    val resolvedNum = num ?: upd.nodeId.trim().removePrefix("!").toLongOrNull(16)
+                    val heardMs = PlannedNodeEntity.normalizeTimestampMs(upd.lastHeard)
+                        ?: if (!parsed.isNodeInfoRecord) nowMs else null
+                    if (resolvedNum != null && heardMs != null) {
+                        recordLiveNodeHeard(resolvedNum.toInt(), heardMs)
+                    }
+                    if (!parsed.isNodeInfoRecord && resolvedNum != null && _telemetryPollState.value.isPending &&
+                        _telemetryPollState.value.targetNodeNum == resolvedNum
+                    ) {
+                        telemetryPollTimeoutJob?.cancel()
+                        _telemetryPollState.update {
+                            it.copy(
+                                isPending = false,
+                                lastCompletedAtMs = nowMs,
+                                statusNote = "Sensor telemetry updated"
+                            )
+                        }
+                    }
+                }
+                applyLocalRadioTelemetryUpdates(parsed.updates)
+                parsed.selfShortName?.let { shortName ->
+                    updateConnectedShortName(shortName)
+                }
+                if (parsed.updates.isNotEmpty()) {
+                    _incomingUpdates.tryEmit(parsed.updates)
+                }
+            }
+            is ParsedFromRadioEvent.MyNodeInfoEvent -> {
+                _uiState.update { it.copy(myNodeNum = parsed.myNodeNum) }
+            }
+            is ParsedFromRadioEvent.LoraConfigEvent -> {
+                updateLoraConfigPreset(
+                    presetLabel = parsed.modemPresetLabel,
+                    defaultHopLimit = parsed.defaultHopLimit
+                )
+            }
+            is ParsedFromRadioEvent.ChannelConfigEvent -> {
+                updateChannelFromConfig(
+                    channel = parsed.channel,
+                    rawNameBlank = parsed.rawNameBlank
+                )
+            }
+            else -> Unit
+        }
+    }
+
+    private fun clearLocalRfMetricsState() {
+        synchronized(noiseFloorLock) {
+            hardwareNoiseFloorDbm = null
+            recentImpliedNoiseFloors.clear()
+        }
+        _currentNoiseFloorDbm.value = null
+        _isNoiseFloorEstimated.value = false
+        _localChannelUtilPercent.value = null
+        _localAirUtilTxPercent.value = null
+    }
+
+    private fun recordOverTheAirPacketReception(rxSnr: Float, rxRssi: Int) {
+        if (rxRssi >= 0 || !rxSnr.isFinite()) return
+        val impliedNf = if (rxSnr > 0f) (rxRssi - rxSnr).roundToInt() else rxRssi
+        val fallbackMedian: Int? = synchronized(noiseFloorLock) {
+            if (recentImpliedNoiseFloors.size >= NOISE_FLOOR_WINDOW_SIZE) {
+                recentImpliedNoiseFloors.removeFirst()
+            }
+            recentImpliedNoiseFloors.addLast(impliedNf)
+            if (hardwareNoiseFloorDbm != null) {
+                null
+            } else {
+                val sorted = recentImpliedNoiseFloors.sorted()
+                val mid = sorted.size / 2
+                if (sorted.size % 2 == 1) {
+                    sorted[mid]
+                } else {
+                    ((sorted[mid - 1] + sorted[mid]) / 2.0).roundToInt()
+                }
+            }
+        }
+        if (fallbackMedian != null) {
+            _currentNoiseFloorDbm.value = fallbackMedian
+            _isNoiseFloorEstimated.value = true
+            _uiState.update {
+                it.copy(
+                    currentNoiseFloorDbm = fallbackMedian,
+                    isNoiseFloorEstimated = true
+                )
+            }
+        }
+    }
+
+    private fun applyLocalRadioTelemetryUpdates(updates: List<LiveTelemetryUpdate>) {
+        if (updates.isEmpty()) return
+        val activeMyNum = _uiState.value.myNodeNum
+        val selfUpdates = updates.filter { upd ->
+            upd.isSelf == true || (activeMyNum != null && upd.nodeNum == activeMyNum)
+        }
+        if (selfUpdates.isEmpty()) return
+
+        var updatedHwNf: Int? = null
+        var updatedChUtil: Float? = null
+        var updatedAirTx: Float? = null
+        var updatedChUtilTs: Long? = null
+        val fallbackNowMs = System.currentTimeMillis()
+        selfUpdates.forEach { upd ->
+            upd.noiseFloorDbm?.takeIf { it in VALID_NOISE_FLOOR_MIN_DBM..VALID_NOISE_FLOOR_MAX_DBM }?.let { nf ->
+                updatedHwNf = nf
+            }
+            val ch = upd.channelUtilization?.toFloat()?.takeIf { it.isFinite() && it >= 0f }?.coerceIn(0f, 100f)
+            val air = upd.airUtilTx?.toFloat()?.takeIf { it.isFinite() && it >= 0f }?.coerceIn(0f, 100f)
+            if (ch != null) updatedChUtil = ch
+            if (air != null) updatedAirTx = air
+            if (ch != null || air != null) {
+                updatedChUtilTs = PlannedNodeEntity.normalizeTimestampMs(upd.lastHeard) ?: fallbackNowMs
+            }
+        }
+        updatedHwNf?.let { nf ->
+            synchronized(noiseFloorLock) {
+                hardwareNoiseFloorDbm = nf
+            }
+            _currentNoiseFloorDbm.value = nf
+            _isNoiseFloorEstimated.value = false
+        }
+        updatedChUtil?.let { ch ->
+            _localChannelUtilPercent.value = ch
+        }
+        updatedAirTx?.let { air ->
+            _localAirUtilTxPercent.value = air
+        }
+
+        _uiState.update { state ->
+            var batt = state.localBatteryPercent
+            var volt = state.localVoltage
+            var temp = state.localTempCelsius
+            var press = state.localPressureHpa
+            var humid = state.localHumidityPercent
+            var nf = state.currentNoiseFloorDbm
+            var nfEstimated = state.isNoiseFloorEstimated
+            var chUtil = state.localChannelUtilPercent
+            var airTx = state.localAirUtilTxPercent
+            var chUtilTs = state.lastLocalChUtilTimestampMs
+            selfUpdates.forEach { upd ->
+                upd.batteryLevel?.takeIf { it > 0 }?.let { batt = it }
+                upd.voltage?.toFloat()?.takeIf { it.isFinite() && it > 0f }?.let { volt = it }
+                upd.temperature?.toFloat()?.takeIf { it.isFinite() }?.let { temp = it }
+                upd.barometricPressure?.toFloat()?.takeIf { it.isFinite() && it > 0f }?.let { press = it }
+                upd.relativeHumidity?.toFloat()?.takeIf { it.isFinite() && it >= 0f }?.let { humid = it }
+                upd.noiseFloorDbm?.takeIf { it in VALID_NOISE_FLOOR_MIN_DBM..VALID_NOISE_FLOOR_MAX_DBM }?.let { hwNf ->
+                    nf = hwNf
+                    nfEstimated = false
+                }
+                val ch = upd.channelUtilization?.toFloat()?.takeIf { it.isFinite() && it >= 0f }?.coerceIn(0f, 100f)
+                val air = upd.airUtilTx?.toFloat()?.takeIf { it.isFinite() && it >= 0f }?.coerceIn(0f, 100f)
+                if (ch != null) chUtil = ch
+                if (air != null) airTx = air
+                if (ch != null || air != null) {
+                    val ts = PlannedNodeEntity.normalizeTimestampMs(upd.lastHeard) ?: fallbackNowMs
+                    chUtilTs = maxOf(chUtilTs ?: 0L, ts)
+                }
+            }
+            state.copy(
+                localBatteryPercent = batt,
+                localVoltage = volt,
+                localTempCelsius = temp,
+                localPressureHpa = press,
+                localHumidityPercent = humid,
+                currentNoiseFloorDbm = nf,
+                isNoiseFloorEstimated = nfEstimated,
+                localChannelUtilPercent = chUtil,
+                localAirUtilTxPercent = airTx,
+                lastLocalChUtilTimestampMs = chUtilTs ?: updatedChUtilTs
+            )
+        }
+    }
+
+    private fun notifyForegroundServiceStatus(status: BleConnectionStatus) {
+        val ctx = appContext ?: return
+        val handler = foregroundServiceSyncHandler
+        if (handler != null) {
+            handler.invoke(ctx, status)
+        } else {
+            MeshAppRuntime.syncForegroundServiceFromRepository(ctx, status)
+        }
+    }
+
+    internal fun processIncomingLogRadioBytesForTest(
+        bytes: ByteArray,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        val line = MeshtasticWireInspector.decodeLogRecord(
+            bytes = bytes,
+            timestampMs = nowMs,
+            sequenceId = logSequence.incrementAndGet(),
+            fromLogRadioChar = true
+        ) ?: return
+        recordFirmwareLogLine(line)
+    }
+
+    private fun recordLiveNodeHeard(nodeNumInt: Int, timestampMs: Long) {
+        if (nodeNumInt == 0 || nodeNumInt == -1) return
+        val normalizedMs = PlannedNodeEntity.normalizeTimestampMs(timestampMs) ?: return
+        _liveNodeLastHeardMs.update { current ->
+            val existing = current[nodeNumInt] ?: 0L
+            if (normalizedMs > existing) {
+                current + (nodeNumInt to normalizedMs)
+            } else {
+                current
+            }
+        }
+    }
+
+    private fun recordPacketEvent(event: LivePacketEvent) {
+        _lastPacketTimestampMs.value = event.timestampMs
+        recordLiveNodeHeard(event.fromNodeNum, event.timestampMs)
+        _packetFirehose.update { current ->
+            if (current.size >= MAX_FIREHOSE_EVENTS) {
+                current.drop(current.size - MAX_FIREHOSE_EVENTS + 1) + event
+            } else {
+                current + event
+            }
+        }
+    }
+
+    internal fun recordDisconnectFirehoseEvent(
+        deviceName: String,
+        timestampMs: Long = clockMs()
+    ) {
+        val cleanName = deviceName.trim().ifEmpty { "Meshtastic Radio" }
+        val myNumInt = _uiState.value.myNodeNum?.toInt() ?: 0
+        val alertEvent = LivePacketEvent(
+            id = packetSequence.incrementAndGet(),
+            timestampMs = timestampMs,
+            fromNodeNum = myNumInt,
+            fromDisplayName = cleanName,
+            toNodeNum = 0,
+            portNum = -1,
+            portName = "BLE_LINK",
+            rxSnr = null,
+            rxRssi = null,
+            hopStart = null,
+            hopLimit = null,
+            decodedSummary = DISCONNECT_FIREHOSE_MESSAGE,
+            isRoutingError = false,
+            routingErrorName = null,
+            rawHex = "",
+            rawBase64 = "",
+            wireFieldBreakdown = listOf("BLE GATT link dropped ($cleanName) — auto-reconnect started"),
+            isSystemAlert = true
+        )
+        _lastPacketTimestampMs.value = timestampMs
+        _packetFirehose.update { current ->
+            if (current.size >= MAX_FIREHOSE_EVENTS) {
+                current.drop(current.size - MAX_FIREHOSE_EVENTS + 1) + alertEvent
+            } else {
+                current + alertEvent
+            }
+        }
+    }
+
+    private fun recordDecodedTraceroute(traceroute: DecodedTraceroute) {
+        val pending = _pendingTracerouteTargetNum.value
+        val matchesPending = pending != null &&
+            (traceroute.responderNodeNum == pending ||
+                traceroute.forwardHops.any { it.toNodeNum == pending })
+        val computedRttMs = if (matchesPending && pendingTracerouteStartedMs > 0L) {
+            (clockMs() - pendingTracerouteStartedMs).coerceAtLeast(1L)
+        } else {
+            traceroute.roundTripMs
+        }
+        val enriched = traceroute.copy(
+            roundTripMs = computedRttMs,
+            isComplete = true
+        )
+        _traceroutes.update { current ->
+            (listOf(enriched) + current).take(MAX_TRACEROUTE_HISTORY)
+        }
+        _decodedTracerouteEvents.tryEmit(enriched)
+        _activeTraceroute.value = enriched
+        if (matchesPending) {
+            pendingTracerouteTimeoutJob?.cancel()
+            pendingTracerouteTimeoutJob = null
+            _pendingTracerouteTargetNum.value = null
+        }
+    }
+
+    private fun recordFirmwareLogLine(line: FirmwareLogLine) {
+        val normalized = if (line.id <= 0L) {
+            line.copy(id = logSequence.incrementAndGet())
+        } else {
+            line
+        }
+        _firmwareLogs.update { current ->
+            if (current.size >= MAX_FIRMWARE_LOG_LINES) {
+                current.drop(current.size - MAX_FIRMWARE_LOG_LINES + 1) + normalized
+            } else {
+                current + normalized
+            }
+        }
+    }
+
     private suspend fun flushTelemetryBatch(
         batch: List<LiveTelemetryUpdate>,
         nodesIncrement: Int,
@@ -696,7 +2966,23 @@ class MeshtasticBleRepository(
         if (batch.isNotEmpty()) {
             _incomingUpdates.emit(batch)
         }
-        val nowSec = System.currentTimeMillis() / 1000L
+        val nowMs = System.currentTimeMillis()
+        val nowSec = nowMs / 1000L
+        batch.forEach { upd ->
+            val rawNum = upd.nodeNum ?: upd.nodeId.trim().removePrefix("!").toLongOrNull(16)
+            val heardMs = PlannedNodeEntity.normalizeTimestampMs(upd.lastHeard)
+            if (rawNum != null && heardMs != null) {
+                recordLiveNodeHeard(rawNum.toInt(), heardMs)
+            }
+        }
+        _uiState.value.myNodeNum?.let { myNum ->
+            if (packetsIncrement > 0) {
+                recordLiveNodeHeard(myNum.toInt(), nowMs)
+            }
+        }
+        _lastPacketTimestampMs.update { existing ->
+            if (existing == null || nowMs > existing) nowMs else existing
+        }
         _uiState.update { state ->
             state.copy(
                 nodesSyncedCount = state.nodesSyncedCount + nodesIncrement,
@@ -724,12 +3010,14 @@ class MeshtasticBleRepository(
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun enableFromNumNotifications(
+    private suspend fun enableFromNumNotificationsLocked(
         gatt: BluetoothGatt,
         fromNumChar: BluetoothGattCharacteristic
-    ): Boolean = gattOpMutex.withLock {
-        gatt.setCharacteristicNotification(fromNumChar, true)
-        val cccd = fromNumChar.getDescriptor(CCCD_DESCRIPTOR_UUID) ?: return@withLock true
+    ): Boolean {
+        if (!gatt.setCharacteristicNotification(fromNumChar, true)) {
+            return false
+        }
+        val cccd = fromNumChar.getDescriptor(CCCD_DESCRIPTOR_UUID) ?: return true
         val deferred = CompletableDeferred<Boolean>()
         descriptorWriteDeferred = deferred
         val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -747,15 +3035,15 @@ class MeshtasticBleRepository(
             false
         }
         descriptorWriteDeferred = null
-        result
+        return result
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun writeCharacteristicBytes(
+    private suspend fun writeCharacteristicBytesLocked(
         gatt: BluetoothGatt,
         characteristic: BluetoothGattCharacteristic,
         payload: ByteArray
-    ): Boolean = gattOpMutex.withLock {
+    ): Boolean {
         val deferred = CompletableDeferred<Boolean>()
         characteristicWriteDeferred = deferred
         val writeType = if (
@@ -782,14 +3070,14 @@ class MeshtasticBleRepository(
             false
         }
         characteristicWriteDeferred = null
-        ok
+        return ok
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun readCharacteristicBytes(
+    private suspend fun readCharacteristicBytesLocked(
         gatt: BluetoothGatt,
         characteristic: BluetoothGattCharacteristic
-    ): ByteArray? = gattOpMutex.withLock {
+    ): ByteArray? {
         val deferred = CompletableDeferred<ByteArray?>()
         characteristicReadDeferred = deferred
         val started = runCatching { gatt.readCharacteristic(characteristic) }.getOrDefault(false)
@@ -799,30 +3087,101 @@ class MeshtasticBleRepository(
             null
         }
         characteristicReadDeferred = null
-        result
+        return result
     }
 
-    private fun createGattCallback(): BluetoothGattCallback = object : BluetoothGattCallback() {
+    @SuppressLint("MissingPermission")
+    private fun createGattCallback(attemptId: Long): BluetoothGattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            if (connectionAttemptSeq.get() != attemptId) {
+                runCatching { gatt.close() }
+                return
+            }
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                lastSessionGattStatus = status
+            }
             if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
+                // Clear stale GATT table cached by earlier firmware flashes or stock-app sessions
+                refreshDeviceCache(gatt)
                 connectDeferred?.complete(true)
+
+                // Wait 300ms then request MTU 512 ONLY (do not call discoverServices yet);
+                // arm a 1500ms fallback timer in case peripheral ignores requestMtu.
+                mtuFallbackJob?.cancel()
+                mtuFallbackJob = scope.launch {
+                    delay(POST_CONNECT_MTU_DELAY_MS)
+                    if (!isActive || !shouldStayConnected || connectionAttemptSeq.get() != attemptId) {
+                        return@launch
+                    }
+                    val mtuStarted = runCatching { gatt.requestMtu(REQUESTED_MTU) }.getOrDefault(false)
+                    if (!mtuStarted) {
+                        if (initialDiscoverStarted.compareAndSet(false, true)) {
+                            runCatching { gatt.discoverServices() }
+                        }
+                        return@launch
+                    }
+                    delay(MTU_DISCOVER_FALLBACK_DELAY_MS)
+                    if (isActive && shouldStayConnected && connectionAttemptSeq.get() == attemptId) {
+                        if (initialDiscoverStarted.compareAndSet(false, true)) {
+                            runCatching { gatt.discoverServices() }
+                        }
+                    }
+                }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
+                mtuFallbackJob?.cancel()
+                mtuFallbackJob = null
                 connectDeferred?.complete(false)
-                servicesDeferred?.complete(false)
-                mtuDeferred?.complete(23)
+                mtuDeferred?.complete(DEFAULT_BLE_MTU)
+                bondDeferred?.complete(false)
                 descriptorWriteDeferred?.complete(false)
                 characteristicWriteDeferred?.complete(false)
                 characteristicReadDeferred?.complete(null)
+                discoveryEventsChannel.close()
                 disconnectSignal?.complete(Unit)
+                if (activeGatt === gatt) {
+                    activeGatt = null
+                }
+                runCatching { gatt.close() }
             }
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-            mtuDeferred?.complete(mtu)
+            if (connectionAttemptSeq.get() != attemptId) return
+            val negotiated = if (status == BluetoothGatt.GATT_SUCCESS) mtu else DEFAULT_BLE_MTU
+            mtuDeferred?.complete(negotiated)
+            _uiState.update { it.copy(negotiatedMtu = negotiated.coerceAtLeast(DEFAULT_BLE_MTU)) }
+
+            mtuFallbackJob?.cancel()
+            mtuFallbackJob = null
+            if (initialDiscoverStarted.compareAndSet(false, true)) {
+                runCatching { gatt.discoverServices() }
+            }
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-            servicesDeferred?.complete(status == BluetoothGatt.GATT_SUCCESS)
+            if (connectionAttemptSeq.get() != attemptId) return
+            val chars = findMeshtasticChars(gatt)
+            val bondState = runCatching { gatt.device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE)
+
+            if (bondState == BluetoothDevice.BOND_BONDING) {
+                // Pairing dialog is still in flight; wait for ACTION_BOND_STATE_CHANGED
+                // (BOND_BONDED triggers another discoverServices() pass).
+                _uiState.update { it.copy(isPairing = true) }
+                discoveryEventsChannel.trySend(ServiceDiscoveryOutcome.AwaitingBond)
+                return
+            }
+
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                lastSessionGattStatus = status
+                discoveryEventsChannel.trySend(ServiceDiscoveryOutcome.Failed(status))
+                return
+            }
+
+            if (chars.allPresent) {
+                discoveryEventsChannel.trySend(ServiceDiscoveryOutcome.Ready(chars))
+            } else {
+                discoveryEventsChannel.trySend(ServiceDiscoveryOutcome.MissingChars(chars.discoveredServiceUuids))
+            }
         }
 
         override fun onDescriptorWrite(
@@ -830,6 +3189,9 @@ class MeshtasticBleRepository(
             descriptor: BluetoothGattDescriptor,
             status: Int
         ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                lastSessionGattStatus = status
+            }
             descriptorWriteDeferred?.complete(status == BluetoothGatt.GATT_SUCCESS)
         }
 
@@ -838,6 +3200,9 @@ class MeshtasticBleRepository(
             characteristic: BluetoothGattCharacteristic,
             status: Int
         ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                lastSessionGattStatus = status
+            }
             characteristicWriteDeferred?.complete(status == BluetoothGatt.GATT_SUCCESS)
         }
 
@@ -870,10 +3235,15 @@ class MeshtasticBleRepository(
             gatt: BluetoothGatt,
             characteristic: BluetoothGattCharacteristic
         ) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU &&
-                characteristic.uuid == FROM_NUM_CHARACTERISTIC_UUID
-            ) {
-                fromNumChannel.trySend(Unit)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                val uuid = characteristic.uuid
+                if (uuid.toString().equals(FROMNUM_CHAR_UUID.toString(), ignoreCase = true)) {
+                    fromNumChannel.trySend(Unit)
+                } else if (isLogRadioUuid(uuid)) {
+                    @Suppress("DEPRECATION")
+                    val raw = characteristic.value?.copyOf() ?: return
+                    handleLogRadioNotification(raw)
+                }
             }
         }
 
@@ -882,9 +3252,32 @@ class MeshtasticBleRepository(
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray
         ) {
-            if (characteristic.uuid == FROM_NUM_CHARACTERISTIC_UUID) {
+            val uuid = characteristic.uuid
+            if (uuid.toString().equals(FROMNUM_CHAR_UUID.toString(), ignoreCase = true)) {
                 fromNumChannel.trySend(Unit)
+            } else if (isLogRadioUuid(uuid)) {
+                handleLogRadioNotification(value.copyOf())
             }
+        }
+
+        override fun onReadRemoteRssi(gatt: BluetoothGatt, rssi: Int, status: Int) {
+            if (connectionAttemptSeq.get() == attemptId && status == BluetoothGatt.GATT_SUCCESS) {
+                _uiState.update { it.copy(connectedRssiDbm = rssi) }
+            }
+        }
+    }
+
+    private fun handleLogRadioNotification(bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        val nowMs = System.currentTimeMillis()
+        scope.launch(Dispatchers.Default) {
+            val line = MeshtasticWireInspector.decodeLogRecord(
+                bytes = bytes,
+                timestampMs = nowMs,
+                sequenceId = logSequence.incrementAndGet(),
+                fromLogRadioChar = true
+            ) ?: return@launch
+            recordFirmwareLogLine(line)
         }
     }
 
@@ -892,11 +3285,25 @@ class MeshtasticBleRepository(
     private fun closeActiveGatt() {
         val gatt = activeGatt
         activeGatt = null
+        activeGattQueue = null
+        activeToRadioChar = null
+        pendingTracerouteTimeoutJob?.cancel()
+        pendingTracerouteTimeoutJob = null
+        _pendingTracerouteTargetNum.value = null
+        telemetryPollTimeoutJob?.cancel()
+        telemetryPollTimeoutJob = null
+        if (_rangeTestState.value.isActive) {
+            stopRangeTest(RangeTestAutoStopReason.BLE_DISCONNECTED)
+        }
+        mtuFallbackJob?.cancel()
+        mtuFallbackJob = null
         connectDeferred?.complete(false)
-        servicesDeferred?.complete(false)
+        mtuDeferred?.complete(DEFAULT_BLE_MTU)
+        bondDeferred?.complete(false)
         descriptorWriteDeferred?.complete(false)
         characteristicWriteDeferred?.complete(false)
         characteristicReadDeferred?.complete(null)
+        discoveryEventsChannel.close()
         disconnectSignal?.complete(Unit)
         if (gatt != null) {
             runCatching { gatt.disconnect() }
@@ -909,15 +3316,33 @@ class MeshtasticBleRepository(
             putString(KEY_SAVED_ADDRESS, radio.address)
             putString(KEY_SAVED_NAME, radio.name)
             putString(KEY_SAVED_SHORT_NAME, radio.shortName)
+            putString(KEY_LAST_CONNECTED_ADDRESS, radio.address)
+            putString(KEY_LAST_CONNECTED_NAME, radio.name)
             apply()
         }
     }
 
+    private fun persistShouldAutoReconnect(shouldReconnect: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_SHOULD_AUTO_RECONNECT, shouldReconnect)?.apply()
+    }
+
+    private fun loadPersistedShouldAutoReconnect(): Boolean {
+        val p = prefs ?: return false
+        val hasSaved = !p.getString(KEY_LAST_CONNECTED_ADDRESS, null).isNullOrBlank() ||
+            !p.getString(KEY_SAVED_ADDRESS, null).isNullOrBlank()
+        if (!hasSaved) return false
+        return p.getBoolean(KEY_SHOULD_AUTO_RECONNECT, true)
+    }
+
     private fun loadSavedRadio(): SavedBleRadio? {
         val p = prefs ?: return null
-        val address = p.getString(KEY_SAVED_ADDRESS, null)?.trim()?.takeIf { it.isNotEmpty() }
+        val address = (p.getString(KEY_LAST_CONNECTED_ADDRESS, null)
+            ?: p.getString(KEY_SAVED_ADDRESS, null))
+            ?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
-        val name = p.getString(KEY_SAVED_NAME, null)?.trim()?.takeIf { it.isNotEmpty() }
+        val name = (p.getString(KEY_LAST_CONNECTED_NAME, null)
+            ?: p.getString(KEY_SAVED_NAME, null))
+            ?.trim()?.takeIf { it.isNotEmpty() }
             ?: "Meshtastic Radio"
         val shortName = p.getString(KEY_SAVED_SHORT_NAME, null)?.trim()?.takeIf { it.isNotEmpty() }
         return SavedBleRadio(address = address, name = name, shortName = shortName)
@@ -925,19 +3350,82 @@ class MeshtasticBleRepository(
 
     companion object {
         val MESHTASTIC_SERVICE_UUID: UUID = UUID.fromString("6ba1b218-15a8-461f-9fa8-5dcae273eafd")
-        val TO_RADIO_CHARACTERISTIC_UUID: UUID = UUID.fromString("f75c76d2-129e-4dad-a1dd-7866124401e7")
-        val FROM_RADIO_CHARACTERISTIC_UUID: UUID = UUID.fromString("2c55e69e-4993-11ed-b878-0242ac120002")
-        val FROM_NUM_CHARACTERISTIC_UUID: UUID = UUID.fromString("ed9da18c-a800-4f66-a670-aa75473eaf53")
+        val TORADIO_CHAR_UUID: UUID = UUID.fromString("f75c76d2-129e-4dad-a1dd-7866124401e7")
+        val FROMRADIO_CHAR_UUID: UUID = UUID.fromString("2c55e69e-4993-11ed-b878-0242ac120002")
+        val FROMNUM_CHAR_UUID: UUID = UUID.fromString("ed9da18c-a800-4f66-a670-aa7547e34453")
+        val LOGRADIO_CHAR_UUID: UUID = UUID.fromString("5a3d6e49-06e6-4423-9944-e9de8cdf9547")
+        val LOGRADIO_LEGACY_CHAR_UUID: UUID = UUID.fromString("6c6fd238-78fa-436b-aacf-15c5be1ef2e2")
+
+        val TO_RADIO_CHARACTERISTIC_UUID: UUID = TORADIO_CHAR_UUID
+        val FROM_RADIO_CHARACTERISTIC_UUID: UUID = FROMRADIO_CHAR_UUID
+        val FROM_NUM_CHARACTERISTIC_UUID: UUID = FROMNUM_CHAR_UUID
         val CCCD_DESCRIPTOR_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
-        val RECONNECT_BACKOFF_MS: List<Long> = listOf(1_000L, 2_000L, 4_000L, 8_000L)
+        fun isLogRadioUuid(uuid: UUID?): Boolean {
+            val s = uuid?.toString() ?: return false
+            return s.equals(LOGRADIO_CHAR_UUID.toString(), ignoreCase = true) ||
+                s.equals(LOGRADIO_LEGACY_CHAR_UUID.toString(), ignoreCase = true)
+        }
+
+        const val GATT_CLOSE_SETTLE_MS = 300L
+        const val PHASE1_WINDOW_MS = 60_000L
+        const val PHASE1_FIRST_DELAY_MS = 1_000L
+        const val PHASE1_REPEAT_DELAY_MS = 3_000L
+        const val PHASE2_END_MS = 600_000L
+        const val PHASE2_INTERVAL_MS = 10_000L
+        const val PHASE2_SCAN_PULSE_MS = 3_000L
+        const val PHASE3_INTERVAL_MS = 25_000L
+
+        const val DISCONNECT_FIREHOSE_MESSAGE = "[DISCONNECTED — Auto-reconnecting...]"
+
+        fun computeReconnectStep(
+            elapsedSinceDisconnectMs: Long,
+            attemptIndexInPhaseEpisode: Int
+        ): BleReconnectStep = when {
+            elapsedSinceDisconnectMs < PHASE1_WINDOW_MS -> BleReconnectStep(
+                phase = BleReconnectPhase.FAST_RECOVERY,
+                delayMs = if (attemptIndexInPhaseEpisode <= 0) PHASE1_FIRST_DELAY_MS else PHASE1_REPEAT_DELAY_MS,
+                requiresTargetedScanPulse = false
+            )
+            elapsedSinceDisconnectMs < PHASE2_END_MS -> BleReconnectStep(
+                phase = BleReconnectPhase.ACTIVE_SCAN,
+                delayMs = PHASE2_INTERVAL_MS,
+                requiresTargetedScanPulse = true
+            )
+            else -> BleReconnectStep(
+                phase = BleReconnectPhase.FIELD_PATROL,
+                delayMs = PHASE3_INTERVAL_MS,
+                requiresTargetedScanPulse = false
+            )
+        }
+
+        val RECONNECT_BACKOFF_MS: List<Long> = listOf(1_000L, 3_000L, 10_000L, 25_000L)
+
+        const val MAX_FIREHOSE_EVENTS = 500
+        const val MAX_FIRMWARE_LOG_LINES = 300
+        const val MAX_TRACEROUTE_HISTORY = 50
+        private const val TRACEROUTE_REPLY_TIMEOUT_MS = 30_000L
+        private const val TELEMETRY_POLL_TIMEOUT_MS = 12_000L
+        const val NOISE_FLOOR_WINDOW_SIZE = 20
+        const val VALID_NOISE_FLOOR_MIN_DBM = -145
+        const val VALID_NOISE_FLOOR_MAX_DBM = -50
+
+        const val GATT_ERROR_STATUS = 133
+        const val GATT_CONN_TIMEOUT_STATUS = 8
+        const val GATT_CONNECT_HINT_133_OR_8 =
+            "Could not connect to radio. Make sure the official Meshtastic app is disconnected and the node is awake."
 
         private const val REQUESTED_MTU = 512
+        private const val DEFAULT_BLE_MTU = 23
         private const val SCAN_DURATION_MS = 12_000L
+        private const val SCAN_STOP_SETTLE_MS = 150L
+        private const val POST_CONNECT_MTU_DELAY_MS = 300L
+        private const val MTU_DISCOVER_FALLBACK_DELAY_MS = 1_500L
         private const val CONNECT_TIMEOUT_MS = 10_000L
         private const val LAUNCH_CONNECT_TIMEOUT_MS = 4_500L
         private const val SERVICE_DISCOVERY_TIMEOUT_MS = 8_000L
         private const val GATT_OP_TIMEOUT_MS = 4_500L
+        private const val BOND_TIMEOUT_MS = 40_000L
         private const val IDLE_POLL_CHECK_MS = 15_000L
         private const val HANDSHAKE_BATCH_SIZE = 12
         private const val MAX_DRAIN_FRAMES_PER_BURST = 2_000
@@ -946,6 +3434,30 @@ class MeshtasticBleRepository(
         private const val KEY_SAVED_ADDRESS = "saved_ble_address"
         private const val KEY_SAVED_NAME = "saved_ble_name"
         private const val KEY_SAVED_SHORT_NAME = "saved_ble_short_name"
+        private const val KEY_LAST_CONNECTED_ADDRESS = "last_connected_device_address"
+        private const val KEY_LAST_CONNECTED_NAME = "last_connected_device_name"
+        private const val KEY_SHOULD_AUTO_RECONNECT = "should_auto_reconnect"
+
+        internal fun formatMissingPhoneApiCharacteristicsError(foundServiceUuids: List<UUID>): String {
+            val formattedServices = if (foundServiceUuids.isEmpty()) {
+                "none"
+            } else {
+                foundServiceUuids.joinToString(", ") { it.toString() }
+            }
+            return "Missing PhoneAPI chars. Found services: [$formattedServices]"
+        }
+
+        internal fun formatGattFailureMessage(
+            gattStatus: Int?,
+            isLaunchAutoConnect: Boolean,
+            explicitFailureMessage: String? = null
+        ): String? {
+            if (isLaunchAutoConnect) return null
+            if (gattStatus == GATT_ERROR_STATUS || gattStatus == GATT_CONN_TIMEOUT_STATUS) {
+                return GATT_CONNECT_HINT_133_OR_8
+            }
+            return explicitFailureMessage?.takeIf { it.isNotBlank() }
+        }
 
         fun requiredBlePermissions(): Array<String> =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -959,9 +3471,27 @@ class MeshtasticBleRepository(
                 )
             }
 
+        fun requiredBleAndNotificationPermissions(includeNotifications: Boolean = true): Array<String> {
+            val base = requiredBlePermissions().toMutableList()
+            if (includeNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                base.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            return base.toTypedArray()
+        }
+
         fun hasBlePermissions(context: Context): Boolean =
             requiredBlePermissions().all { permission ->
                 ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+            }
+
+        fun hasNotificationPermission(context: Context): Boolean =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
             }
     }
 }

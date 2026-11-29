@@ -65,16 +65,12 @@ import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
+import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
@@ -96,6 +92,7 @@ fun AntennaAlignmentHudOverlay(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val palette = LocalTacticalPalette.current
 
     var magneticHeadingDeg by remember { mutableStateOf<Double?>(null) }
     var sensorAccuracyLow by remember { mutableStateOf(false) }
@@ -104,10 +101,13 @@ fun AntennaAlignmentHudOverlay(
     var declinationDeg by remember { mutableDoubleStateOf(0.0) }
 
     DisposableEffect(context) {
-        val tracker = CompassSensorTracker(context) { heading, accLow ->
-            magneticHeadingDeg = heading
-            sensorAccuracyLow = accLow
-        }
+        val tracker = CompassSensorTracker(
+            context = context,
+            onHeadingUpdate = { heading, accLow ->
+                magneticHeadingDeg = heading
+                sensorAccuracyLow = accLow
+            }
+        )
         hasCompassSensor = tracker.hasSensor
         tracker.start()
         onDispose {
@@ -175,9 +175,10 @@ fun AntennaAlignmentHudOverlay(
     }
 
     Surface(
-        color = TacticalSurface.copy(alpha = 0.96f),
+        color = palette.level3FloatingHud,
+        contentColor = palette.textPrimary,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.5.dp, aimAccent.copy(alpha = 0.78f)),
+        border = BorderStroke(palette.hudBorderWidth, aimAccent.copy(alpha = 0.78f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("antenna_alignment_hud")
@@ -209,14 +210,14 @@ fun AntennaAlignmentHudOverlay(
                         Text(
                             text = stringResource(R.string.align_hud_title),
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = target?.let { "${it.label} • ${it.subtitle}" }
                                 ?: stringResource(R.string.align_hud_no_target),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
-                            color = if (target != null) aimAccent else TextSecondary,
+                            fontSize = 11.sp,
+                            color = if (target != null) aimAccent else palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -231,7 +232,7 @@ fun AntennaAlignmentHudOverlay(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close antenna alignment HUD",
-                        tint = TextSecondary
+                        tint = palette.textSecondary
                     )
                 }
             }
@@ -253,13 +254,13 @@ fun AntennaAlignmentHudOverlay(
                                 Text(
                                     text = candidate.label,
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     maxLines = 1
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = TacticalSurfaceElevated,
-                                labelColor = TextSecondary,
+                                containerColor = palette.level2MetricWell,
+                                labelColor = palette.textSecondary,
                                 selectedContainerColor = aimAccent.copy(alpha = 0.22f),
                                 selectedLabelColor = aimAccent
                             ),
@@ -279,8 +280,8 @@ fun AntennaAlignmentHudOverlay(
                     modifier = Modifier
                         .size(136.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(TacticalCanvas)
-                        .border(1.dp, TacticalOutline, RoundedCornerShape(14.dp))
+                        .background(palette.level0Backdrop)
+                        .border(1.dp, palette.wellBorder, RoundedCornerShape(14.dp))
                         .padding(6.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -298,13 +299,14 @@ fun AntennaAlignmentHudOverlay(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp,
-                            color = TextPrimary
+                            style = MaterialTheme.typography.titleMedium.tnum(),
+                            color = palette.textPrimary
                         )
                         Text(
                             text = "TRUE",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 8.sp,
-                            color = TextMuted
+                            fontSize = 11.sp,
+                            color = palette.textMuted
                         )
                     }
                 }
@@ -379,13 +381,13 @@ fun AntennaAlignmentHudOverlay(
                             value = distanceKm?.let {
                                 String.format(Locale.US, "%.2f mi / %.1f km", MeshGeoUtils.kmToMiles(it), it)
                             } ?: "--",
-                            valueColor = TextPrimary,
+                            valueColor = palette.textPrimary,
                             modifier = Modifier.weight(1.25f)
                         )
                         AlignmentMetricTile(
                             label = "Declination",
                             value = String.format(Locale.US, "%+.1f°", declinationDeg),
-                            valueColor = TextSecondary,
+                            valueColor = palette.textSecondary,
                             modifier = Modifier.weight(0.75f)
                         )
                     }
@@ -414,8 +416,8 @@ fun AntennaAlignmentHudOverlay(
                             if (sensorAccuracyLow) append(" • Low mag accuracy (calibrate)")
                         },
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 10.sp,
-                        color = if (sensorAccuracyLow) NodeSelfAmber else TextMuted,
+                        fontSize = 11.sp,
+                        color = if (sensorAccuracyLow) NodeSelfAmber else palette.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -432,28 +434,33 @@ private fun AlignmentMetricTile(
     valueColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(TacticalSurfaceElevated)
-            .border(1.dp, TacticalOutline, RoundedCornerShape(8.dp))
-            .padding(horizontal = 7.dp, vertical = 5.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 9.sp,
-            color = TextMuted,
-            maxLines = 1
-        )
-        Text(
-            text = value,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+    val palette = LocalTacticalPalette.current
+    MetricWell(modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+        ) {
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = formatMetricAnnotatedString(
+                    text = value,
+                    unitColor = palette.textUnitSuffix,
+                    unitFontSize = 11.sp
+                ),
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium.tnum(),
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

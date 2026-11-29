@@ -50,6 +50,7 @@ import us.lemesh.nodedb.ui.NodeMapUiState
 import us.lemesh.nodedb.ui.RfNodeSiteActionSheet
 import us.lemesh.nodedb.ui.ViewshedUiState
 import us.lemesh.nodedb.ui.state.MapViewportState
+import us.lemesh.nodedb.ui.state.ViewshedRangePreset
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 import us.lemesh.nodedb.ui.theme.LEMeshTheme
 import java.io.ByteArrayOutputStream
@@ -471,12 +472,15 @@ class LidarViewshedTest {
         )
 
         val activeModeState = androidx.compose.runtime.mutableStateOf(WorkspaceMode.MESH)
+        val presetState = androidx.compose.runtime.mutableStateOf(ViewshedRangePreset.DEM_10KM)
 
         composeRule.setContent {
             LEMeshTheme {
                 Box(modifier = Modifier.size(390.dp, 820.dp)) {
                     MeshRfWorkspaceScreen(
                         activeMode = activeModeState.value,
+                        viewshedRangePreset = presetState.value,
+                        onSelectViewshedRangePreset = { presetState.value = it },
                         viewportState = MapViewportState(),
                         meshState = NodeMapUiState(),
                         viewshedState = ViewshedUiState(),
@@ -489,11 +493,18 @@ class LidarViewshedTest {
             }
         }
 
-        composeRule.onNodeWithTag("nav_tab_lidar").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("nav_tab_viewshed").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        assertEquals(WorkspaceMode.LIDAR_STREET, activeModeState.value)
+        assertEquals(WorkspaceMode.VIEWSHED, activeModeState.value)
 
-        composeRule.onNodeWithTag("lidar_drop_pin_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("top_card_collapse_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_500m").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(ViewshedRangePreset.LIDAR_500M, presetState.value)
+
+        composeRule.onNodeWithTag("lidar_place_tx_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("lidar_clear_pins_button").assertIsDisplayed()
         composeRule.onNodeWithTag("lidar_source_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("lidar_top_mode_tx").assertDoesNotExist()
         composeRule.onNodeWithTag("lidar_top_mode_probe").assertDoesNotExist()
@@ -676,6 +687,7 @@ class LidarViewshedTest {
         }
 
         val vm = LidarStreetViewModel(app)
+        vm.setTxMapTapCoordinate(centerLat, centerLon)
         val outFile = File(app.cacheDir, "offline_survey_export.tif")
         if (outFile.exists()) outFile.delete()
 

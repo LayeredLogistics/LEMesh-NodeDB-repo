@@ -3,11 +3,16 @@ package us.lemesh.nodedb.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import us.lemesh.nodedb.data.ActiveStudySessionRepository
+import us.lemesh.nodedb.data.ActiveStudySessionState
 import us.lemesh.nodedb.data.BridgeHopEvaluation
+import us.lemesh.nodedb.data.ConnectedRadioRfProfile
 import us.lemesh.nodedb.data.FadeMarginPreset
+import us.lemesh.nodedb.data.HardwarePowerDefaults
 import us.lemesh.nodedb.data.LAYER_TINT_PALETTE
 import us.lemesh.nodedb.data.LayerRenderMode
 import us.lemesh.nodedb.data.LosAnalyzer
+import us.lemesh.nodedb.data.MeshAppRuntime
 import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.OfflineDemPackManager
@@ -22,10 +27,12 @@ import us.lemesh.nodedb.data.ViewshedFixAdvisor
 import us.lemesh.nodedb.data.ViewshedFixPlan
 import us.lemesh.nodedb.data.ViewshedLayerRepository
 import us.lemesh.nodedb.data.ViewshedParams
+import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.data.ViewshedResult
 import us.lemesh.nodedb.data.createTintedLayerBitmap
 import us.lemesh.nodedb.ui.state.MapViewportStateHolder
 import us.lemesh.nodedb.ui.state.RfWorkspaceCoordinator
+import us.lemesh.nodedb.ui.state.ViewshedRangePreset
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,17 +50,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-
-enum class ViewshedPlacementTarget(val label: String) {
-    TX("TX Site"),
-    RX("RX Test")
-}
-
-enum class ViewshedPlacementMode(val label: String) {
-    AUTO("Auto"),
-    TX("TX"),
-    RX("RX")
-}
+import java.util.Locale
 
 data class ViewshedRxLinkResult(
     val txLat: Double,
@@ -64,24 +61,23 @@ data class ViewshedRxLinkResult(
     val hop: BridgeHopEvaluation,
     val txGroundElevationMeters: Double,
     val rxGroundElevationMeters: Double,
-    val fixPlan: ViewshedFixPlan = ViewshedFixPlan(emptyList())
+    val fixPlan: ViewshedFixPlan
 )
 
 data class ViewshedUiState(
-    val txLat: Double? = 42.1292,
-    val txLon: Double? = -80.0851,
-    val siteLabel: String = "TX Site (Erie, PA)",
+    val txLat: Double? = null,
+    val txLon: Double? = null,
+    val siteLabel: String = "Unset",
     val sourceNode: MeshNode? = null,
     val groundElevationMeters: Double? = null,
     val isGroundElevLoading: Boolean = false,
     val rxLat: Double? = null,
     val rxLon: Double? = null,
-    val rxLabel: String = "Tap or drop RX",
+    val rxLabel: String = "Unset",
     val rxNode: MeshNode? = null,
     val rxGroundElevationMeters: Double? = null,
     val isRxElevLoading: Boolean = false,
-    val placementMode: ViewshedPlacementMode = ViewshedPlacementMode.AUTO,
-    val nextAutoTarget: ViewshedPlacementTarget = ViewshedPlacementTarget.RX,
+    val placementMode: PinPlacementMode = PinPlacementMode.NONE,
     val antennaHeightMeters: Float = 10f,
     val rxAntennaHeightMeters: Float = 10f,
     val radiusKm: Int = 25,
@@ -89,6 +85,9 @@ data class ViewshedUiState(
     val txPowerDbm: Float = 22f,
     val antennaGainDbi: Float = 3.0f,
     val sensitivityDbm: Float = -130f,
+    val rxPowerDbm: Float = 22f,
+    val rxAntennaGainDbi: Float = 3.0f,
+    val rxSensitivityDbm: Float = -130f,
     val fadeMarginPreset: FadeMarginPreset = FadeMarginPreset.WINTER_CLEAR,
     val overlayOpacity: Float = 0.68f,
     val isCalculating: Boolean = false,
@@ -104,7 +103,17 @@ data class ViewshedUiState(
     val hasUserPositionedSite: Boolean = false,
     val hasUserPositionedRx: Boolean = false,
     val savedLayers: List<SavedViewshedLayer> = emptyList(),
-    val isTopBarExpanded: Boolean = true
+    val isTopBarExpanded: Boolean = true,
+    val txConfigLocked: Boolean = false,
+    val rxConfigLocked: Boolean = false,
+    val isTxFollowMeEnabled: Boolean = false,
+    val isRxFollowMeEnabled: Boolean = false,
+    val isRibbonPreviewEnabled: Boolean = false,
+    val followMePassEventNonce: Long = 0L,
+    val followMePassSummary: String? = null,
+    val txSiteConfig: NodeSiteConfigState? = null,
+    val rxSiteConfig: NodeSiteConfigState? = null,
+    val isCoverageStale: Boolean = false
 ) {
     val hasTxSet: Boolean
         get() = txLat != null && txLon != null
@@ -114,13 +123,6 @@ data class ViewshedUiState(
 
     val areBothEndpointsSet: Boolean
         get() = hasTxSet && hasRxSet
-
-    val effectivePlacementTarget: ViewshedPlacementTarget
-        get() = when (placementMode) {
-            ViewshedPlacementMode.AUTO -> nextAutoTarget
-            ViewshedPlacementMode.TX -> ViewshedPlacementTarget.TX
-            ViewshedPlacementMode.RX -> ViewshedPlacementTarget.RX
-        }
 
     val directDistanceKm: Double?
         get() {
@@ -154,7 +156,9 @@ class ViewshedViewModel @JvmOverloads constructor(
     application: Application,
     val viewportHolder: MapViewportStateHolder = MapViewportStateHolder(),
     val coordinator: RfWorkspaceCoordinator = RfWorkspaceCoordinator(),
-    val environmentHolder: RfEnvironmentStateHolder = RfEnvironmentStateHolder()
+    val environmentHolder: RfEnvironmentStateHolder = RfEnvironmentStateHolder(),
+    val studySessionRepository: ActiveStudySessionRepository =
+        MeshAppRuntime.get(application).activeStudySessionRepository
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(ViewshedUiState())
@@ -165,10 +169,22 @@ class ViewshedViewModel @JvmOverloads constructor(
     private var rxLinkJob: Job? = null
     private var calculateJob: Job? = null
     private var latestExistingNodes: List<MeshNode> = emptyList()
+    private var lastFollowMeLat: Double? = null
+    private var lastFollowMeLon: Double? = null
+    private var lastFollowMeAppliedAtMs: Long = 0L
+    private var hadBlockedFollowMeLink: Boolean = false
+    private var lastAppliedRfProfile: ConnectedRadioRfProfile = environmentHolder.currentRfProfile
 
     init {
         OfflineDemPackManager.initialize(getApplication())
-        sampleGroundElevation(42.1292, -80.0851)
+        val initialRf = environmentHolder.currentRfProfile
+        _uiState.update { state ->
+            state.copy(
+                frequencyText = ConnectedRadioRfProfile.formatFrequencyMhz(initialRf.frequencyMhz),
+                sensitivityDbm = initialRf.rxSensitivityDbm.toFloat().coerceIn(-140f, -100f),
+                rxSensitivityDbm = initialRf.rxSensitivityDbm.toFloat().coerceIn(-140f, -100f)
+            )
+        }
         loadPersistedLayers()
         viewModelScope.launch {
             viewportHolder.state
@@ -192,6 +208,328 @@ class ViewshedViewModel @JvmOverloads constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            environmentHolder.connectedRadioRfProfile.collectLatest { rf ->
+                    if (rf == lastAppliedRfProfile) return@collectLatest
+                    lastAppliedRfProfile = rf
+                    val nextFreqText = ConnectedRadioRfProfile.formatFrequencyMhz(rf.frequencyMhz)
+                    val nextSens = rf.rxSensitivityDbm.toFloat().coerceIn(-140f, -100f)
+                    val prev = _uiState.value
+                    val changed = prev.frequencyText != nextFreqText ||
+                        prev.sensitivityDbm != nextSens ||
+                        prev.rxSensitivityDbm != nextSens
+                    if (changed) {
+                        _uiState.update { state ->
+                            state.copy(
+                                frequencyText = nextFreqText,
+                                sensitivityDbm = nextSens,
+                                rxSensitivityDbm = nextSens
+                            )
+                        }
+                        refreshRxLinkCheck(debounceMs = 0L)
+                        if (prev.currentResult != null && prev.hasTxSet && !prev.isCalculating) {
+                            calculateCoverage(latestExistingNodes)
+                        }
+                    }
+                }
+        }
+        viewModelScope.launch {
+            studySessionRepository.session.collectLatest { session ->
+                applyStudySession(session)
+            }
+        }
+    }
+
+    private fun buildTxSiteConfigFromState(
+        state: ViewshedUiState,
+        exactMastFeet: Double? = null
+    ): NodeSiteConfigState? {
+        val lat = state.txLat ?: return null
+        val lon = state.txLon ?: return null
+        val rf = environmentHolder.currentRfProfile
+        val base = state.txSiteConfig
+            ?: state.sourceNode?.let { NodeSiteConfigState.fromMeshNode(it, rf) }
+            ?: NodeSiteConfigState(connectedRfProfile = rf)
+        val node = state.sourceNode
+        val resolvedShort = when {
+            node != null -> node.displayShortName
+            base.shortName.isNotBlank() && state.siteLabel != "TX Site" -> base.shortName
+            state.siteLabel.isNotBlank() && state.siteLabel != "Unset" -> state.siteLabel.take(8)
+            else -> "TX"
+        }
+        return base.copy(
+            latitude = lat,
+            longitude = lon,
+            siteLabel = state.siteLabel.takeUnless { it == "Unset" } ?: "TX Site",
+            shortName = resolvedShort,
+            sourceNodeKey = node?.stableKey ?: base.sourceNodeKey,
+            sourceNodeNum = node?.num ?: base.sourceNodeNum,
+            groundElevationMeters = state.groundElevationMeters,
+            mastHeightFeet = (exactMastFeet ?: (state.antennaHeightMeters / 0.3048)).coerceIn(0.0, 200.0),
+            txPowerDbm = state.txPowerDbm.toDouble().coerceIn(
+                HardwarePowerDefaults.MIN_TX_POWER_DBM.toDouble(),
+                HardwarePowerDefaults.MAX_TX_POWER_DBM.toDouble()
+            ),
+            antennaGainDbi = state.antennaGainDbi.toDouble(),
+            rxSensitivityDbm = state.sensitivityDbm.toDouble(),
+            isConfigLocked = state.txConfigLocked,
+            isFollowMeEnabled = state.isTxFollowMeEnabled,
+            connectedRfProfile = rf
+        )
+    }
+
+    private fun buildRxSiteConfigFromState(
+        state: ViewshedUiState,
+        exactMastFeet: Double? = null
+    ): NodeSiteConfigState? {
+        val lat = state.rxLat ?: return null
+        val lon = state.rxLon ?: return null
+        val rf = environmentHolder.currentRfProfile
+        val base = state.rxSiteConfig
+            ?: state.rxNode?.let { NodeSiteConfigState.fromMeshNode(it, rf) }
+            ?: NodeSiteConfigState(connectedRfProfile = rf)
+        val node = state.rxNode
+        val resolvedShort = when {
+            node != null -> node.displayShortName
+            base.shortName.isNotBlank() && state.rxLabel != "RX Test Pin" -> base.shortName
+            state.rxLabel.isNotBlank() && state.rxLabel != "Unset" -> state.rxLabel.take(8)
+            else -> "RX"
+        }
+        return base.copy(
+            latitude = lat,
+            longitude = lon,
+            siteLabel = state.rxLabel.takeUnless { it == "Unset" } ?: "RX Test Pin",
+            shortName = resolvedShort,
+            sourceNodeKey = node?.stableKey ?: base.sourceNodeKey,
+            sourceNodeNum = node?.num ?: base.sourceNodeNum,
+            groundElevationMeters = state.rxGroundElevationMeters,
+            mastHeightFeet = (exactMastFeet ?: (state.rxAntennaHeightMeters / 0.3048)).coerceIn(0.0, 200.0),
+            txPowerDbm = state.rxPowerDbm.toDouble().coerceIn(
+                HardwarePowerDefaults.MIN_TX_POWER_DBM.toDouble(),
+                HardwarePowerDefaults.MAX_TX_POWER_DBM.toDouble()
+            ),
+            antennaGainDbi = state.rxAntennaGainDbi.toDouble(),
+            rxSensitivityDbm = state.rxSensitivityDbm.toDouble(),
+            isConfigLocked = state.rxConfigLocked,
+            isFollowMeEnabled = state.isRxFollowMeEnabled,
+            connectedRfProfile = rf
+        )
+    }
+
+    private fun publishStudySession(
+        explicitTxConfig: NodeSiteConfigState? = null,
+        explicitRxConfig: NodeSiteConfigState? = null
+    ) {
+        val snapshot = _uiState.value
+        val nextTx = explicitTxConfig ?: buildTxSiteConfigFromState(snapshot)
+        val nextRx = explicitRxConfig ?: buildRxSiteConfigFromState(snapshot)
+        _uiState.update { state ->
+            if (ActiveStudySessionRepository.configsEquivalent(state.txSiteConfig, nextTx) &&
+                ActiveStudySessionRepository.configsEquivalent(state.rxSiteConfig, nextRx)
+            ) {
+                state
+            } else {
+                state.copy(txSiteConfig = nextTx, rxSiteConfig = nextRx)
+            }
+        }
+        studySessionRepository.updateSession(
+            txSiteConfig = nextTx,
+            rxSiteConfig = nextRx,
+            sourceTab = WorkspaceMode.VIEWSHED
+        )
+    }
+
+    fun updateTxSiteConfig(config: NodeSiteConfigState) {
+        val state = _uiState.value
+        val norm = config.copy(
+            latitude = state.txLat ?: config.latitude,
+            longitude = state.txLon ?: config.longitude,
+            siteLabel = state.siteLabel.takeUnless { it == "Unset" } ?: config.siteLabel,
+            shortName = config.shortName.ifBlank { state.sourceNode?.displayShortName ?: "TX" },
+            sourceNodeKey = state.sourceNode?.stableKey ?: config.sourceNodeKey,
+            sourceNodeNum = state.sourceNode?.num ?: config.sourceNodeNum,
+            groundElevationMeters = state.groundElevationMeters ?: config.groundElevationMeters
+        )
+        _uiState.update { cur ->
+            val unlockedChange = !norm.isConfigLocked || cur.txConfigLocked != norm.isConfigLocked
+            if (!unlockedChange) cur
+            else cur.copy(
+                antennaHeightMeters = norm.mastHeightMeters,
+                txPowerDbm = norm.txPowerDbm.toFloat().coerceIn(
+                    HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    HardwarePowerDefaults.MAX_TX_POWER_DBM
+                ),
+                antennaGainDbi = norm.antennaGainDbi.toFloat().coerceIn(0f, 15f),
+                sensitivityDbm = norm.rxSensitivityDbm.toFloat().coerceIn(-140f, -100f),
+                txConfigLocked = norm.isConfigLocked,
+                sourceNode = cur.sourceNode?.copy(isConfigLocked = norm.isConfigLocked),
+                txSiteConfig = norm,
+                isCoverageStale = cur.currentResult != null
+            )
+        }
+        refreshRxLinkCheck(debounceMs = 150L)
+        publishStudySession(explicitTxConfig = norm)
+    }
+
+    fun updateRxSiteConfig(config: NodeSiteConfigState) {
+        val state = _uiState.value
+        val norm = config.copy(
+            latitude = state.rxLat ?: config.latitude,
+            longitude = state.rxLon ?: config.longitude,
+            siteLabel = state.rxLabel.takeUnless { it == "Unset" } ?: config.siteLabel,
+            shortName = config.shortName.ifBlank { state.rxNode?.displayShortName ?: "RX" },
+            sourceNodeKey = state.rxNode?.stableKey ?: config.sourceNodeKey,
+            sourceNodeNum = state.rxNode?.num ?: config.sourceNodeNum,
+            groundElevationMeters = state.rxGroundElevationMeters ?: config.groundElevationMeters
+        )
+        _uiState.update { cur ->
+            val unlockedChange = !norm.isConfigLocked || cur.rxConfigLocked != norm.isConfigLocked
+            if (!unlockedChange) cur
+            else cur.copy(
+                rxAntennaHeightMeters = norm.mastHeightMeters,
+                rxPowerDbm = norm.txPowerDbm.toFloat().coerceIn(
+                    HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    HardwarePowerDefaults.MAX_TX_POWER_DBM
+                ),
+                rxAntennaGainDbi = norm.antennaGainDbi.toFloat().coerceIn(0f, 15f),
+                rxSensitivityDbm = norm.rxSensitivityDbm.toFloat().coerceIn(-140f, -100f),
+                rxConfigLocked = norm.isConfigLocked,
+                rxNode = cur.rxNode?.copy(isConfigLocked = norm.isConfigLocked),
+                rxSiteConfig = norm
+            )
+        }
+        refreshRxLinkCheck(debounceMs = 150L)
+        publishStudySession(explicitRxConfig = norm)
+    }
+
+    fun applyStudySession(session: ActiveStudySessionState) {
+        val current = _uiState.value
+        val curTx = current.txSiteConfig ?: buildTxSiteConfigFromState(current)
+        val curRx = current.rxSiteConfig ?: buildRxSiteConfigFromState(current)
+        if (ActiveStudySessionRepository.configsEquivalent(curTx, session.txSiteConfig) &&
+            ActiveStudySessionRepository.configsEquivalent(curRx, session.rxSiteConfig)
+        ) {
+            return
+        }
+
+        val nextTx = session.txSiteConfig
+        val nextRx = session.rxSiteConfig
+        val txCoordOrNodeChanged = current.txLat != nextTx?.latitude ||
+            current.txLon != nextTx?.longitude ||
+            current.sourceNode?.stableKey != nextTx?.sourceNodeKey
+        val rxCoordOrNodeChanged = current.rxLat != nextRx?.latitude ||
+            current.rxLon != nextRx?.longitude ||
+            current.rxNode?.stableKey != nextRx?.sourceNodeKey
+        val txParamsChanged = !ActiveStudySessionRepository.configsEquivalent(curTx, nextTx)
+        val coordsMoved = txCoordOrNodeChanged || rxCoordOrNodeChanged
+
+        val matchedTxNode = nextTx?.sourceNodeKey?.let { key ->
+            latestExistingNodes.firstOrNull { it.stableKey == key } ?: current.sourceNode?.takeIf { it.stableKey == key }
+        }
+        val matchedRxNode = nextRx?.sourceNodeKey?.let { key ->
+            latestExistingNodes.firstOrNull { it.stableKey == key } ?: current.rxNode?.takeIf { it.stableKey == key }
+        }
+
+        val resolvedTxNode = matchedTxNode ?: if (nextTx?.sourceNodeKey != null) {
+            current.sourceNode?.takeIf { it.stableKey == nextTx.sourceNodeKey }
+        } else null
+        val resolvedRxNode = matchedRxNode ?: if (nextRx?.sourceNodeKey != null) {
+            current.rxNode?.takeIf { it.stableKey == nextRx.sourceNodeKey }
+        } else null
+
+        _uiState.update { state ->
+            val hadViewshed = state.currentResult != null
+            state.copy(
+                txLat = nextTx?.latitude,
+                txLon = nextTx?.longitude,
+                siteLabel = nextTx?.siteLabel?.takeIf { it.isNotBlank() } ?: if (nextTx != null) "TX Site" else "Unset",
+                sourceNode = resolvedTxNode?.copy(isConfigLocked = nextTx?.isConfigLocked == true)
+                    ?: if (nextTx?.sourceNodeKey != null && nextTx.latitude != null && nextTx.longitude != null) {
+                        MeshNode(
+                            id = nextTx.sourceNodeKey,
+                            num = nextTx.sourceNodeNum,
+                            longName = nextTx.siteLabel.ifBlank { "TX Site" },
+                            shortName = nextTx.shortName.ifBlank { "TX" },
+                            latitude = nextTx.latitude,
+                            longitude = nextTx.longitude,
+                            altitude = nextTx.groundElevationMeters?.roundToInt(),
+                            groundElevationMeters = nextTx.groundElevationMeters,
+                            hwModel = nextTx.hwModel,
+                            antennaHeightFeet = nextTx.mastHeightFeet,
+                            txPowerDbm = nextTx.txPowerDbm,
+                            antennaGainDbi = nextTx.antennaGainDbi,
+                            cableLossDb = nextTx.cableLossDb,
+                            isConfigLocked = nextTx.isConfigLocked
+                        )
+                    } else null,
+                txConfigLocked = nextTx?.isConfigLocked == true,
+                groundElevationMeters = nextTx?.groundElevationMeters
+                    ?: if (txCoordOrNodeChanged) null else state.groundElevationMeters,
+                antennaHeightMeters = nextTx?.mastHeightMeters ?: state.antennaHeightMeters,
+                txPowerDbm = nextTx?.txPowerDbm?.toFloat()?.coerceIn(
+                    HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    HardwarePowerDefaults.MAX_TX_POWER_DBM
+                ) ?: state.txPowerDbm,
+                antennaGainDbi = nextTx?.antennaGainDbi?.toFloat() ?: state.antennaGainDbi,
+                sensitivityDbm = nextTx?.rxSensitivityDbm?.toFloat()?.coerceIn(-140f, -100f) ?: state.sensitivityDbm,
+                rxLat = nextRx?.latitude,
+                rxLon = nextRx?.longitude,
+                rxLabel = nextRx?.siteLabel?.takeIf { it.isNotBlank() } ?: if (nextRx != null) "RX Test Pin" else "Unset",
+                rxNode = resolvedRxNode?.copy(isConfigLocked = nextRx?.isConfigLocked == true)
+                    ?: if (nextRx?.sourceNodeKey != null && nextRx.latitude != null && nextRx.longitude != null) {
+                        MeshNode(
+                            id = nextRx.sourceNodeKey,
+                            num = nextRx.sourceNodeNum,
+                            longName = nextRx.siteLabel.ifBlank { "RX Site" },
+                            shortName = nextRx.shortName.ifBlank { "RX" },
+                            latitude = nextRx.latitude,
+                            longitude = nextRx.longitude,
+                            altitude = nextRx.groundElevationMeters?.roundToInt(),
+                            groundElevationMeters = nextRx.groundElevationMeters,
+                            hwModel = nextRx.hwModel,
+                            antennaHeightFeet = nextRx.mastHeightFeet,
+                            txPowerDbm = nextRx.txPowerDbm,
+                            antennaGainDbi = nextRx.antennaGainDbi,
+                            cableLossDb = nextRx.cableLossDb,
+                            isConfigLocked = nextRx.isConfigLocked
+                        )
+                    } else null,
+                rxConfigLocked = nextRx?.isConfigLocked == true,
+                rxGroundElevationMeters = nextRx?.groundElevationMeters
+                    ?: if (rxCoordOrNodeChanged) null else state.rxGroundElevationMeters,
+                rxAntennaHeightMeters = nextRx?.mastHeightMeters ?: state.rxAntennaHeightMeters,
+                rxPowerDbm = nextRx?.txPowerDbm?.toFloat()?.coerceIn(
+                    HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    HardwarePowerDefaults.MAX_TX_POWER_DBM
+                ) ?: state.rxPowerDbm,
+                rxAntennaGainDbi = nextRx?.antennaGainDbi?.toFloat() ?: state.rxAntennaGainDbi,
+                rxSensitivityDbm = nextRx?.rxSensitivityDbm?.toFloat()?.coerceIn(-140f, -100f) ?: state.rxSensitivityDbm,
+                isTxFollowMeEnabled = nextTx?.isFollowMeEnabled == true,
+                isRxFollowMeEnabled = nextRx?.isFollowMeEnabled == true,
+                currentResult = if (nextTx == null || txCoordOrNodeChanged) null else state.currentResult,
+                isCoverageStale = when {
+                    nextTx == null -> false
+                    txCoordOrNodeChanged -> hadViewshed
+                    txParamsChanged && hadViewshed && session.lastModifiedInTab != WorkspaceMode.VIEWSHED -> true
+                    else -> state.isCoverageStale
+                },
+                rxLinkResult = if (nextTx == null || nextRx == null) null else state.rxLinkResult,
+                hasUserPositionedSite = nextTx != null,
+                hasUserPositionedRx = nextRx != null,
+                txSiteConfig = nextTx,
+                rxSiteConfig = nextRx
+            )
+        }
+
+        if (txCoordOrNodeChanged && nextTx?.latitude != null && nextTx.longitude != null && nextTx.groundElevationMeters == null) {
+            sampleGroundElevation(nextTx.latitude, nextTx.longitude)
+        }
+        if (rxCoordOrNodeChanged && nextRx?.latitude != null && nextRx.longitude != null && nextRx.groundElevationMeters == null) {
+            sampleRxGroundElevation(nextRx.latitude, nextRx.longitude)
+        }
+        if (nextTx != null && nextRx != null && (coordsMoved || txParamsChanged)) {
+            refreshRxLinkCheck(debounceMs = 0L)
+        }
     }
 
     fun setFadeMarginPreset(preset: FadeMarginPreset) {
@@ -205,93 +543,348 @@ class ViewshedViewModel @JvmOverloads constructor(
         }
     }
 
-    fun syncDefaultSiteFromSelfNodeIfUnset(selfNode: MeshNode?) {
-        if (selfNode == null || !selfNode.hasValidGps) return
-        val current = _uiState.value
-        if (current.hasUserPositionedSite) return
-        setProposedSite(
-            lat = selfNode.latitude!!,
-            lon = selfNode.longitude!!,
-            label = "${selfNode.displayLongName} (${selfNode.displayShortName})",
-            sourceNode = selfNode,
-            markUserPositioned = false
-        )
-    }
-
-    fun setPlacementMode(mode: ViewshedPlacementMode) {
+    fun togglePlacementMode(mode: PinPlacementMode) {
         _uiState.update { state ->
-            val nextAuto = when (mode) {
-                ViewshedPlacementMode.AUTO -> when {
-                    !state.hasTxSet -> ViewshedPlacementTarget.TX
-                    !state.hasRxSet -> ViewshedPlacementTarget.RX
-                    else -> state.nextAutoTarget
-                }
-                ViewshedPlacementMode.TX -> ViewshedPlacementTarget.TX
-                ViewshedPlacementMode.RX -> ViewshedPlacementTarget.RX
+            val next = if (mode == PinPlacementMode.NONE || state.placementMode == mode) {
+                PinPlacementMode.NONE
+            } else {
+                mode
             }
-            state.copy(placementMode = mode, nextAutoTarget = nextAuto)
+            state.copy(placementMode = next)
         }
     }
 
-    fun setPlacementTarget(target: ViewshedPlacementTarget) {
-        _uiState.update {
-            it.copy(
-                placementMode = if (target == ViewshedPlacementTarget.TX) {
-                    ViewshedPlacementMode.TX
+    fun setPlacementModeExternal(mode: PinPlacementMode) {
+        _uiState.update { state ->
+            if (state.placementMode == mode) state else state.copy(placementMode = mode)
+        }
+    }
+
+    fun disarmPlacementMode() {
+        _uiState.update { it.copy(placementMode = PinPlacementMode.NONE) }
+    }
+
+    /**
+     * Centralized map & pin tap handler that inspects [ViewshedUiState.placementMode] FIRST,
+     * independent of the active workspace tab:
+     * - [PinPlacementMode.PLACE_TX]: moves/sets TX to [tappedNode] or ([lat], [lon]), preserves RX untouched,
+     *   immediately disarms to [PinPlacementMode.NONE], refreshes RX link check, and updates active viewshed preview.
+     * - [PinPlacementMode.PLACE_RX]: moves/sets RX to [tappedNode] or ([lat], [lon]), preserves TX untouched,
+     *   immediately disarms to [PinPlacementMode.NONE], and refreshes RX link check.
+     * - [PinPlacementMode.NONE]: no-op, returns false so callers can run normal node inspection.
+     */
+    fun onMapOrNodeTapped(
+        lat: Double,
+        lon: Double,
+        tappedNode: MeshNode? = null
+    ): Boolean {
+        val currentMode = _uiState.value.placementMode
+        if (currentMode == PinPlacementMode.NONE) return false
+        val validNode = tappedNode?.takeIf { it.hasValidGps }
+        when (currentMode) {
+            PinPlacementMode.PLACE_TX -> {
+                if (validNode != null) {
+                    selectExistingNode(validNode)
                 } else {
-                    ViewshedPlacementMode.RX
-                },
-                nextAutoTarget = target
+                    setCustomSiteCoordinate(lat, lon)
+                }
+                if (_uiState.value.currentResult != null) {
+                    calculateCoverage(latestExistingNodes)
+                }
+            }
+            PinPlacementMode.PLACE_RX -> {
+                if (validNode != null) {
+                    selectRxNode(validNode)
+                } else {
+                    setRxCustomCoordinate(lat, lon)
+                }
+            }
+            PinPlacementMode.NONE -> return false
+        }
+        disarmPlacementMode()
+        return true
+    }
+
+    fun placePinFromMapTap(lat: Double, lon: Double) {
+        onMapOrNodeTapped(lat = lat, lon = lon, tappedNode = null)
+    }
+
+    fun placePinFromNodeTap(node: MeshNode) {
+        val lat = node.latitude ?: return
+        val lon = node.longitude ?: return
+        if (!node.hasValidGps) return
+        onMapOrNodeTapped(lat = lat, lon = lon, tappedNode = node)
+    }
+
+    fun syncEndpointsFromBridge(bridgeState: BridgeUiState) {
+        val current = _uiState.value
+        val txCoordOrNodeChanged = current.txLat != bridgeState.txLat ||
+            current.txLon != bridgeState.txLon ||
+            current.sourceNode?.stableKey != bridgeState.txNode?.stableKey
+        val rxCoordOrNodeChanged = current.rxLat != bridgeState.rxLat ||
+            current.rxLon != bridgeState.rxLon ||
+            current.rxNode?.stableKey != bridgeState.rxNode?.stableKey
+        val txLockChanged = current.txConfigLocked != bridgeState.txConfigLocked
+        val rxLockChanged = current.rxConfigLocked != bridgeState.rxConfigLocked
+        val modeChanged = current.placementMode != bridgeState.placementMode
+        val followMeChanged = current.isTxFollowMeEnabled != bridgeState.isTxFollowMeEnabled ||
+            current.isRxFollowMeEnabled != bridgeState.isRxFollowMeEnabled ||
+            current.isRibbonPreviewEnabled != bridgeState.isRibbonPreviewEnabled
+        if (!txCoordOrNodeChanged && !rxCoordOrNodeChanged && !txLockChanged && !rxLockChanged && !modeChanged && !followMeChanged) return
+
+        val coordsMoved = txCoordOrNodeChanged || rxCoordOrNodeChanged
+        val nextTxLabel = if (bridgeState.txLat != null && bridgeState.txLon != null) {
+            bridgeState.txLabel.takeUnless { it == "Unset" } ?: "TX Site"
+        } else {
+            "Unset"
+        }
+        val nextRxLabel = if (bridgeState.rxLat != null && bridgeState.rxLon != null) {
+            bridgeState.rxLabel.takeUnless { it == "Unset" } ?: "RX Test Pin"
+        } else {
+            "Unset"
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                txLat = bridgeState.txLat,
+                txLon = bridgeState.txLon,
+                siteLabel = nextTxLabel,
+                sourceNode = bridgeState.txNode,
+                txConfigLocked = bridgeState.txConfigLocked,
+                groundElevationMeters = if (txCoordOrNodeChanged) bridgeState.txGroundElevationMeters else state.groundElevationMeters,
+                antennaHeightMeters = if (txCoordOrNodeChanged) bridgeState.txAntennaHeightMeters else state.antennaHeightMeters,
+                txPowerDbm = if (txCoordOrNodeChanged) bridgeState.txPowerDbm.coerceIn(
+                    us.lemesh.nodedb.data.HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    us.lemesh.nodedb.data.HardwarePowerDefaults.MAX_TX_POWER_DBM
+                ) else state.txPowerDbm,
+                antennaGainDbi = if (txCoordOrNodeChanged) bridgeState.txAntennaGainDbi else state.antennaGainDbi,
+                sensitivityDbm = if (txCoordOrNodeChanged) bridgeState.txSensitivityDbm else state.sensitivityDbm,
+                rxLat = bridgeState.rxLat,
+                rxLon = bridgeState.rxLon,
+                rxLabel = nextRxLabel,
+                rxNode = bridgeState.rxNode,
+                rxConfigLocked = bridgeState.rxConfigLocked,
+                rxGroundElevationMeters = if (rxCoordOrNodeChanged) bridgeState.rxGroundElevationMeters else state.rxGroundElevationMeters,
+                rxAntennaHeightMeters = if (rxCoordOrNodeChanged) bridgeState.rxAntennaHeightMeters else state.rxAntennaHeightMeters,
+                rxPowerDbm = if (rxCoordOrNodeChanged) bridgeState.rxPowerDbm.coerceIn(
+                    us.lemesh.nodedb.data.HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    us.lemesh.nodedb.data.HardwarePowerDefaults.MAX_TX_POWER_DBM
+                ) else state.rxPowerDbm,
+                rxAntennaGainDbi = if (rxCoordOrNodeChanged) bridgeState.rxAntennaGainDbi else state.rxAntennaGainDbi,
+                rxSensitivityDbm = if (rxCoordOrNodeChanged) bridgeState.rxSensitivityDbm else state.rxSensitivityDbm,
+                isTxFollowMeEnabled = bridgeState.isTxFollowMeEnabled,
+                isRxFollowMeEnabled = bridgeState.isRxFollowMeEnabled,
+                isRibbonPreviewEnabled = bridgeState.isRibbonPreviewEnabled,
+                placementMode = bridgeState.placementMode,
+                currentResult = if (txCoordOrNodeChanged) null else state.currentResult,
+                hasUserPositionedSite = bridgeState.txLat != null && bridgeState.txLon != null,
+                hasUserPositionedRx = bridgeState.rxLat != null && bridgeState.rxLon != null
+            )
+        }
+        if (txCoordOrNodeChanged) {
+            val tLat = bridgeState.txLat
+            val tLon = bridgeState.txLon
+            if (tLat != null && tLon != null && bridgeState.txGroundElevationMeters == null) {
+                sampleGroundElevation(tLat, tLon)
+            }
+        }
+        if (rxCoordOrNodeChanged) {
+            val rLat = bridgeState.rxLat
+            val rLon = bridgeState.rxLon
+            if (rLat != null && rLon != null && bridgeState.rxGroundElevationMeters == null) {
+                sampleRxGroundElevation(rLat, rLon)
+            }
+        }
+        if (coordsMoved) {
+            refreshRxLinkCheck(debounceMs = 0L)
+        }
+    }
+
+    fun setTxConfigLocked(locked: Boolean) {
+        _uiState.update { state ->
+            val nextTxFollowMe = if (locked) false else state.isTxFollowMeEnabled
+            state.copy(
+                txConfigLocked = locked,
+                isTxFollowMeEnabled = nextTxFollowMe,
+                isRibbonPreviewEnabled = if (nextTxFollowMe || state.isRxFollowMeEnabled) state.isRibbonPreviewEnabled else false,
+                sourceNode = state.sourceNode?.copy(isConfigLocked = locked),
+                txSiteConfig = state.txSiteConfig?.copy(isConfigLocked = locked, isFollowMeEnabled = nextTxFollowMe)
+            )
+        }
+        publishStudySession()
+    }
+
+    fun setRxConfigLocked(locked: Boolean) {
+        _uiState.update { state ->
+            val nextRxFollowMe = if (locked) false else state.isRxFollowMeEnabled
+            state.copy(
+                rxConfigLocked = locked,
+                isRxFollowMeEnabled = nextRxFollowMe,
+                isRibbonPreviewEnabled = if (state.isTxFollowMeEnabled || nextRxFollowMe) state.isRibbonPreviewEnabled else false,
+                rxNode = state.rxNode?.copy(isConfigLocked = locked),
+                rxSiteConfig = state.rxSiteConfig?.copy(isConfigLocked = locked, isFollowMeEnabled = nextRxFollowMe)
+            )
+        }
+        publishStudySession()
+    }
+
+    fun toggleTxFollowMe() {
+        _uiState.update { state ->
+            if (state.txConfigLocked) {
+                state.copy(
+                    isTxFollowMeEnabled = false,
+                    isRibbonPreviewEnabled = if (state.isRxFollowMeEnabled) state.isRibbonPreviewEnabled else false
+                )
+            } else {
+                val next = !state.isTxFollowMeEnabled
+                if (!next && !state.isRxFollowMeEnabled) {
+                    hadBlockedFollowMeLink = false
+                }
+                lastFollowMeAppliedAtMs = 0L
+                state.copy(
+                    isTxFollowMeEnabled = next,
+                    isRibbonPreviewEnabled = if (next || state.isRxFollowMeEnabled) state.isRibbonPreviewEnabled else false,
+                    txSiteConfig = state.txSiteConfig?.copy(isFollowMeEnabled = next)
+                )
+            }
+        }
+        publishStudySession()
+    }
+
+    fun toggleRxFollowMe() {
+        _uiState.update { state ->
+            if (state.rxConfigLocked) {
+                state.copy(
+                    isRxFollowMeEnabled = false,
+                    isRibbonPreviewEnabled = if (state.isTxFollowMeEnabled) state.isRibbonPreviewEnabled else false
+                )
+            } else {
+                val next = !state.isRxFollowMeEnabled
+                if (!next && !state.isTxFollowMeEnabled) {
+                    hadBlockedFollowMeLink = false
+                }
+                lastFollowMeAppliedAtMs = 0L
+                state.copy(
+                    isRxFollowMeEnabled = next,
+                    isRibbonPreviewEnabled = if (state.isTxFollowMeEnabled || next) state.isRibbonPreviewEnabled else false,
+                    rxSiteConfig = state.rxSiteConfig?.copy(isFollowMeEnabled = next)
+                )
+            }
+        }
+        publishStudySession()
+    }
+
+    fun toggleRibbonPreview() {
+        _uiState.update { state ->
+            val anyFollow = (state.isTxFollowMeEnabled && !state.txConfigLocked) ||
+                (state.isRxFollowMeEnabled && !state.rxConfigLocked)
+            state.copy(
+                isRibbonPreviewEnabled = if (anyFollow) !state.isRibbonPreviewEnabled else false
             )
         }
     }
 
-    fun selectNodeForActiveTarget(node: MeshNode) {
-        if (!node.hasValidGps) return
-        val target = _uiState.value.effectivePlacementTarget
-        when (target) {
-            ViewshedPlacementTarget.TX -> {
-                selectExistingNode(node)
-                advanceAutoTargetAfter(ViewshedPlacementTarget.TX)
-            }
-            ViewshedPlacementTarget.RX -> {
-                selectRxNode(node)
-                advanceAutoTargetAfter(ViewshedPlacementTarget.RX)
-            }
+    fun onLiveConnectedPositionUpdated(
+        lat: Double,
+        lon: Double,
+        altitudeMeters: Double?,
+        nowMs: Long = System.currentTimeMillis(),
+        forceImmediate: Boolean = false
+    ): Boolean {
+        if (!lat.isFinite() || !lon.isFinite()) return false
+        val state = _uiState.value
+        val followTx = state.isTxFollowMeEnabled && !state.txConfigLocked
+        val followRx = state.isRxFollowMeEnabled && !state.rxConfigLocked
+        if (!followTx && !followRx) return false
+
+        val prevLat = lastFollowMeLat
+        val prevLon = lastFollowMeLon
+        val shouldApply = if (forceImmediate || prevLat == null || prevLon == null || lastFollowMeAppliedAtMs == 0L) {
+            true
+        } else {
+            val movedMeters = MeshGeoUtils.haversineKm(prevLat, prevLon, lat, lon) * 1000.0
+            val elapsedMs = nowMs - lastFollowMeAppliedAtMs
+            movedMeters >= FOLLOW_ME_MIN_DISTANCE_METERS || elapsedMs >= FOLLOW_ME_MIN_INTERVAL_MS
         }
+        if (!shouldApply) return false
+
+        lastFollowMeLat = lat
+        lastFollowMeLon = lon
+        lastFollowMeAppliedAtMs = nowMs
+
+        _uiState.update { cur ->
+            var next = cur
+            if (followTx && !cur.txConfigLocked) {
+                next = next.copy(
+                    txLat = lat,
+                    txLon = lon,
+                    siteLabel = "MY (GPS Link)",
+                    sourceNode = null,
+                    groundElevationMeters = altitudeMeters ?: cur.groundElevationMeters,
+                    hasUserPositionedSite = true,
+                    currentResult = null
+                )
+            }
+            if (followRx && !cur.rxConfigLocked) {
+                next = next.copy(
+                    rxLat = lat,
+                    rxLon = lon,
+                    rxLabel = "MY (GPS Link)",
+                    rxNode = null,
+                    rxGroundElevationMeters = altitudeMeters ?: cur.rxGroundElevationMeters,
+                    hasUserPositionedRx = true
+                )
+            }
+            next
+        }
+        refreshRxLinkCheck(debounceMs = 0L)
+        publishStudySession()
+        return true
     }
 
-    fun setCoordinateForActiveTarget(lat: Double, lon: Double) {
-        val target = _uiState.value.effectivePlacementTarget
-        when (target) {
-            ViewshedPlacementTarget.TX -> {
-                setCustomSiteCoordinate(lat, lon)
-                advanceAutoTargetAfter(ViewshedPlacementTarget.TX)
-            }
-            ViewshedPlacementTarget.RX -> {
-                setRxCustomCoordinate(lat, lon)
-                advanceAutoTargetAfter(ViewshedPlacementTarget.RX)
-            }
-        }
-    }
-
-    private fun advanceAutoTargetAfter(placed: ViewshedPlacementTarget) {
+    fun syncNodeLocksFromInventory(allNodes: List<MeshNode>) {
+        val byKey = allNodes.associateBy { it.stableKey }
         _uiState.update { state ->
-            if (state.placementMode == ViewshedPlacementMode.AUTO) {
-                val next = if (placed == ViewshedPlacementTarget.TX) {
-                    ViewshedPlacementTarget.RX
-                } else {
-                    ViewshedPlacementTarget.TX
-                }
-                state.copy(nextAutoTarget = next)
-            } else {
+            val updatedTxNode = state.sourceNode?.let { byKey[it.stableKey] ?: it }
+            val updatedRxNode = state.rxNode?.let { byKey[it.stableKey] ?: it }
+            val nextTxLock = if (updatedTxNode != null) updatedTxNode.isConfigLocked else state.txConfigLocked
+            val nextRxLock = if (updatedRxNode != null) updatedRxNode.isConfigLocked else state.rxConfigLocked
+            val nextTxFollowMe = if (nextTxLock) false else state.isTxFollowMeEnabled
+            val nextRxFollowMe = if (nextRxLock) false else state.isRxFollowMeEnabled
+            if (updatedTxNode == state.sourceNode &&
+                updatedRxNode == state.rxNode &&
+                nextTxLock == state.txConfigLocked &&
+                nextRxLock == state.rxConfigLocked &&
+                nextTxFollowMe == state.isTxFollowMeEnabled &&
+                nextRxFollowMe == state.isRxFollowMeEnabled
+            ) {
                 state
+            } else {
+                state.copy(
+                    sourceNode = updatedTxNode,
+                    rxNode = updatedRxNode,
+                    txConfigLocked = nextTxLock,
+                    rxConfigLocked = nextRxLock,
+                    isTxFollowMeEnabled = nextTxFollowMe,
+                    isRxFollowMeEnabled = nextRxFollowMe
+                )
             }
         }
     }
 
     fun selectExistingNode(node: MeshNode) {
         if (!node.hasValidGps) return
+        val preset = RfWorkspaceCoordinator.deriveNodeRfPreset(node)
+        val siteConfig = NodeSiteConfigState.fromMeshNode(node, environmentHolder.currentRfProfile)
+        _uiState.update {
+            it.copy(
+                antennaHeightMeters = preset.mastHeightMeters,
+                txPowerDbm = preset.txPowerDbm,
+                antennaGainDbi = preset.antennaGainDbi,
+                sensitivityDbm = preset.sensitivityDbm,
+                txSiteConfig = siteConfig
+            )
+        }
         setProposedSite(
             lat = node.latitude!!,
             lon = node.longitude!!,
@@ -303,6 +896,17 @@ class ViewshedViewModel @JvmOverloads constructor(
 
     fun selectRxNode(node: MeshNode) {
         if (!node.hasValidGps) return
+        val preset = RfWorkspaceCoordinator.deriveNodeRfPreset(node)
+        val siteConfig = NodeSiteConfigState.fromMeshNode(node, environmentHolder.currentRfProfile)
+        _uiState.update {
+            it.copy(
+                rxAntennaHeightMeters = preset.mastHeightMeters,
+                rxPowerDbm = preset.txPowerDbm,
+                rxAntennaGainDbi = preset.antennaGainDbi,
+                rxSensitivityDbm = preset.sensitivityDbm,
+                rxSiteConfig = siteConfig
+            )
+        }
         setRxSite(
             lat = node.latitude!!,
             lon = node.longitude!!,
@@ -318,6 +922,20 @@ class ViewshedViewModel @JvmOverloads constructor(
     }
 
     fun setCustomSiteCoordinate(lat: Double, lon: Double) {
+        _uiState.update { cur ->
+            cur.copy(
+                txSiteConfig = cur.txSiteConfig?.copy(
+                    latitude = lat,
+                    longitude = lon,
+                    siteLabel = "TX Site",
+                    shortName = "TX",
+                    sourceNodeKey = null,
+                    sourceNodeNum = null,
+                    groundElevationMeters = null,
+                    isConfigLocked = false
+                )
+            )
+        }
         setProposedSite(
             lat = lat,
             lon = lon,
@@ -328,6 +946,20 @@ class ViewshedViewModel @JvmOverloads constructor(
     }
 
     fun setRxCustomCoordinate(lat: Double, lon: Double) {
+        _uiState.update { cur ->
+            cur.copy(
+                rxSiteConfig = cur.rxSiteConfig?.copy(
+                    latitude = lat,
+                    longitude = lon,
+                    siteLabel = "RX Test Pin",
+                    shortName = "RX",
+                    sourceNodeKey = null,
+                    sourceNodeNum = null,
+                    groundElevationMeters = null,
+                    isConfigLocked = false
+                )
+            )
+        }
         setRxSite(
             lat = lat,
             lon = lon,
@@ -337,27 +969,60 @@ class ViewshedViewModel @JvmOverloads constructor(
         )
     }
 
+    fun onTxDragEnd(lat: Double, lon: Double) {
+        if (_uiState.value.txConfigLocked) return
+        setCustomSiteCoordinate(lat, lon)
+    }
+
+    fun onRxDragEnd(lat: Double, lon: Double) {
+        if (_uiState.value.rxConfigLocked) return
+        setRxCustomCoordinate(lat, lon)
+    }
+
     fun swapTxAndRx() {
         val s = _uiState.value
         if (!s.hasTxSet && !s.hasRxSet) return
+        val hadActiveCoverage = s.currentResult != null
+        val swappedTxPresent = s.hasRxSet
+        val swappedRxPresent = s.hasTxSet
         _uiState.update {
             it.copy(
                 txLat = s.rxLat,
                 txLon = s.rxLon,
-                siteLabel = if (s.hasRxSet) s.rxLabel else "Tap or drop TX",
+                siteLabel = if (swappedTxPresent) s.rxLabel else "Unset",
                 sourceNode = s.rxNode,
                 groundElevationMeters = s.rxGroundElevationMeters,
+                antennaHeightMeters = s.rxAntennaHeightMeters,
+                txPowerDbm = s.rxPowerDbm,
+                antennaGainDbi = s.rxAntennaGainDbi,
+                sensitivityDbm = s.rxSensitivityDbm,
+                txConfigLocked = if (swappedTxPresent) s.rxConfigLocked else false,
                 rxLat = s.txLat,
                 rxLon = s.txLon,
-                rxLabel = if (s.hasTxSet) s.siteLabel else "Tap or drop RX",
+                rxLabel = if (swappedRxPresent) s.siteLabel else "Unset",
                 rxNode = s.sourceNode,
                 rxGroundElevationMeters = s.groundElevationMeters,
-                hasUserPositionedSite = true,
-                hasUserPositionedRx = true,
-                errorMessage = null
+                rxAntennaHeightMeters = s.antennaHeightMeters,
+                rxPowerDbm = s.txPowerDbm,
+                rxAntennaGainDbi = s.antennaGainDbi,
+                rxSensitivityDbm = s.sensitivityDbm,
+                rxConfigLocked = if (swappedRxPresent) s.txConfigLocked else false,
+                isTxFollowMeEnabled = if (swappedTxPresent) s.isRxFollowMeEnabled else false,
+                isRxFollowMeEnabled = if (swappedRxPresent) s.isTxFollowMeEnabled else false,
+                placementMode = PinPlacementMode.NONE,
+                currentResult = if (swappedTxPresent) it.currentResult else null,
+                hasUserPositionedSite = swappedTxPresent,
+                hasUserPositionedRx = swappedRxPresent,
+                errorMessage = null,
+                txSiteConfig = s.rxSiteConfig,
+                rxSiteConfig = s.txSiteConfig
             )
         }
+        publishStudySession()
         refreshRxLinkCheck(debounceMs = 0L)
+        if (hadActiveCoverage && swappedTxPresent) {
+            calculateCoverage(latestExistingNodes)
+        }
     }
 
     private fun setProposedSite(
@@ -373,12 +1038,17 @@ class ViewshedViewModel @JvmOverloads constructor(
                 txLon = lon,
                 siteLabel = label,
                 sourceNode = sourceNode,
+                txConfigLocked = sourceNode?.isConfigLocked == true,
+                isTxFollowMeEnabled = false,
+                isRibbonPreviewEnabled = if (it.isRxFollowMeEnabled) it.isRibbonPreviewEnabled else false,
                 groundElevationMeters = null,
+                placementMode = PinPlacementMode.NONE,
                 errorMessage = null,
                 isOfflineTileMissingError = false,
                 hasUserPositionedSite = it.hasUserPositionedSite || markUserPositioned
             )
         }
+        publishStudySession()
         sampleGroundElevation(lat, lon)
         refreshRxLinkCheck(debounceMs = 0L)
     }
@@ -396,12 +1066,17 @@ class ViewshedViewModel @JvmOverloads constructor(
                 rxLon = lon,
                 rxLabel = label,
                 rxNode = rxNode,
+                rxConfigLocked = rxNode?.isConfigLocked == true,
+                isRxFollowMeEnabled = false,
+                isRibbonPreviewEnabled = if (it.isTxFollowMeEnabled) it.isRibbonPreviewEnabled else false,
                 rxGroundElevationMeters = null,
+                placementMode = PinPlacementMode.NONE,
                 errorMessage = null,
                 isOfflineTileMissingError = false,
                 hasUserPositionedRx = it.hasUserPositionedRx || markUserPositioned
             )
         }
+        publishStudySession()
         sampleRxGroundElevation(lat, lon)
         refreshRxLinkCheck(debounceMs = 0L)
     }
@@ -467,25 +1142,41 @@ class ViewshedViewModel @JvmOverloads constructor(
     }
 
     fun updateAntennaHeight(heightM: Float) {
-        _uiState.update { it.copy(antennaHeightMeters = heightM.coerceIn(1f, 60f)) }
+        if (_uiState.value.txConfigLocked) return
+        val clamped = heightM.coerceIn(1f, 60f)
+        _uiState.update { it.copy(antennaHeightMeters = clamped) }
+        publishStudySession()
         refreshRxLinkCheck(debounceMs = 150L)
     }
 
     fun updateRxAntennaHeight(heightM: Float) {
-        _uiState.update { it.copy(rxAntennaHeightMeters = heightM.coerceIn(1f, 60f)) }
+        if (_uiState.value.rxConfigLocked) return
+        val clamped = heightM.coerceIn(1f, 60f)
+        _uiState.update { it.copy(rxAntennaHeightMeters = clamped) }
+        publishStudySession()
         refreshRxLinkCheck(debounceMs = 150L)
     }
 
     fun applyMastFix(targetTxMeters: Float, targetRxMeters: Float) {
-        val clampedTx = targetTxMeters.coerceIn(
-            ViewshedFixAdvisor.MIN_MAST_HEIGHT_METERS.toFloat(),
-            ViewshedFixAdvisor.MAX_MAST_HEIGHT_METERS.toFloat()
-        )
-        val clampedRx = targetRxMeters.coerceIn(
-            ViewshedFixAdvisor.MIN_MAST_HEIGHT_METERS.toFloat(),
-            ViewshedFixAdvisor.MAX_MAST_HEIGHT_METERS.toFloat()
-        )
-        val hadActiveViewshed = _uiState.value.currentResult != null && _uiState.value.hasTxSet
+        val current = _uiState.value
+        if (current.txConfigLocked && current.rxConfigLocked) return
+        val clampedTx = if (current.txConfigLocked) {
+            current.antennaHeightMeters
+        } else {
+            targetTxMeters.coerceIn(
+                ViewshedFixAdvisor.MIN_MAST_HEIGHT_METERS.toFloat(),
+                ViewshedFixAdvisor.MAX_MAST_HEIGHT_METERS.toFloat()
+            )
+        }
+        val clampedRx = if (current.rxConfigLocked) {
+            current.rxAntennaHeightMeters
+        } else {
+            targetRxMeters.coerceIn(
+                ViewshedFixAdvisor.MIN_MAST_HEIGHT_METERS.toFloat(),
+                ViewshedFixAdvisor.MAX_MAST_HEIGHT_METERS.toFloat()
+            )
+        }
+        val hadActiveViewshed = current.currentResult != null && current.hasTxSet
         _uiState.update {
             it.copy(
                 antennaHeightMeters = clampedTx,
@@ -493,6 +1184,7 @@ class ViewshedViewModel @JvmOverloads constructor(
                 errorMessage = null
             )
         }
+        publishStudySession()
         refreshRxLinkCheck(debounceMs = 0L)
         if (hadActiveViewshed) {
             calculateCoverage(latestExistingNodes)
@@ -515,17 +1207,58 @@ class ViewshedViewModel @JvmOverloads constructor(
     }
 
     fun updateTxPowerDbm(powerDbm: Float) {
-        _uiState.update { it.copy(txPowerDbm = powerDbm) }
+        if (_uiState.value.txConfigLocked) return
+        _uiState.update {
+            it.copy(
+                txPowerDbm = powerDbm.coerceIn(
+                    us.lemesh.nodedb.data.HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    us.lemesh.nodedb.data.HardwarePowerDefaults.MAX_TX_POWER_DBM
+                )
+            )
+        }
+        publishStudySession()
         refreshRxLinkCheck(debounceMs = 150L)
     }
 
     fun updateAntennaGainDbi(gainDbi: Float) {
+        if (_uiState.value.txConfigLocked) return
         _uiState.update { it.copy(antennaGainDbi = gainDbi) }
+        publishStudySession()
         refreshRxLinkCheck(debounceMs = 150L)
     }
 
     fun updateSensitivityDbm(sensitivityDbm: Float) {
+        if (_uiState.value.txConfigLocked) return
         _uiState.update { it.copy(sensitivityDbm = sensitivityDbm) }
+        publishStudySession()
+        refreshRxLinkCheck(debounceMs = 150L)
+    }
+
+    fun updateRxPowerDbm(powerDbm: Float) {
+        if (_uiState.value.rxConfigLocked) return
+        _uiState.update {
+            it.copy(
+                rxPowerDbm = powerDbm.coerceIn(
+                    us.lemesh.nodedb.data.HardwarePowerDefaults.MIN_TX_POWER_DBM,
+                    us.lemesh.nodedb.data.HardwarePowerDefaults.MAX_TX_POWER_DBM
+                )
+            )
+        }
+        publishStudySession()
+        refreshRxLinkCheck(debounceMs = 150L)
+    }
+
+    fun updateRxAntennaGainDbi(gainDbi: Float) {
+        if (_uiState.value.rxConfigLocked) return
+        _uiState.update { it.copy(rxAntennaGainDbi = gainDbi.coerceIn(0f, 15f)) }
+        publishStudySession()
+        refreshRxLinkCheck(debounceMs = 150L)
+    }
+
+    fun updateRxSensitivityDbm(sensitivityDbm: Float) {
+        if (_uiState.value.rxConfigLocked) return
+        _uiState.update { it.copy(rxSensitivityDbm = sensitivityDbm.coerceIn(-140f, -100f)) }
+        publishStudySession()
         refreshRxLinkCheck(debounceMs = 150L)
     }
 
@@ -609,13 +1342,34 @@ class ViewshedViewModel @JvmOverloads constructor(
                     val link = withContext(Dispatchers.Default) {
                         evaluateRxLinkOnGrid(state, grid)
                     }
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { cur ->
+                        var nextNonce = cur.followMePassEventNonce
+                        var nextSummary = cur.followMePassSummary
+                        val hop = link?.hop
+                        if (hop != null && (cur.isTxFollowMeEnabled || cur.isRxFollowMeEnabled)) {
+                            val isClearPass = hop.status == ViewshedPointStatus.CLEAR && hop.isBidirectionalViable
+                            val isBlockedOrFail = hop.status == ViewshedPointStatus.OBSTRUCTED || !hop.isBidirectionalViable
+                            if (hadBlockedFollowMeLink && isClearPass) {
+                                nextNonce += 1L
+                                nextSummary = String.format(
+                                    Locale.US,
+                                    "%+.1f dB margin • %.2f km",
+                                    hop.bottleneckLinkMarginDb,
+                                    hop.distanceKm
+                                )
+                                hadBlockedFollowMeLink = false
+                            } else if (isBlockedOrFail) {
+                                hadBlockedFollowMeLink = true
+                            }
+                        }
+                        cur.copy(
                             isRxLinkLoading = false,
                             rxLinkResult = link,
-                            groundElevationMeters = link?.txGroundElevationMeters ?: it.groundElevationMeters,
-                            rxGroundElevationMeters = link?.rxGroundElevationMeters ?: it.rxGroundElevationMeters,
-                            isOfflineTileMissingError = false
+                            groundElevationMeters = link?.txGroundElevationMeters ?: cur.groundElevationMeters,
+                            rxGroundElevationMeters = link?.rxGroundElevationMeters ?: cur.rxGroundElevationMeters,
+                            isOfflineTileMissingError = false,
+                            followMePassEventNonce = nextNonce,
+                            followMePassSummary = nextSummary
                         )
                     }
                 }.onFailure { err ->
@@ -650,6 +1404,8 @@ class ViewshedViewModel @JvmOverloads constructor(
         val freqGhz = freqMhz / 1000.0
         val eirpDbm = state.txPowerDbm.toDouble() + state.antennaGainDbi.toDouble()
         val sensitivity = state.sensitivityDbm.toDouble()
+        val reverseEirpDbm = state.rxPowerDbm.toDouble() + state.rxAntennaGainDbi.toDouble()
+        val reverseSensitivity = state.rxSensitivityDbm.toDouble()
 
         val fadeMarginDb = state.fadeMarginPreset.fadeMarginDb
         val hop = RelayBridgeEngine.evaluateHop(
@@ -664,6 +1420,8 @@ class ViewshedViewModel @JvmOverloads constructor(
             eirpDbm = eirpDbm,
             sensitivityDbm = sensitivity,
             grid = grid,
+            reverseEirpDbm = reverseEirpDbm,
+            reverseSensitivityDbm = reverseSensitivity,
             fadeMarginDb = fadeMarginDb
         )
         val txElev = grid.sampleElevation(tLat, tLon) ?: 0.0
@@ -822,6 +1580,7 @@ class ViewshedViewModel @JvmOverloads constructor(
                         errorMessage = null,
                         groundElevationMeters = result.groundElevationMeters,
                         currentResult = result,
+                        isCoverageStale = false,
                         rxLinkResult = linkResult ?: it.rxLinkResult,
                         rxGroundElevationMeters = linkResult?.rxGroundElevationMeters ?: it.rxGroundElevationMeters
                     )
@@ -845,6 +1604,7 @@ class ViewshedViewModel @JvmOverloads constructor(
 
         latestExistingNodes = existingNodes
         val preset = RfWorkspaceCoordinator.deriveNodeRfPreset(node)
+        val siteConfig = NodeSiteConfigState.fromMeshNode(node, environmentHolder.currentRfProfile)
         val label = "${node.displayLongName} (${node.displayShortName})"
 
         calculateJob?.cancel()
@@ -857,6 +1617,7 @@ class ViewshedViewModel @JvmOverloads constructor(
                 txLon = lon,
                 siteLabel = label,
                 sourceNode = node,
+                txConfigLocked = node.isConfigLocked,
                 groundElevationMeters = null,
                 antennaHeightMeters = preset.mastHeightMeters,
                 txPowerDbm = preset.txPowerDbm,
@@ -864,21 +1625,47 @@ class ViewshedViewModel @JvmOverloads constructor(
                 sensitivityDbm = preset.sensitivityDbm,
                 rxLat = if (clearRxIfSame) null else state.rxLat,
                 rxLon = if (clearRxIfSame) null else state.rxLon,
-                rxLabel = if (clearRxIfSame) "Tap or drop RX" else state.rxLabel,
+                rxLabel = if (clearRxIfSame) "Unset" else state.rxLabel,
                 rxNode = if (clearRxIfSame) null else state.rxNode,
+                rxConfigLocked = if (clearRxIfSame) false else state.rxConfigLocked,
                 rxGroundElevationMeters = if (clearRxIfSame) null else state.rxGroundElevationMeters,
                 rxLinkResult = if (clearRxIfSame) null else state.rxLinkResult,
+                placementMode = PinPlacementMode.NONE,
                 hasUserPositionedSite = true,
-                nextAutoTarget = ViewshedPlacementTarget.RX,
-                errorMessage = null
+                errorMessage = null,
+                txSiteConfig = siteConfig,
+                rxSiteConfig = if (clearRxIfSame) null else state.rxSiteConfig,
+                isCoverageStale = false
             )
         }
 
+        if (coordinator.state.value.viewshedRangePreset.isLidar) {
+            coordinator.selectViewshedRangePreset(ViewshedRangePreset.DEM_10KM)
+            _uiState.update { it.copy(radiusKm = ViewshedRangePreset.DEM_10KM.radiusKm) }
+        }
         coordinator.recordHandoff(node, WorkspaceMode.VIEWSHED)
+        publishStudySession()
         sampleGroundElevation(lat, lon)
         viewportHolder.requestCenterFocus(lat, lon, minZoom = 11.5)
         calculateCoverage(existingNodes)
         return true
+    }
+
+    fun applyRangePresetRadiusKm(radiusKm: Int) {
+        val clamped = radiusKm.coerceIn(1, ViewshedEngine.MAX_SUPPORTED_RADIUS_KM)
+        _uiState.update { it.copy(radiusKm = clamped) }
+    }
+
+    fun syncTxSiteIfMoved(lat: Double, lon: Double, label: String, sourceNode: MeshNode?) {
+        val current = _uiState.value
+        if (current.txLat == lat && current.txLon == lon) return
+        setProposedSite(
+            lat = lat,
+            lon = lon,
+            label = label,
+            sourceNode = sourceNode,
+            markUserPositioned = true
+        )
     }
 
     fun cancelActiveCalculations() {
@@ -996,6 +1783,8 @@ class ViewshedViewModel @JvmOverloads constructor(
         }
     }
 
+    fun clearPins() = clearAllAndStartFresh()
+
     fun clearAllAndStartFresh() {
         calculateJob?.cancel()
         rxLinkJob?.cancel()
@@ -1008,18 +1797,17 @@ class ViewshedViewModel @JvmOverloads constructor(
             it.copy(
                 txLat = null,
                 txLon = null,
-                siteLabel = "Tap or drop TX",
+                siteLabel = "Unset",
                 sourceNode = null,
                 groundElevationMeters = null,
                 isGroundElevLoading = false,
                 rxLat = null,
                 rxLon = null,
-                rxLabel = "Tap or drop RX",
+                rxLabel = "Unset",
                 rxNode = null,
                 rxGroundElevationMeters = null,
                 isRxElevLoading = false,
-                placementMode = ViewshedPlacementMode.AUTO,
-                nextAutoTarget = ViewshedPlacementTarget.TX,
+                placementMode = PinPlacementMode.NONE,
                 isCalculating = false,
                 isRxLinkLoading = false,
                 statusNote = null,
@@ -1029,11 +1817,22 @@ class ViewshedViewModel @JvmOverloads constructor(
                 pinnedSnapshot = null,
                 isSnapshotPinned = false,
                 showSnapshotOnMap = false,
-                hasUserPositionedSite = true,
-                hasUserPositionedRx = true,
-                savedLayers = hiddenLayers
+                hasUserPositionedSite = false,
+                hasUserPositionedRx = false,
+                txConfigLocked = false,
+                rxConfigLocked = false,
+                isTxFollowMeEnabled = false,
+                isRxFollowMeEnabled = false,
+                isRibbonPreviewEnabled = false,
+                savedLayers = hiddenLayers,
+                txSiteConfig = null,
+                rxSiteConfig = null,
+                isCoverageStale = false
             )
         }
+        hadBlockedFollowMeLink = false
+        lastFollowMeAppliedAtMs = 0L
+        studySessionRepository.clearSession(WorkspaceMode.VIEWSHED)
         viewModelScope.launch {
             ViewshedLayerRepository.persistMetadata(getApplication(), hiddenLayers)
         }
@@ -1041,12 +1840,6 @@ class ViewshedViewModel @JvmOverloads constructor(
 
     fun resetForFreshNodeDb() {
         clearAllAndStartFresh()
-        _uiState.update {
-            it.copy(
-                hasUserPositionedSite = false,
-                hasUserPositionedRx = false
-            )
-        }
     }
 
     fun toggleTopBarExpanded() {
@@ -1062,5 +1855,7 @@ class ViewshedViewModel @JvmOverloads constructor(
         const val JOB_RX_ELEV = "viewshed_transient_rx_elev"
         const val JOB_RX_LINK = "viewshed_transient_rx_link"
         const val JOB_CALCULATE = "viewshed_calculate"
+        const val FOLLOW_ME_MIN_DISTANCE_METERS = 50.0
+        const val FOLLOW_ME_MIN_INTERVAL_MS = 5_000L
     }
 }

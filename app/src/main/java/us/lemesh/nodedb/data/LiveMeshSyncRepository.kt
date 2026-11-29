@@ -92,8 +92,17 @@ data class LiveTelemetryUpdate(
     val temperature: Double? = null,
     val relativeHumidity: Double? = null,
     val barometricPressure: Double? = null,
+    val envVoltage: Double? = null,
+    val envCurrent: Double? = null,
+    val iaq: Int? = null,
+    val lux: Double? = null,
+    val windDirection: Int? = null,
+    val windSpeed: Double? = null,
+    val noiseFloorDbm: Int? = null,
     val isSelf: Boolean? = null,
     val neighborLinks: List<NeighborLinkTelemetry>? = null,
+    val powerMetrics: PowerMetricsSnapshot? = null,
+    val publicKeyBase64: String? = null,
     val rawJson: String? = null
 ) {
     val stableKey: String?
@@ -305,6 +314,15 @@ object LiveTelemetryPayloadParser {
                                 channelUtilization = node.deviceMetrics?.channelUtilization,
                                 airUtilTx = node.deviceMetrics?.airUtilTx,
                                 uptimeSeconds = node.deviceMetrics?.uptimeSeconds,
+                                temperature = node.environmentMetrics?.temperature,
+                                relativeHumidity = node.environmentMetrics?.relativeHumidity,
+                                barometricPressure = node.environmentMetrics?.barometricPressure,
+                                envVoltage = node.environmentMetrics?.voltage,
+                                envCurrent = node.environmentMetrics?.current,
+                                iaq = node.environmentMetrics?.iaq,
+                                lux = node.environmentMetrics?.lux,
+                                windDirection = node.environmentMetrics?.windDirection,
+                                windSpeed = node.environmentMetrics?.windSpeed,
                                 neighborLinks = node.neighborLinks.takeIf { it.isNotEmpty() },
                                 rawJson = node.rawJson
                             )
@@ -399,6 +417,30 @@ object LiveTelemetryPayloadParser {
         airUtil = dm.optNullableDouble("air_util_tx") ?: dm.optNullableDouble("airUtilTx")
         uptime = dm.optNullableLong("uptime_seconds") ?: dm.optNullableLong("uptimeSeconds")
 
+        // Environment telemetry fields
+        val emObj = source.optJSONObject("environmentMetrics") ?: source.optJSONObject("environment_metrics")
+        val envTemp = emObj?.optNullableDouble("temperature") ?: source.optNullableDouble("temperature")
+        val envHumidity = emObj?.optNullableDouble("relativeHumidity")
+            ?: emObj?.optNullableDouble("relative_humidity")
+            ?: source.optNullableDouble("relativeHumidity")
+            ?: source.optNullableDouble("relative_humidity")
+        val envPressure = emObj?.optNullableDouble("barometricPressure")
+            ?: emObj?.optNullableDouble("barometric_pressure")
+            ?: source.optNullableDouble("barometricPressure")
+            ?: source.optNullableDouble("barometric_pressure")
+        val envVoltage = emObj?.optNullableDouble("voltage")
+        val envCurrent = emObj?.optNullableDouble("current")
+        val envIaq = emObj?.optNullableInt("iaq") ?: source.optNullableInt("iaq")
+        val envLux = emObj?.optNullableDouble("lux") ?: source.optNullableDouble("lux")
+        val envWindDir = emObj?.optNullableInt("windDirection")
+            ?: emObj?.optNullableInt("wind_direction")
+            ?: source.optNullableInt("windDirection")
+            ?: source.optNullableInt("wind_direction")
+        val envWindSpeed = emObj?.optNullableDouble("windSpeed")
+            ?: emObj?.optNullableDouble("wind_speed")
+            ?: source.optNullableDouble("windSpeed")
+            ?: source.optNullableDouble("wind_speed")
+
         // NeighborInfo fields
         val neighborsArr = source.optJSONArray("neighbors")
         if (neighborsArr != null && neighborsArr.length() > 0) {
@@ -425,7 +467,10 @@ object LiveTelemetryPayloadParser {
 
         val hasAnyPayload = longName != null || shortName != null || lat != null ||
             snr != null || rssi != null || battery != null || voltage != null ||
-            chUtil != null || airUtil != null || !neighbors.isNullOrEmpty()
+            chUtil != null || airUtil != null || envTemp != null || envHumidity != null ||
+            envPressure != null || envVoltage != null || envCurrent != null ||
+            envIaq != null || envLux != null || envWindDir != null || envWindSpeed != null ||
+            !neighbors.isNullOrEmpty()
         if (!hasAnyPayload) return null
 
         return LiveTelemetryUpdate(
@@ -448,6 +493,15 @@ object LiveTelemetryPayloadParser {
             channelUtilization = chUtil,
             airUtilTx = airUtil,
             uptimeSeconds = uptime,
+            temperature = envTemp,
+            relativeHumidity = envHumidity,
+            barometricPressure = envPressure,
+            envVoltage = envVoltage,
+            envCurrent = envCurrent,
+            iaq = envIaq,
+            lux = envLux,
+            windDirection = envWindDir,
+            windSpeed = envWindSpeed,
             neighborLinks = neighbors,
             rawJson = obj.toString(2)
         )

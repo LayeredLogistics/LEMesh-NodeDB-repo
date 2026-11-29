@@ -1,0 +1,912 @@
+package us.lemesh.nodedb.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FilterListOff
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import us.lemesh.nodedb.R
+import us.lemesh.nodedb.data.BleSyncUiState
+import us.lemesh.nodedb.data.LiveTravelTelemetry
+import us.lemesh.nodedb.data.MeshNode
+import us.lemesh.nodedb.data.NodeMultiSampleAverages
+import us.lemesh.nodedb.data.TelemetryPollType
+import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonDimens
+import us.lemesh.nodedb.ui.theme.HorizonShapes
+import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
+import us.lemesh.nodedb.ui.theme.NodeSelfAmber
+import us.lemesh.nodedb.ui.theme.TacticalOutline
+import us.lemesh.nodedb.ui.theme.tnum
+import java.util.Locale
+
+private const val ONE_HOUR_MS = 3_600_000L
+
+enum class NodeDirectorySortOption(
+    val label: String,
+    val shortLabel: String
+) {
+    LAST_HEARD_DESC("Last Heard (Newest)", "Last Heard"),
+    NAME_ASC("Name (A–Z)", "Name A–Z"),
+    NEAREST_DISTANCE("Nearest Distance", "Nearest"),
+    BEST_SNR("Best SNR", "Best SNR"),
+    LOWEST_BATTERY("Lowest Battery", "Low Batt"),
+    HIGHEST_CHUTIL("Highest ChUtil", "High ChUtil")
+}
+
+enum class DirectoryFilterFacet(val label: String) {
+    FAVORITES("Favorites"),
+    ONLINE_LT_1H("Online (<1h)"),
+    OVERDUE_GT_1H("Overdue (>1h)"),
+    WEATHER_SENSORS("Weather / Sensors"),
+    ROUTERS("Routers"),
+    DIRECT_0_HOPS("Direct (0 Hops)"),
+    LOW_BATTERY("Low Battery (<25%)"),
+    LOCKED_SITES("Locked Sites")
+}
+
+private val ROUTER_ROLE_NAMES = setOf("ROUTER", "ROUTER_CLIENT", "REPEATER")
+
+fun resolveDirectoryStableKey(node: MeshNode): String {
+    val num = node.num
+    return if (num != null && num != 0L) "num:$num" else "key:${node.stableKey}"
+}
+
+fun matchesDirectorySearchQuery(node: MeshNode, query: String): Boolean {
+    if (query.isBlank()) return true
+    val q = query.trim().lowercase(Locale.US)
+    return node.longName.lowercase(Locale.US).contains(q) ||
+        node.shortName.lowercase(Locale.US).contains(q) ||
+        node.id.lowercase(Locale.US).contains(q) ||
+        (node.hwModel?.lowercase(Locale.US)?.contains(q) == true) ||
+        (node.role?.lowercase(Locale.US)?.contains(q) == true) ||
+        (node.num?.toString()?.contains(q) == true)
+}
+
+fun matchesDirectoryFacet(
+    node: MeshNode,
+    facet: DirectoryFilterFacet,
+    effectiveLastHeardMs: Long,
+    nowMs: Long
+): Boolean {
+    return when (facet) {
+        DirectoryFilterFacet.FAVORITES -> node.isFavorite
+        DirectoryFilterFacet.ONLINE_LT_1H ->
+            effectiveLastHeardMs > 0L && (nowMs - effectiveLastHeardMs).coerceAtLeast(0L) < ONE_HOUR_MS
+        DirectoryFilterFacet.OVERDUE_GT_1H ->
+            effectiveLastHeardMs <= 0L || (nowMs - effectiveLastHeardMs).coerceAtLeast(0L) >= ONE_HOUR_MS
+        DirectoryFilterFacet.WEATHER_SENSORS -> {
+            val env = node.environmentMetrics
+            env != null && (
+                env.temperature != null ||
+                    env.relativeHumidity != null ||
+                    env.barometricPressure != null ||
+                    env.voltage != null ||
+                    env.current != null
+                )
+        }
+        DirectoryFilterFacet.ROUTERS ->
+            node.role?.trim()?.uppercase(Locale.US) in ROUTER_ROLE_NAMES
+        DirectoryFilterFacet.DIRECT_0_HOPS ->
+            node.hopsAway == 0 && !node.viaMqtt
+        DirectoryFilterFacet.LOW_BATTERY ->
+            node.deviceMetrics?.batteryLevel?.let { it in 0..24 } == true
+        DirectoryFilterFacet.LOCKED_SITES ->
+            node.isConfigLocked
+    }
+}
+
+fun filterAndSortDirectoryNodes(
+    nodes: List<MeshNode>,
+    query: String,
+    selectedFacets: Set<DirectoryFilterFacet>,
+    sortOption: NodeDirectorySortOption,
+    pinFavoritesFirst: Boolean,
+    bleLiveNodeLastHeardMs: Map<Int, Long>,
+    referenceOrigin: DirectoryReferenceOrigin?,
+    nowMs: Long = System.currentTimeMillis()
+): List<MeshNode> {
+    val filtered = nodes.filter { node ->
+        if (!matchesDirectorySearchQuery(node, query)) return@filter false
+        if (selectedFacets.isEmpty()) return@filter true
+        val effLastHeardMs = resolveEffectiveLastHeardMs(node, bleLiveNodeLastHeardMs)
+        selectedFacets.all { facet ->
+            matchesDirectoryFacet(
+                node = node,
+                facet = facet,
+                effectiveLastHeardMs = effLastHeardMs,
+                nowMs = nowMs
+            )
+        }
+    }
+
+    val comparator = Comparator<MeshNode> { a, b ->
+        if (pinFavoritesFirst && a.isFavorite != b.isFavorite) {
+            return@Comparator if (a.isFavorite) -1 else 1
+        }
+        val primary = when (sortOption) {
+            NodeDirectorySortOption.LAST_HEARD_DESC -> {
+                val aMs = resolveEffectiveLastHeardMs(a, bleLiveNodeLastHeardMs)
+                val bMs = resolveEffectiveLastHeardMs(b, bleLiveNodeLastHeardMs)
+                bMs.compareTo(aMs)
+            }
+            NodeDirectorySortOption.NAME_ASC -> {
+                a.displayLongName.lowercase(Locale.US)
+                    .compareTo(b.displayLongName.lowercase(Locale.US))
+            }
+            NodeDirectorySortOption.NEAREST_DISTANCE -> {
+                val aDist = computeNodeDistanceKm(a, referenceOrigin) ?: Double.MAX_VALUE
+                val bDist = computeNodeDistanceKm(b, referenceOrigin) ?: Double.MAX_VALUE
+                aDist.compareTo(bDist)
+            }
+            NodeDirectorySortOption.BEST_SNR -> {
+                val aSnr = a.snr ?: Double.NEGATIVE_INFINITY
+                val bSnr = b.snr ?: Double.NEGATIVE_INFINITY
+                bSnr.compareTo(aSnr)
+            }
+            NodeDirectorySortOption.LOWEST_BATTERY -> {
+                val aBatt = a.deviceMetrics?.batteryLevel ?: Int.MAX_VALUE
+                val bBatt = b.deviceMetrics?.batteryLevel ?: Int.MAX_VALUE
+                aBatt.compareTo(bBatt)
+            }
+            NodeDirectorySortOption.HIGHEST_CHUTIL -> {
+                val aCh = a.deviceMetrics?.channelUtilization ?: Double.NEGATIVE_INFINITY
+                val bCh = b.deviceMetrics?.channelUtilization ?: Double.NEGATIVE_INFINITY
+                bCh.compareTo(aCh)
+            }
+        }
+        if (primary != 0) {
+            primary
+        } else {
+            val nameCmp = a.displayLongName.lowercase(Locale.US)
+                .compareTo(b.displayLongName.lowercase(Locale.US))
+            if (nameCmp != 0) nameCmp else a.stableKey.compareTo(b.stableKey)
+        }
+    }
+
+    return filtered.sortedWith(comparator)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NodeDirectorySheet(
+    allNodes: List<MeshNode>,
+    selfNode: MeshNode?,
+    bleSyncState: BleSyncUiState,
+    bleLiveNodeLastHeardMs: Map<Int, Long>,
+    liveTravelTelemetry: LiveTravelTelemetry,
+    viewshedState: ViewshedUiState,
+    bridgeState: BridgeUiState,
+    onToggleFavorite: (MeshNode, Boolean) -> Unit,
+    onMapAction: (MeshNode) -> Unit,
+    onSetTxAction: (MeshNode) -> Boolean,
+    onSetRxAction: (MeshNode) -> Boolean,
+    onDmAction: (MeshNode) -> Unit,
+    onStatsAction: (MeshNode) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    onTracerouteAction: ((MeshNode) -> Unit)? = null,
+    onPollTelemetryAction: ((MeshNode, TelemetryPollType) -> Unit)? = null,
+    onRemoteAdminAction: ((MeshNode) -> Unit)? = null,
+    nodeMultiSampleAverages: Map<Int, NodeMultiSampleAverages> = emptyMap(),
+    tracerouteCooldownSec: Int = 0,
+    selectionMode: Boolean = false,
+    onSelectNodeForTelemetry: ((MeshNode) -> Unit)? = null
+) {
+    val palette = LocalTacticalPalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = palette.level0Backdrop,
+        contentColor = palette.textPrimary,
+        dragHandle = null,
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .testTag("node_directory_modal")
+    ) {
+        NodeDirectorySheetContent(
+            allNodes = allNodes,
+            selfNode = selfNode,
+            bleSyncState = bleSyncState,
+            bleLiveNodeLastHeardMs = bleLiveNodeLastHeardMs,
+            liveTravelTelemetry = liveTravelTelemetry,
+            viewshedState = viewshedState,
+            bridgeState = bridgeState,
+            onToggleFavorite = onToggleFavorite,
+            onMapAction = onMapAction,
+            onSetTxAction = onSetTxAction,
+            onSetRxAction = onSetRxAction,
+            onDmAction = onDmAction,
+            onStatsAction = onStatsAction,
+            onDismiss = onDismiss,
+            onTracerouteAction = onTracerouteAction,
+            onPollTelemetryAction = onPollTelemetryAction,
+            onRemoteAdminAction = onRemoteAdminAction,
+            nodeMultiSampleAverages = nodeMultiSampleAverages,
+            tracerouteCooldownSec = tracerouteCooldownSec,
+            selectionMode = selectionMode,
+            onSelectNodeForTelemetry = onSelectNodeForTelemetry
+        )
+    }
+}
+
+@Composable
+fun NodeDirectorySheetContent(
+    allNodes: List<MeshNode>,
+    selfNode: MeshNode?,
+    bleSyncState: BleSyncUiState,
+    bleLiveNodeLastHeardMs: Map<Int, Long>,
+    liveTravelTelemetry: LiveTravelTelemetry,
+    viewshedState: ViewshedUiState,
+    bridgeState: BridgeUiState,
+    onToggleFavorite: (MeshNode, Boolean) -> Unit,
+    onMapAction: (MeshNode) -> Unit,
+    onSetTxAction: (MeshNode) -> Boolean,
+    onSetRxAction: (MeshNode) -> Boolean,
+    onDmAction: (MeshNode) -> Unit,
+    onStatsAction: (MeshNode) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    nowMsOverride: Long? = null,
+    onTracerouteAction: ((MeshNode) -> Unit)? = null,
+    onPollTelemetryAction: ((MeshNode, TelemetryPollType) -> Unit)? = null,
+    onRemoteAdminAction: ((MeshNode) -> Unit)? = null,
+    nodeMultiSampleAverages: Map<Int, NodeMultiSampleAverages> = emptyMap(),
+    tracerouteCooldownSec: Int = 0,
+    selectionMode: Boolean = false,
+    onSelectNodeForTelemetry: ((MeshNode) -> Unit)? = null
+) {
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var sortOptionName by rememberSaveable { mutableStateOf(NodeDirectorySortOption.LAST_HEARD_DESC.name) }
+    var pinFavoritesFirst by rememberSaveable { mutableStateOf(true) }
+    var selectedFacetNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+
+    val sortOption = remember(sortOptionName) {
+        NodeDirectorySortOption.entries.firstOrNull { it.name == sortOptionName }
+            ?: NodeDirectorySortOption.LAST_HEARD_DESC
+    }
+    val selectedFacets = remember(selectedFacetNames) {
+        selectedFacetNames.mapNotNull { name ->
+            DirectoryFilterFacet.entries.firstOrNull { it.name == name }
+        }.toSet()
+    }
+
+    val referenceOrigin = remember(
+        allNodes,
+        selfNode,
+        bleSyncState,
+        liveTravelTelemetry,
+        viewshedState.txLat,
+        viewshedState.txLon,
+        bridgeState.txLat,
+        bridgeState.txLon
+    ) {
+        resolveDirectoryReferenceOrigin(
+            allNodes = allNodes,
+            selfNode = selfNode,
+            bleSyncState = bleSyncState,
+            liveTravelTelemetry = liveTravelTelemetry,
+            viewshedState = viewshedState,
+            bridgeState = bridgeState
+        )
+    }
+
+    val evaluationNowMs = nowMsOverride ?: remember(
+        allNodes.size,
+        bleLiveNodeLastHeardMs.size,
+        selectedFacets,
+        searchQuery
+    ) { System.currentTimeMillis() }
+
+    val favoriteCount = remember(allNodes) { allNodes.count { it.isFavorite } }
+
+    val filteredNodes = remember(
+        allNodes,
+        searchQuery,
+        selectedFacets,
+        sortOption,
+        pinFavoritesFirst,
+        bleLiveNodeLastHeardMs,
+        referenceOrigin,
+        evaluationNowMs
+    ) {
+        filterAndSortDirectoryNodes(
+            nodes = allNodes,
+            query = searchQuery,
+            selectedFacets = selectedFacets,
+            sortOption = sortOption,
+            pinFavoritesFirst = pinFavoritesFirst,
+            bleLiveNodeLastHeardMs = bleLiveNodeLastHeardMs,
+            referenceOrigin = referenceOrigin,
+            nowMs = evaluationNowMs
+        )
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+
+    val showLockedFeedback: (MeshNode) -> Unit = { node ->
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar("Locked — unlock ${node.displayShortName} config in Inspector to assign TX/RX")
+        }
+    }
+
+    val handleSetTx: (MeshNode) -> Unit = { node ->
+        if (node.isConfigLocked) {
+            showLockedFeedback(node)
+        } else {
+            val assigned = onSetTxAction(node)
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                if (assigned) {
+                    snackbarHostState.showSnackbar("Assigned ${node.displayShortName} as TX site")
+                } else {
+                    snackbarHostState.showSnackbar("Locked — unable to assign ${node.displayShortName} as TX")
+                }
+            }
+        }
+    }
+
+    val handleSetRx: (MeshNode) -> Unit = { node ->
+        if (node.isConfigLocked) {
+            showLockedFeedback(node)
+        } else {
+            val assigned = onSetRxAction(node)
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                if (assigned) {
+                    snackbarHostState.showSnackbar("Assigned ${node.displayShortName} as RX site")
+                } else {
+                    snackbarHostState.showSnackbar("Locked — unable to assign ${node.displayShortName} as RX")
+                }
+            }
+        }
+    }
+
+    val palette = LocalTacticalPalette.current
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(palette.level0Backdrop)
+            .testTag("node_directory_sheet_content")
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Pinned Header (Level 3 Floating HUD)
+            Surface(
+                color = palette.level3FloatingHud,
+                contentColor = palette.textPrimary,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Row 1: Title, live Showing X of Y badge, Pin Top toggle, Close button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Hub,
+                            contentDescription = null,
+                            tint = HorizonColors.Emerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (selectionMode) "Select Telemetry Node" else stringResource(R.string.directory_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Surface(
+                            color = palette.level2MetricWell,
+                            shape = HorizonShapes.ControlShape,
+                            border = BorderStroke(1.dp, palette.wellBorder),
+                            modifier = Modifier.testTag("node_directory_showing_count")
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.directory_showing_count,
+                                    filteredNodes.size,
+                                    allNodes.size
+                                ),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelSmall.tnum(),
+                                color = HorizonColors.Cyan,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        FilterChip(
+                            selected = pinFavoritesFirst,
+                            onClick = { pinFavoritesFirst = !pinFavoritesFirst },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = null,
+                                    tint = if (pinFavoritesFirst) NodeSelfAmber else palette.textMuted,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.directory_pin_top),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (pinFavoritesFirst) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = NodeSelfAmber.copy(alpha = 0.16f),
+                                selectedLabelColor = NodeSelfAmber,
+                                containerColor = palette.level2MetricWell,
+                                labelColor = palette.textSecondary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = pinFavoritesFirst,
+                                borderColor = palette.wellBorder,
+                                selectedBorderColor = NodeSelfAmber.copy(alpha = 0.7f)
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 36.dp)
+                                .testTag("node_directory_pin_top_toggle")
+                        )
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("node_directory_close")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.directory_close_cd),
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    // Row 2: Search Bar + Sort Dropdown
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = palette.level2MetricWell,
+                            shape = HorizonShapes.ControlShape,
+                            border = BorderStroke(
+                                1.dp,
+                                if (searchQuery.isNotBlank()) HorizonColors.Emerald.copy(alpha = 0.65f) else palette.wellBorder
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = if (searchQuery.isNotBlank()) HorizonColors.Emerald else palette.textMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.directory_search_placeholder),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                                            color = palette.textPrimary,
+                                            fontFamily = JetBrainsMonoFontFamily
+                                        ),
+                                        cursorBrush = SolidColor(HorizonColors.Emerald),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("node_directory_search_input")
+                                    )
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { searchQuery = "" },
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .testTag("node_directory_search_clear")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.directory_search_clear_cd),
+                                            tint = palette.textSecondary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Box {
+                            OutlinedButton(
+                                onClick = { sortMenuExpanded = true },
+                                shape = HorizonShapes.ControlShape,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                border = BorderStroke(1.dp, palette.wellBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("node_directory_sort_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sort,
+                                    contentDescription = null,
+                                    tint = HorizonColors.Cyan,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = sortOption.shortLabel,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary,
+                                    maxLines = 1
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ArrowDropDown,
+                                    contentDescription = null,
+                                    tint = palette.textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false },
+                                modifier = Modifier
+                                    .background(palette.level3FloatingHud)
+                                    .testTag("node_directory_sort_menu")
+                            ) {
+                                NodeDirectorySortOption.entries.forEach { option ->
+                                    val isSelected = option == sortOption
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = option.label,
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) HorizonColors.Emerald else palette.textPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            sortOptionName = option.name
+                                            sortMenuExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("directory_sort_option_${option.name.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Row 3: Combinable Filter Chips
+                    val hasAnyActiveFilter = searchQuery.isNotBlank() || selectedFacets.isNotEmpty()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DirectoryFilterFacet.entries.forEach { facet ->
+                            val selected = facet in selectedFacets
+                            val chipLabel = if (facet == DirectoryFilterFacet.FAVORITES) {
+                                "★ Favorites ($favoriteCount)"
+                            } else {
+                                facet.label
+                            }
+                            val accent = when (facet) {
+                                DirectoryFilterFacet.FAVORITES -> NodeSelfAmber
+                                DirectoryFilterFacet.ONLINE_LT_1H -> HorizonColors.Emerald
+                                DirectoryFilterFacet.OVERDUE_GT_1H -> HorizonColors.Amber
+                                DirectoryFilterFacet.WEATHER_SENSORS -> HorizonColors.Cyan
+                                DirectoryFilterFacet.ROUTERS -> HorizonColors.Emerald
+                                DirectoryFilterFacet.DIRECT_0_HOPS -> HorizonColors.Emerald
+                                DirectoryFilterFacet.LOW_BATTERY -> HorizonColors.Crimson
+                                DirectoryFilterFacet.LOCKED_SITES -> HorizonColors.Amber
+                            }
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    selectedFacetNames = if (selected) {
+                                        selectedFacetNames - facet.name
+                                    } else {
+                                        selectedFacetNames + facet.name
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = chipLabel,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        style = MaterialTheme.typography.labelSmall.tnum(),
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent.copy(alpha = 0.20f),
+                                    selectedLabelColor = accent,
+                                    containerColor = palette.level2MetricWell,
+                                    labelColor = palette.textSecondary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = palette.wellBorder,
+                                    selectedBorderColor = accent.copy(alpha = 0.8f)
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("directory_filter_chip_${facet.name.lowercase()}")
+                            )
+                        }
+                        if (hasAnyActiveFilter) {
+                            OutlinedButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    selectedFacetNames = emptyList()
+                                },
+                                shape = HorizonShapes.ControlShape,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.7f)),
+                                modifier = Modifier
+                                    .heightIn(min = 36.dp)
+                                    .testTag("node_directory_reset_filters")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FilterListOff,
+                                    contentDescription = null,
+                                    tint = HorizonColors.Amber,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.directory_reset_filters),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = HorizonColors.Amber,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(
+                thickness = palette.hudBorderWidth,
+                color = palette.hudBorder
+            )
+
+            // Responsive Body
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                val useTwoColumnGrid = maxWidth >= 600.dp
+
+                if (filteredNodes.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp)
+                            .testTag("node_directory_empty_state"),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Hub,
+                            contentDescription = null,
+                            tint = palette.textMuted,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Spacer(modifier = Modifier.size(10.dp))
+                        Text(
+                            text = stringResource(R.string.directory_empty_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text(
+                            text = stringResource(R.string.directory_empty_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                    }
+                } else if (useTwoColumnGrid) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        state = gridState,
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 72.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("node_directory_grid")
+                    ) {
+                        items(
+                            items = filteredNodes,
+                            key = { resolveDirectoryStableKey(it) }
+                        ) { node ->
+                            val effLastHeardMs = resolveEffectiveLastHeardMs(node, bleLiveNodeLastHeardMs)
+                            val avgKey = resolveDirectoryNumericId(node)?.toInt()
+                            NodeDirectoryCard(
+                                node = node,
+                                effectiveLastHeardMs = effLastHeardMs,
+                                referenceOrigin = referenceOrigin,
+                                onToggleFavorite = onToggleFavorite,
+                                onMapClick = onMapAction,
+                                onSetTxClick = handleSetTx,
+                                onSetRxClick = handleSetRx,
+                                onLockedActionTap = showLockedFeedback,
+                                onDmClick = onDmAction,
+                                onStatsClick = if (selectionMode && onSelectNodeForTelemetry != null) onSelectNodeForTelemetry else onStatsAction,
+                                nowMsOverride = nowMsOverride,
+                                onTracerouteClick = onTracerouteAction,
+                                onPollTelemetryClick = onPollTelemetryAction,
+                                onRemoteAdminClick = onRemoteAdminAction,
+                                multiSampleAverages = avgKey?.let { nodeMultiSampleAverages[it] },
+                                tracerouteCooldownSec = tracerouteCooldownSec,
+                                onSelectCard = if (selectionMode && onSelectNodeForTelemetry != null) onSelectNodeForTelemetry else null
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 72.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("node_directory_list")
+                    ) {
+                        items(
+                            items = filteredNodes,
+                            key = { resolveDirectoryStableKey(it) }
+                        ) { node ->
+                            val effLastHeardMs = resolveEffectiveLastHeardMs(node, bleLiveNodeLastHeardMs)
+                            val avgKey = resolveDirectoryNumericId(node)?.toInt()
+                            NodeDirectoryCard(
+                                node = node,
+                                effectiveLastHeardMs = effLastHeardMs,
+                                referenceOrigin = referenceOrigin,
+                                onToggleFavorite = onToggleFavorite,
+                                onMapClick = onMapAction,
+                                onSetTxClick = handleSetTx,
+                                onSetRxClick = handleSetRx,
+                                onLockedActionTap = showLockedFeedback,
+                                onDmClick = onDmAction,
+                                onStatsClick = if (selectionMode && onSelectNodeForTelemetry != null) onSelectNodeForTelemetry else onStatsAction,
+                                nowMsOverride = nowMsOverride,
+                                onTracerouteClick = onTracerouteAction,
+                                onPollTelemetryClick = onPollTelemetryAction,
+                                onRemoteAdminClick = onRemoteAdminAction,
+                                multiSampleAverages = avgKey?.let { nodeMultiSampleAverages[it] },
+                                tracerouteCooldownSec = tracerouteCooldownSec,
+                                onSelectCard = if (selectionMode && onSelectNodeForTelemetry != null) onSelectNodeForTelemetry else null
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+                .testTag("node_directory_snackbar_host")
+        )
+    }
+}

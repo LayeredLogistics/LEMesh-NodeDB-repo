@@ -1,6 +1,6 @@
 {
   "name": "LEMesh Horizon",
-  "description": "Lake Effect Mesh (lemesh.us) — 915 MHz Viewshed, Fresnel Line-of-Sight, and Relay Bridge Planner built with osmdroid and Jetpack Compose.",
-  "requestFramePermissions": [],
+  "description": "RF site planner, LiDAR viewshed analyzer, bridge finder, and live Meshtastic BLE telemetry dashboard.",
+  "requestFramePermissions": ["camera", "geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

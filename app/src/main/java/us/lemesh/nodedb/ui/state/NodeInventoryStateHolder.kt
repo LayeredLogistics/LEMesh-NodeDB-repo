@@ -17,6 +17,12 @@ import us.lemesh.nodedb.data.NodeDbParseResult
 import us.lemesh.nodedb.ui.NodeEditorDraft
 import java.util.Locale
 
+enum class MapPinFilterMode(val label: String, val testTag: String) {
+    ALL("All", "dock_filter_all"),
+    FAVORITES("Favorites", "dock_filter_favorites"),
+    ROUTERS("Routers", "dock_filter_routers")
+}
+
 data class NodeInventoryState(
     val hasLoadedFile: Boolean = false,
     val loadedFileName: String? = null,
@@ -33,7 +39,7 @@ data class NodeInventoryState(
     val showMqtt: Boolean = true,
     val showRfSightlines: Boolean = true,
     val favoritesOnly: Boolean = false,
-    val selectedHwModels: Set<String> = emptySet(),
+    val pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL,
     val selectedRoles: Set<String> = emptySet(),
     val selectedNode: MeshNode? = null,
     val editingDraft: NodeEditorDraft? = null,
@@ -42,12 +48,6 @@ data class NodeInventoryState(
     val showDirectLinksSheet: Boolean = false,
     val directLinksSortDescending: Boolean = true
 ) {
-    val availableHwModels: List<String>
-        get() = allNodes
-            .mapNotNull { it.hwModel?.trim()?.takeIf { model -> model.isNotEmpty() } }
-            .distinct()
-            .sorted()
-
     val availableRoles: List<String>
         get() = allNodes
             .mapNotNull { it.role?.trim()?.takeIf { role -> role.isNotEmpty() } }
@@ -60,8 +60,8 @@ data class NodeInventoryState(
             showMqtt = showMqtt,
             favoritesOnly = favoritesOnly,
             searchQuery = searchQuery,
-            selectedHwModels = selectedHwModels,
-            selectedRoles = selectedRoles
+            selectedRoles = selectedRoles,
+            pinFilterMode = pinFilterMode
         )
 
     val filteredNoGpsNodes: List<MeshNode>
@@ -70,8 +70,8 @@ data class NodeInventoryState(
             showMqtt = showMqtt,
             favoritesOnly = favoritesOnly,
             noGpsSearchQuery = noGpsSearchQuery,
-            selectedHwModels = selectedHwModels,
-            selectedRoles = selectedRoles
+            selectedRoles = selectedRoles,
+            pinFilterMode = pinFilterMode
         )
 
     val directRfLinksWithGps: List<DirectRfLink>
@@ -82,19 +82,29 @@ data class NodeInventoryState(
         )
 
     companion object {
+        private fun matchesPinFilter(node: MeshNode, pinFilterMode: MapPinFilterMode): Boolean =
+            when (pinFilterMode) {
+                MapPinFilterMode.ALL -> true
+                MapPinFilterMode.FAVORITES -> node.isFavorite
+                MapPinFilterMode.ROUTERS -> node.role?.let { role ->
+                    role.contains("ROUTER", ignoreCase = true) ||
+                        role.contains("REPEATER", ignoreCase = true)
+                } == true
+            }
+
         fun filterNodesForMap(
             allNodes: List<MeshNode>,
             showMqtt: Boolean,
             favoritesOnly: Boolean,
             searchQuery: String,
-            selectedHwModels: Set<String> = emptySet(),
-            selectedRoles: Set<String> = emptySet()
+            selectedRoles: Set<String> = emptySet(),
+            pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL
         ): List<MeshNode> {
             return allNodes.filter { node ->
                 node.hasValidGps &&
                     (showMqtt || !node.viaMqtt) &&
                     (!favoritesOnly || node.isFavorite) &&
-                    (selectedHwModels.isEmpty() || (node.hwModel?.trim() in selectedHwModels)) &&
+                    matchesPinFilter(node, pinFilterMode) &&
                     (selectedRoles.isEmpty() || (node.role?.trim() in selectedRoles)) &&
                     node.matchesQuery(searchQuery)
             }
@@ -105,14 +115,14 @@ data class NodeInventoryState(
             showMqtt: Boolean,
             favoritesOnly: Boolean,
             noGpsSearchQuery: String,
-            selectedHwModels: Set<String> = emptySet(),
-            selectedRoles: Set<String> = emptySet()
+            selectedRoles: Set<String> = emptySet(),
+            pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL
         ): List<MeshNode> {
             return allNodes.filter { node ->
                 !node.hasValidGps &&
                     (showMqtt || !node.viaMqtt) &&
                     (!favoritesOnly || node.isFavorite) &&
-                    (selectedHwModels.isEmpty() || (node.hwModel?.trim() in selectedHwModels)) &&
+                    matchesPinFilter(node, pinFilterMode) &&
                     (selectedRoles.isEmpty() || (node.role?.trim() in selectedRoles)) &&
                     node.matchesQuery(noGpsSearchQuery)
             }
@@ -198,30 +208,51 @@ data class NodeInventoryState(
                 val existingIdx = indexByKey[key] ?: upd.nodeNum?.let { indexByNum[it] }
                 if (existingIdx != null) {
                     val old = mutable[existingIdx]
+                    val clampedChUtil = upd.channelUtilization?.takeIf { it.isFinite() && it >= 0.0 }?.coerceIn(0.0, 100.0)
+                    val clampedAirTx = upd.airUtilTx?.takeIf { it.isFinite() && it >= 0.0 }?.coerceIn(0.0, 100.0)
                     val hasDeviceMetricUpdate = upd.batteryLevel != null ||
                         upd.voltage != null ||
-                        upd.channelUtilization != null ||
-                        upd.airUtilTx != null ||
+                        clampedChUtil != null ||
+                        clampedAirTx != null ||
                         upd.uptimeSeconds != null
                     val mergedMetrics = if (hasDeviceMetricUpdate) {
                         DeviceMetrics(
                             batteryLevel = upd.batteryLevel ?: old.deviceMetrics?.batteryLevel,
                             voltage = upd.voltage ?: old.deviceMetrics?.voltage,
-                            channelUtilization = upd.channelUtilization ?: old.deviceMetrics?.channelUtilization,
-                            airUtilTx = upd.airUtilTx ?: old.deviceMetrics?.airUtilTx,
+                            channelUtilization = clampedChUtil ?: old.deviceMetrics?.channelUtilization,
+                            airUtilTx = clampedAirTx ?: old.deviceMetrics?.airUtilTx,
                             uptimeSeconds = upd.uptimeSeconds ?: old.deviceMetrics?.uptimeSeconds
                         )
                     } else {
                         old.deviceMetrics
                     }
+                    val incomingChUtilTsMs = if (clampedChUtil != null || clampedAirTx != null) {
+                        us.lemesh.nodedb.data.PlannedNodeEntity.normalizeTimestampMs(upd.lastHeard)
+                            ?: System.currentTimeMillis()
+                    } else {
+                        null
+                    }
+                    val mergedChUtilTsMs = listOfNotNull(old.lastChUtilTimestampMs, incomingChUtilTsMs).maxOrNull()
                     val hasEnvMetricUpdate = upd.temperature != null ||
                         upd.relativeHumidity != null ||
-                        upd.barometricPressure != null
+                        upd.barometricPressure != null ||
+                        upd.envVoltage != null ||
+                        upd.envCurrent != null ||
+                        upd.iaq != null ||
+                        upd.lux != null ||
+                        upd.windDirection != null ||
+                        upd.windSpeed != null
                     val mergedEnvMetrics = if (hasEnvMetricUpdate) {
                         EnvironmentMetrics(
                             temperature = upd.temperature ?: old.environmentMetrics?.temperature,
                             relativeHumidity = upd.relativeHumidity ?: old.environmentMetrics?.relativeHumidity,
-                            barometricPressure = upd.barometricPressure ?: old.environmentMetrics?.barometricPressure
+                            barometricPressure = upd.barometricPressure ?: old.environmentMetrics?.barometricPressure,
+                            voltage = upd.envVoltage ?: old.environmentMetrics?.voltage,
+                            current = upd.envCurrent ?: old.environmentMetrics?.current,
+                            iaq = upd.iaq ?: old.environmentMetrics?.iaq,
+                            lux = upd.lux ?: old.environmentMetrics?.lux,
+                            windDirection = upd.windDirection ?: old.environmentMetrics?.windDirection,
+                            windSpeed = upd.windSpeed ?: old.environmentMetrics?.windSpeed
                         )
                     } else {
                         old.environmentMetrics
@@ -241,16 +272,17 @@ data class NodeInventoryState(
                         old.neighborLinks
                     }
 
+                    val locked = old.isConfigLocked
                     val updated = old.copy(
                         num = old.num ?: upd.nodeNum,
                         id = old.id.ifBlank { upd.nodeId.ifBlank { key } },
-                        longName = upd.longName?.takeIf { it.isNotBlank() } ?: old.longName,
-                        shortName = upd.shortName?.takeIf { it.isNotBlank() } ?: old.shortName,
-                        hwModel = upd.hwModel?.takeIf { it.isNotBlank() } ?: old.hwModel,
-                        role = upd.role?.takeIf { it.isNotBlank() } ?: old.role,
-                        latitude = upd.latitude ?: old.latitude,
-                        longitude = upd.longitude ?: old.longitude,
-                        altitude = upd.altitude ?: old.altitude,
+                        longName = if (locked) old.longName else (upd.longName?.takeIf { it.isNotBlank() } ?: old.longName),
+                        shortName = if (locked) old.shortName else (upd.shortName?.takeIf { it.isNotBlank() } ?: old.shortName),
+                        hwModel = if (locked && !old.hwModel.isNullOrBlank()) old.hwModel else (upd.hwModel?.takeIf { it.isNotBlank() } ?: old.hwModel),
+                        role = if (locked && !old.role.isNullOrBlank()) old.role else (upd.role?.takeIf { it.isNotBlank() } ?: old.role),
+                        latitude = if (locked) old.latitude else (upd.latitude ?: old.latitude),
+                        longitude = if (locked) old.longitude else (upd.longitude ?: old.longitude),
+                        altitude = if (locked) old.altitude else (upd.altitude ?: old.altitude),
                         snr = upd.snr ?: old.snr,
                         rssi = upd.rssi ?: old.rssi,
                         hopsAway = upd.hopsAway ?: old.hopsAway,
@@ -259,7 +291,11 @@ data class NodeInventoryState(
                         lastHeard = maxOf(old.lastHeard ?: 0L, upd.lastHeard ?: 0L).takeIf { it > 0L },
                         deviceMetrics = mergedMetrics,
                         environmentMetrics = mergedEnvMetrics,
-                        neighborLinks = mergedNeighbors
+                        neighborLinks = mergedNeighbors,
+                        isConfigLocked = old.isConfigLocked,
+                        lastChUtilTimestampMs = mergedChUtilTsMs,
+                        powerMetrics = upd.powerMetrics ?: old.powerMetrics,
+                        publicKeyBase64 = upd.publicKeyBase64?.takeIf { it.isNotBlank() } ?: old.publicKeyBase64
                     )
                     mutable[existingIdx] = updated
                     indexByKey[updated.stableKey] = existingIdx
@@ -269,30 +305,50 @@ data class NodeInventoryState(
                         upd.nodeNum?.let { LiveTelemetryUpdate.formatNodeNumAsHex(it) } ?: key
                     }
                     val suffix = cleanId.removePrefix("!").takeLast(4).uppercase(Locale.US)
+                    val clampedChUtil = upd.channelUtilization?.takeIf { it.isFinite() && it >= 0.0 }?.coerceIn(0.0, 100.0)
+                    val clampedAirTx = upd.airUtilTx?.takeIf { it.isFinite() && it >= 0.0 }?.coerceIn(0.0, 100.0)
                     val metrics = if (upd.batteryLevel != null ||
                         upd.voltage != null ||
-                        upd.channelUtilization != null ||
-                        upd.airUtilTx != null ||
+                        clampedChUtil != null ||
+                        clampedAirTx != null ||
                         upd.uptimeSeconds != null
                     ) {
                         DeviceMetrics(
                             batteryLevel = upd.batteryLevel,
                             voltage = upd.voltage,
-                            channelUtilization = upd.channelUtilization,
-                            airUtilTx = upd.airUtilTx,
+                            channelUtilization = clampedChUtil,
+                            airUtilTx = clampedAirTx,
                             uptimeSeconds = upd.uptimeSeconds
                         )
                     } else {
                         null
                     }
+                    val createdChUtilTsMs = if (clampedChUtil != null || clampedAirTx != null) {
+                        us.lemesh.nodedb.data.PlannedNodeEntity.normalizeTimestampMs(upd.lastHeard)
+                            ?: System.currentTimeMillis()
+                    } else {
+                        null
+                    }
                     val envMetrics = if (upd.temperature != null ||
                         upd.relativeHumidity != null ||
-                        upd.barometricPressure != null
+                        upd.barometricPressure != null ||
+                        upd.envVoltage != null ||
+                        upd.envCurrent != null ||
+                        upd.iaq != null ||
+                        upd.lux != null ||
+                        upd.windDirection != null ||
+                        upd.windSpeed != null
                     ) {
                         EnvironmentMetrics(
                             temperature = upd.temperature,
                             relativeHumidity = upd.relativeHumidity,
-                            barometricPressure = upd.barometricPressure
+                            barometricPressure = upd.barometricPressure,
+                            voltage = upd.envVoltage,
+                            current = upd.envCurrent,
+                            iaq = upd.iaq,
+                            lux = upd.lux,
+                            windDirection = upd.windDirection,
+                            windSpeed = upd.windSpeed
                         )
                     } else {
                         null
@@ -317,7 +373,10 @@ data class NodeInventoryState(
                         deviceMetrics = metrics,
                         environmentMetrics = envMetrics,
                         rawJson = upd.rawJson ?: "{}",
-                        neighborLinks = upd.neighborLinks.orEmpty()
+                        neighborLinks = upd.neighborLinks.orEmpty(),
+                        lastChUtilTimestampMs = createdChUtilTsMs,
+                        powerMetrics = upd.powerMetrics,
+                        publicKeyBase64 = upd.publicKeyBase64?.takeIf { it.isNotBlank() }
                     )
                     val newIdx = mutable.size
                     mutable.add(created)
@@ -376,17 +435,8 @@ class NodeInventoryStateHolder {
         _state.update { it.copy(favoritesOnly = !it.favoritesOnly) }
     }
 
-    fun toggleHwModelFilter(hwModel: String) {
-        val clean = hwModel.trim()
-        if (clean.isEmpty()) return
-        _state.update { state ->
-            val next = if (clean in state.selectedHwModels) {
-                state.selectedHwModels - clean
-            } else {
-                state.selectedHwModels + clean
-            }
-            state.copy(selectedHwModels = next)
-        }
+    fun setPinFilterMode(mode: MapPinFilterMode) {
+        _state.update { it.copy(pinFilterMode = mode) }
     }
 
     fun toggleRoleFilter(role: String) {
@@ -409,7 +459,7 @@ class NodeInventoryStateHolder {
                 showMqtt = true,
                 showRfSightlines = true,
                 favoritesOnly = false,
-                selectedHwModels = emptySet(),
+                pinFilterMode = MapPinFilterMode.ALL,
                 selectedRoles = emptySet()
             )
         }

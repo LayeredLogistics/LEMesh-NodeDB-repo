@@ -66,18 +66,19 @@ class StreamlinedUiComposeTest {
         composeRule.onNodeWithTag("radius_chip_25").assertIsDisplayed()
         // Advanced RF accordion starts collapsed
         composeRule.onNodeWithTag("radius_chip_advanced_rf_toggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("live_radio_rf_telemetry_pill").assertDoesNotExist()
         composeRule.onNodeWithText("Freq (MHz)").assertDoesNotExist()
         composeRule.onNodeWithText("TX Power").assertDoesNotExist()
 
-        // Tapping toggle reveals Freq, TX Power, Ant Gain, RX Sens, Opacity
+        // Tapping toggle reveals read-only Live RF telemetry pill & TX Power without Freq (MHz) manual input
         composeRule.onNodeWithTag("radius_chip_advanced_rf_toggle").performClick()
-        composeRule.onNodeWithText("Freq (MHz)").assertIsDisplayed()
+        composeRule.onNodeWithText("Freq (MHz)").assertDoesNotExist()
+        composeRule.onNodeWithTag("live_radio_rf_telemetry_pill").assertIsDisplayed()
         composeRule.onNodeWithText("TX Power").assertIsDisplayed()
     }
 
     @Test
-    fun `map tools bottom sheet displays basemaps, contextual legend, and invokes actions`() {
-        var selectedLayer: MapBaseLayer? = null
+    fun `map tools bottom sheet displays contextual legend and actions without duplicate basemap grid`() {
         var exported = false
         var clearedOverlay = false
 
@@ -88,7 +89,7 @@ class StreamlinedUiComposeTest {
                     legendMode = MapToolsLegendMode.BRIDGE,
                     sensitivityDbm = -130.0,
                     testTagPrefix = "bridge",
-                    onSelectBaseLayer = { selectedLayer = it },
+                    onSelectBaseLayer = {},
                     onExport = { exported = true },
                     hasClearableOverlay = true,
                     onClearOverlay = { clearedOverlay = true },
@@ -99,8 +100,7 @@ class StreamlinedUiComposeTest {
             }
         }
 
-        composeRule.onNodeWithTag("bridge_base_layer_osm_standard").performScrollTo().performClick()
-        assertEquals(MapBaseLayer.OSM_STANDARD, selectedLayer)
+        composeRule.onNodeWithTag("bridge_base_layer_osm_standard").assertDoesNotExist()
 
         composeRule.onNodeWithText("Mutual Bridge RSSI").performScrollTo().assertIsDisplayed()
 
@@ -193,28 +193,34 @@ class StreamlinedUiComposeTest {
                         onCancelAggregateCompute = {},
                         onDismissMeshError = {},
                         onDismissAggregateError = {},
-                        onSetViewshedPlacementMode = {},
-                        onDropViewshedAtCenter = {},
+                        onToggleViewshedPlacementMode = {},
+                        onDisarmViewshedPlacementMode = {},
                         onSwapViewshedTxRx = {},
+                        onClearViewshedPins = {},
                         onDismissViewshedError = {},
-                        onSetBridgePlacementMode = {},
-                        onDropBridgeAtCenter = {},
+                        onToggleBridgePlacementMode = {},
+                        onDisarmBridgePlacementMode = {},
                         onSwapBridgeTxRx = {},
+                        onClearBridgePins = {},
                         onDismissBridgeError = {},
                         onDismissBridgeObstructionCallout = {},
                         onOpenOfflineMaps = {},
                         liveSyncStatus = us.lemesh.nodedb.data.LiveSyncStatus.CONNECTED,
-                        onOpenLiveSync = {}
+                        onOpenLiveSync = {},
+                        onToggleQuickBaseLayer = {},
+                        initialTopCardExpanded = true
                     )
                 }
             }
         }
 
-        // Mesh standby shows Load JSON & Add Node
+        // Mesh standby shows Load JSON & Add Node, live sync badge, layers & offline DEM buttons without duplicate basemap toggle
         composeRule.onNodeWithTag("load_json_button").assertIsDisplayed()
         composeRule.onNodeWithTag("standby_add_node_button").assertIsDisplayed()
         composeRule.onNodeWithTag("chip_saved_layers").assertIsDisplayed()
-        composeRule.onNodeWithTag("merged_status_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_maps_toolbar_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("live_sync_toolbar_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("basemap_quick_toggle").assertDoesNotExist()
 
         // Loaded NodeDB hides standby Load JSON & Add Node row
         composeRule.onNodeWithTag("test_toggle_loaded").performClick()
@@ -223,24 +229,29 @@ class StreamlinedUiComposeTest {
         composeRule.onNodeWithTag("standby_add_node_button").assertDoesNotExist()
         composeRule.onNodeWithTag("map_search_input").assertIsDisplayed()
 
-        // Switching to Viewshed keeps unified header, viewshed layers trigger & collapse toggle
+        // Switching to Viewshed keeps unified header, preset pills, viewshed layers trigger & collapse toggle
         composeRule.onNodeWithTag("test_mode_viewshed").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("LEMesh Horizon").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_layers_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_top_mode_auto").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_place_tx_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_place_rx_button").assertIsDisplayed()
 
         composeRule.onNodeWithTag("top_card_collapse_toggle").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_top_mode_auto").assertDoesNotExist()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").assertDoesNotExist()
+        composeRule.onNodeWithTag("viewshed_place_tx_button").assertIsDisplayed()
         composeRule.onNodeWithTag("top_card_collapse_toggle").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_top_mode_auto").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_place_tx_button").assertIsDisplayed()
 
         // Switching to Bridge keeps unified header & bridge placement controls
         composeRule.onNodeWithTag("test_mode_bridge").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("LEMesh Horizon").assertIsDisplayed()
-        composeRule.onNodeWithTag("bridge_top_mode_auto").assertIsDisplayed()
+        composeRule.onNodeWithTag("bridge_place_tx_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("bridge_place_rx_button").assertIsDisplayed()
     }
 }

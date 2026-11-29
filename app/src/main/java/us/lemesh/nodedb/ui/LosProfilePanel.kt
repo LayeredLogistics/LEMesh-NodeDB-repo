@@ -74,8 +74,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import us.lemesh.nodedb.data.ConnectedRadioRfProfile
 import us.lemesh.nodedb.data.FadeMarginPreset
 import us.lemesh.nodedb.data.LinkDiagnosticSummary
 import us.lemesh.nodedb.data.LinkDiagnosticTier
@@ -86,6 +88,7 @@ import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.RfViabilityTier
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
@@ -97,6 +100,8 @@ import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
 import us.lemesh.nodedb.ui.theme.TextMuted
 import us.lemesh.nodedb.ui.theme.TextPrimary
 import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
+import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -140,23 +145,24 @@ fun LosProfileDrawer(
     onOpenOfflineMaps: (() -> Unit)? = null,
     observedDiagnostic: LinkDiagnosticSummary? = null,
     fadeMarginPreset: FadeMarginPreset = FadeMarginPreset.WINTER_CLEAR,
-    onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null
+    onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null,
+    showCardChrome: Boolean = true,
+    maxDrawerHeight: Dp = 460.dp,
+    connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT
 ) {
+    val palette = LocalTacticalPalette.current
     val statusColor = result?.viabilityTier?.color ?: NodeMultiHopSky
     var rfBudgetExpanded by remember { mutableStateOf(false) }
 
-    Surface(
-        color = TacticalSurface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(18.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .border(1.5.dp, statusColor.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
-            .testTag("los_profile_drawer")
-    ) {
+    val drawerBody: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .heightIn(max = maxDrawerHeight)
+                .then(
+                    if (showCardChrome) Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    else Modifier
+                )
         ) {
             // Collapsible Drawer Header
             Row(
@@ -202,7 +208,7 @@ fun LosProfileDrawer(
                                     Text(
                                         text = result.elevationSource.label,
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 9.sp,
+                                        fontSize = 11.sp,
                                         color = NodeMultiHopSky,
                                         maxLines = 1
                                     )
@@ -221,18 +227,6 @@ fun LosProfileDrawer(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onToggleExpanded,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("los_collapse_toggle")
-                    ) {
-                        Icon(
-                            imageVector = if (isExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                            contentDescription = if (isExpanded) "Collapse LoS drawer" else "Expand LoS drawer",
-                            tint = TextSecondary
-                        )
-                    }
                     TextButton(
                         onClick = onDone,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -246,14 +240,28 @@ fun LosProfileDrawer(
                             color = statusColor
                         )
                     }
+                    IconButton(
+                        onClick = onToggleExpanded,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("los_collapse_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                            contentDescription = if (isExpanded) "Collapse LoS drawer" else "Expand LoS drawer",
+                            tint = TextSecondary
+                        )
+                    }
                 }
             }
 
-            AnimatedVisibility(visible = isExpanded) {
+            AnimatedVisibility(
+                visible = isExpanded,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 430.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -322,7 +330,7 @@ fun LosProfileDrawer(
                         }
                     }
 
-                    // Editable Antenna Heights & Frequency Inputs
+                    // Editable Antenna Heights
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -341,20 +349,19 @@ fun LosProfileDrawer(
                             testTag = "los_rx_height_input",
                             modifier = Modifier.weight(1f)
                         )
-                        CompactNumericField(
-                            label = "Freq (MHz)",
-                            value = frequencyText,
-                            onValueChange = onFrequencyChange,
-                            testTag = "los_freq_input",
-                            modifier = Modifier.weight(1.25f)
-                        )
                     }
+
+                    LiveRadioRfTelemetryPill(
+                        profile = connectedRfProfile,
+                        compact = true,
+                        testTag = "los_live_rf_telemetry_pill"
+                    )
 
                     // Expandable RF Radio Budget
                     Surface(
-                        color = TacticalSurfaceElevated,
+                        color = palette.level1CardSurface,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, TacticalOutline),
+                        border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -379,15 +386,19 @@ fun LosProfileDrawer(
                                     Text(
                                         text = "RF Radio Budget",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = TextPrimary
+                                        color = palette.textPrimary
                                     )
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = "$txPowerText dBm • $txGainText/$rxGainText dBi • $sensitivityText",
+                                        text = formatMetricAnnotatedString(
+                                            "$txPowerText dBm • $txGainText/$rxGainText dBi • $sensitivityText",
+                                            unitColor = palette.textUnitSuffix
+                                        ),
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 10.sp,
-                                        color = TextSecondary,
+                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall.tnum(),
+                                        color = palette.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -651,7 +662,7 @@ fun LosProfileDrawer(
                                             ),
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             color = diagColor
                                         )
                                     }
@@ -686,15 +697,15 @@ fun LosProfileDrawer(
                                                     observedDiagnostic.predictedRssiDbm
                                                 )
                                             },
-                                            valueColor = TextPrimary,
+                                            valueColor = palette.textPrimary,
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                     Text(
                                         text = observedDiagnostic.diagnosticNote,
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontSize = 10.sp,
-                                        color = TextSecondary
+                                        fontSize = 11.sp,
+                                        color = palette.textSecondary
                                     )
                                 }
                             }
@@ -731,16 +742,19 @@ fun LosProfileDrawer(
                                             color = bannerColor
                                         )
                                         Text(
-                                            text = String.format(
-                                                Locale.US,
-                                                "Raise TX +%.1fm, RX +%.1fm, or Both +%.1fm",
-                                                result.requiredTxMastDeltaMeters,
-                                                result.requiredRxMastDeltaMeters,
-                                                result.requiredEqualMastDeltaMeters
+                                            text = formatMetricAnnotatedString(
+                                                String.format(
+                                                    Locale.US,
+                                                    "Raise TX +%.1fm, RX +%.1fm, or Both +%.1fm",
+                                                    result.requiredTxMastDeltaMeters,
+                                                    result.requiredRxMastDeltaMeters,
+                                                    result.requiredEqualMastDeltaMeters
+                                                ),
+                                                unitColor = palette.textUnitSuffix
                                             ),
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 10.sp,
-                                            color = TextPrimary
+                                            fontSize = 11.sp,
+                                            color = palette.textPrimary
                                         )
                                     }
                                     Button(
@@ -777,6 +791,29 @@ fun LosProfileDrawer(
             }
         }
     }
+
+    if (showCardChrome) {
+        Surface(
+            color = palette.level3FloatingHud,
+            shape = RoundedCornerShape(12.dp),
+            tonalElevation = 8.dp,
+            shadowElevation = 8.dp,
+            modifier = modifier
+                .fillMaxWidth()
+                .border(palette.hudBorderWidth, palette.hudBorder, RoundedCornerShape(12.dp))
+                .testTag("los_profile_drawer")
+        ) {
+            drawerBody()
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("los_profile_drawer")
+        ) {
+            drawerBody()
+        }
+    }
 }
 
 @Composable
@@ -801,26 +838,26 @@ private fun CompactNumericField(
         label = {
             Text(
                 text = label,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        textStyle = MaterialTheme.typography.bodySmall.copy(
+        textStyle = MaterialTheme.typography.bodySmall.tnum().copy(
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.SemiBold,
-            color = TextPrimary
+            color = LocalTacticalPalette.current.textPrimary
         ),
         shape = RoundedCornerShape(10.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = TacticalSurfaceElevated,
-            unfocusedContainerColor = TacticalSurfaceElevated,
+            focusedContainerColor = LocalTacticalPalette.current.level2MetricWell,
+            unfocusedContainerColor = LocalTacticalPalette.current.level2MetricWell,
             focusedBorderColor = NodeMultiHopSky,
-            unfocusedBorderColor = TacticalOutline,
+            unfocusedBorderColor = LocalTacticalPalette.current.wellBorder,
             focusedLabelColor = NodeMultiHopSky,
-            unfocusedLabelColor = TextMuted
+            unfocusedLabelColor = LocalTacticalPalette.current.textMuted
         ),
         modifier = modifier.testTag(testTag)
     )
@@ -833,29 +870,31 @@ private fun LosReadoutBadge(
     valueColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(TacticalSurfaceElevated)
-            .border(1.dp, TacticalOutline, RoundedCornerShape(9.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextMuted,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(1.dp))
-        Text(
-            text = value,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+    val palette = LocalTacticalPalette.current
+    MetricWell(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(1.dp))
+            Text(
+                text = formatMetricAnnotatedString(value, unitColor = palette.textUnitSuffix),
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall.tnum(),
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -881,17 +920,18 @@ fun LosElevationProfileChart(
     val yMax = ceil((maxYRaw + span * 0.12) / 5.0) * 5.0
     val yRange = max(yMax - yMin, 10.0)
 
+    val palette = LocalTacticalPalette.current
     val axisTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
-        fontSize = 9.sp,
-        color = TextMuted
+        fontSize = 11.sp,
+        color = palette.textMuted
     )
 
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(TacticalCanvas)
-            .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+            .background(palette.level0Backdrop)
+            .border(1.dp, palette.cardBorder, RoundedCornerShape(12.dp))
             .padding(8.dp)
     ) {
         // Chart Legend + Active Scrub Readout
@@ -916,7 +956,7 @@ fun LosElevationProfileChart(
                         activeSample.fresnelRadiusMeters
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = NodeMultiHopSky,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -937,7 +977,7 @@ fun LosElevationProfileChart(
                 .fillMaxSize()
                 .pointerInput(samples) {
                     detectTapGestures { offset ->
-                        val leftPad = 38.dp.toPx()
+                        val leftPad = 44.dp.toPx()
                         val rightPad = 8.dp.toPx()
                         val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
                         val frac = ((offset.x - leftPad) / plotW).coerceIn(0f, 1f)
@@ -950,7 +990,7 @@ fun LosElevationProfileChart(
                         onDragCancel = { scrubbedIndex = null }
                     ) { change, _ ->
                         change.consume()
-                        val leftPad = 38.dp.toPx()
+                        val leftPad = 44.dp.toPx()
                         val rightPad = 8.dp.toPx()
                         val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
                         val frac = ((change.position.x - leftPad) / plotW).coerceIn(0f, 1f)
@@ -959,7 +999,7 @@ fun LosElevationProfileChart(
                 }
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val leftPad = 38.dp.toPx()
+                val leftPad = 44.dp.toPx()
                 val rightPad = 8.dp.toPx()
                 val topPad = 6.dp.toPx()
                 val bottomPad = 18.dp.toPx()

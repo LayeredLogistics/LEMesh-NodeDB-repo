@@ -1,5 +1,6 @@
 package us.lemesh.nodedb.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,16 +79,12 @@ import us.lemesh.nodedb.data.SavedViewshedLayer
 import us.lemesh.nodedb.ui.state.OverlayContinuityMode
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -101,12 +98,13 @@ fun SaveViewshedLayerDialog(
     var name by remember(initialName) { mutableStateOf(initialName) }
     var selectedTint by remember(initialTintArgb) { mutableIntStateOf(initialTintArgb) }
     var selectedMode by remember { mutableStateOf(LayerRenderMode.TINT) }
+    val palette = LocalTacticalPalette.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = TacticalSurface,
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
+        containerColor = palette.level3FloatingHud,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -129,13 +127,13 @@ fun SaveViewshedLayerDialog(
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.save_layer_name_label)) },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = TacticalSurfaceElevated,
-                        unfocusedContainerColor = TacticalSurfaceElevated,
+                        focusedContainerColor = palette.level1CardSurface,
+                        unfocusedContainerColor = palette.level1CardSurface,
                         focusedBorderColor = NodeDirectGreen,
-                        unfocusedBorderColor = TacticalOutline
+                        unfocusedBorderColor = palette.cardBorder
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -146,7 +144,7 @@ fun SaveViewshedLayerDialog(
                     Text(
                         text = stringResource(R.string.save_layer_tint_label),
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                     Row(
                         modifier = Modifier
@@ -167,7 +165,7 @@ fun SaveViewshedLayerDialog(
                                     .background(swatchColor)
                                     .border(
                                         width = if (isSelected) 2.5.dp else 1.dp,
-                                        color = if (isSelected) TextPrimary else TacticalOutline,
+                                        color = if (isSelected) palette.textPrimary else palette.cardBorder,
                                         shape = CircleShape
                                     )
                                     .testTag("layer_tint_swatch_$idx"),
@@ -190,7 +188,7 @@ fun SaveViewshedLayerDialog(
                     Text(
                         text = stringResource(R.string.save_layer_mode_label),
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -214,10 +212,10 @@ fun SaveViewshedLayerDialog(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = TacticalSurfaceElevated,
-                                labelColor = TextSecondary,
+                                containerColor = palette.level2MetricWell,
+                                labelColor = palette.textSecondary,
                                 selectedContainerColor = Color(selectedTint).copy(alpha = 0.22f),
-                                selectedLabelColor = TextPrimary
+                                selectedLabelColor = palette.textPrimary
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -233,8 +231,8 @@ fun SaveViewshedLayerDialog(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = TacticalSurfaceElevated,
-                                labelColor = TextSecondary,
+                                containerColor = palette.level2MetricWell,
+                                labelColor = palette.textSecondary,
                                 selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.22f),
                                 selectedLabelColor = NodeMultiHopSky
                             ),
@@ -269,7 +267,7 @@ fun SaveViewshedLayerDialog(
             ) {
                 Text(
                     text = stringResource(R.string.action_cancel),
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
             }
         }
@@ -307,18 +305,21 @@ fun SavedViewshedLayersSheet(
     onDismiss: () -> Unit,
     aggregateConfig: AggregateCoverageSheetConfig? = null,
     overlayContinuityMode: OverlayContinuityMode = OverlayContinuityMode.KEEP_NODEDB_WITH_RF,
-    onSelectOverlayContinuityMode: ((OverlayContinuityMode) -> Unit)? = null
+    onSelectOverlayContinuityMode: ((OverlayContinuityMode) -> Unit)? = null,
+    neighborLinksEnabled: Boolean = false,
+    onToggleNeighborLinks: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingDeleteLayer by remember { mutableStateOf<SavedViewshedLayer?>(null) }
     val enabledCount = layers.count { it.isEnabled }
     val showOpacitySlider = layers.isNotEmpty() || aggregateConfig != null
+    val palette = LocalTacticalPalette.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TacticalSurface,
-        contentColor = TextPrimary
+        containerColor = palette.level0Backdrop,
+        contentColor = palette.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -348,13 +349,13 @@ fun SavedViewshedLayersSheet(
                         Text(
                             text = stringResource(R.string.saved_layers_title),
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = "$enabledCount of ${layers.size} active on map",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 11.sp,
-                            color = if (enabledCount > 0) NodeDirectGreen else TextSecondary
+                            color = if (enabledCount > 0) NodeDirectGreen else palette.textSecondary
                         )
                     }
                 }
@@ -365,7 +366,7 @@ fun SavedViewshedLayersSheet(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close layers sheet",
-                        tint = TextSecondary
+                        tint = palette.textSecondary
                     )
                 }
             }
@@ -381,6 +382,51 @@ fun SavedViewshedLayersSheet(
                 AggregateCoverageControlCard(config = aggregateConfig)
             }
 
+            if (onToggleNeighborLinks != null) {
+                Surface(
+                    color = palette.level1CardSurface,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            palette.cardBorderWidth,
+                            if (neighborLinksEnabled) NodeDirectGreen.copy(alpha = 0.55f) else palette.cardBorder,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable(onClick = onToggleNeighborLinks)
+                        .testTag("chip_neighbor_links")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.layers_neighbor_links),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = stringResource(R.string.layers_neighbor_links_sub),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = neighborLinksEnabled,
+                            onCheckedChange = { onToggleNeighborLinks() },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = TacticalCanvas,
+                                checkedTrackColor = NodeDirectGreen
+                            )
+                        )
+                    }
+                }
+            }
+
             if (showOpacitySlider) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -390,14 +436,14 @@ fun SavedViewshedLayersSheet(
                         Text(
                             text = "Overlay Opacity",
                             style = MaterialTheme.typography.labelMedium,
-                            color = TextSecondary
+                            color = palette.textSecondary
                         )
                         Text(
                             text = "${(overlayOpacity * 100).roundToInt()}%",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
                     Slider(
@@ -407,7 +453,7 @@ fun SavedViewshedLayersSheet(
                         colors = SliderDefaults.colors(
                             thumbColor = NodeDirectGreen,
                             activeTrackColor = NodeDirectGreen,
-                            inactiveTrackColor = TacticalOutline
+                            inactiveTrackColor = palette.cardBorder
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -456,12 +502,13 @@ private fun OverlayContinuityCard(
     selectedMode: OverlayContinuityMode,
     onSelectMode: (OverlayContinuityMode) -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     Surface(
-        color = TacticalSurfaceElevated,
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+            .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(12.dp))
             .testTag("overlay_continuity_card")
     ) {
         Column(
@@ -471,12 +518,12 @@ private fun OverlayContinuityCard(
             Text(
                 text = stringResource(R.string.overlay_continuity_title),
                 style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary
+                color = palette.textPrimary
             )
             Text(
                 text = selectedMode.subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary
+                color = palette.textSecondary
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -494,8 +541,8 @@ private fun OverlayContinuityCard(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = TacticalSurface,
-                        labelColor = TextSecondary,
+                        containerColor = palette.level2MetricWell,
+                        labelColor = palette.textSecondary,
                         selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
                         selectedLabelColor = NodeDirectGreen
                     ),
@@ -516,8 +563,8 @@ private fun OverlayContinuityCard(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = TacticalSurface,
-                        labelColor = TextSecondary,
+                        containerColor = palette.level2MetricWell,
+                        labelColor = palette.textSecondary,
                         selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.22f),
                         selectedLabelColor = NodeMultiHopSky
                     ),
@@ -538,15 +585,16 @@ private fun AggregateCoverageControlCard(
     val radiusOptions = listOf(5, 10, 15, 25)
     val mastOptions = listOf(2.0, 10.0, 20.0)
     val isActive = config.isEnabled
+    val palette = LocalTacticalPalette.current
 
     Surface(
-        color = TacticalSurfaceElevated,
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .border(
-                width = 1.dp,
-                color = if (isActive) NodeDirectGreen.copy(alpha = 0.65f) else TacticalOutline,
+                width = palette.cardBorderWidth,
+                color = if (isActive) NodeDirectGreen.copy(alpha = 0.65f) else palette.cardBorder,
                 shape = RoundedCornerShape(12.dp)
             )
             .testTag("aggregate_coverage_card")
@@ -575,7 +623,7 @@ private fun AggregateCoverageControlCard(
                         Text(
                             text = stringResource(R.string.aggregate_coverage_title),
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = if (config.eligibleRfNodeCount > 0) {
@@ -584,7 +632,7 @@ private fun AggregateCoverageControlCard(
                                 stringResource(R.string.aggregate_coverage_empty_hint)
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            color = palette.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -596,8 +644,8 @@ private fun AggregateCoverageControlCard(
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = TacticalCanvas,
                         checkedTrackColor = NodeDirectGreen,
-                        uncheckedThumbColor = TextSecondary,
-                        uncheckedTrackColor = TacticalSurface
+                        uncheckedThumbColor = palette.textSecondary,
+                        uncheckedTrackColor = palette.level0Backdrop
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -631,7 +679,7 @@ private fun AggregateCoverageControlCard(
                         onClick = config.onCancelCompute,
                         modifier = Modifier.testTag("aggregate_coverage_cancel")
                     ) {
-                        Text(stringResource(R.string.action_cancel), color = TextSecondary)
+                        Text(stringResource(R.string.action_cancel), color = palette.textSecondary)
                     }
                 }
             }
@@ -650,7 +698,7 @@ private fun AggregateCoverageControlCard(
                     Text(
                         text = config.errorMessage,
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
@@ -660,7 +708,7 @@ private fun AggregateCoverageControlCard(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Dismiss error",
-                            tint = TextPrimary,
+                            tint = palette.textPrimary,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -669,15 +717,19 @@ private fun AggregateCoverageControlCard(
 
             config.result?.takeIf { isActive }?.let { res ->
                 val capNote = if (res.skippedCapCount > 0) " (top ${res.contributingNodeCount})" else ""
+                val summaryStr = String.format(
+                    Locale.US,
+                    "%d nodes%s • %.1f km² • peak %.0f dBm • %d ms",
+                    res.contributingNodeCount,
+                    capNote,
+                    res.estimatedCoveredAreaKm2,
+                    res.peakRssiDbm,
+                    res.computeTimeMs
+                )
                 Text(
-                    text = String.format(
-                        Locale.US,
-                        "%d nodes%s • %.1f km² • peak %.0f dBm • %d ms",
-                        res.contributingNodeCount,
-                        capNote,
-                        res.estimatedCoveredAreaKm2,
-                        res.peakRssiDbm,
-                        res.computeTimeMs
+                    text = formatMetricAnnotatedString(
+                        text = summaryStr,
+                        unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 11.sp,
@@ -704,7 +756,7 @@ private fun AggregateCoverageControlCard(
                 Text(
                     text = stringResource(R.string.aggregate_coverage_radius_label),
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
                 radiusOptions.forEach { km ->
                     val selected = config.radiusKm == km
@@ -719,8 +771,8 @@ private fun AggregateCoverageControlCard(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = TacticalSurface,
-                            labelColor = TextSecondary,
+                            containerColor = palette.level2MetricWell,
+                            labelColor = palette.textSecondary,
                             selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.22f),
                             selectedLabelColor = NodeMultiHopSky
                         ),
@@ -745,7 +797,7 @@ private fun AggregateCoverageControlCard(
                     Text(
                         text = stringResource(R.string.aggregate_coverage_mast_label),
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                     mastOptions.forEach { mastM ->
                         val selected = kotlin.math.abs(config.mastHeightMeters - mastM) < 0.2
@@ -761,8 +813,8 @@ private fun AggregateCoverageControlCard(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = TacticalSurface,
-                                labelColor = TextSecondary,
+                                containerColor = palette.level2MetricWell,
+                                labelColor = palette.textSecondary,
                                 selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
                                 selectedLabelColor = NodeDirectGreen
                             ),
@@ -808,19 +860,16 @@ private fun SavedLayerCard(
     onToggleRenderMode: () -> Unit,
     onRequestDelete: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     val tintColor = Color(layer.tintColorArgb)
     val isTintMode = layer.renderMode == LayerRenderMode.TINT
 
-    Surface(
-        color = TacticalSurface,
+    TacticalStatusCard(
+        statusBarColor = if (layer.isEnabled) tintColor else palette.mutedBar,
+        borderColor = if (layer.isEnabled) tintColor.copy(alpha = 0.55f) else palette.cardBorder,
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = if (layer.isEnabled) tintColor.copy(alpha = 0.55f) else TacticalOutline,
-                shape = RoundedCornerShape(10.dp)
-            )
             .testTag("saved_layer_card_${layer.id}")
     ) {
         Column(
@@ -850,29 +899,33 @@ private fun SavedLayerCard(
                                 )
                             }
                         )
-                        .border(1.dp, TextPrimary.copy(alpha = 0.4f), CircleShape)
+                        .border(1.dp, palette.textPrimary.copy(alpha = 0.4f), CircleShape)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = layer.name,
                         style = MaterialTheme.typography.titleSmall,
-                        color = if (layer.isEnabled) TextPrimary else TextSecondary,
+                        color = if (layer.isEnabled) palette.textPrimary else palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val layerMetricsText = String.format(
+                        Locale.US,
+                        "%dm AGL • %dkm • %.1f km² • %.1fkm clear",
+                        layer.antennaHeightMeters.roundToInt(),
+                        layer.radiusKm,
+                        layer.coveredAreaKm2,
+                        layer.maxUnobstructedRangeKm
+                    )
                     Text(
-                        text = String.format(
-                            Locale.US,
-                            "%dm AGL • %dkm • %.1f km² • %.1fkm clear",
-                            layer.antennaHeightMeters.roundToInt(),
-                            layer.radiusKm,
-                            layer.coveredAreaKm2,
-                            layer.maxUnobstructedRangeKm
+                        text = formatMetricAnnotatedString(
+                            text = layerMetricsText,
+                            unitColor = palette.textUnitSuffix
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 10.sp,
-                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -884,8 +937,8 @@ private fun SavedLayerCard(
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = TacticalCanvas,
                         checkedTrackColor = NodeDirectGreen,
-                        uncheckedThumbColor = TextSecondary,
-                        uncheckedTrackColor = TacticalSurfaceElevated
+                        uncheckedThumbColor = palette.textSecondary,
+                        uncheckedTrackColor = palette.level2MetricWell
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -916,7 +969,7 @@ private fun SavedLayerCard(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = TacticalSurfaceElevated,
+                        containerColor = palette.level2MetricWell,
                         labelColor = NodeMultiHopSky,
                         iconColor = NodeMultiHopSky,
                         selectedContainerColor = tintColor.copy(alpha = 0.2f),
@@ -947,19 +1000,20 @@ private fun SavedLayerCard(
 
 @Composable
 private fun SavedLayersEmptyState(compact: Boolean) {
+    val palette = LocalTacticalPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(TacticalSurface.copy(alpha = 0.7f))
-            .border(1.dp, TacticalOutline.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+            .background(palette.level1CardSurface)
+            .border(1.dp, palette.cardBorder, RoundedCornerShape(10.dp))
             .padding(if (compact) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Default.Radar,
             contentDescription = null,
-            tint = TextMuted,
+            tint = palette.textMuted,
             modifier = Modifier.size(if (compact) 20.dp else 28.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -967,12 +1021,12 @@ private fun SavedLayersEmptyState(compact: Boolean) {
             Text(
                 text = stringResource(R.string.saved_layers_empty_title),
                 style = MaterialTheme.typography.labelLarge,
-                color = TextPrimary
+                color = palette.textPrimary
             )
             Text(
                 text = stringResource(R.string.saved_layers_empty_subtitle),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = palette.textSecondary
             )
         }
     }
@@ -984,11 +1038,12 @@ private fun DeleteLayerConfirmationDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = TacticalSurface,
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
+        containerColor = palette.level3FloatingHud,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
         title = {
             Text(
                 text = stringResource(R.string.delete_layer_confirm_title),
@@ -1006,7 +1061,7 @@ private fun DeleteLayerConfirmationDialog(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = AlertErrorRed,
-                    contentColor = TextPrimary
+                    contentColor = palette.textPrimary
                 ),
                 modifier = Modifier.testTag("confirm_delete_layer_button")
             ) {
@@ -1015,7 +1070,7 @@ private fun DeleteLayerConfirmationDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel), color = TextSecondary)
+                Text(stringResource(R.string.action_cancel), color = palette.textSecondary)
             }
         }
     )

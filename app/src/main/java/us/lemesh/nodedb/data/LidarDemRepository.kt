@@ -183,12 +183,25 @@ object LidarDemRepository {
         memoryCache.evictAll()
     }
 
+    fun sampleCachedPatchElevation(lat: Double, lon: Double): Double? {
+        val snapshot = memoryCache.snapshot()
+        for (patch in snapshot.values) {
+            if (patch.containsCoordinate(lat, lon)) {
+                patch.sampleElevation(lat, lon)?.let { return it }
+            }
+        }
+        return null
+    }
+
     fun computeQueryBounds(
         centerLat: Double,
         centerLon: Double,
         radiusMeters: Int
     ): LidarGeoBounds {
-        val bufferedRadiusM = (radiusMeters.coerceIn(100, 1500) * 1.18).coerceAtLeast(140.0)
+        val bufferedRadiusM = (radiusMeters.coerceIn(
+            LidarViewshedEngine.MIN_RADIUS_METERS,
+            LidarViewshedEngine.MAX_RADIUS_METERS
+        ) * 1.18).coerceAtLeast(140.0)
         val cosLat = cos(Math.toRadians(centerLat)).coerceAtLeast(0.15)
         val latDelta = bufferedRadiusM / 111_132.0
         val lonDelta = bufferedRadiusM / (111_320.0 * cosLat)

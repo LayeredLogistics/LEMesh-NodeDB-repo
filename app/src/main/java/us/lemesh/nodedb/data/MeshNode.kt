@@ -49,17 +49,23 @@ enum class LinkClassification(
 }
 
 data class DeviceMetrics(
-    val batteryLevel: Int?,
-    val voltage: Double?,
-    val channelUtilization: Double?,
-    val airUtilTx: Double?,
-    val uptimeSeconds: Long?
+    val batteryLevel: Int? = null,
+    val voltage: Double? = null,
+    val channelUtilization: Double? = null,
+    val airUtilTx: Double? = null,
+    val uptimeSeconds: Long? = null
 )
 
 data class EnvironmentMetrics(
     val temperature: Double?,
     val relativeHumidity: Double?,
-    val barometricPressure: Double?
+    val barometricPressure: Double?,
+    val voltage: Double? = null,
+    val current: Double? = null,
+    val iaq: Int? = null,
+    val lux: Double? = null,
+    val windDirection: Int? = null,
+    val windSpeed: Double? = null
 )
 
 data class NeighborLinkTelemetry(
@@ -146,34 +152,63 @@ object NodeColorPalette {
 }
 
 data class MeshNode(
-    val num: Long?,
+    val num: Long? = null,
     val id: String,
     val longName: String,
     val shortName: String,
-    val hwModel: String?,
-    val role: String?,
-    val latitude: Double?,
-    val longitude: Double?,
-    val altitude: Int?,
-    val hopsAway: Int?,
-    val viaMqtt: Boolean,
-    val isFavorite: Boolean,
-    val isSelf: Boolean,
-    val snr: Double?,
-    val rssi: Int?,
-    val lastHeard: Long?,
-    val deviceMetrics: DeviceMetrics?,
-    val environmentMetrics: EnvironmentMetrics?,
-    val rawJson: String,
+    val hwModel: String? = null,
+    val role: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val altitude: Int? = null,
+    val hopsAway: Int? = null,
+    val viaMqtt: Boolean = false,
+    val isFavorite: Boolean = false,
+    val isSelf: Boolean = false,
+    val snr: Double? = null,
+    val rssi: Int? = null,
+    val lastHeard: Long? = null,
+    val deviceMetrics: DeviceMetrics? = null,
+    val environmentMetrics: EnvironmentMetrics? = null,
+    val rawJson: String = "{}",
     val customColorArgb: Int? = null,
     val isManual: Boolean = false,
     val notes: String? = null,
     val isEdited: Boolean = false,
     val maskLocationOnExport: Boolean = false,
-    val neighborLinks: List<NeighborLinkTelemetry> = emptyList()
+    val neighborLinks: List<NeighborLinkTelemetry> = emptyList(),
+    val groundElevationMeters: Double? = null,
+    val antennaHeightFeet: Double? = null,
+    val txPowerDbm: Double? = null,
+    val antennaGainDbi: Double? = null,
+    val cableLossDb: Double? = null,
+    val modemPreset: String? = null,
+    val isConfigLocked: Boolean = false,
+    val batteryChemistry: String = BatteryChemistry.LI_ION.id,
+    val batteryNominalVoltage: Float = 3.7f,
+    val batteryCapacityMah: Int = 9600,
+    val avgCurrentDrawMa: Float = 14.0f,
+    val solarPanelWatts: Float = 6.0f,
+    val panelTiltDegrees: Int = 60,
+    val chargeControllerType: String = ChargeControllerType.MPPT.id,
+    val controllerEfficiencyPct: Int = 92,
+    val winterHeaterWatts: Float = 0.0f,
+    val heaterDutyCyclePct: Int = 35,
+    val winterDeratingPct: Int = 45,
+    val lastChUtilTimestampMs: Long? = null,
+    val powerMetrics: PowerMetricsSnapshot? = null,
+    val publicKeyBase64: String? = null
 ) {
     val hasValidGps: Boolean
         get() = latitude != null && longitude != null
+
+    val effectiveChUtilTimestampMs: Long?
+        get() = lastChUtilTimestampMs?.takeIf { it > 0L }
+            ?: if (deviceMetrics?.channelUtilization != null || deviceMetrics?.airUtilTx != null) {
+                PlannedNodeEntity.normalizeTimestampMs(lastHeard)
+            } else {
+                null
+            }
 
     val linkClassification: LinkClassification
         get() = when {
@@ -275,7 +310,7 @@ object MeshGeoUtils {
         return directions[index.coerceIn(0, directions.lastIndex)]
     }
 
-    fun celsiusToFahrenheit(c: Double): Double = c * 9.0 / 5.0 + 32.0
+    fun celsiusToFahrenheit(c: Double): Double = TemperatureUtils.celsiusToFahrenheit(c)
 
     fun formatRelativeTime(epochSeconds: Long?, nowEpochSeconds: Long = Instant.now().epochSecond): String {
         if (epochSeconds == null || epochSeconds <= 0L) return "Unknown"
