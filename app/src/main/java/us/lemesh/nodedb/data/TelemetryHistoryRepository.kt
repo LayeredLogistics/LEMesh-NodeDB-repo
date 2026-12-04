@@ -49,7 +49,10 @@ data class TelemetrySampleEntity(
 
 @Entity(
     tableName = "gps_track_points",
-    indices = [Index(value = ["nodeNum", "timestampMs"])]
+    indices = [
+        Index(value = ["nodeNum", "timestampMs"]),
+        Index(value = ["nodeNum", "sourceType", "fixTimestampSec", "receivedAtMs"])
+    ]
 )
 data class GpsTrackPointEntity(
     @PrimaryKey(autoGenerate = true)
@@ -63,8 +66,24 @@ data class GpsTrackPointEntity(
     val rxRssi: Int? = null,
     val fromNodeName: String? = null,
     val elapsedSinceLastPacketMs: Long? = null,
-    val rangeTestPdrPct: Float? = null
-)
+    val rangeTestPdrPct: Float? = null,
+    val fixTimestampSec: Long = if (timestampMs > 10_000_000_000L) timestampMs / 1000L else timestampMs,
+    val receivedAtMs: Long = timestampMs,
+    val sourceType: String = BreadcrumbSource.NODE_RF.storageValue,
+    val accuracyMeters: Float? = null,
+    val satsInView: Int? = null,
+    val pdop: Int? = null,
+    val precisionBits: Int? = null
+) {
+    val effectiveFixTimestampSec: Long
+        get() = if (fixTimestampSec > 0L) fixTimestampSec else TravelBreadcrumbTracker.normalizeFixTimestampSec(null, timestampMs)
+
+    val effectiveReceivedAtMs: Long
+        get() = if (receivedAtMs > 0L) receivedAtMs else timestampMs
+
+    val breadcrumbSource: BreadcrumbSource
+        get() = BreadcrumbSource.fromStorageValue(sourceType)
+}
 
 enum class TelemetryTimeframe(
     val label: String,
@@ -234,8 +253,9 @@ interface TelemetryHistoryDao {
     @Query(
         """
         SELECT * FROM gps_track_points
-        WHERE nodeNum = :nodeNum AND timestampMs >= :sinceMs
-        ORDER BY timestampMs ASC
+        WHERE nodeNum = :nodeNum
+          AND ((CASE WHEN fixTimestampSec > 0 THEN fixTimestampSec * 1000 ELSE timestampMs END) >= :sinceMs OR receivedAtMs >= :sinceMs OR timestampMs >= :sinceMs)
+        ORDER BY fixTimestampSec ASC, receivedAtMs ASC, id ASC
         """
     )
     fun observeGpsTrackPoints(nodeNum: Int, sinceMs: Long): Flow<List<GpsTrackPointEntity>>
@@ -243,11 +263,34 @@ interface TelemetryHistoryDao {
     @Query(
         """
         SELECT * FROM gps_track_points
-        WHERE nodeNum = :nodeNum AND timestampMs >= :sinceMs
-        ORDER BY timestampMs ASC
+        WHERE nodeNum = :nodeNum
+          AND ((CASE WHEN fixTimestampSec > 0 THEN fixTimestampSec * 1000 ELSE timestampMs END) >= :sinceMs OR receivedAtMs >= :sinceMs OR timestampMs >= :sinceMs)
+        ORDER BY fixTimestampSec ASC, receivedAtMs ASC, id ASC
         """
     )
     suspend fun getGpsTrackPointsOnce(nodeNum: Int, sinceMs: Long): List<GpsTrackPointEntity>
+
+    @Query(
+        """
+        SELECT * FROM gps_track_points
+        WHERE nodeNum = :nodeNum
+          AND sourceType = :sourceType
+          AND ((CASE WHEN fixTimestampSec > 0 THEN fixTimestampSec * 1000 ELSE timestampMs END) >= :sinceMs OR receivedAtMs >= :sinceMs OR timestampMs >= :sinceMs)
+        ORDER BY fixTimestampSec ASC, receivedAtMs ASC, id ASC
+        """
+    )
+    fun observeGpsTrackPointsBySource(nodeNum: Int, sourceType: String, sinceMs: Long): Flow<List<GpsTrackPointEntity>>
+
+    @Query(
+        """
+        SELECT * FROM gps_track_points
+        WHERE nodeNum = :nodeNum
+          AND sourceType = :sourceType
+          AND ((CASE WHEN fixTimestampSec > 0 THEN fixTimestampSec * 1000 ELSE timestampMs END) >= :sinceMs OR receivedAtMs >= :sinceMs OR timestampMs >= :sinceMs)
+        ORDER BY fixTimestampSec ASC, receivedAtMs ASC, id ASC
+        """
+    )
+    suspend fun getGpsTrackPointsBySourceOnce(nodeNum: Int, sourceType: String, sinceMs: Long): List<GpsTrackPointEntity>
 
     @Query(
         """
@@ -551,8 +594,11 @@ interface TelemetryHistoryDao {
     )
     fun observeLatestNodeHeardTimestamps(): Flow<List<NodeLastHeardRow>>
 
-    @Query("SELECT * FROM gps_track_points WHERE nodeNum = :nodeNum ORDER BY timestampMs DESC LIMIT 1")
+    @Query("SELECT * FROM gps_track_points WHERE nodeNum = :nodeNum ORDER BY fixTimestampSec DESC, receivedAtMs DESC, id DESC LIMIT 1")
     suspend fun getLastGpsTrackPoint(nodeNum: Int): GpsTrackPointEntity?
+
+    @Query("SELECT * FROM gps_track_points WHERE nodeNum = :nodeNum AND sourceType = :sourceType ORDER BY fixTimestampSec DESC, receivedAtMs DESC, id DESC LIMIT 1")
+    suspend fun getLastGpsTrackPointBySource(nodeNum: Int, sourceType: String): GpsTrackPointEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTelemetrySample(sample: TelemetrySampleEntity): Long
@@ -578,6 +624,7 @@ class TelemetryHistoryRepository(
     private val nowProvider: () -> Long = System::currentTimeMillis
 ) {
     private val writeMutex = Mutex()
+    private val breadcrumbTracker = TravelBreadcrumbTracker()
 
     suspend fun recordTelemetryUpdates(updates: List<LiveTelemetryUpdate>) {
         if (updates.isEmpty()) return
@@ -640,33 +687,78 @@ class TelemetryHistoryRepository(
 
                 val lat = upd.latitude
                 val lon = upd.longitude
-                if (isValidNonZeroCoordinate(lat, lon)) {
+                if (TravelBreadcrumbTracker.isValidNonZeroCoordinate(lat, lon)) {
                     val safeLat = lat!!
                     val safeLon = lon!!
-                    val lastPoint = dao.getLastGpsTrackPoint(nodeNumInt)
-                    val shouldInsertPoint = if (lastPoint == null) {
-                        true
-                    } else {
-                        val movedMeters = MeshGeoUtils.haversineKm(
-                            lastPoint.latitude,
-                            lastPoint.longitude,
-                            safeLat,
-                            safeLon
-                        ) * 1000.0
-                        val elapsedMs = nowMs - lastPoint.timestampMs
-                        movedMeters >= GPS_DISTANCE_THRESHOLD_METERS || elapsedMs >= GPS_DWELL_INTERVAL_MS
-                    }
-                    if (shouldInsertPoint) {
-                        dao.insertGpsTrackPoint(
-                            GpsTrackPointEntity(
-                                nodeNum = nodeNumInt,
-                                timestampMs = nowMs,
-                                latitude = safeLat,
-                                longitude = safeLon,
-                                altitudeMeters = upd.altitude,
-                                rxSnr = upd.snr?.toFloat()
-                            )
+                    val seededTail = dao.getLastGpsTrackPointBySource(
+                        nodeNum = nodeNumInt,
+                        sourceType = BreadcrumbSource.NODE_RF.storageValue
+                    )
+                    if (seededTail != null) {
+                        breadcrumbTracker.seedConfirmedTail(
+                            nodeNum = rawNodeNum,
+                            sourceType = BreadcrumbSource.NODE_RF,
+                            fixTimestampSec = seededTail.effectiveFixTimestampSec,
+                            latitude = seededTail.latitude,
+                            longitude = seededTail.longitude
                         )
+                    }
+                    val fixTsSec = TravelBreadcrumbTracker.normalizeFixTimestampSec(
+                        rawFixTimestampSec = upd.fixTimestampSec ?: upd.lastHeard,
+                        receivedAtMs = nowMs
+                    )
+                    val candidate = BreadcrumbFixCandidate(
+                        nodeNum = rawNodeNum,
+                        latitude = safeLat,
+                        longitude = safeLon,
+                        altitudeMeters = upd.altitude,
+                        fixTimestampSec = fixTsSec,
+                        receivedAtMs = nowMs,
+                        sourceType = BreadcrumbSource.NODE_RF,
+                        satsInView = upd.satsInView,
+                        pdop = upd.pdop,
+                        precisionBits = upd.precisionBits
+                    )
+                    val result = breadcrumbTracker.evaluateAndAccept(candidate)
+                    result.acceptedFixes.forEach { accepted ->
+                        val lastPoint = dao.getLastGpsTrackPointBySource(
+                            nodeNum = nodeNumInt,
+                            sourceType = BreadcrumbSource.NODE_RF.storageValue
+                        )
+                        val shouldInsertPoint = if (lastPoint == null) {
+                            true
+                        } else {
+                            val movedMeters = MeshGeoUtils.haversineKm(
+                                lastPoint.latitude,
+                                lastPoint.longitude,
+                                accepted.latitude,
+                                accepted.longitude
+                            ) * 1000.0
+                            val elapsedReceivedMs = accepted.receivedAtMs - lastPoint.effectiveReceivedAtMs
+                            val elapsedFixMs = (accepted.fixTimestampSec - lastPoint.effectiveFixTimestampSec) * 1000L
+                            movedMeters >= GPS_DISTANCE_THRESHOLD_METERS ||
+                                elapsedReceivedMs >= GPS_DWELL_INTERVAL_MS ||
+                                elapsedFixMs >= GPS_DWELL_INTERVAL_MS
+                        }
+                        if (shouldInsertPoint) {
+                            dao.insertGpsTrackPoint(
+                                GpsTrackPointEntity(
+                                    nodeNum = nodeNumInt,
+                                    timestampMs = accepted.receivedAtMs,
+                                    latitude = accepted.latitude,
+                                    longitude = accepted.longitude,
+                                    altitudeMeters = accepted.altitudeMeters,
+                                    rxSnr = upd.snr?.toFloat(),
+                                    rxRssi = upd.rssi,
+                                    fixTimestampSec = accepted.fixTimestampSec,
+                                    receivedAtMs = accepted.receivedAtMs,
+                                    sourceType = BreadcrumbSource.NODE_RF.storageValue,
+                                    satsInView = accepted.satsInView,
+                                    pdop = accepted.pdop,
+                                    precisionBits = accepted.precisionBits
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -684,6 +776,15 @@ class TelemetryHistoryRepository(
     fun observeGpsTrackPoints(nodeNum: Int, timeframe: TelemetryTimeframe): Flow<List<GpsTrackPointEntity>> {
         val sinceMs = timeframe.sinceTimestampMs(nowProvider())
         return dao.observeGpsTrackPoints(nodeNum, sinceMs)
+    }
+
+    fun observeGpsTrackPointsBySource(
+        nodeNum: Int,
+        sourceType: BreadcrumbSource,
+        timeframe: TelemetryTimeframe
+    ): Flow<List<GpsTrackPointEntity>> {
+        val sinceMs = timeframe.sinceTimestampMs(nowProvider())
+        return dao.observeGpsTrackPointsBySource(nodeNum, sourceType.storageValue, sinceMs)
     }
 
     fun observeAggregateStats(nodeNum: Int, timeframe: TelemetryTimeframe): Flow<TelemetryAggregateStats?> {
@@ -765,49 +866,117 @@ class TelemetryHistoryRepository(
         return dao.getGpsTrackPointsOnce(nodeNum, timeframe.sinceTimestampMs(nowProvider()))
     }
 
+    suspend fun getGpsTrackPointsBySourceOnce(
+        nodeNum: Int,
+        sourceType: BreadcrumbSource,
+        timeframe: TelemetryTimeframe
+    ): List<GpsTrackPointEntity> {
+        return dao.getGpsTrackPointsBySourceOnce(
+            nodeNum = nodeNum,
+            sourceType = sourceType.storageValue,
+            sinceMs = timeframe.sinceTimestampMs(nowProvider())
+        )
+    }
+
     suspend fun deleteHistoryForNode(nodeNum: Int) {
         writeMutex.withLock {
             dao.deleteTelemetryForNode(nodeNum)
             dao.deleteGpsTrackForNode(nodeNum)
+            breadcrumbTracker.resetNode(nodeNum.toLong())
         }
     }
 
     suspend fun recordDriveTestPoint(
         nodeNum: Int,
-        point: SurveyTrailPoint
+        point: SurveyTrailPoint,
+        sourceType: BreadcrumbSource = point.sourceType,
+        enforcePhoneAccuracy: Boolean = false
     ): Boolean {
         if (nodeNum == 0 || nodeNum == -1) return false
-        if (!isValidNonZeroCoordinate(point.latitude, point.longitude)) return false
-        return writeMutex.withLock {
-            val lastPoint = dao.getLastGpsTrackPoint(nodeNum)
-            val shouldInsert = if (lastPoint == null) {
-                true
-            } else {
-                val movedMeters = MeshGeoUtils.haversineKm(
-                    lastPoint.latitude,
-                    lastPoint.longitude,
-                    point.latitude,
-                    point.longitude
-                ) * 1000.0
-                val elapsedMs = point.timestampMs - lastPoint.timestampMs
-                movedMeters >= DRIVE_TEST_DISTANCE_THRESHOLD_METERS || elapsedMs >= DRIVE_TEST_INTERVAL_MS
+        if (!TravelBreadcrumbTracker.isValidNonZeroCoordinate(point.latitude, point.longitude)) return false
+        if (enforcePhoneAccuracy && sourceType == BreadcrumbSource.PHONE_GPS) {
+            val acc = point.accuracyMeters
+            if (acc == null || !acc.isFinite() || acc < 0f || acc > TravelBreadcrumbTracker.MAX_PHONE_ACCURACY_METERS) {
+                return false
             }
-            if (!shouldInsert) return@withLock false
-            dao.insertGpsTrackPoint(
-                GpsTrackPointEntity(
-                    nodeNum = nodeNum,
-                    timestampMs = point.timestampMs,
-                    latitude = point.latitude,
-                    longitude = point.longitude,
-                    altitudeMeters = point.altitudeMeters,
-                    rxSnr = point.snrDb?.toFloat(),
-                    rxRssi = point.rssiDbm,
-                    fromNodeName = point.fromNodeName,
-                    elapsedSinceLastPacketMs = point.elapsedSinceLastPacketMs,
-                    rangeTestPdrPct = point.rangeTestPdrPct
+        }
+        return writeMutex.withLock {
+            val seededTail = dao.getLastGpsTrackPointBySource(nodeNum, sourceType.storageValue)
+            if (seededTail != null) {
+                breadcrumbTracker.seedConfirmedTail(
+                    nodeNum = nodeNum.toLong() and 0xFFFFFFFFL,
+                    sourceType = sourceType,
+                    fixTimestampSec = seededTail.effectiveFixTimestampSec,
+                    latitude = seededTail.latitude,
+                    longitude = seededTail.longitude
                 )
+            }
+            val effectiveFixTsSec = TravelBreadcrumbTracker.normalizeFixTimestampSec(
+                rawFixTimestampSec = point.fixTimestampSec,
+                receivedAtMs = point.timestampMs
             )
-            true
+            // When enforcePhoneAccuracy is false (legacy test builders), still reject explicit > 30m fixes
+            // while allowing unpopulated null accuracy. Live LocationListener fixes set enforcePhoneAccuracy = true.
+            val evaluationAccuracy = if (sourceType == BreadcrumbSource.PHONE_GPS && !enforcePhoneAccuracy && point.accuracyMeters == null) {
+                5.0f
+            } else {
+                point.accuracyMeters
+            }
+            val candidate = BreadcrumbFixCandidate(
+                nodeNum = nodeNum.toLong() and 0xFFFFFFFFL,
+                latitude = point.latitude,
+                longitude = point.longitude,
+                altitudeMeters = point.altitudeMeters,
+                fixTimestampSec = effectiveFixTsSec,
+                receivedAtMs = point.timestampMs,
+                sourceType = sourceType,
+                accuracyMeters = evaluationAccuracy
+            )
+            val result = breadcrumbTracker.evaluateAndAccept(candidate)
+            if (result.acceptedFixes.isEmpty()) return@withLock false
+
+            var anyInserted = false
+            result.acceptedFixes.forEachIndexed { idx, accepted ->
+                val lastPoint = dao.getLastGpsTrackPointBySource(nodeNum, sourceType.storageValue)
+                val shouldInsert = if (lastPoint == null) {
+                    true
+                } else {
+                    val movedMeters = MeshGeoUtils.haversineKm(
+                        lastPoint.latitude,
+                        lastPoint.longitude,
+                        accepted.latitude,
+                        accepted.longitude
+                    ) * 1000.0
+                    val elapsedMs = maxOf(
+                        accepted.receivedAtMs - lastPoint.effectiveReceivedAtMs,
+                        (accepted.fixTimestampSec - lastPoint.effectiveFixTimestampSec) * 1000L
+                    )
+                    movedMeters >= DRIVE_TEST_DISTANCE_THRESHOLD_METERS || elapsedMs >= DRIVE_TEST_INTERVAL_MS
+                }
+                if (shouldInsert) {
+                    val isLast = idx == result.acceptedFixes.lastIndex
+                    dao.insertGpsTrackPoint(
+                        GpsTrackPointEntity(
+                            nodeNum = nodeNum,
+                            timestampMs = accepted.receivedAtMs,
+                            latitude = accepted.latitude,
+                            longitude = accepted.longitude,
+                            altitudeMeters = accepted.altitudeMeters,
+                            rxSnr = if (isLast) point.snrDb?.toFloat() else null,
+                            rxRssi = if (isLast) point.rssiDbm else null,
+                            fromNodeName = if (isLast) point.fromNodeName else null,
+                            elapsedSinceLastPacketMs = if (isLast) point.elapsedSinceLastPacketMs else null,
+                            rangeTestPdrPct = if (isLast) point.rangeTestPdrPct else null,
+                            fixTimestampSec = accepted.fixTimestampSec,
+                            receivedAtMs = accepted.receivedAtMs,
+                            sourceType = sourceType.storageValue,
+                            accuracyMeters = if (isLast) point.accuracyMeters else accepted.accuracyMeters
+                        )
+                    )
+                    anyInserted = true
+                }
+            }
+            anyInserted
         }
     }
 
@@ -815,8 +984,10 @@ class TelemetryHistoryRepository(
         writeMutex.withLock {
             if (nodeNum != null && nodeNum != 0 && nodeNum != -1) {
                 dao.deleteGpsTrackForNode(nodeNum)
+                breadcrumbTracker.resetNode(nodeNum.toLong())
             } else {
                 dao.deleteAllGpsTrackPoints()
+                breadcrumbTracker.resetAll()
             }
         }
     }
@@ -847,7 +1018,7 @@ class TelemetryHistoryRepository(
             appendLine("# LEMesh Horizon Telemetry & GPS History")
             appendLine("# Node: $nodeLabel ($nodeIdHex)")
             appendLine(
-                "record_type,timestamp_iso,timestamp_ms,battery_pct,voltage_v,ch_util_pct,air_util_tx_pct,uptime_s,temperature_f,humidity_pct,pressure_hpa,env_voltage_v,env_current_ma,iaq,lux,wind_dir_deg,wind_speed_mps,rx_snr_db,rx_rssi_dbm,latitude,longitude,altitude_m"
+                "record_type,timestamp_iso,timestamp_ms,battery_pct,voltage_v,ch_util_pct,air_util_tx_pct,uptime_s,temperature_f,humidity_pct,pressure_hpa,env_voltage_v,env_current_ma,iaq,lux,wind_dir_deg,wind_speed_mps,rx_snr_db,rx_rssi_dbm,latitude,longitude,altitude_m,source_type,fix_timestamp_sec"
             )
             samples.forEach { s ->
                 val tsIso = isoFormatter.format(Instant.ofEpochMilli(s.timestampMs))
@@ -877,6 +1048,8 @@ class TelemetryHistoryRepository(
                         s.rxRssi?.toString().orEmpty(),
                         "",
                         "",
+                        "",
+                        "",
                         ""
                     ).joinToString(",")
                 )
@@ -893,7 +1066,9 @@ class TelemetryHistoryRepository(
                         p.rxRssi?.toString().orEmpty(),
                         String.format(Locale.US, "%.6f", p.latitude),
                         String.format(Locale.US, "%.6f", p.longitude),
-                        p.altitudeMeters?.toString().orEmpty()
+                        p.altitudeMeters?.toString().orEmpty(),
+                        p.sourceType,
+                        p.effectiveFixTimestampSec.toString()
                     ).joinToString(",")
                 )
             }
@@ -942,10 +1117,17 @@ class TelemetryHistoryRepository(
                     gpsPoints.forEach { p ->
                         put(JSONObject().apply {
                             put("timestampMs", p.timestampMs)
+                            put("fixTimestampSec", p.effectiveFixTimestampSec)
+                            put("receivedAtMs", p.effectiveReceivedAtMs)
+                            put("sourceType", p.sourceType)
                             put("timestampIso", isoFormatter.format(Instant.ofEpochMilli(p.timestampMs)))
                             put("latitude", p.latitude)
                             put("longitude", p.longitude)
                             p.altitudeMeters?.let { put("altitudeMeters", it) }
+                            p.accuracyMeters?.let { put("accuracyMeters", it.toDouble()) }
+                            p.satsInView?.let { put("satsInView", it) }
+                            p.pdop?.let { put("pdop", it) }
+                            p.precisionBits?.let { put("precisionBits", it) }
                             p.rxSnr?.let { put("rxSnrDb", it.toDouble()) }
                             p.rxRssi?.let { put("rxRssiDbm", it) }
                             p.fromNodeName?.let { put("fromNodeName", it) }

@@ -1,24 +1,42 @@
 package us.lemesh.nodedb.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -28,20 +46,32 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 import us.lemesh.nodedb.R
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleParser
@@ -55,6 +85,7 @@ import us.lemesh.nodedb.ui.theme.tnum
 import java.text.NumberFormat
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TracerouteResultPopupDialog(
     record: TracerouteRecordEntity,
@@ -63,18 +94,31 @@ fun TracerouteResultPopupDialog(
     onDismiss: () -> Unit,
     onShowOnFullMap: (TracerouteRecordEntity) -> Unit,
     onExportCard: ((TracerouteRecordEntity) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mapStyle: MapBaseStyle = MapBaseStyle.DARK_TACTICAL,
+    fallbackOriginGps: Pair<Double, Double>? = null,
+    connectedRadioNodeNum: Long? = null,
+    enableLiveBasemapTiles: Boolean = true
 ) {
     val palette = LocalTacticalPalette.current
     val decoded = remember(record.id, record.packetId, record.hopsJson) {
         record.toDecodedTraceroute()
     }
-    val breakdown = remember(record, decoded, allNodes, selfNode) {
+    val breakdown = remember(
+        record,
+        decoded,
+        allNodes,
+        selfNode,
+        fallbackOriginGps,
+        connectedRadioNodeNum
+    ) {
         resolveTraceroutePopupHops(
             record = record,
             decoded = decoded,
             allNodes = allNodes,
-            selfNode = selfNode
+            selfNode = selfNode,
+            fallbackOriginGps = fallbackOriginGps,
+            connectedRadioNodeNum = connectedRadioNodeNum
         )
     }
 
@@ -88,6 +132,10 @@ fun TracerouteResultPopupDialog(
         }
     }
 
+    val originShort = remember(breakdown.outboundHops, record.requesterNodeNum, allNodes, selfNode) {
+        breakdown.outboundHops.firstOrNull()?.shortName?.ifBlank { null }
+            ?: formatTracerouteNodeShortName(record.requesterNodeNum, allNodes, selfNode).take(4)
+    }
     val targetShort = remember(record.targetShortName, targetNode, record.targetNodeNum) {
         val uNum = MeshtasticBleParser.unsignedNodeNum(record.targetNodeNum)
         record.targetShortName.ifBlank {
@@ -118,6 +166,61 @@ fun TracerouteResultPopupDialog(
         palette.textSecondary
     }
 
+    val distanceLabel = remember(breakdown.totalDistanceMiles, breakdown.totalDistanceKm) {
+        val mi = breakdown.totalDistanceMiles
+        val km = breakdown.totalDistanceKm
+        if (mi != null && km != null) {
+            String.format(Locale.US, "%.1f mi • %.1f km", mi, km)
+        } else {
+            null
+        }
+    }
+
+    val asymmetricText = remember(
+        breakdown.isAsymmetric,
+        breakdown.outboundWeakestSnrDb,
+        breakdown.returnWeakestSnrDb
+    ) {
+        if (breakdown.isAsymmetric) {
+            val out = breakdown.outboundWeakestSnrDb?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "--"
+            val back = breakdown.returnWeakestSnrDb?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "--"
+            "$out Out vs $back Back"
+        } else {
+            null
+        }
+    }
+
+    // 1,400 ms Signal-Lock Entrance Border-Pop & Halo Animation
+    val entranceGlow = remember(record.id, record.packetId, record.timestampMs) { Animatable(1f) }
+    val entranceScale = remember(record.id, record.packetId, record.timestampMs) { Animatable(1f) }
+    LaunchedEffect(record.id, record.packetId, record.timestampMs) {
+        launch {
+            entranceGlow.snapTo(1f)
+            entranceGlow.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 1400, easing = FastOutSlowInEasing)
+            )
+        }
+        launch {
+            entranceScale.snapTo(1f)
+            entranceScale.animateTo(
+                targetValue = 1.016f,
+                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
+            )
+            entranceScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
+    val glowProgress = entranceGlow.value.coerceIn(0f, 1f)
+    val animatedBorderWidth = lerp(1.5.dp, 3.0.dp, glowProgress)
+    val animatedBorderColor = lerp(palette.cardBorder, accentColor, glowProgress)
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -125,10 +228,30 @@ fun TracerouteResultPopupDialog(
         TacticalStatusCard(
             statusBarColor = accentColor,
             shape = HorizonShapes.CardShape,
+            borderColor = animatedBorderColor,
+            borderWidth = animatedBorderWidth,
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
                 .widthIn(max = 460.dp)
+                .semantics { liveFlashProgress = glowProgress }
+                .graphicsLayer {
+                    scaleX = entranceScale.value
+                    scaleY = entranceScale.value
+                }
+                .drawBehind {
+                    if (glowProgress > 0.005f) {
+                        val cornerPx = 14.dp.toPx()
+                        val pad = 4.dp.toPx()
+                        drawRoundRect(
+                            color = accentColor.copy(alpha = 0.30f * glowProgress),
+                            topLeft = Offset(-pad, -pad),
+                            size = Size(size.width + pad * 2f, size.height + pad * 2f),
+                            cornerRadius = CornerRadius(cornerPx + pad, cornerPx + pad),
+                            style = Stroke(width = 4.dp.toPx())
+                        )
+                    }
+                }
                 .testTag("traceroute_result_popup_dialog")
         ) {
             Column(
@@ -137,55 +260,74 @@ fun TracerouteResultPopupDialog(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header
+                // Hero Signal-Lock Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timeline,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(22.dp)
+                    PulsingSignalLockBeaconBadge(
+                        shortName = targetShort,
+                        accentColor = accentColor
                     )
+
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Text(
-                            text = if (isCompleteRoundTrip) {
-                                stringResource(R.string.traceroute_popup_title_complete)
-                            } else {
-                                stringResource(R.string.traceroute_popup_title_partial)
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontFamily = SpaceGroteskFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Text(
+                                text = "$originShort \u21C4 $targetShort",
+                                fontFamily = SpaceGroteskFontFamily,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 18.sp,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
                             Surface(
-                                color = accentColor.copy(alpha = 0.16f),
+                                color = breakdown.linkGrade.color.copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.72f))
+                                border = BorderStroke(1.dp, breakdown.linkGrade.color.copy(alpha = 0.78f)),
+                                modifier = Modifier.testTag("traceroute_popup_link_grade_pill")
                             ) {
                                 Text(
-                                    text = targetShort,
+                                    text = breakdown.linkGrade.label,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = accentColor,
+                                    color = breakdown.linkGrade.color,
                                     maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = if (isCompleteRoundTrip) {
+                                    stringResource(R.string.traceroute_popup_title_complete)
+                                } else {
+                                    stringResource(R.string.traceroute_popup_title_partial)
+                                },
+                                fontFamily = SpaceGroteskFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = accentColor,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "\u2022",
+                                fontSize = 12.sp,
+                                color = palette.textMuted
+                            )
                             Text(
                                 text = targetLong,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -196,7 +338,47 @@ fun TracerouteResultPopupDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+
+                        if (distanceLabel != null || asymmetricText != null) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (distanceLabel != null) {
+                                    Text(
+                                        text = distanceLabel,
+                                        style = MaterialTheme.typography.labelMedium.tnum(),
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = HorizonColors.Cyan,
+                                        maxLines = 1,
+                                        modifier = Modifier.testTag("traceroute_popup_distance_text")
+                                    )
+                                }
+                                if (asymmetricText != null) {
+                                    Surface(
+                                        color = HorizonColors.Amber.copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(6.dp),
+                                        border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.78f)),
+                                        modifier = Modifier.testTag("traceroute_popup_asymmetric_badge")
+                                    ) {
+                                        Text(
+                                            text = "${stringResource(R.string.traceroute_popup_asymmetric_badge)} \u2022 $asymmetricText",
+                                            style = MaterialTheme.typography.labelSmall.tnum(),
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = HorizonColors.Amber,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
+
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier
@@ -233,14 +415,17 @@ fun TracerouteResultPopupDialog(
                     )
                 }
 
-                // Mini Map Tile
+                // 188.dp Live Basemap Snapshot Mini-Map Tile
                 TracerouteMiniMapTile(
                     hops = breakdown.allMiniMapHops,
                     isCompleteRoundTrip = isCompleteRoundTrip,
+                    mapStyle = mapStyle,
+                    unlocatedRelayIds = breakdown.unlocatedRelayIds,
+                    enableLiveBasemapTiles = enableLiveBasemapTiles,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Scrollable Hop-by-Hop Breakdown
+                // Scrollable Hop-by-Hop Breakdown with Horizontal SNR Strength Bars
                 Surface(
                     color = palette.level2MetricWell,
                     shape = RoundedCornerShape(8.dp),
@@ -419,6 +604,63 @@ fun TracerouteResultPopupDialog(
 }
 
 @Composable
+private fun PulsingSignalLockBeaconBadge(
+    shortName: String,
+    accentColor: Color
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "signal_lock_beacon")
+    val pulseFraction by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "beacon_pulse_fraction"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(52.dp)
+            .testTag("traceroute_popup_radar_beacon")
+    ) {
+        Canvas(modifier = Modifier.size(52.dp)) {
+            val maxR = size.minDimension * 0.5f
+            val baseR = 19.dp.toPx()
+            val expandingR = baseR + (maxR - baseR) * pulseFraction
+            drawCircle(
+                color = accentColor.copy(alpha = (1f - pulseFraction) * 0.65f),
+                radius = expandingR,
+                style = Stroke(width = 2.dp.toPx())
+            )
+            drawCircle(
+                color = accentColor.copy(alpha = 0.20f),
+                radius = baseR + 2.dp.toPx(),
+                style = Stroke(width = 1.dp.toPx())
+            )
+        }
+        Surface(
+            color = accentColor.copy(alpha = 0.22f),
+            shape = CircleShape,
+            border = BorderStroke(1.5.dp, accentColor),
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = shortName.take(4),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accentColor,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun TracerouteSummaryMetricWell(
     label: String,
     value: String,
@@ -492,7 +734,7 @@ private fun TraceroutePopupHopRow(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Surface(
             color = badgeColor.copy(alpha = 0.14f),
@@ -520,6 +762,25 @@ private fun TraceroutePopupHopRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
+
+        if (!isChainStart && hop.snrDb != null && hop.snrDb.isFinite()) {
+            val snrFraction = ((hop.snrDb + 20f) / 35f).coerceIn(0.06f, 1f)
+            Box(
+                modifier = Modifier
+                    .width(34.dp)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xFF070B10))
+                    .testTag("traceroute_hop_snr_bar")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(snrFraction)
+                        .fillMaxHeight()
+                        .background(snrColor)
+                )
+            }
+        }
 
         Surface(
             color = snrColor.copy(alpha = 0.14f),

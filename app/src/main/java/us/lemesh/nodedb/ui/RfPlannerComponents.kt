@@ -83,10 +83,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -274,6 +278,7 @@ fun PinPlacementControlCluster(
     rxSummaryFallback: String? = null,
     isTxLocked: Boolean = txSiteConfig?.isConfigLocked == true,
     isRxLocked: Boolean = rxSiteConfig?.isConfigLocked == true,
+    syncTriggerKey: Any? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -283,6 +288,17 @@ fun PinPlacementControlCluster(
     val amberAccent = NodeSelfAmber
     val cyanAccent = NodeMultiHopSky
     var showLockedResetDialog by remember { mutableStateOf(false) }
+
+    val txFlashState = rememberLiveUpdateFlashState(
+        updateKey = syncTriggerKey to txSiteConfig,
+        identityKey = "${testTagPrefix}_tx_cluster",
+        accentColor = amberAccent
+    )
+    val rxFlashState = rememberLiveUpdateFlashState(
+        updateKey = syncTriggerKey to rxSiteConfig,
+        identityKey = "${testTagPrefix}_rx_cluster",
+        accentColor = cyanAccent
+    )
 
     val txButtonLabel = when {
         hasTxSet && txSiteConfig != null -> txSiteConfig.formatHeaderButtonSummary("TX")
@@ -352,17 +368,34 @@ fun PinPlacementControlCluster(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val txContainerColor = when {
+            isTxArmed -> amberAccent
+            txFlashState.isFlashing -> amberAccent.copy(alpha = 0.16f * txFlashState.progress)
+                .compositeOver(palette.level2MetricWell)
+            else -> palette.level2MetricWell
+        }
+        val txBaseBorder = amberAccent.copy(alpha = if (isTxArmed || hasTxSet) 0.95f else 0.7f)
         Surface(
             onClick = onTogglePlaceTx,
             shape = RoundedCornerShape(9.dp),
-            color = if (isTxArmed) amberAccent else palette.level2MetricWell,
+            color = txContainerColor,
             border = BorderStroke(
-                width = if (isTxArmed) 1.5.dp else 1.dp,
-                color = amberAccent.copy(alpha = if (isTxArmed || hasTxSet) 0.95f else 0.7f)
+                width = txFlashState.borderWidth(
+                    baseWidth = if (isTxArmed) 1.5.dp else 1.dp,
+                    peakWidth = 2.5.dp
+                ),
+                color = txFlashState.borderColor(txBaseBorder)
             ),
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
+                .graphicsLayer {
+                    scaleX = txFlashState.scale
+                    scaleY = txFlashState.scale
+                }
+                .semantics {
+                    liveFlashProgress = txFlashState.progress
+                }
                 .testTag("${testTagPrefix}_place_tx_button")
         ) {
             Row(
@@ -377,13 +410,14 @@ fun PinPlacementControlCluster(
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
+                val txBaseColor = if (isTxArmed) TacticalCanvas else if (hasTxSet) palette.textPrimary else amberAccent
                 Text(
                     text = txButtonLabel,
                     fontFamily = if (hasTxSet) JetBrainsMonoFontFamily else null,
                     fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isTxArmed) TacticalCanvas else if (hasTxSet) palette.textPrimary else amberAccent,
+                    fontWeight = if (txFlashState.isFlashing) FontWeight.Black else FontWeight.SemiBold,
+                    color = if (isTxArmed) txBaseColor else lerp(txBaseColor, amberAccent, 0.55f * txFlashState.progress),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -446,17 +480,34 @@ fun PinPlacementControlCluster(
         }
 
         if (showRxControls) {
+            val rxContainerColor = when {
+                isRxArmed -> cyanAccent
+                rxFlashState.isFlashing -> cyanAccent.copy(alpha = 0.16f * rxFlashState.progress)
+                    .compositeOver(palette.level2MetricWell)
+                else -> palette.level2MetricWell
+            }
+            val rxBaseBorder = cyanAccent.copy(alpha = if (isRxArmed || hasRxSet) 0.95f else 0.7f)
             Surface(
                 onClick = onTogglePlaceRx,
                 shape = RoundedCornerShape(9.dp),
-                color = if (isRxArmed) cyanAccent else palette.level2MetricWell,
+                color = rxContainerColor,
                 border = BorderStroke(
-                    width = if (isRxArmed) 1.5.dp else 1.dp,
-                    color = cyanAccent.copy(alpha = if (isRxArmed || hasRxSet) 0.95f else 0.7f)
+                    width = rxFlashState.borderWidth(
+                        baseWidth = if (isRxArmed) 1.5.dp else 1.dp,
+                        peakWidth = 2.5.dp
+                    ),
+                    color = rxFlashState.borderColor(rxBaseBorder)
                 ),
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
+                    .graphicsLayer {
+                        scaleX = rxFlashState.scale
+                        scaleY = rxFlashState.scale
+                    }
+                    .semantics {
+                        liveFlashProgress = rxFlashState.progress
+                    }
                     .testTag("${testTagPrefix}_place_rx_button")
             ) {
                 Row(
@@ -471,13 +522,14 @@ fun PinPlacementControlCluster(
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
+                    val rxBaseColor = if (isRxArmed) TacticalCanvas else if (hasRxSet) palette.textPrimary else cyanAccent
                     Text(
                         text = rxButtonLabel,
                         fontFamily = if (hasRxSet) JetBrainsMonoFontFamily else null,
                         fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isRxArmed) TacticalCanvas else if (hasRxSet) palette.textPrimary else cyanAccent,
+                        fontWeight = if (rxFlashState.isFlashing) FontWeight.Black else FontWeight.SemiBold,
+                        color = if (isRxArmed) rxBaseColor else lerp(rxBaseColor, cyanAccent, 0.55f * rxFlashState.progress),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -495,6 +547,9 @@ internal fun SyncedStudyHeaderBadgeStrip(
     hasRxSet: Boolean,
     showRxControls: Boolean = true,
     isViewshedStale: Boolean = false,
+    syncTriggerKey: Any? = null,
+    txSiteConfig: NodeSiteConfigState? = null,
+    rxSiteConfig: NodeSiteConfigState? = null,
     onEditTx: (() -> Unit)? = null,
     onEditRx: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -502,6 +557,17 @@ internal fun SyncedStudyHeaderBadgeStrip(
     val hasAnyEndpoint = hasTxSet || (showRxControls && hasRxSet)
     if (!hasAnyEndpoint) return
     val palette = LocalTacticalPalette.current
+    val syncFlashState = rememberLiveUpdateFlashState(
+        updateKey = Triple(syncTriggerKey, txSiteConfig, rxSiteConfig),
+        identityKey = "synced_tx_rx_badge",
+        accentColor = NodeMultiHopSky
+    )
+    val syncContainerColor = if (syncFlashState.isFlashing) {
+        NodeMultiHopSky.copy(alpha = 0.16f * syncFlashState.progress)
+            .compositeOver(palette.level2MetricWell)
+    } else {
+        palette.level2MetricWell
+    }
 
     FlowRow(
         modifier = modifier.fillMaxWidth(),
@@ -509,11 +575,21 @@ internal fun SyncedStudyHeaderBadgeStrip(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Surface(
-            color = palette.level2MetricWell,
+            color = syncContainerColor,
             shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.75f)),
+            border = BorderStroke(
+                width = syncFlashState.borderWidth(1.dp, 2.5.dp),
+                color = syncFlashState.borderColor(NodeMultiHopSky.copy(alpha = 0.75f))
+            ),
             modifier = Modifier
                 .heightIn(min = 34.dp)
+                .graphicsLayer {
+                    scaleX = syncFlashState.scale
+                    scaleY = syncFlashState.scale
+                }
+                .semantics {
+                    liveFlashProgress = syncFlashState.progress
+                }
                 .testTag("synced_tx_rx_badge")
         ) {
             Row(
@@ -524,15 +600,15 @@ internal fun SyncedStudyHeaderBadgeStrip(
                 Icon(
                     imageVector = Icons.Rounded.Sync,
                     contentDescription = null,
-                    tint = NodeMultiHopSky,
+                    tint = lerp(NodeMultiHopSky, Color.White, 0.5f * syncFlashState.progress),
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
                     text = stringResource(R.string.study_synced_tx_rx_badge),
                     fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = NodeMultiHopSky,
+                    fontWeight = if (syncFlashState.isFlashing) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = lerp(NodeMultiHopSky, Color.White, 0.65f * syncFlashState.progress),
                     maxLines = 1
                 )
             }

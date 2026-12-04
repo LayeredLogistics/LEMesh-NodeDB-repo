@@ -85,8 +85,11 @@ import us.lemesh.nodedb.data.FadeMarginPreset
 import us.lemesh.nodedb.data.GeoJsonReportExporter
 import us.lemesh.nodedb.data.LayerRenderMode
 import us.lemesh.nodedb.data.LidarViewshedEngine
+import us.lemesh.nodedb.data.LivePacketEvent
+import us.lemesh.nodedb.data.LiveSyncConfig
 import us.lemesh.nodedb.data.LiveSyncStatus
 import us.lemesh.nodedb.data.LiveSyncTransport
+import us.lemesh.nodedb.data.LiveSyncUiState
 import us.lemesh.nodedb.data.MapExportEngine
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshUnreadBadgeState
@@ -178,6 +181,10 @@ internal fun WorkspaceTopFloatingOverlay(
     onEditStudyRx: (() -> Unit)? = null,
     isWideScreen: Boolean = false,
     initialTopCardExpanded: Boolean = false,
+    packetFirehose: List<LivePacketEvent> = emptyList(),
+    lastPacketTimestampMs: Long? = null,
+    onOpenPacketFirehose: () -> Unit = {},
+    tracerouteHudStripContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var isTopCardExpanded by rememberSaveable { mutableStateOf(initialTopCardExpanded) }
@@ -305,45 +312,62 @@ internal fun WorkspaceTopFloatingOverlay(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (isWideScreen) Modifier else Modifier.widthIn(max = 640.dp))
-                        .padding(
-                            start = HorizonDimens.ScreenMargin,
-                            end = HorizonDimens.ScreenMargin,
-                            top = 6.dp,
-                            bottom = 6.dp
-                        )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    UnifiedHorizonTopCard(
-                        expanded = false,
-                        onToggleExpanded = { isTopCardExpanded = !isTopCardExpanded },
-                        isWideLayout = isWideScreen,
-                        wideInlineSummary = wideInlineSummary,
-                        wideInlineSummaryColor = wideInlineSummaryColor,
-                        savedLayersActiveCount = headerLayersCount,
-                        layersTestTag = headerLayersTestTag,
-                        layersIconTintActive = activeMode == WorkspaceMode.VIEWSHED || headerLayersCount > 0,
-                        onOpenLayers = onOpenLayers,
-                        isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
-                        isOfflineDownloading = offlineDemState.activeDownload != null,
-                        onOpenOfflineMaps = onOpenOfflineMaps,
-                        liveSyncStatus = liveSyncStatus,
-                        liveSyncTransport = liveSyncTransport,
+                    TopBleFirehoseTicker(
+                        packetFirehose = packetFirehose,
+                        allNodes = meshState.allNodes,
+                        lastPacketTimestampMs = lastPacketTimestampMs,
                         bleSyncState = bleSyncState,
-                        onOpenLiveSync = onOpenLiveSync,
-                        onRetryBleNow = onRetryBleNow,
-                        totalNodeCount = totalNodeCount,
-                        isContextMenuExpanded = isContextMenuExpanded,
-                        hasSelectedContext = hasSelectedContext,
-                        onToggleContextMenu = onToggleContextMenu,
-                        commsUnreadBadge = commsUnreadBadge,
-                        onOpenComms = if (activeMode == WorkspaceMode.TELEMETRY) null else onOpenComms,
-                        onOpenNodeDirectory = onOpenNodeDirectory,
-                        showOfflineInHeader = false,
-                        persistentSubBar = null
-                    ) {}
+                        liveSyncState = LiveSyncUiState(
+                            status = liveSyncStatus,
+                            config = LiveSyncConfig(transport = liveSyncTransport)
+                        ),
+                        onClick = onOpenPacketFirehose
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (isWideScreen) Modifier else Modifier.widthIn(max = 640.dp))
+                            .padding(
+                                start = HorizonDimens.ScreenMargin,
+                                end = HorizonDimens.ScreenMargin,
+                                top = 6.dp,
+                                bottom = 6.dp
+                            )
+                    ) {
+                        UnifiedHorizonTopCard(
+                            expanded = false,
+                            onToggleExpanded = { isTopCardExpanded = !isTopCardExpanded },
+                            isWideLayout = isWideScreen,
+                            wideInlineSummary = wideInlineSummary,
+                            wideInlineSummaryColor = wideInlineSummaryColor,
+                            savedLayersActiveCount = headerLayersCount,
+                            layersTestTag = headerLayersTestTag,
+                            layersIconTintActive = activeMode == WorkspaceMode.VIEWSHED || headerLayersCount > 0,
+                            onOpenLayers = onOpenLayers,
+                            isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
+                            isOfflineDownloading = offlineDemState.activeDownload != null,
+                            onOpenOfflineMaps = onOpenOfflineMaps,
+                            liveSyncStatus = liveSyncStatus,
+                            liveSyncTransport = liveSyncTransport,
+                            bleSyncState = bleSyncState,
+                            onOpenLiveSync = onOpenLiveSync,
+                            onRetryBleNow = onRetryBleNow,
+                            totalNodeCount = totalNodeCount,
+                            isContextMenuExpanded = isContextMenuExpanded,
+                            hasSelectedContext = hasSelectedContext,
+                            onToggleContextMenu = onToggleContextMenu,
+                            commsUnreadBadge = commsUnreadBadge,
+                            onOpenComms = if (activeMode == WorkspaceMode.TELEMETRY) null else onOpenComms,
+                            onOpenNodeDirectory = onOpenNodeDirectory,
+                            showOfflineInHeader = false,
+                            persistentSubBar = null
+                        ) {}
+                    }
                 }
             }
         }
@@ -361,6 +385,8 @@ internal fun WorkspaceTopFloatingOverlay(
                 ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            tracerouteHudStripContent?.invoke()
+
             AnimatedVisibility(
                 visible = isContextMenuExpanded && contextMenuContent != null,
                 enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),

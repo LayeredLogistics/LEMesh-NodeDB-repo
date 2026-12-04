@@ -203,7 +203,7 @@ data class MeshNode(
     val lastLocalStatsTimestampMs: Long? = null
 ) {
     val hasValidGps: Boolean
-        get() = latitude != null && longitude != null
+        get() = MeshGeoUtils.isValidGps(latitude, longitude)
 
     val effectiveChUtilTimestampMs: Long?
         get() = lastChUtilTimestampMs?.takeIf { it > 0L }
@@ -282,6 +282,13 @@ data class DirectRfLink(
 object MeshGeoUtils {
     private const val EARTH_RADIUS_KM = 6371.0088
     private const val KM_TO_MILES = 0.62137119
+
+    fun isValidGps(lat: Double?, lon: Double?): Boolean {
+        if (lat == null || lon == null) return false
+        if (!lat.isFinite() || !lon.isFinite()) return false
+        if (kotlin.math.abs(lat) <= 0.0001 && kotlin.math.abs(lon) <= 0.0001) return false
+        return lat in -90.0..90.0 && lon in -180.0..180.0
+    }
 
     fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val dLat = Math.toRadians(lat2 - lat1)

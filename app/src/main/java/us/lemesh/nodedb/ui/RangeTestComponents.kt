@@ -43,8 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -274,18 +276,30 @@ internal fun ActiveRangeTestBanner(
         ),
         label = "range_test_border_pulse"
     )
+    val packetFlash = rememberLiveUpdateFlashState(
+        updateKey = state.sentCount to state.overallPdrPct,
+        identityKey = "active_range_test_banner",
+        accentColor = HorizonColors.Emerald
+    )
     val palette = LocalTacticalPalette.current
-    val bgColor = borderColor.copy(alpha = 0.18f)
+    val resolvedBorderColor = packetFlash.borderColor(borderColor)
+    val resolvedBorderWidth = packetFlash.borderWidth(baseWidth = 1.5.dp, peakWidth = 3.0.dp)
+    val bgColor = resolvedBorderColor.copy(alpha = 0.18f + (0.14f * packetFlash.progress))
 
     Surface(
         color = palette.level3FloatingHud,
         contentColor = palette.textPrimary,
         shape = HorizonShapes.CardShape,
-        border = BorderStroke(1.5.dp, borderColor),
+        border = BorderStroke(resolvedBorderWidth, resolvedBorderColor),
         tonalElevation = 6.dp,
         shadowElevation = 6.dp,
         modifier = modifier
             .fillMaxWidth()
+            .semantics { liveFlashProgress = packetFlash.progress }
+            .graphicsLayer {
+                scaleX = packetFlash.scale
+                scaleY = packetFlash.scale
+            }
             .clickable(onClick = onStop)
             .testTag("active_range_test_banner")
     ) {
@@ -305,32 +319,41 @@ internal fun ActiveRangeTestBanner(
                     Icon(
                         imageVector = Icons.Rounded.Radar,
                         contentDescription = null,
-                        tint = borderColor,
+                        tint = resolvedBorderColor,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = "RANGE TX #${state.sentCount}/${state.config.packetCap} (${state.config.intervalSec}s) • [STOP]",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = if (packetFlash.isFlashing) FontWeight.Black else FontWeight.Bold,
                         color = TextPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    LiveUpdateBadgePill(
+                        visible = packetFlash.showBadge,
+                        accentColor = HorizonColors.Emerald,
+                        testTag = "range_test_updated_pill"
                     )
                 }
 
                 state.overallPdrPct?.let { pdr ->
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(
-                        color = HorizonColors.Emerald.copy(alpha = 0.2f),
+                        color = HorizonColors.Emerald.copy(alpha = 0.2f + (0.16f * packetFlash.progress)),
                         shape = HorizonShapes.ControlShape,
-                        border = BorderStroke(1.dp, HorizonColors.Emerald.copy(alpha = 0.5f))
+                        border = BorderStroke(
+                            width = packetFlash.borderWidth(1.dp, 2.dp),
+                            color = HorizonColors.Emerald.copy(alpha = 0.5f + 0.5f * packetFlash.progress)
+                        )
                     ) {
                         Text(
                             text = String.format(Locale.US, "PDR %d%%", pdr.roundToInt()),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = if (packetFlash.isFlashing) FontWeight.Black else FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = HorizonColors.Emerald,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

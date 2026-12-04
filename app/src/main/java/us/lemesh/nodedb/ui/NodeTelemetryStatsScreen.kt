@@ -1113,6 +1113,19 @@ private fun TelemetryStatsAndChartsPane(
 
         // 1. Power & Battery Group Card + Combined Voltage/Battery Chart
         if (hasPowerData) {
+            val powerSampleTs = remember(samples) {
+                samples.lastOrNull {
+                    it.batteryLevel != null || it.voltage != null || it.envVoltage != null || it.envCurrent != null
+                }?.timestampMs ?: 0L
+            }
+            val powerUpdateKey = listOf(
+                battLatestVal,
+                voltLatestVal,
+                inaVLatest,
+                inaCLatest,
+                powerMetrics,
+                powerSampleTs
+            )
             val powerItems = buildList<@Composable (Modifier) -> Unit> {
                 if (battLatestVal != null) {
                     add { m ->
@@ -1126,6 +1139,8 @@ private fun TelemetryStatsAndChartsPane(
                             valueColor = battColor,
                             testTag = "kpi_battery_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = battLatestVal to resolvedUiState.batteryPct.latestTimestampMs,
+                            identityKey = "${selectedNodeNum}_kpi_battery_card",
                             modifier = m
                         )
                     }
@@ -1141,6 +1156,8 @@ private fun TelemetryStatsAndChartsPane(
                             accentColor = NodeDirectGreen,
                             testTag = "kpi_voltage_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = voltLatestVal to resolvedUiState.voltageV.latestTimestampMs,
+                            identityKey = "${selectedNodeNum}_kpi_voltage_card",
                             modifier = m
                         )
                     }
@@ -1156,6 +1173,12 @@ private fun TelemetryStatsAndChartsPane(
                             accentColor = HorizonColors.Cyan,
                             testTag = "kpi_ina219_power_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = Triple(
+                                inaVLatest,
+                                inaCLatest,
+                                resolvedUiState.ina219VoltageV.latestTimestampMs
+                            ),
+                            identityKey = "${selectedNodeNum}_kpi_ina219_power_card",
                             modifier = m
                         )
                     }
@@ -1165,8 +1188,11 @@ private fun TelemetryStatsAndChartsPane(
                 TelemetryGroupedSectionCard(
                     title = "POWER & BATTERY",
                     accentColor = battColor ?: NodeDirectGreen,
+                    updateAccentColor = HorizonColors.Emerald,
                     icon = Icons.Default.BatteryChargingFull,
-                    testTag = "telemetry_group_power_card"
+                    testTag = "telemetry_group_power_card",
+                    updateKey = powerUpdateKey,
+                    identityKey = selectedNodeNum
                 ) {
                     TelemetryTwoColumnWellGrid(items = powerItems)
                 }
@@ -1185,6 +1211,9 @@ private fun TelemetryStatsAndChartsPane(
                 TacticalStatusCard(
                     statusBarColor = HorizonColors.Cyan,
                     borderColor = HorizonColors.Cyan.copy(alpha = 0.45f),
+                    updateKey = powerMetrics,
+                    identityKey = selectedNodeNum,
+                    updateAccentColor = HorizonColors.Emerald,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("telemetry_power_metrics_card")
@@ -1193,12 +1222,24 @@ private fun TelemetryStatsAndChartsPane(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "INA219 Power Rails",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = HorizonColors.Cyan
-                        )
+                        val railsFlash = LocalCardLiveUpdateFlashState.current
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "INA219 Power Rails",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = HorizonColors.Cyan
+                            )
+                            LiveUpdateBadgePill(
+                                visible = railsFlash?.showBadge == true,
+                                accentColor = HorizonColors.Emerald,
+                                testTag = "telemetry_power_metrics_updated_pill"
+                            )
+                        }
                         rails.chunked(2).forEach { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1216,6 +1257,8 @@ private fun TelemetryStatsAndChartsPane(
                                         accentColor = HorizonColors.Cyan,
                                         testTag = "kpi_ina219_ch$ch",
                                         containerColor = palette.level2MetricWell,
+                                        changeTrigger = v to i,
+                                        identityKey = "${selectedNodeNum}_kpi_ina219_ch$ch",
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -1245,6 +1288,17 @@ private fun TelemetryStatsAndChartsPane(
 
         // 2. Airtime & Channel Load Group Card + Combined Chart
         if (hasAirtimeData) {
+            val airtimeSampleTs = remember(samples) {
+                samples.lastOrNull {
+                    it.channelUtilization != null || it.airUtilTx != null
+                }?.timestampMs ?: 0L
+            }
+            val airtimeUpdateKey = listOf(
+                chUtilLatestVal,
+                airUtilLatestVal,
+                activeMeshNode?.lastChUtilTimestampMs,
+                airtimeSampleTs
+            )
             val airtimeItems = buildList<@Composable (Modifier) -> Unit> {
                 if (chUtilLatestVal != null) {
                     add { m ->
@@ -1258,6 +1312,8 @@ private fun TelemetryStatsAndChartsPane(
                             valueColor = chUtilAccent,
                             testTag = "kpi_chutil_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = chUtilLatestVal to resolvedUiState.chUtilPct.latestTimestampMs,
+                            identityKey = "${selectedNodeNum}_kpi_chutil_card",
                             modifier = m
                         )
                     }
@@ -1273,6 +1329,8 @@ private fun TelemetryStatsAndChartsPane(
                             accentColor = HorizonColors.Cyan,
                             testTag = "kpi_airutil_tx_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = airUtilLatestVal to resolvedUiState.airUtilTxPct.latestTimestampMs,
+                            identityKey = "${selectedNodeNum}_kpi_airutil_tx_card",
                             modifier = m
                         )
                     }
@@ -1282,8 +1340,11 @@ private fun TelemetryStatsAndChartsPane(
                 TelemetryGroupedSectionCard(
                     title = "AIRTIME & CHANNEL LOAD",
                     accentColor = chUtilAccent,
+                    updateAccentColor = chUtilAccent,
                     icon = Icons.Rounded.GraphicEq,
-                    testTag = "telemetry_group_airtime_card"
+                    testTag = "telemetry_group_airtime_card",
+                    updateKey = airtimeUpdateKey,
+                    identityKey = selectedNodeNum
                 ) {
                     TelemetryTwoColumnWellGrid(items = airtimeItems)
                 }
@@ -1298,6 +1359,21 @@ private fun TelemetryStatsAndChartsPane(
 
         // 3. Environment & Weather Group Card + Combined Temp/Humidity/Pressure Chart
         if (hasEnvironmentData) {
+            val envSampleTs = remember(samples) {
+                samples.lastOrNull {
+                    it.temperatureCelsius != null ||
+                        it.relativeHumidity != null ||
+                        it.barometricPressure != null ||
+                        it.lux != null
+                }?.timestampMs ?: 0L
+            }
+            val envUpdateKey = listOf(
+                tempLatestVal,
+                humLatestVal,
+                pressureLatestVal,
+                luxLatestVal,
+                envSampleTs
+            )
             val envItems = buildList<@Composable (Modifier) -> Unit> {
                 if (tempLatestVal != null) {
                     add { m ->
@@ -1310,6 +1386,8 @@ private fun TelemetryStatsAndChartsPane(
                             accentColor = NodeSelfAmber,
                             testTag = "kpi_temp_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = tempLatestVal to resolvedUiState.temperatureF.latestTimestampMs,
+                            identityKey = "${selectedNodeNum}_kpi_temp_card",
                             modifier = m
                         )
                     }
@@ -1325,6 +1403,8 @@ private fun TelemetryStatsAndChartsPane(
                             accentColor = NodeMultiHopSky,
                             testTag = "kpi_humidity_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = humLatestVal to resolvedUiState.humidityPct.latestTimestampMs,
+                            identityKey = "${selectedNodeNum}_kpi_humidity_card",
                             modifier = m
                         )
                     }
@@ -1340,6 +1420,8 @@ private fun TelemetryStatsAndChartsPane(
                             accentColor = NodeFavoritePurple,
                             testTag = "kpi_pressure_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = pressureLatestVal to resolvedUiState.pressureHpa.latestTimestampMs,
+                            identityKey = "${selectedNodeNum}_kpi_pressure_card",
                             modifier = m
                         )
                     }
@@ -1355,6 +1437,8 @@ private fun TelemetryStatsAndChartsPane(
                             accentColor = NodeSelfAmber,
                             testTag = "kpi_lux_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = luxLatestVal to resolvedUiState.lux.latestTimestampMs,
+                            identityKey = "${selectedNodeNum}_kpi_lux_card",
                             modifier = m
                         )
                     }
@@ -1364,8 +1448,11 @@ private fun TelemetryStatsAndChartsPane(
                 TelemetryGroupedSectionCard(
                     title = "ENVIRONMENT & WEATHER",
                     accentColor = NodeSelfAmber,
+                    updateAccentColor = HorizonColors.Amber,
                     icon = Icons.Default.DeviceThermostat,
-                    testTag = "telemetry_group_environment_card"
+                    testTag = "telemetry_group_environment_card",
+                    updateKey = envUpdateKey,
+                    identityKey = selectedNodeNum
                 ) {
                     TelemetryTwoColumnWellGrid(items = envItems)
                 }
@@ -1392,6 +1479,17 @@ private fun TelemetryStatsAndChartsPane(
 
         // 4. RF Link Quality Group Card + SNR Stability Chart
         if (hasRfLinkData) {
+            val rfSampleTs = remember(samples) {
+                samples.lastOrNull { it.rxSnr != null }?.timestampMs ?: 0L
+            }
+            val rfLinkUpdateKey = listOf(
+                snrLatestVal,
+                rssiVal,
+                hopsVal,
+                activeMeshNode?.viaMqtt,
+                activeMeshNode?.lastHeard,
+                rfSampleTs
+            )
             val rfItems = buildList<@Composable (Modifier) -> Unit> {
                 if (snrLatestVal != null) {
                     add { m ->
@@ -1405,6 +1503,8 @@ private fun TelemetryStatsAndChartsPane(
                             valueColor = snrColor,
                             testTag = "kpi_snr_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = snrLatestVal to resolvedUiState.snrDb.latestTimestampMs,
+                            identityKey = "${selectedNodeNum}_kpi_snr_card",
                             modifier = m
                         )
                     }
@@ -1420,6 +1520,8 @@ private fun TelemetryStatsAndChartsPane(
                             accentColor = HorizonColors.Cyan,
                             testTag = "kpi_rssi_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = rssiVal to activeMeshNode?.lastHeard,
+                            identityKey = "${selectedNodeNum}_kpi_rssi_card",
                             modifier = m
                         )
                     }
@@ -1440,6 +1542,8 @@ private fun TelemetryStatsAndChartsPane(
                             accentColor = if (hopsVal == 0) HorizonColors.Emerald else HorizonColors.Amber,
                             testTag = "kpi_hops_card",
                             containerColor = palette.level2MetricWell,
+                            changeTrigger = hopsVal to activeMeshNode?.viaMqtt,
+                            identityKey = "${selectedNodeNum}_kpi_hops_card",
                             modifier = m
                         )
                     }
@@ -1449,8 +1553,11 @@ private fun TelemetryStatsAndChartsPane(
                 TelemetryGroupedSectionCard(
                     title = "RF LINK QUALITY",
                     accentColor = snrColor ?: HorizonColors.Cyan,
+                    updateAccentColor = HorizonColors.Cyan,
                     icon = Icons.Default.Sensors,
-                    testTag = "telemetry_group_rf_link_card"
+                    testTag = "telemetry_group_rf_link_card",
+                    updateKey = rfLinkUpdateKey,
+                    identityKey = selectedNodeNum
                 ) {
                     TelemetryTwoColumnWellGrid(items = rfItems)
                 }
@@ -1532,15 +1639,21 @@ private fun TelemetryGroupedSectionCard(
     accentColor: Color,
     icon: ImageVector,
     testTag: String,
+    updateKey: Any? = null,
+    identityKey: Any? = Unit,
+    updateAccentColor: Color = accentColor,
     content: @Composable () -> Unit
 ) {
-    val palette = LocalTacticalPalette.current
     TacticalStatusCard(
         statusBarColor = accentColor,
+        updateKey = updateKey,
+        identityKey = identityKey,
+        updateAccentColor = updateAccentColor,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag)
     ) {
+        val cardFlash = LocalCardLiveUpdateFlashState.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1548,22 +1661,36 @@ private fun TelemetryGroupedSectionCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = title,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.7.sp,
-                    color = accentColor
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = title,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                LiveUpdateBadgePill(
+                    visible = cardFlash?.showBadge == true,
+                    accentColor = cardFlash?.accentColor ?: updateAccentColor,
+                    testTag = "${testTag}_updated_pill"
                 )
             }
             content()
@@ -1603,76 +1730,29 @@ private fun TelemetryKpiCard(
     testTag: String,
     modifier: Modifier = Modifier,
     valueColor: Color? = null,
-    containerColor: Color? = null
+    containerColor: Color? = null,
+    changeTrigger: Any? = value,
+    identityKey: Any? = testTag
 ) {
-    val palette = LocalTacticalPalette.current
-    TacticalStatusCard(
-        statusBarColor = accentColor,
+    AnimatedMetricWell(
+        label = label,
+        value = value,
+        subValue = subValue,
+        freshnessText = freshnessText,
+        icon = icon,
+        accentColor = accentColor,
+        valueColor = valueColor,
         containerColor = containerColor,
-        borderColor = if (containerColor != null) palette.wellBorder else palette.cardBorder,
+        changeTrigger = changeTrigger,
+        identityKey = identityKey,
+        shape = RoundedCornerShape(12.dp),
+        valueFontSize = 22.sp,
+        unitFontSize = 14.sp,
+        subMaxLines = 1,
+        padding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+        leadingAccentBar = true,
         modifier = modifier.testTag(testTag)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (freshnessText.isNotEmpty()) {
-                    Text(
-                        text = freshnessText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tnum(),
-                        fontFamily = JetBrainsMonoFontFamily,
-                        color = palette.textSecondary,
-                        maxLines = 1
-                    )
-                }
-            }
-            Text(
-                text = formatMetricAnnotatedString(value, palette.textUnitSuffix, 14.sp),
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp).tnum(),
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.Bold,
-                color = if (value == "--") palette.textMuted else (valueColor ?: palette.textPrimary),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = formatMetricAnnotatedString(subValue, palette.textUnitSuffix, 12.sp),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tnum(),
-                fontFamily = JetBrainsMonoFontFamily,
-                color = palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    )
 }
 
 private data class ChartDataPoint(

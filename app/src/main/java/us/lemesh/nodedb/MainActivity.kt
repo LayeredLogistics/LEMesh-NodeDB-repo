@@ -296,6 +296,9 @@ class MainActivity : ComponentActivity() {
                 val tracerouteCooldownRemainingSec by viewModel.tracerouteCooldownRemainingSec.collectAsStateWithLifecycle()
                 val activeTraceroutePopup by viewModel.activeTraceroutePopup.collectAsStateWithLifecycle()
                 val autoShowTraceroutePopup by viewModel.autoShowTraceroutePopup.collectAsStateWithLifecycle()
+                val vibrateOnTraceroute by viewModel.vibrateOnTraceroute.collectAsStateWithLifecycle()
+                val fullMapTracerouteNonce by viewModel.fullMapTracerouteNonce.collectAsStateWithLifecycle()
+                val fallbackOriginGps by viewModel.fallbackOriginGps.collectAsStateWithLifecycle()
                 val spiderfiedState by viewModel.spiderfiedState.collectAsStateWithLifecycle()
                 val selectedMapStyle by viewModel.selectedMapStyle.collectAsStateWithLifecycle()
                 val previousMapStyle by viewModel.previousMapStyle.collectAsStateWithLifecycle()
@@ -1141,6 +1144,12 @@ class MainActivity : ComponentActivity() {
                     onToggleAutoShowTraceroutePopup = {
                         viewModel.setAutoShowTraceroutePopup(!autoShowTraceroutePopup)
                     },
+                    vibrateOnTraceroute = vibrateOnTraceroute,
+                    onToggleVibrateOnTraceroute = {
+                        viewModel.setVibrateOnTraceroute(!vibrateOnTraceroute)
+                    },
+                    fullMapTracerouteNonce = fullMapTracerouteNonce,
+                    fallbackOriginGps = fallbackOriginGps,
                     outreachContactConfig = outreachContactConfig,
                     onUpdateOutreachContactConfig = viewModel::updateOutreachContactConfig,
                     tracerouteHistoryRecords = tracerouteHistoryRecords,

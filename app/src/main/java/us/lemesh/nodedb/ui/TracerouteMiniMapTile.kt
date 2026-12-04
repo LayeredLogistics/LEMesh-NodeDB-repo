@@ -1,5 +1,7 @@
 package us.lemesh.nodedb.ui
 
+import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,12 +16,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,19 +38,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.withTimeoutOrNull
 import us.lemesh.nodedb.R
 import us.lemesh.nodedb.data.DecodedTraceroute
 import us.lemesh.nodedb.data.MeshGeoUtils
@@ -57,8 +71,22 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
+
+private const val MINI_MAP_TILE_TIMEOUT_MS = 4_000L
+private const val MINI_MAP_PADDING_FRACTION = 0.22f
+private const val MINI_MAP_MIN_SPAN_DEG = 0.015
+
+enum class TracerouteLinkGrade(
+    val label: String,
+    val color: Color
+) {
+    STRONG("STRONG", Color(0xFF00E676)),
+    SOLID("SOLID", Color(0xFF00E5FF)),
+    MARGINAL("MARGINAL", Color(0xFFFFB300))
+}
 
 data class ResolvedTraceHop(
     val nodeNum: Int,
@@ -73,10 +101,7 @@ data class ResolvedTraceHop(
     val hopOrder: Int = 0
 ) {
     val hasValidGps: Boolean
-        get() = latitude != null && longitude != null &&
-            latitude.isFinite() && longitude.isFinite() &&
-            (latitude != 0.0 || longitude != 0.0) &&
-            latitude in -85.0..85.0 && longitude in -180.0..180.0
+        get() = MeshGeoUtils.isValidGps(latitude, longitude)
 }
 
 data class TraceroutePopupBreakdown(
@@ -84,8 +109,31 @@ data class TraceroutePopupBreakdown(
     val returnHops: List<ResolvedTraceHop>,
     val allMiniMapHops: List<ResolvedTraceHop>,
     val weakestSnrDb: Float?,
-    val isCompleteRoundTrip: Boolean
+    val isCompleteRoundTrip: Boolean,
+    val validGpsHops: List<ResolvedTraceHop> = emptyList(),
+    val unlocatedRelayIds: List<String> = emptyList(),
+    val totalDistanceKm: Double? = null,
+    val totalDistanceMiles: Double? = null,
+    val outboundWeakestSnrDb: Float? = null,
+    val returnWeakestSnrDb: Float? = null,
+    val linkGrade: TracerouteLinkGrade = computeTracerouteLinkGrade(isCompleteRoundTrip, weakestSnrDb),
+    val isAsymmetric: Boolean = outboundWeakestSnrDb != null &&
+        returnWeakestSnrDb != null &&
+        abs(outboundWeakestSnrDb - returnWeakestSnrDb) >= 4.0f
 )
+
+internal fun computeTracerouteLinkGrade(
+    isCompleteRoundTrip: Boolean,
+    weakestSnrDb: Float?
+): TracerouteLinkGrade {
+    if (!isCompleteRoundTrip) return TracerouteLinkGrade.MARGINAL
+    val snr = weakestSnrDb ?: return TracerouteLinkGrade.SOLID
+    return when {
+        snr > 2.0f -> TracerouteLinkGrade.STRONG
+        snr >= -5.0f -> TracerouteLinkGrade.SOLID
+        else -> TracerouteLinkGrade.MARGINAL
+    }
+}
 
 internal fun tracerouteSnrSemanticColor(snrDb: Float?): Color = when {
     snrDb == null || !snrDb.isFinite() -> Color(0xFF00E5FF)
@@ -98,7 +146,9 @@ internal fun resolveTraceroutePopupHops(
     record: TracerouteRecordEntity,
     decoded: DecodedTraceroute?,
     allNodes: List<MeshNode>,
-    selfNode: MeshNode? = null
+    selfNode: MeshNode? = null,
+    fallbackOriginGps: Pair<Double, Double>? = null,
+    connectedRadioNodeNum: Long? = null
 ): TraceroutePopupBreakdown {
     fun findNode(nodeNum: Int): MeshNode? {
         val uNum = MeshtasticBleParser.unsignedNodeNum(nodeNum)
@@ -108,6 +158,20 @@ internal fun resolveTraceroutePopupHops(
         } ?: allNodes.firstOrNull {
             (uNum > 0L && it.num == uNum) || it.id.equals(hex, ignoreCase = true)
         }
+    }
+
+    val requesterUnsigned = MeshtasticBleParser.unsignedNodeNum(record.requesterNodeNum)
+    val localOriginUnsigned = selfNode?.num?.takeIf { it > 0L }
+        ?: connectedRadioNodeNum?.takeIf { it > 0L }
+    val validPhoneGps = fallbackOriginGps?.takeIf {
+        MeshGeoUtils.isValidGps(it.first, it.second)
+    }
+
+    fun isLocalOrigin(nodeNum: Int, isOriginRole: Boolean): Boolean {
+        if (nodeNum == 0) return true
+        val uNum = MeshtasticBleParser.unsignedNodeNum(nodeNum)
+        if (localOriginUnsigned != null) return uNum == localOriginUnsigned
+        return isOriginRole && requesterUnsigned > 0L && uNum == requesterUnsigned
     }
 
     fun buildChainHops(
@@ -139,12 +203,20 @@ internal fun resolveTraceroutePopupHops(
             val defaultLong = matched?.displayLongName?.takeIf { it.isNotBlank() }
                 ?: if (isTarget && overrideTargetLong.isNotBlank()) overrideTargetLong else hex
             val arrivingSnr = if (idx > 0) legs.getOrNull(idx - 1)?.snrDb else null
+
+            val matchedValidLat = matched?.latitude?.takeIf { matched.hasValidGps }
+            val matchedValidLon = matched?.longitude?.takeIf { matched.hasValidGps }
+            val resolvedLat = matchedValidLat
+                ?: if (isLocalOrigin(num, isOrigin)) validPhoneGps?.first else null
+            val resolvedLon = matchedValidLon
+                ?: if (isLocalOrigin(num, isOrigin)) validPhoneGps?.second else null
+
             ResolvedTraceHop(
                 nodeNum = num,
                 shortName = defaultShort.take(4),
                 longName = defaultLong,
-                latitude = matched?.latitude?.takeIf { matched.hasValidGps },
-                longitude = matched?.longitude?.takeIf { matched.hasValidGps },
+                latitude = resolvedLat,
+                longitude = resolvedLon,
                 snrDb = arrivingSnr,
                 isReturnLeg = isReturn,
                 isOrigin = isOrigin,
@@ -177,121 +249,150 @@ internal fun resolveTraceroutePopupHops(
         emptyList()
     }
 
-    val allSnrs = buildList {
-        forwardLegs.mapNotNullTo(this) { it.snrDb?.takeIf { s -> s.isFinite() } }
-        returnLegs.mapNotNullTo(this) { it.snrDb?.takeIf { s -> s.isFinite() } }
+    val combinedHops = outboundHops + returnHops
+    val validGpsHops = combinedHops.filter { it.hasValidGps }
+
+    // Intermediate relays missing valid GPS (in order, deduplicated)
+    val unlocatedRelayIds = LinkedHashSet<String>()
+    fun collectUnlocatedRelays(chain: List<ResolvedTraceHop>) {
+        if (chain.size <= 2) return
+        for (i in 1 until chain.lastIndex) {
+            val relay = chain[i]
+            if (!relay.hasValidGps && relay.nodeNum != 0) {
+                unlocatedRelayIds.add(tracerouteNodeHex(relay.nodeNum))
+            }
+        }
     }
+    collectUnlocatedRelays(outboundHops)
+    collectUnlocatedRelays(returnHops)
+
+    // Geodesic Haversine route distance across valid GPS hops
+    fun chainDistanceKm(chain: List<ResolvedTraceHop>): Double? {
+        val valid = chain.filter { it.hasValidGps }
+        if (valid.size < 2) return null
+        var sumKm = 0.0
+        for (i in 1 until valid.size) {
+            val prev = valid[i - 1]
+            val curr = valid[i]
+            sumKm += MeshGeoUtils.haversineKm(
+                prev.latitude!!,
+                prev.longitude!!,
+                curr.latitude!!,
+                curr.longitude!!
+            )
+        }
+        return if (sumKm > 0.0) sumKm else null
+    }
+
+    val totalDistanceKm = chainDistanceKm(outboundHops) ?: chainDistanceKm(returnHops)
+    val totalDistanceMiles = totalDistanceKm?.let { MeshGeoUtils.kmToMiles(it) }
+
+    val outboundSnrs = forwardLegs.mapNotNull { it.snrDb?.takeIf { s -> s.isFinite() } }
+    val returnSnrs = returnLegs.mapNotNull { it.snrDb?.takeIf { s -> s.isFinite() } }
+    val outboundWeakest = outboundSnrs.minOrNull()
+    val returnWeakest = returnSnrs.minOrNull()
+    val weakestSnrDb = (outboundSnrs + returnSnrs).minOrNull()
     val isCompleteRoundTrip = record.isComplete && (record.hasReturnPath || returnLegs.isNotEmpty())
+    val linkGrade = computeTracerouteLinkGrade(isCompleteRoundTrip, weakestSnrDb)
+    val isAsymmetric = outboundWeakest != null &&
+        returnWeakest != null &&
+        abs(outboundWeakest - returnWeakest) >= 4.0f
+
     return TraceroutePopupBreakdown(
         outboundHops = outboundHops,
         returnHops = returnHops,
-        allMiniMapHops = outboundHops + returnHops,
-        weakestSnrDb = allSnrs.minOrNull(),
-        isCompleteRoundTrip = isCompleteRoundTrip
+        allMiniMapHops = combinedHops,
+        weakestSnrDb = weakestSnrDb,
+        isCompleteRoundTrip = isCompleteRoundTrip,
+        validGpsHops = validGpsHops,
+        unlocatedRelayIds = unlocatedRelayIds.toList(),
+        totalDistanceKm = totalDistanceKm,
+        totalDistanceMiles = totalDistanceMiles,
+        outboundWeakestSnrDb = outboundWeakest,
+        returnWeakestSnrDb = returnWeakest,
+        linkGrade = linkGrade,
+        isAsymmetric = isAsymmetric
     )
 }
 
-private data class MiniMapStopMarker(
-    val nodeNum: Int,
-    val shortName: String,
-    val lat: Double,
-    val lon: Double,
-    val stopNumber: Int,
-    val isOrigin: Boolean,
-    val isTarget: Boolean
-)
-
-private data class MiniMapLinkSegment(
-    val fromLat: Double,
-    val fromLon: Double,
-    val toLat: Double,
-    val toLon: Double,
-    val fromNodeNum: Int,
-    val toNodeNum: Int,
-    val snrDb: Float?,
-    val isReturnLeg: Boolean
-)
+internal fun formatUnlocatedRelayPillText(unlocatedRelayIds: List<String>): String {
+    if (unlocatedRelayIds.isEmpty()) return ""
+    return if (unlocatedRelayIds.size == 1) {
+        "via ${unlocatedRelayIds.first()} (No GPS)"
+    } else {
+        "via ${unlocatedRelayIds.first()} +${unlocatedRelayIds.size - 1} (No GPS)"
+    }
+}
 
 @Composable
 fun TracerouteMiniMapTile(
     hops: List<ResolvedTraceHop>,
     modifier: Modifier = Modifier,
-    isCompleteRoundTrip: Boolean = true
+    isCompleteRoundTrip: Boolean = true,
+    mapStyle: MapBaseStyle = MapBaseStyle.DARK_TACTICAL,
+    unlocatedRelayIds: List<String> = emptyList(),
+    enableLiveBasemapTiles: Boolean = true
 ) {
     val textMeasurer = rememberTextMeasurer()
     val fallbackLabel = stringResource(R.string.traceroute_minimap_gps_fallback)
-
-    val uniqueGpsCount = remember(hops) {
-        hops.filter { it.hasValidGps }.distinctBy { MeshtasticBleParser.unsignedNodeNum(it.nodeNum) }.size
-    }
-    val hasProjectedRoute = uniqueGpsCount >= 2
+    var tileSize by remember { mutableStateOf(IntSize.Zero) }
+    var basemapBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     val stops = remember(hops) {
-        val seen = LinkedHashSet<Long>()
-        val result = ArrayList<MiniMapStopMarker>()
-        val ordered = hops.filter { !it.isReturnLeg } + hops.filter { it.isReturnLeg }
-        ordered.forEach { hop ->
-            if (!hop.hasValidGps) return@forEach
-            val uNum = MeshtasticBleParser.unsignedNodeNum(hop.nodeNum)
-            if (seen.add(uNum)) {
-                result += MiniMapStopMarker(
-                    nodeNum = hop.nodeNum,
-                    shortName = hop.shortName.ifBlank {
-                        MeshtasticBleParser.formatNodeId(uNum).takeLast(4)
-                    }.take(4),
-                    lat = hop.latitude!!,
-                    lon = hop.longitude!!,
-                    stopNumber = result.size + 1,
-                    isOrigin = hop.isOrigin,
-                    isTarget = hop.isTarget
-                )
-            }
+        TracerouteCardPngExporter.extractMapStops(hops)
+    }
+    val segments = remember(hops) {
+        TracerouteCardPngExporter.extractMapSegments(hops)
+    }
+    val hasProjectedRoute = stops.size >= 2
+
+    val viewport = remember(stops, tileSize) {
+        if (hasProjectedRoute && tileSize.width > 8 && tileSize.height > 8) {
+            TracerouteCardPngExporter.computeFittedViewport(
+                stops = stops,
+                widthPx = tileSize.width,
+                heightPx = tileSize.height,
+                paddingFraction = MINI_MAP_PADDING_FRACTION,
+                minSpanDeg = MINI_MAP_MIN_SPAN_DEG
+            )
+        } else {
+            null
         }
-        result
     }
 
-    val segments = remember(hops) {
-        fun buildSegments(chain: List<ResolvedTraceHop>, isReturn: Boolean): List<MiniMapLinkSegment> {
-            val out = ArrayList<MiniMapLinkSegment>()
-            var lastValid: ResolvedTraceHop? = null
-            var skippedIntermediate = false
-            chain.forEach { hop ->
-                if (!hop.hasValidGps) {
-                    if (lastValid != null) skippedIntermediate = true
-                    return@forEach
-                }
-                val lat = hop.latitude ?: return@forEach
-                val lon = hop.longitude ?: return@forEach
-                val prev = lastValid
-                if (prev != null) {
-                    val prevLat = prev.latitude
-                    val prevLon = prev.longitude
-                    if (prevLat != null && prevLon != null) {
-                        val samePoint = abs(prevLat - lat) < 1e-6 &&
-                            abs(prevLon - lon) < 1e-6
-                        if (!samePoint) {
-                            out += MiniMapLinkSegment(
-                                fromLat = prevLat,
-                                fromLon = prevLon,
-                                toLat = lat,
-                                toLon = lon,
-                                fromNodeNum = prev.nodeNum,
-                                toNodeNum = hop.nodeNum,
-                                snrDb = if (!skippedIntermediate) hop.snrDb else null,
-                                isReturnLeg = isReturn
-                            )
-                        }
-                    }
-                }
-                lastValid = hop
-                skippedIntermediate = false
-            }
-            return out
-        }
+    val isRobolectricEnv = remember {
+        Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+    }
+    val shouldFetchLiveTiles = enableLiveBasemapTiles &&
+        (!isRobolectricEnv || TracerouteCardPngExporter.hasCustomTileFetcher)
 
-        val outbound = hops.filter { !it.isReturnLeg }
-        val ret = hops.filter { it.isReturnLeg }
-        buildSegments(outbound, isReturn = false) + buildSegments(ret, isReturn = true)
+    LaunchedEffect(viewport, mapStyle, shouldFetchLiveTiles) {
+        val prev = basemapBitmap
+        if (!shouldFetchLiveTiles || viewport == null) {
+            basemapBitmap = null
+            if (prev != null && !prev.isRecycled) prev.recycle()
+            return@LaunchedEffect
+        }
+        val result = withTimeoutOrNull(MINI_MAP_TILE_TIMEOUT_MS) {
+            TracerouteCardPngExporter.fetchBasemapSnapshot(
+                viewport = viewport,
+                mapStyle = mapStyle
+            )
+        }
+        val next = result?.takeIf { it.usedLiveTiles }?.bitmap
+        basemapBitmap = next
+        if (prev != null && prev !== next && !prev.isRecycled) {
+            prev.recycle()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            basemapBitmap?.let { bmp ->
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+            basemapBitmap = null
+        }
     }
 
     val tileDescription = if (hasProjectedRoute) {
@@ -306,7 +407,7 @@ fun TracerouteMiniMapTile(
         border = BorderStroke(1.dp, Color(0xFF263547)),
         modifier = modifier
             .fillMaxWidth()
-            .height(168.dp)
+            .height(188.dp)
             .semantics { contentDescription = tileDescription }
             .testTag("traceroute_mini_map_tile")
     ) {
@@ -315,60 +416,60 @@ fun TracerouteMiniMapTile(
                 .fillMaxSize()
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color(0xFF090E14))
+                .onSizeChanged { tileSize = it }
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
                 if (w <= 4f || h <= 4f) return@Canvas
 
-                // Subtle lat/lon tactical coordinate grid
-                val gridColor = Color(0xFF16212E)
-                val gridStroke = 1.dp.toPx()
-                for (i in 1..4) {
-                    val x = w * (i / 5f)
-                    drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = gridStroke)
-                }
-                for (j in 1..3) {
-                    val y = h * (j / 4f)
-                    drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = gridStroke)
+                val liveBmp = basemapBitmap
+                if (liveBmp != null && !liveBmp.isRecycled) {
+                    drawImage(
+                        image = liveBmp.asImageBitmap(),
+                        dstOffset = IntOffset.Zero,
+                        dstSize = IntSize(w.roundToInt(), h.roundToInt())
+                    )
+                    // Subtle tactical dark glaze to ensure crisp vector legibility over street/topo tiles
+                    drawRect(color = Color(0x38070B10))
+                } else {
+                    // Subtle lat/lon tactical coordinate grid fallback
+                    val gridColor = Color(0xFF16212E)
+                    val gridStroke = 1.dp.toPx()
+                    for (i in 1..4) {
+                        val x = w * (i / 5f)
+                        drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = gridStroke)
+                    }
+                    for (j in 1..3) {
+                        val y = h * (j / 4f)
+                        drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = gridStroke)
+                    }
                 }
 
                 if (stops.isEmpty()) return@Canvas
 
-                val minLat = stops.minOf { it.lat }
-                val maxLat = stops.maxOf { it.lat }
-                val minLon = stops.minOf { it.lon }
-                val maxLon = stops.maxOf { it.lon }
-                val midLat = (minLat + maxLat) * 0.5
-                val cosMidLat = cos(Math.toRadians(midLat)).coerceAtLeast(0.25)
-
-                val spanLat = max(maxLat - minLat, 0.004)
-                val spanLonGeo = max((maxLon - minLon) * cosMidLat, 0.004)
-
-                // Reserve 18% edge margin around all sides
-                val usableW = w * 0.64f
-                val usableH = h * 0.64f
-                val pxPerUnit = minOf(usableW / spanLonGeo.toFloat(), usableH / spanLat.toFloat())
-                val drawnW = spanLonGeo.toFloat() * pxPerUnit
-                val drawnH = spanLat.toFloat() * pxPerUnit
-                val originX = (w - drawnW) * 0.5f
-                val originY = (h - drawnH) * 0.5f
-                val centerLat = (minLat + maxLat) * 0.5
-                val centerLon = (minLon + maxLon) * 0.5
+                val activeViewport = viewport ?: TracerouteCardPngExporter.computeFittedViewport(
+                    stops = stops,
+                    widthPx = w.roundToInt().coerceAtLeast(16),
+                    heightPx = h.roundToInt().coerceAtLeast(16),
+                    paddingFraction = MINI_MAP_PADDING_FRACTION,
+                    minSpanDeg = MINI_MAP_MIN_SPAN_DEG
+                )
 
                 fun project(lat: Double, lon: Double): Offset {
-                    val dx = ((lon - centerLon) * cosMidLat).toFloat() * pxPerUnit
-                    val dy = ((centerLat - lat)).toFloat() * pxPerUnit
+                    val (px, py) = activeViewport.pixelForLatLng(lat, lon)
                     return Offset(
-                        x = (originX + drawnW * 0.5f + dx).coerceIn(14.dp.toPx(), w - 14.dp.toPx()),
-                        y = (originY + drawnH * 0.5f + dy).coerceIn(14.dp.toPx(), h - 14.dp.toPx())
+                        x = px.coerceIn(14.dp.toPx(), w - 14.dp.toPx()),
+                        y = py.coerceIn(14.dp.toPx(), h - 14.dp.toPx())
                     )
                 }
 
-                // Draw scale bar (km / mi) at bottom-left when >= 2 GPS points exist
+                // Draw scale bar (km • mi) when >= 2 GPS points exist.
+                // Shift to bottom-right when bottom-left hosts the Amber unlocated-relay warning pill.
                 if (hasProjectedRoute) {
-                    val spanMeters = MeshGeoUtils.haversineKm(midLat, minLon, midLat, maxLon) * 1000.0
-                    val metersPerPx = (spanMeters / max(drawnW, 1f)).coerceAtLeast(0.5)
+                    val midLat = stops.map { it.lat }.average()
+                    val metersPerPx = ((156_543.03392 * cos(Math.toRadians(midLat))) /
+                        2.0.pow(activeViewport.zoom.toDouble())).coerceAtLeast(0.5)
                     val targetBarPx = 68.dp.toPx()
                     val desiredMeters = metersPerPx * targetBarPx
                     val candidates = doubleArrayOf(
@@ -385,21 +486,32 @@ fun TracerouteMiniMapTile(
                         val mi = (chosenMeters / 1000.0) * 0.621371
                         String.format(Locale.US, "%.0f m • %.2f mi", chosenMeters, mi)
                     }
-                    val barY = h - 10.dp.toPx()
-                    val barX = 10.dp.toPx()
-                    val tickH = 4.dp.toPx()
-                    val barColor = Color(0xFFD8E2EE)
-                    drawLine(barColor, Offset(barX, barY), Offset(barX + barPx, barY), strokeWidth = 1.5.dp.toPx())
-                    drawLine(barColor, Offset(barX, barY - tickH), Offset(barX, barY + 1.dp.toPx()), strokeWidth = 1.5.dp.toPx())
-                    drawLine(barColor, Offset(barX + barPx, barY - tickH), Offset(barX + barPx, barY + 1.dp.toPx()), strokeWidth = 1.5.dp.toPx())
-
                     val scaleStyle = TextStyle(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,
-                        color = barColor
+                        color = Color(0xFFD8E2EE)
                     ).tnum()
                     val scaleLayout = textMeasurer.measure(scaleLabel, style = scaleStyle)
+                    val blockW = maxOf(barPx, scaleLayout.size.width.toFloat())
+                    val barY = h - 10.dp.toPx()
+                    val barX = if (unlocatedRelayIds.isNotEmpty()) {
+                        (w - blockW - 10.dp.toPx()).coerceAtLeast(10.dp.toPx())
+                    } else {
+                        10.dp.toPx()
+                    }
+                    val tickH = 4.dp.toPx()
+                    val barColor = Color(0xFFD8E2EE)
+                    val pillTop = (barY - scaleLayout.size.height - 6.dp.toPx()).coerceAtLeast(4.dp.toPx())
+                    drawRoundRect(
+                        color = Color(0xCC070B10),
+                        topLeft = Offset(barX - 4.dp.toPx(), pillTop),
+                        size = Size(blockW + 8.dp.toPx(), barY - pillTop + 4.dp.toPx()),
+                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                    )
+                    drawLine(barColor, Offset(barX, barY), Offset(barX + barPx, barY), strokeWidth = 1.5.dp.toPx())
+                    drawLine(barColor, Offset(barX, barY - tickH), Offset(barX, barY + 1.dp.toPx()), strokeWidth = 1.5.dp.toPx())
+                    drawLine(barColor, Offset(barX + barPx, barY - tickH), Offset(barX + barPx, barY + 1.dp.toPx()), strokeWidth = 1.5.dp.toPx())
                     drawText(
                         textLayoutResult = scaleLayout,
                         topLeft = Offset(
@@ -421,10 +533,11 @@ fun TracerouteMiniMapTile(
                 val outboundPairs = outboundSegments.map { pairKey(it.fromNodeNum, it.toNodeNum) }.toSet()
                 val returnPairs = returnSegments.map { pairKey(it.fromNodeNum, it.toNodeNum) }.toSet()
 
-                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()), 0f)
+                val returnDashEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()), 0f)
+                val bridgedDashEffect = PathEffect.dashPathEffect(floatArrayOf(11.dp.toPx(), 6.dp.toPx()), 0f)
 
                 fun drawDirectionalSegment(
-                    seg: MiniMapLinkSegment,
+                    seg: TracerouteCardPngExporter.ExportMapSegment,
                     overlapsOpposite: Boolean,
                     offsetSign: Float
                 ) {
@@ -440,15 +553,33 @@ fun TracerouteMiniMapTile(
                     val ny = dx / len
                     val start = Offset(p1.x + nx * offsetPx, p1.y + ny * offsetPx)
                     val end = Offset(p2.x + nx * offsetPx, p2.y + ny * offsetPx)
-                    val linkColor = tracerouteSnrSemanticColor(seg.snrDb)
+                    val linkColor = if (seg.isBridged && seg.snrDb == null) {
+                        Color(0xFFFFB300)
+                    } else {
+                        tracerouteSnrSemanticColor(seg.snrDb)
+                    }
 
+                    // Dark contrast halo underneath line
+                    drawLine(
+                        color = Color(0xCC070B10),
+                        start = start,
+                        end = end,
+                        strokeWidth = if (seg.isReturnLeg) 4.5.dp.toPx() else 5.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+
+                    val activeDash = when {
+                        seg.isBridged -> bridgedDashEffect
+                        seg.isReturnLeg -> returnDashEffect
+                        else -> null
+                    }
                     drawLine(
                         color = linkColor,
                         start = start,
                         end = end,
                         strokeWidth = if (seg.isReturnLeg) 2.5.dp.toPx() else 3.dp.toPx(),
                         cap = StrokeCap.Round,
-                        pathEffect = if (seg.isReturnLeg) dashEffect else null
+                        pathEffect = activeDash
                     )
 
                     drawMiniMapArrow(
@@ -459,7 +590,11 @@ fun TracerouteMiniMapTile(
                         color = linkColor
                     )
 
-                    val snrText = seg.snrDb?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "? dB"
+                    val snrText = when {
+                        seg.isBridged && seg.snrDb == null -> "BRIDGE"
+                        seg.snrDb != null -> String.format(Locale.US, "%+.1f dB", seg.snrDb)
+                        else -> "? dB"
+                    }
                     val pillCenter = Offset(
                         x = (start.x + end.x) * 0.5f + nx * (if (overlapsOpposite) 11.dp.toPx() * offsetSign else 0f),
                         y = (start.y + end.y) * 0.5f + ny * (if (overlapsOpposite) 11.dp.toPx() * offsetSign else -10.dp.toPx())
@@ -549,6 +684,41 @@ fun TracerouteMiniMapTile(
                         canvasWidth = w,
                         canvasHeight = h
                     )
+                }
+            }
+
+            // Unlocated relay warning pill at bottom-left when intermediate relays lack valid GPS
+            if (unlocatedRelayIds.isNotEmpty() && hasProjectedRoute) {
+                Surface(
+                    color = Color(0xEB151E29),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, Color(0xFFFFB300)),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 8.dp, bottom = 8.dp)
+                        .testTag("traceroute_minimap_unlocated_relay_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = Color(0xFFFFB300),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = formatUnlocatedRelayPillText(unlocatedRelayIds),
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFFFB300),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 

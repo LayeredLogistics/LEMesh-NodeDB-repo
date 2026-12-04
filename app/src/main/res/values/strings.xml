@@ -613,4 +613,9 @@
     <string name="node_inspector_refreshing_telemetry">Polling…</string>
     <string name="node_inspector_action_set_tx">Set TX</string>
     <string name="node_inspector_action_set_rx">Set RX</string>
+    <string name="context_menu_vibrate_traceroute">Vibrate on Traceroute</string>
+    <string name="context_menu_vibrate_traceroute_sub">Outcome-specific haptic pulse on route completion or timeout</string>
+    <string name="traceroute_hud_history_cd">Open traceroute history</string>
+    <string name="traceroute_hud_missing_gps_cd">One or more hops lack GPS coordinates</string>
+    <string name="traceroute_popup_asymmetric_badge">ASYMMETRIC</string>
 </resources>

@@ -3736,7 +3736,7 @@ class MeshtasticBleRepository(
 
         val RECONNECT_BACKOFF_MS: List<Long> = listOf(1_000L, 3_000L, 10_000L, 25_000L)
 
-        const val MAX_FIREHOSE_EVENTS = 500
+        const val MAX_FIREHOSE_EVENTS = 250
         const val MAX_FIRMWARE_LOG_LINES = 300
         const val MAX_TRACEROUTE_HISTORY = 50
         private const val TRACEROUTE_REPLY_TIMEOUT_MS = 30_000L

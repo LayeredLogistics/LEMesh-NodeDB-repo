@@ -103,6 +103,10 @@ data class LiveTelemetryUpdate(
     val neighborLinks: List<NeighborLinkTelemetry>? = null,
     val powerMetrics: PowerMetricsSnapshot? = null,
     val publicKeyBase64: String? = null,
+    val fixTimestampSec: Long? = null,
+    val precisionBits: Int? = null,
+    val satsInView: Int? = null,
+    val pdop: Int? = null,
     val rawJson: String? = null
 ) {
     val stableKey: String?
@@ -382,6 +386,10 @@ object LiveTelemetryPayloadParser {
         var airUtil: Double? = null
         var uptime: Long? = null
         var neighbors: List<NeighborLinkTelemetry>? = null
+        var fixTimestampSec: Long? = null
+        var precisionBits: Int? = null
+        var satsInView: Int? = null
+        var pdop: Int? = null
 
         val source = payloadObj ?: obj
 
@@ -400,6 +408,15 @@ object LiveTelemetryPayloadParser {
             lon = candLon
         }
         alt = source.optNullableInt("altitude")
+        if (lat != null && lon != null) {
+            val rawPosTime = source.optNullableLong("time")
+                ?: source.optNullableLong("timestamp")
+                ?: timestamp.takeIf { it > 0L }
+            fixTimestampSec = rawPosTime?.let { if (it > 10_000_000_000L) it / 1000L else it }?.takeIf { it > 0L }
+            precisionBits = source.optNullableInt("precision_bits") ?: source.optNullableInt("precisionBits")
+            satsInView = source.optNullableInt("sats_in_view") ?: source.optNullableInt("satsInView")
+            pdop = source.optNullableInt("PDOP") ?: source.optNullableInt("pdop")
+        }
 
         // NodeInfo fields
         if (packetType == "nodeinfo" || source.has("longname") || source.has("longName") || source.has("shortname") || source.has("shortName")) {
@@ -503,6 +520,10 @@ object LiveTelemetryPayloadParser {
             windDirection = envWindDir,
             windSpeed = envWindSpeed,
             neighborLinks = neighbors,
+            fixTimestampSec = fixTimestampSec,
+            precisionBits = precisionBits,
+            satsInView = satsInView,
+            pdop = pdop,
             rawJson = obj.toString(2)
         )
     }

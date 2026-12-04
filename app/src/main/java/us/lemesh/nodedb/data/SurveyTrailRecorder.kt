@@ -23,10 +23,16 @@ data class SurveyTrailPoint(
     val nodeLabel: String,
     val fromNodeName: String? = null,
     val elapsedSinceLastPacketMs: Long? = null,
-    val rangeTestPdrPct: Float? = null
+    val rangeTestPdrPct: Float? = null,
+    val fixTimestampSec: Long = if (timestampMs > 10_000_000_000L) timestampMs / 1000L else timestampMs,
+    val sourceType: BreadcrumbSource = BreadcrumbSource.PHONE_GPS,
+    val accuracyMeters: Float? = null
 ) {
     val tier: DriveTestSegmentTier
         get() = classifyTier(snrDb = snrDb, elapsedSinceLastPacketMs = elapsedSinceLastPacketMs)
+
+    val effectiveFixTimestampSec: Long
+        get() = if (fixTimestampSec > 0L) fixTimestampSec else TravelBreadcrumbTracker.normalizeFixTimestampSec(null, timestampMs)
 
     companion object {
         const val DEAD_ZONE_THRESHOLD_MS = 90_000L
@@ -53,11 +59,13 @@ data class SurveyTrailState(
 
 /**
  * Tracks a live field RF survey and drive-test breadcrumb trail while connected to a Meshtastic BLE radio.
- * Stamped with the most recent remote non-system RF packet heard so segments render SNR / dead-zone bands.
+ * Separates device GNSS (`PHONE_GPS`) from Meshtastic radio (`NODE_RF`) streams, enforces monotonic fix
+ * timestamps + quality/speed-jump guards, and stamps points with the most recent remote RF packet heard.
  */
 class SurveyTrailRecorder {
     private val _state = MutableStateFlow(SurveyTrailState())
     val state: StateFlow<SurveyTrailState> = _state.asStateFlow()
+    private val breadcrumbTracker = TravelBreadcrumbTracker()
 
     fun toggleSurvey(nowMs: Long = System.currentTimeMillis()): Boolean {
         var nextRecording = false
@@ -89,6 +97,7 @@ class SurveyTrailRecorder {
     }
 
     fun clearTrail() {
+        breadcrumbTracker.resetAll()
         _state.update { current ->
             current.copy(
                 startedAtMs = if (current.isRecording) System.currentTimeMillis() else null,
@@ -106,11 +115,55 @@ class SurveyTrailRecorder {
         myNodeNum: Long?,
         nowMs: Long = System.currentTimeMillis(),
         requireSurveyActive: Boolean = false,
-        rangeTestPdrPct: Float? = null
+        rangeTestPdrPct: Float? = null,
+        fixTimestampSec: Long? = null,
+        accuracyMeters: Float? = null,
+        sourceType: BreadcrumbSource = BreadcrumbSource.PHONE_GPS,
+        requireAccuracy: Boolean = false
     ): SurveyTrailPoint? {
-        if (!latitude.isFinite() || !longitude.isFinite()) return null
-        if (abs(latitude) < 1e-6 && abs(longitude) < 1e-6) return null
+        if (!TravelBreadcrumbTracker.isValidNonZeroCoordinate(latitude, longitude)) return null
         if (requireSurveyActive && !_state.value.isRecording) return null
+        if (requireAccuracy && sourceType == BreadcrumbSource.PHONE_GPS) {
+            if (accuracyMeters == null || !accuracyMeters.isFinite() || accuracyMeters < 0f ||
+                accuracyMeters > TravelBreadcrumbTracker.MAX_PHONE_ACCURACY_METERS
+            ) {
+                return null
+            }
+        }
+
+        val normalizedFixSec = TravelBreadcrumbTracker.normalizeFixTimestampSec(
+            rawFixTimestampSec = fixTimestampSec,
+            receivedAtMs = nowMs
+        )
+        val evaluationAccuracy = if (sourceType == BreadcrumbSource.PHONE_GPS && !requireAccuracy && accuracyMeters == null) {
+            5.0f
+        } else {
+            accuracyMeters
+        }
+        val streamNodeNum = myNodeNum ?: 1L
+        val latestSameSource = _state.value.points.lastOrNull { it.sourceType == sourceType }
+        if (latestSameSource != null) {
+            breadcrumbTracker.seedConfirmedTail(
+                nodeNum = streamNodeNum,
+                sourceType = sourceType,
+                fixTimestampSec = latestSameSource.effectiveFixTimestampSec,
+                latitude = latestSameSource.latitude,
+                longitude = latestSameSource.longitude
+            )
+        }
+        val ingestion = breadcrumbTracker.evaluateAndAccept(
+            BreadcrumbFixCandidate(
+                nodeNum = streamNodeNum,
+                latitude = latitude,
+                longitude = longitude,
+                altitudeMeters = altitudeMeters,
+                fixTimestampSec = normalizedFixSec,
+                receivedAtMs = nowMs,
+                sourceType = sourceType,
+                accuracyMeters = evaluationAccuracy
+            )
+        )
+        if (ingestion.acceptedFixes.isEmpty()) return null
 
         val latestRemote = findMostRecentRemotePacket(packetFirehose, myNodeNum)
         val elapsedSincePacketMs = latestRemote?.let { (nowMs - it.timestampMs).coerceAtLeast(0L) }
@@ -124,38 +177,56 @@ class SurveyTrailRecorder {
         } else {
             null
         }
-        val candidate = SurveyTrailPoint(
-            latitude = latitude,
-            longitude = longitude,
-            altitudeMeters = altitudeMeters,
-            snrDb = effectiveSnr,
-            rssiDbm = effectiveRssi,
-            timestampMs = nowMs,
-            nodeLabel = localNodeLabel.ifBlank { "MY" },
-            fromNodeName = latestRemote?.fromDisplayName?.takeIf { it.isNotBlank() },
-            elapsedSinceLastPacketMs = elapsedSincePacketMs,
-            rangeTestPdrPct = rangeTestPdrPct?.takeIf { it.isFinite() }?.coerceIn(0f, 100f)
-        )
+        val resolvedLabel = localNodeLabel.ifBlank { "MY" }
+        val resolvedFromNode = latestRemote?.fromDisplayName?.takeIf { it.isNotBlank() }
+        val resolvedPdr = rangeTestPdrPct?.takeIf { it.isFinite() }?.coerceIn(0f, 100f)
 
         var recorded: SurveyTrailPoint? = null
         _state.update { current ->
             if (requireSurveyActive && !current.isRecording) return@update current
-            val prev = current.points.lastOrNull()
-            if (prev != null) {
-                val movedMeters = MeshGeoUtils.haversineKm(
-                    prev.latitude,
-                    prev.longitude,
-                    latitude,
-                    longitude
-                ) * 1000.0
-                val elapsedMs = nowMs - prev.timestampMs
-                if (movedMeters < DRIVE_TEST_MIN_DISTANCE_METERS && elapsedMs < DRIVE_TEST_MIN_INTERVAL_MS) {
-                    return@update current
+            val mutable = current.points.toMutableList()
+            ingestion.acceptedFixes.forEachIndexed { idx, accepted ->
+                val prev = mutable.lastOrNull { it.sourceType == sourceType }
+                val shouldSkip = prev != null && run {
+                    val movedMeters = MeshGeoUtils.haversineKm(
+                        prev.latitude,
+                        prev.longitude,
+                        accepted.latitude,
+                        accepted.longitude
+                    ) * 1000.0
+                    val elapsedMs = maxOf(
+                        accepted.receivedAtMs - prev.timestampMs,
+                        (accepted.fixTimestampSec - prev.effectiveFixTimestampSec) * 1000L
+                    )
+                    movedMeters < DRIVE_TEST_MIN_DISTANCE_METERS && elapsedMs < DRIVE_TEST_MIN_INTERVAL_MS
+                }
+                if (!shouldSkip) {
+                    val isLast = idx == ingestion.acceptedFixes.lastIndex
+                    val candidate = SurveyTrailPoint(
+                        latitude = accepted.latitude,
+                        longitude = accepted.longitude,
+                        altitudeMeters = accepted.altitudeMeters,
+                        snrDb = if (isLast) effectiveSnr else null,
+                        rssiDbm = if (isLast) effectiveRssi else null,
+                        timestampMs = accepted.receivedAtMs,
+                        nodeLabel = resolvedLabel,
+                        fromNodeName = if (isLast) resolvedFromNode else null,
+                        elapsedSinceLastPacketMs = if (isLast) elapsedSincePacketMs else null,
+                        rangeTestPdrPct = if (isLast) resolvedPdr else null,
+                        fixTimestampSec = accepted.fixTimestampSec,
+                        sourceType = sourceType,
+                        accuracyMeters = if (isLast) accuracyMeters else null
+                    )
+                    mutable.add(candidate)
+                    recorded = candidate
                 }
             }
-            recorded = candidate
-            val nextList = (current.points + candidate).let { list ->
-                if (list.size > MAX_SURVEY_POINTS) list.takeLast(MAX_SURVEY_POINTS) else list
+            if (recorded == null) return@update current
+            mutable.sortWith(compareBy<SurveyTrailPoint> { it.effectiveFixTimestampSec }.thenBy { it.timestampMs })
+            val nextList = if (mutable.size > MAX_SURVEY_POINTS) {
+                mutable.takeLast(MAX_SURVEY_POINTS)
+            } else {
+                mutable
             }
             current.copy(points = nextList)
         }
@@ -166,33 +237,72 @@ class SurveyTrailRecorder {
         updates: List<LiveTelemetryUpdate>,
         myNodeNum: Long?,
         packetFirehose: List<LivePacketEvent> = emptyList(),
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        isPhoneTrackingActive: Boolean = false
     ) {
         if (!_state.value.isRecording || updates.isEmpty()) return
+        // When live phone GNSS tracking is active, keep drive-test trails exclusively on PHONE_GPS
+        // so delayed local POSITION_APP RF packets never interleave with live movement.
+        if (isPhoneTrackingActive) return
 
         val latestRemote = findMostRecentRemotePacket(packetFirehose, myNodeNum)
         val elapsedSincePacketMs = latestRemote?.let { (nowMs - it.timestampMs).coerceAtLeast(0L) }
 
-        val candidatePoints = updates.mapNotNull { upd ->
-            val lat = upd.latitude ?: return@mapNotNull null
-            val lon = upd.longitude ?: return@mapNotNull null
-            if (!lat.isFinite() || !lon.isFinite()) return@mapNotNull null
-            if (abs(lat) < 1e-6 && abs(lon) < 1e-6) return@mapNotNull null
+        val candidatePoints = mutableListOf<SurveyTrailPoint>()
+        updates.forEach { upd ->
+            val lat = upd.latitude ?: return@forEach
+            val lon = upd.longitude ?: return@forEach
             val isLocalRadio = upd.isSelf == true || (myNodeNum != null && upd.nodeNum == myNodeNum)
-            if (!isLocalRadio) return@mapNotNull null
-            SurveyTrailPoint(
-                latitude = lat,
-                longitude = lon,
-                altitudeMeters = upd.altitude,
-                snrDb = upd.snr ?: latestRemote?.rxSnr?.toDouble(),
-                rssiDbm = upd.rssi ?: latestRemote?.rxRssi,
-                timestampMs = nowMs,
-                nodeLabel = upd.shortName?.takeIf { it.isNotBlank() }
-                    ?: upd.longName?.takeIf { it.isNotBlank() }
-                    ?: upd.nodeId.ifBlank { "MY" },
-                fromNodeName = latestRemote?.fromDisplayName?.takeIf { it.isNotBlank() },
-                elapsedSinceLastPacketMs = elapsedSincePacketMs
+            if (!isLocalRadio) return@forEach
+            val fixTsSec = TravelBreadcrumbTracker.normalizeFixTimestampSec(
+                rawFixTimestampSec = upd.fixTimestampSec ?: upd.lastHeard,
+                receivedAtMs = nowMs
             )
+            val streamNodeNum = upd.nodeNum ?: myNodeNum ?: 1L
+            val existingTail = _state.value.points.lastOrNull { it.sourceType == BreadcrumbSource.NODE_RF }
+            if (existingTail != null) {
+                breadcrumbTracker.seedConfirmedTail(
+                    nodeNum = streamNodeNum,
+                    sourceType = BreadcrumbSource.NODE_RF,
+                    fixTimestampSec = existingTail.effectiveFixTimestampSec,
+                    latitude = existingTail.latitude,
+                    longitude = existingTail.longitude
+                )
+            }
+            val ingestion = breadcrumbTracker.evaluateAndAccept(
+                BreadcrumbFixCandidate(
+                    nodeNum = streamNodeNum,
+                    latitude = lat,
+                    longitude = lon,
+                    altitudeMeters = upd.altitude,
+                    fixTimestampSec = fixTsSec,
+                    receivedAtMs = nowMs,
+                    sourceType = BreadcrumbSource.NODE_RF,
+                    satsInView = upd.satsInView,
+                    pdop = upd.pdop,
+                    precisionBits = upd.precisionBits
+                )
+            )
+            val label = upd.shortName?.takeIf { it.isNotBlank() }
+                ?: upd.longName?.takeIf { it.isNotBlank() }
+                ?: upd.nodeId.ifBlank { "MY" }
+            ingestion.acceptedFixes.forEach { accepted ->
+                candidatePoints.add(
+                    SurveyTrailPoint(
+                        latitude = accepted.latitude,
+                        longitude = accepted.longitude,
+                        altitudeMeters = accepted.altitudeMeters,
+                        snrDb = upd.snr ?: latestRemote?.rxSnr?.toDouble(),
+                        rssiDbm = upd.rssi ?: latestRemote?.rxRssi,
+                        timestampMs = accepted.receivedAtMs,
+                        nodeLabel = label,
+                        fromNodeName = latestRemote?.fromDisplayName?.takeIf { it.isNotBlank() },
+                        elapsedSinceLastPacketMs = elapsedSincePacketMs,
+                        fixTimestampSec = accepted.fixTimestampSec,
+                        sourceType = BreadcrumbSource.NODE_RF
+                    )
+                )
+            }
         }
         if (candidatePoints.isEmpty()) return
 
@@ -200,7 +310,7 @@ class SurveyTrailRecorder {
             if (!current.isRecording) return@update current
             val mutable = current.points.toMutableList()
             candidatePoints.forEach { pt ->
-                val prev = mutable.lastOrNull()
+                val prev = mutable.lastOrNull { it.sourceType == BreadcrumbSource.NODE_RF }
                 val shouldSkip = prev != null && run {
                     val movedMeters = MeshGeoUtils.haversineKm(
                         prev.latitude,
@@ -208,13 +318,17 @@ class SurveyTrailRecorder {
                         pt.latitude,
                         pt.longitude
                     ) * 1000.0
-                    val elapsedMs = pt.timestampMs - prev.timestampMs
+                    val elapsedMs = maxOf(
+                        pt.timestampMs - prev.timestampMs,
+                        (pt.effectiveFixTimestampSec - prev.effectiveFixTimestampSec) * 1000L
+                    )
                     movedMeters < DRIVE_TEST_MIN_DISTANCE_METERS && elapsedMs < DRIVE_TEST_MIN_INTERVAL_MS
                 }
                 if (!shouldSkip) {
                     mutable.add(pt)
                 }
             }
+            mutable.sortWith(compareBy<SurveyTrailPoint> { it.effectiveFixTimestampSec }.thenBy { it.timestampMs })
             val capped = if (mutable.size > MAX_SURVEY_POINTS) {
                 mutable.takeLast(MAX_SURVEY_POINTS)
             } else {

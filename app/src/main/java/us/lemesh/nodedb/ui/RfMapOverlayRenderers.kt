@@ -52,12 +52,13 @@ import kotlin.math.max
 import kotlin.math.sin
 
 internal fun fitMapToPoints(mapView: MapView, points: List<GeoPoint>) {
-    if (points.isEmpty()) return
-    if (points.size == 1) {
-        mapView.controller.animateTo(points.first(), 14.0, 450L)
+    val validPoints = points.filter { MeshGeoUtils.isValidGps(it.latitude, it.longitude) }
+    if (validPoints.isEmpty()) return
+    if (validPoints.size == 1) {
+        mapView.controller.animateTo(validPoints.first(), 14.0, 450L)
         return
     }
-    val rawBox = BoundingBox.fromGeoPoints(points)
+    val rawBox = BoundingBox.fromGeoPoints(validPoints)
     val latSpan = max(rawBox.latitudeSpan, 0.004)
     val lonSpan = max(rawBox.longitudeSpanWithDateLine, 0.004)
     val latPad = latSpan * 0.10
@@ -70,6 +71,31 @@ internal fun fitMapToPoints(mapView: MapView, points: List<GeoPoint>) {
     )
     val density = mapView.context.resources.displayMetrics.density.coerceAtLeast(1f)
     val paddingPx = (48f * density).toInt()
+    mapView.zoomToBoundingBox(paddedBox, true, paddingPx)
+}
+
+internal fun fitTracerouteToPoints(mapView: MapView, points: List<GeoPoint>) {
+    val validPoints = points.filter { MeshGeoUtils.isValidGps(it.latitude, it.longitude) }
+    if (validPoints.isEmpty()) return
+    if (validPoints.size == 1) {
+        mapView.controller.animateTo(validPoints.first(), 13.0, 450L)
+        return
+    }
+    val rawBox = BoundingBox.fromGeoPoints(validPoints)
+    val latCenter = (rawBox.latNorth + rawBox.latSouth) * 0.5
+    val lonCenter = (rawBox.lonEast + rawBox.lonWest) * 0.5
+    val halfLat = max(rawBox.latitudeSpan, 0.015) * 0.5
+    val halfLon = max(rawBox.longitudeSpanWithDateLine, 0.015) * 0.5
+    val latPad = halfLat * 0.24
+    val lonPad = halfLon * 0.24
+    val paddedBox = BoundingBox(
+        (latCenter + halfLat + latPad).coerceAtMost(85.0),
+        (lonCenter + halfLon + lonPad).coerceAtMost(180.0),
+        (latCenter - halfLat - latPad).coerceAtLeast(-85.0),
+        (lonCenter - halfLon - lonPad).coerceAtLeast(-180.0)
+    )
+    val density = mapView.context.resources.displayMetrics.density.coerceAtLeast(1f)
+    val paddingPx = (64f * density).toInt()
     mapView.zoomToBoundingBox(paddedBox, true, paddingPx)
 }
 
@@ -1550,7 +1576,9 @@ internal fun createTerrainProbeMarkerBitmap(
 
 /**
  * Renders the RF-colored drive-test breadcrumb trail beneath node pins, clusters, sightlines,
- * and TX/RX markers. Tapping any segment returns its stamped [SurveyTrailPoint].
+ * and TX/RX markers. Separates `PHONE_GPS` vs `NODE_RF` streams, splits segments across gaps
+ * (`> 5 min` or `> 1.5 km`), and applies Ramer-Douglas-Peucker (`3.5 m`) simplification per segment.
+ * Tapping any segment returns its stamped [SurveyTrailPoint].
  */
 internal class DriveTestTrailOverlay(
     private val points: List<SurveyTrailPoint>,
@@ -1559,9 +1587,23 @@ internal class DriveTestTrailOverlay(
 
     private val p0 = Point()
     private val p1 = Point()
+    private val segments: List<List<SurveyTrailPoint>> = buildList {
+        points.groupBy { it.sourceType }.values.forEach { sourcePoints ->
+            addAll(
+                us.lemesh.nodedb.data.TravelBreadcrumbTracker.prepareTrackSegments(
+                    points = sourcePoints,
+                    latSelector = { it.latitude },
+                    lonSelector = { it.longitude },
+                    fixTimestampSecSelector = { it.effectiveFixTimestampSec },
+                    receivedAtMsSelector = { it.timestampMs },
+                    rdpEpsilonMeters = us.lemesh.nodedb.data.TravelBreadcrumbTracker.RDP_EPSILON_METERS
+                )
+            )
+        }
+    }
 
     override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
-        if (shadow || points.size < 2) return
+        if (shadow || segments.isEmpty()) return
         val projection = mapView.projection ?: return
         val density = mapView.context.resources.displayMetrics.density
 
@@ -1601,53 +1643,57 @@ internal class DriveTestTrailOverlay(
             pathEffect = DashPathEffect(floatArrayOf(12f * density, 9f * density), 0f)
         }
 
-        for (i in 1 until points.size) {
-            val prev = points[i - 1]
-            val curr = points[i]
-            projection.toPixels(GeoPoint(prev.latitude, prev.longitude), p0)
-            projection.toPixels(GeoPoint(curr.latitude, curr.longitude), p1)
-            canvas.drawLine(p0.x.toFloat(), p0.y.toFloat(), p1.x.toFloat(), p1.y.toFloat(), casingPaint)
-            val paint = when (curr.tier) {
-                DriveTestSegmentTier.EMERALD -> emeraldPaint
-                DriveTestSegmentTier.AMBER -> amberPaint
-                DriveTestSegmentTier.CRIMSON -> crimsonPaint
-                DriveTestSegmentTier.DEAD_ZONE -> deadZonePaint
+        segments.forEach { segment ->
+            if (segment.size < 2) return@forEach
+            for (i in 1 until segment.size) {
+                val prev = segment[i - 1]
+                val curr = segment[i]
+                projection.toPixels(GeoPoint(prev.latitude, prev.longitude), p0)
+                projection.toPixels(GeoPoint(curr.latitude, curr.longitude), p1)
+                canvas.drawLine(p0.x.toFloat(), p0.y.toFloat(), p1.x.toFloat(), p1.y.toFloat(), casingPaint)
+                val paint = when (curr.tier) {
+                    DriveTestSegmentTier.EMERALD -> emeraldPaint
+                    DriveTestSegmentTier.AMBER -> amberPaint
+                    DriveTestSegmentTier.CRIMSON -> crimsonPaint
+                    DriveTestSegmentTier.DEAD_ZONE -> deadZonePaint
+                }
+                canvas.drawLine(p0.x.toFloat(), p0.y.toFloat(), p1.x.toFloat(), p1.y.toFloat(), paint)
             }
-            canvas.drawLine(p0.x.toFloat(), p0.y.toFloat(), p1.x.toFloat(), p1.y.toFloat(), paint)
         }
     }
 
     override fun onSingleTapConfirmed(e: MotionEvent, mapView: MapView): Boolean {
-        if (points.size < 2) return false
+        if (segments.isEmpty()) return false
         val projection = mapView.projection ?: return false
         val density = mapView.context.resources.displayMetrics.density
         val hitThresholdPx = 22f * density
         var bestDist = Float.MAX_VALUE
-        var bestIdx = -1
+        var bestPoint: SurveyTrailPoint? = null
 
-        for (i in 1 until points.size) {
-            val prev = points[i - 1]
-            val curr = points[i]
-            projection.toPixels(GeoPoint(prev.latitude, prev.longitude), p0)
-            projection.toPixels(GeoPoint(curr.latitude, curr.longitude), p1)
-            val d = pointToSegmentDistancePx(
-                px = e.x,
-                py = e.y,
-                ax = p0.x.toFloat(),
-                ay = p0.y.toFloat(),
-                bx = p1.x.toFloat(),
-                by = p1.y.toFloat()
-            )
-            if (d <= hitThresholdPx && d < bestDist) {
-                bestDist = d
-                bestIdx = i
+        segments.forEach { segment ->
+            if (segment.size < 2) return@forEach
+            for (i in 1 until segment.size) {
+                val prev = segment[i - 1]
+                val curr = segment[i]
+                projection.toPixels(GeoPoint(prev.latitude, prev.longitude), p0)
+                projection.toPixels(GeoPoint(curr.latitude, curr.longitude), p1)
+                val d = pointToSegmentDistancePx(
+                    px = e.x,
+                    py = e.y,
+                    ax = p0.x.toFloat(),
+                    ay = p0.y.toFloat(),
+                    bx = p1.x.toFloat(),
+                    by = p1.y.toFloat()
+                )
+                if (d <= hitThresholdPx && d < bestDist) {
+                    bestDist = d
+                    bestPoint = curr
+                }
             }
         }
-        if (bestIdx >= 0) {
-            onSegmentTap(points[bestIdx])
-            return true
-        }
-        return false
+        val hit = bestPoint ?: return false
+        onSegmentTap(hit)
+        return true
     }
 
     private fun pointToSegmentDistancePx(

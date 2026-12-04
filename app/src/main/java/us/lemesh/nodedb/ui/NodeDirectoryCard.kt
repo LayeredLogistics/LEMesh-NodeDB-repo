@@ -1,7 +1,5 @@
 package us.lemesh.nodedb.ui
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -92,7 +91,6 @@ import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private const val TELEMETRY_PULSE_DURATION_MS = 600L
 private const val DIRECTORY_FRESHNESS_TICK_MS = 15_000L
 private const val FEET_TO_METERS = 0.3048
 
@@ -312,25 +310,7 @@ fun NodeDirectoryCard(
             "${node.environmentMetrics?.temperature}_${node.environmentMetrics?.voltage}"
     }
 
-    var isPulsing by remember(node.stableKey) { mutableStateOf(false) }
-    var lastObservedSignature by remember(node.stableKey) { mutableStateOf(telemetrySignature) }
-    LaunchedEffect(telemetrySignature) {
-        if (telemetrySignature != lastObservedSignature) {
-            lastObservedSignature = telemetrySignature
-            isPulsing = true
-            delay(TELEMETRY_PULSE_DURATION_MS)
-            isPulsing = false
-        }
-    }
-
     val palette = LocalTacticalPalette.current
-
-    val animatedBorderColor by animateColorAsState(
-        targetValue = if (isPulsing) HorizonColors.Emerald else palette.cardBorder,
-        animationSpec = tween(durationMillis = 220),
-        label = "directory_card_border_pulse"
-    )
-    val borderWidth = if (isPulsing) 1.8.dp else palette.cardBorderWidth
 
     val freshnessColor = TimeUtils.lastHeardStatusColor(effectiveLastHeardMs, liveNowMs)
     val lastHeardText = TimeUtils.formatLastHeard(effectiveLastHeardMs, liveNowMs, compact = true)
@@ -387,13 +367,15 @@ fun NodeDirectoryCard(
 
     TacticalStatusCard(
         statusBarColor = freshnessColor,
-        borderColor = animatedBorderColor,
-        borderWidth = borderWidth,
+        updateKey = telemetrySignature,
+        identityKey = node.stableKey,
+        updateAccentColor = HorizonColors.Emerald,
         onClick = onSelectCard?.let { cb -> { cb(node) } },
         modifier = modifier
             .fillMaxWidth()
             .testTag("node_directory_card_${node.stableKey}")
     ) {
+        val cardFlash = LocalCardLiveUpdateFlashState.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -451,6 +433,11 @@ fun NodeDirectoryCard(
                                     .testTag("directory_card_lock_${node.stableKey}")
                             )
                         }
+                        LiveUpdateBadgePill(
+                            visible = cardFlash?.showBadge == true,
+                            accentColor = HorizonColors.Emerald,
+                            testTag = "directory_card_updated_${node.stableKey}"
+                        )
                     }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -569,7 +556,27 @@ fun NodeDirectoryCard(
             }
 
             // Band 2: RF Link & Freshness Strip (Level 2 MetricWell)
-            MetricWell(modifier = Modifier.fillMaxWidth()) {
+            val rfBandUpdateKey = listOf(effectiveLastHeardMs, node.snr, node.rssi, node.hopsAway, node.viaMqtt)
+            val lastHeardFlash = rememberLiveUpdateFlashState(
+                updateKey = effectiveLastHeardMs,
+                identityKey = "${node.stableKey}_last_heard",
+                accentColor = HorizonColors.Cyan,
+                durationMs = LIVE_METRIC_WELL_FLASH_DURATION_MS,
+                peakScale = 1.0f
+            )
+            val snrFlash = rememberLiveUpdateFlashState(
+                updateKey = node.snr to effectiveLastHeardMs,
+                identityKey = "${node.stableKey}_snr",
+                accentColor = HorizonColors.Cyan,
+                durationMs = LIVE_METRIC_WELL_FLASH_DURATION_MS,
+                peakScale = 1.0f
+            )
+            MetricWell(
+                updateKey = rfBandUpdateKey,
+                identityKey = "${node.stableKey}_band2",
+                updateAccentColor = HorizonColors.Cyan,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -585,9 +592,9 @@ fun NodeDirectoryCard(
                             text = lastHeardText,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = if (lastHeardFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = freshnessColor,
+                            color = lerp(freshnessColor, HorizonColors.Cyan, 0.75f * lastHeardFlash.progress),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -627,9 +634,9 @@ fun NodeDirectoryCard(
                             text = formatMetricAnnotatedString(snrText, palette.textUnitSuffix, 12.sp),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = if (snrFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = snrColor,
+                            color = lerp(snrColor, HorizonColors.Cyan, 0.75f * snrFlash.progress),
                             maxLines = 1
                         )
                         Text(
@@ -637,7 +644,7 @@ fun NodeDirectoryCard(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = palette.textSecondary,
+                            color = lerp(palette.textSecondary, Color.White, snrFlash.progress),
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.weight(1f))
@@ -678,7 +685,28 @@ fun NodeDirectoryCard(
             val airUtilText = airUtil?.let { String.format(Locale.US, "Air %.1f%%", it) } ?: "Air —%"
             val uptimeText = "Up ${formatUptimeCompact(dm?.uptimeSeconds)}"
 
-            MetricWell(modifier = Modifier.fillMaxWidth()) {
+            val band3UpdateKey = listOf(dm, node.environmentMetrics)
+            val battFlash = rememberLiveUpdateFlashState(
+                updateKey = battLevel to dm?.voltage,
+                identityKey = "${node.stableKey}_batt",
+                accentColor = HorizonColors.Emerald,
+                durationMs = LIVE_METRIC_WELL_FLASH_DURATION_MS,
+                peakScale = 1.0f
+            )
+            val chAirFlash = rememberLiveUpdateFlashState(
+                updateKey = chUtil to airUtil,
+                identityKey = "${node.stableKey}_chutil",
+                accentColor = HorizonColors.Emerald,
+                durationMs = LIVE_METRIC_WELL_FLASH_DURATION_MS,
+                peakScale = 1.0f
+            )
+
+            MetricWell(
+                updateKey = band3UpdateKey,
+                identityKey = "${node.stableKey}_band3",
+                updateAccentColor = HorizonColors.Emerald,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -698,16 +726,16 @@ fun NodeDirectoryCard(
                             Icon(
                                 imageVector = if ((battLevel ?: 0) > 100) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
                                 contentDescription = null,
-                                tint = battColor,
+                                tint = lerp(battColor, HorizonColors.Emerald, 0.7f * battFlash.progress),
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 text = formatMetricAnnotatedString("$battText • $voltText", palette.textUnitSuffix, 12.sp),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = if (battFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
-                                color = battColor,
+                                color = lerp(battColor, HorizonColors.Emerald, 0.7f * battFlash.progress),
                                 maxLines = 1
                             )
                         }
@@ -715,18 +743,18 @@ fun NodeDirectoryCard(
                             text = formatMetricAnnotatedString(chUtilText, palette.textUnitSuffix, 12.sp),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = if (chAirFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = chUtilColor,
+                            color = lerp(chUtilColor, HorizonColors.Emerald, 0.7f * chAirFlash.progress),
                             maxLines = 1
                         )
                         Text(
                             text = formatMetricAnnotatedString(airUtilText, palette.textUnitSuffix, 12.sp),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = if (chAirFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = airUtilColor,
+                            color = lerp(airUtilColor, HorizonColors.Emerald, 0.7f * chAirFlash.progress),
                             maxLines = 1
                         )
                         Text(

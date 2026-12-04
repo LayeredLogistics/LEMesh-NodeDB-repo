@@ -104,7 +104,8 @@ object TracerouteCardPngExporter {
         val fromNodeNum: Int,
         val toNodeNum: Int,
         val snrDb: Float?,
-        val isReturnLeg: Boolean
+        val isReturnLeg: Boolean,
+        val isBridged: Boolean = false
     )
 
     internal data class WebMercatorViewport(
@@ -132,6 +133,14 @@ object TracerouteCardPngExporter {
      * Injectable tile fetcher seam for unit testing & offline resilience.
      */
     internal var tileBitmapFetcher: (String) -> Bitmap? = ::downloadTileBitmap
+        set(value) {
+            field = value
+            hasCustomTileFetcher = true
+        }
+
+    @Volatile
+    internal var hasCustomTileFetcher: Boolean = false
+        private set
 
     fun suggestedFilename(targetShortName: String, epochMs: Long = System.currentTimeMillis()): String {
         val cleanShort = targetShortName
@@ -172,14 +181,18 @@ object TracerouteCardPngExporter {
         hideCoordinates: Boolean = false,
         jitterLatDeg: Double = if (hideCoordinates) generatePrivacyJitterPair().first else 0.0,
         jitterLonDeg: Double = if (hideCoordinates) generatePrivacyJitterPair().second else 0.0,
-        enableLiveBasemapTiles: Boolean = true
+        enableLiveBasemapTiles: Boolean = true,
+        fallbackOriginGps: Pair<Double, Double>? = null,
+        connectedRadioNodeNum: Long? = null
     ): Bitmap {
         val decoded = record.toDecodedTraceroute()
         val breakdown = resolveTraceroutePopupHops(
             record = record,
             decoded = decoded,
             allNodes = allNodes,
-            selfNode = selfNode
+            selfNode = selfNode,
+            fallbackOriginGps = fallbackOriginGps,
+            connectedRadioNodeNum = connectedRadioNodeNum
         )
         val stops = extractMapStops(breakdown.allMiniMapHops)
         val segments = extractMapSegments(breakdown.allMiniMapHops)
@@ -250,14 +263,18 @@ object TracerouteCardPngExporter {
         hideCoordinates: Boolean = false,
         jitterLatDeg: Double = 0.0,
         jitterLonDeg: Double = 0.0,
-        preloadedBasemap: Bitmap? = null
+        preloadedBasemap: Bitmap? = null,
+        fallbackOriginGps: Pair<Double, Double>? = null,
+        connectedRadioNodeNum: Long? = null
     ): Bitmap {
         val decoded = record.toDecodedTraceroute()
         val breakdown = resolveTraceroutePopupHops(
             record = record,
             decoded = decoded,
             allNodes = allNodes,
-            selfNode = selfNode
+            selfNode = selfNode,
+            fallbackOriginGps = fallbackOriginGps,
+            connectedRadioNodeNum = connectedRadioNodeNum
         )
         val stops = extractMapStops(breakdown.allMiniMapHops)
         val segments = extractMapSegments(breakdown.allMiniMapHops)
@@ -817,8 +834,9 @@ object TracerouteCardPngExporter {
                     style = Paint.Style.STROKE
                     strokeWidth = if (seg.isReturnLeg) 5.5f else 6.5f
                     strokeCap = Paint.Cap.ROUND
-                    if (seg.isReturnLeg) {
-                        pathEffect = DashPathEffect(floatArrayOf(16f, 11f), 0f)
+                    when {
+                        seg.isBridged -> pathEffect = DashPathEffect(floatArrayOf(22f, 12f), 0f)
+                        seg.isReturnLeg -> pathEffect = DashPathEffect(floatArrayOf(16f, 11f), 0f)
                     }
                 }
                 canvas.drawLine(sx, sy, ex, ey, linePaint)
@@ -827,7 +845,11 @@ object TracerouteCardPngExporter {
                 drawArrowHead(canvas, sx, sy, ex, ey, t = 0.64f, sizePx = 15f, color = segColor)
 
                 // Midpoint SNR pill
-                val snrLabel = seg.snrDb?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "? dB"
+                val snrLabel = when {
+                    seg.isBridged && seg.snrDb == null -> "BRIDGE"
+                    seg.snrDb != null -> String.format(Locale.US, "%+.1f dB", seg.snrDb)
+                    else -> "? dB"
+                }
                 val midX = (sx + ex) * 0.5f + nx * (if (overlapsOpposite) 24f * offsetSign else 0f)
                 val midY = (sy + ey) * 0.5f + ny * (if (overlapsOpposite) 24f * offsetSign else -22f)
                 drawFloatingMapPill(
@@ -1414,7 +1436,8 @@ object TracerouteCardPngExporter {
                                 fromNodeNum = prev.nodeNum,
                                 toNodeNum = hop.nodeNum,
                                 snrDb = if (!skipped) hop.snrDb else null,
-                                isReturnLeg = isReturn
+                                isReturnLeg = isReturn,
+                                isBridged = skipped
                             )
                         }
                     }
@@ -1435,29 +1458,47 @@ object TracerouteCardPngExporter {
         heightPx: Int,
         paddingPx: Float = MAP_PADDING_PX,
         centerJitterLat: Double = 0.0,
-        centerJitterLon: Double = 0.0
+        centerJitterLon: Double = 0.0,
+        paddingFraction: Float = 0f,
+        minSpanDeg: Double = 0.0
     ): WebMercatorViewport {
-        val minLat = stops.minOf { it.lat }
-        val maxLat = stops.maxOf { it.lat }
-        val minLon = stops.minOf { it.lon }
-        val maxLon = stops.maxOf { it.lon }
-        val centerLat = ((minLat + maxLat) * 0.5 + centerJitterLat).coerceIn(-84.5, 84.5)
-        val centerLon = ((minLon + maxLon) * 0.5 + centerJitterLon).coerceIn(-179.9, 179.9)
+        val rawMinLat = stops.minOf { it.lat }
+        val rawMaxLat = stops.maxOf { it.lat }
+        val rawMinLon = stops.minOf { it.lon }
+        val rawMaxLon = stops.maxOf { it.lon }
+        val centerLat = ((rawMinLat + rawMaxLat) * 0.5 + centerJitterLat).coerceIn(-84.5, 84.5)
+        val centerLon = ((rawMinLon + rawMaxLon) * 0.5 + centerJitterLon).coerceIn(-179.9, 179.9)
+        val halfSpanLat = max((rawMaxLat - rawMinLat) * 0.5, minSpanDeg * 0.5)
+        val halfSpanLon = max((rawMaxLon - rawMinLon) * 0.5, minSpanDeg * 0.5)
 
-        val usableW = (widthPx - paddingPx * 2f).coerceAtLeast(64f).toDouble()
-        val usableH = (heightPx - paddingPx * 2f).coerceAtLeast(64f).toDouble()
+        val padX = if (paddingFraction > 0f) widthPx * paddingFraction else paddingPx
+        val padY = if (paddingFraction > 0f) heightPx * paddingFraction else paddingPx
+        val usableW = (widthPx - padX * 2f).coerceAtLeast(48f).toDouble()
+        val usableH = (heightPx - padY * 2f).coerceAtLeast(48f).toDouble()
 
         var chosenZoom = 14
         for (z in 15 downTo 3) {
-            val minX = stops.minOf { lonToWorldX(it.lon, z) }
-            val maxX = stops.maxOf { lonToWorldX(it.lon, z) }
-            val minY = stops.minOf { latToWorldY(it.lat, z) }
-            val maxY = stops.maxOf { latToWorldY(it.lat, z) }
+            val minX = minOf(
+                stops.minOf { lonToWorldX(it.lon, z) },
+                lonToWorldX((centerLon - halfSpanLon).coerceIn(-179.9, 179.9), z)
+            )
+            val maxX = maxOf(
+                stops.maxOf { lonToWorldX(it.lon, z) },
+                lonToWorldX((centerLon + halfSpanLon).coerceIn(-179.9, 179.9), z)
+            )
+            val minY = minOf(
+                stops.minOf { latToWorldY(it.lat, z) },
+                latToWorldY((centerLat + halfSpanLat).coerceIn(-84.5, 84.5), z)
+            )
+            val maxY = maxOf(
+                stops.maxOf { latToWorldY(it.lat, z) },
+                latToWorldY((centerLat - halfSpanLat).coerceIn(-84.5, 84.5), z)
+            )
             val cX = lonToWorldX(centerLon, z)
             val cY = latToWorldY(centerLat, z)
-            val halfSpanX = max(abs(maxX - cX), abs(cX - minX)) * 2.0
-            val halfSpanY = max(abs(maxY - cY), abs(cY - minY)) * 2.0
-            if (halfSpanX <= usableW && halfSpanY <= usableH) {
+            val spanX = max(abs(maxX - cX), abs(cX - minX)) * 2.0
+            val spanY = max(abs(maxY - cY), abs(cY - minY)) * 2.0
+            if (spanX <= usableW && spanY <= usableH) {
                 chosenZoom = z
                 break
             }
@@ -1485,7 +1526,7 @@ object TracerouteCardPngExporter {
         return (1.0 - mercN / PI) * 0.5 * scale
     }
 
-    private suspend fun fetchBasemapSnapshot(
+    internal suspend fun fetchBasemapSnapshot(
         viewport: WebMercatorViewport,
         mapStyle: MapBaseStyle
     ): BasemapSnapshotResult = withContext(Dispatchers.IO) {

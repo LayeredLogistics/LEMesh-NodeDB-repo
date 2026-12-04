@@ -18,6 +18,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -119,6 +120,7 @@ import us.lemesh.nodedb.data.LiveSyncStatus
 import us.lemesh.nodedb.data.LiveSyncUiState
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleParser
+import us.lemesh.nodedb.data.MeshtasticBleRepository
 import us.lemesh.nodedb.data.MeshtasticWireInspector
 import us.lemesh.nodedb.data.SignalFilter
 import us.lemesh.nodedb.ui.theme.AlertErrorRed
@@ -495,6 +497,59 @@ internal fun LiveNodeTickerBar(
     }
 }
 
+internal fun resolvePacketDestinationName(
+    event: LivePacketEvent,
+    allNodes: List<MeshNode>
+): String {
+    val unsigned = MeshtasticBleParser.unsignedNodeNum(event.toNodeNum)
+    if (event.toNodeNum == -1 || event.toNodeNum == 0 || unsigned == 0xFFFFFFFFL) {
+        return "ALL"
+    }
+    val hex = event.toNodeIdHex
+    val match = allNodes.firstOrNull { node ->
+        (unsigned > 0L && node.num == unsigned) || node.id.equals(hex, ignoreCase = true)
+    }
+    val short = match?.displayShortName?.takeIf { it.isNotBlank() && !it.startsWith("!") }
+    return if (short != null) "$short ($hex)" else hex
+}
+
+internal fun resolveOrStubInspectableNode(
+    event: LivePacketEvent,
+    allNodes: List<MeshNode>
+): MeshNode? {
+    if (event.isSystemAlert || event.fromNodeNum == 0 || event.fromNodeNum == -1) return null
+    val unsigned = MeshtasticBleParser.unsignedNodeNum(event.fromNodeNum)
+    if (unsigned == 0L || unsigned == 0xFFFFFFFFL) return null
+    val hex = event.fromNodeIdHex
+    val existing = allNodes.firstOrNull { node ->
+        (node.num == unsigned) || node.id.equals(hex, ignoreCase = true)
+    }
+    if (existing != null) return existing
+    val label = event.fromDisplayName.trim().takeIf { it.isNotEmpty() && !it.equals("Unknown", ignoreCase = true) }
+        ?: hex.removePrefix("!").takeLast(4)
+    return MeshNode(
+        num = unsigned,
+        id = hex,
+        longName = label,
+        shortName = label.take(4),
+        hwModel = "UNKNOWN",
+        role = "CLIENT",
+        latitude = null,
+        longitude = null,
+        altitude = null,
+        hopsAway = event.hopsUsed,
+        viaMqtt = false,
+        isFavorite = false,
+        isSelf = false,
+        snr = event.rxSnr?.toDouble(),
+        rssi = event.rxRssi,
+        lastHeard = event.timestampMs / 1000L,
+        deviceMetrics = null,
+        environmentMetrics = null,
+        rawJson = "{}"
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PacketFirehoseSheet(
@@ -506,7 +561,8 @@ internal fun PacketFirehoseSheet(
     onDismiss: () -> Unit,
     filterState: FirehoseFilterState? = null,
     onFilterStateChange: ((FirehoseFilterState) -> Unit)? = null,
-    onPlotTraceroute: ((DecodedTraceroute) -> Unit)? = null
+    onPlotTraceroute: ((DecodedTraceroute) -> Unit)? = null,
+    onInspectNode: ((MeshNode) -> Unit)? = null
 ) {
     val palette = LocalTacticalPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -571,6 +627,22 @@ internal fun PacketFirehoseSheet(
         }
     }
 
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    LaunchedEffect(packetFirehose.lastOrNull()?.id) {
+        nowMs = System.currentTimeMillis()
+    }
+
+    val packetsPerMinute = remember(packetFirehose, nowMs / 1_000L) {
+        val cutoff = nowMs - 60_000L
+        packetFirehose.count { !it.isSystemAlert && it.timestampMs >= cutoff }
+    }
+
     val routingErrorCount = remember(displayedSourcePackets) {
         displayedSourcePackets.count { it.isRoutingError }
     }
@@ -587,48 +659,112 @@ internal fun PacketFirehoseSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.92f)
+                .fillMaxHeight(0.95f)
                 .navigationBarsPadding()
                 .testTag("packet_firehose_sheet")
         ) {
-            // Sheet Header + Stream Controls
-            Row(
+            // Compact Sheet Header + Live Rate + Stream Controls
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(start = 16.dp, end = 8.dp, top = 0.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Text(
-                        text = "Radio Packet Inspector",
+                        text = "Live BLE Packet Firehose",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("firehose_sheet_title")
                     )
-                    Text(
-                        text = if (isPaused && queuedWhilePaused > 0) {
-                            "Paused (+$queuedWhilePaused new buffered)"
-                        } else if (isPaused) {
-                            "Stream paused"
-                        } else {
-                            "${packetFirehose.size} pkts • ${firmwareLogs.size} logs"
-                        },
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp,
-                        color = if (isPaused) NodeSelfAmber else TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                val activeCriteria = activeFilter.activeCriteriaDescriptions(allNodes)
+                                val dump = MeshtasticWireInspector.buildDiagnosticShareDump(
+                                    packets = filteredPacketsChronological,
+                                    logs = filteredLogs,
+                                    activeFilters = activeCriteria
+                                )
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "LEMesh Horizon Radio Diagnostics")
+                                    putExtra(Intent.EXTRA_TEXT, dump)
+                                }
+                                runCatching {
+                                    context.startActivity(
+                                        Intent.createChooser(sendIntent, "Share / Export Logs")
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("firehose_share_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share or export logs",
+                                tint = NodeMultiHopSky,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("firehose_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close Packet Firehose",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
 
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(0.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    IconButton(
+                    Text(
+                        text = if (isPaused && queuedWhilePaused > 0) {
+                            "Paused (+$queuedWhilePaused queued) • $packetsPerMinute pkts/min"
+                        } else if (isPaused) {
+                            "Stream paused • $packetsPerMinute pkts/min"
+                        } else {
+                            "$packetsPerMinute pkts/min • ${packetFirehose.size}/${MeshtasticBleRepository.MAX_FIREHOSE_EVENTS} buffered • ${firmwareLogs.size} logs"
+                        },
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelSmall.tnum(),
+                        color = if (isPaused) NodeSelfAmber else NodeMultiHopSky,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("firehose_rate_subtitle")
+                    )
+
+                    Surface(
                         onClick = {
                             if (!isPaused) {
                                 pausedPacketsSnapshot = packetFirehose
@@ -638,18 +774,36 @@ internal fun PacketFirehoseSheet(
                                 isPaused = false
                             }
                         },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("firehose_pause_toggle")
+                        shape = RoundedCornerShape(7.dp),
+                        color = if (isPaused) NodeDirectGreen.copy(alpha = 0.16f) else palette.level1CardSurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isPaused) NodeDirectGreen.copy(alpha = 0.75f) else TacticalOutline
+                        ),
+                        modifier = Modifier.testTag("firehose_pause_toggle")
                     ) {
-                        Icon(
-                            imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                            contentDescription = if (isPaused) "Resume stream" else "Pause stream",
-                            tint = if (isPaused) NodeDirectGreen else TextPrimary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                contentDescription = if (isPaused) "Resume stream" else "Pause stream",
+                                tint = if (isPaused) NodeDirectGreen else TextPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isPaused) "Resume" else "Pause",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isPaused) NodeDirectGreen else TextPrimary,
+                                maxLines = 1
+                            )
+                        }
                     }
 
-                    IconButton(
+                    Surface(
                         onClick = {
                             if (selectedTab == DiagnosticsSheetTab.FIREHOSE) {
                                 pausedPacketsSnapshot = emptyList()
@@ -659,58 +813,30 @@ internal fun PacketFirehoseSheet(
                                 onClearFirmwareLogs()
                             }
                         },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("firehose_clear_button")
+                        shape = RoundedCornerShape(7.dp),
+                        color = palette.level1CardSurface,
+                        border = BorderStroke(1.dp, TacticalOutline),
+                        modifier = Modifier.testTag("firehose_clear_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteSweep,
-                            contentDescription = "Clear",
-                            tint = TextSecondary
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            val activeCriteria = activeFilter.activeCriteriaDescriptions(allNodes)
-                            val dump = MeshtasticWireInspector.buildDiagnosticShareDump(
-                                packets = filteredPacketsChronological,
-                                logs = filteredLogs,
-                                activeFilters = activeCriteria
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteSweep,
+                                contentDescription = "Clear",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(14.dp)
                             )
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "LEMesh Horizon Radio Diagnostics")
-                                putExtra(Intent.EXTRA_TEXT, dump)
-                            }
-                            runCatching {
-                                context.startActivity(
-                                    Intent.createChooser(sendIntent, "Share / Export Logs")
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("firehose_share_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = "Share or export logs",
-                            tint = NodeMultiHopSky
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("firehose_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close Packet Firehose",
-                            tint = TextSecondary
-                        )
+                            Text(
+                                text = "Clear",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextSecondary,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -785,7 +911,8 @@ internal fun PacketFirehoseSheet(
                         isPaused = isPaused,
                         onFilterStateChange = updateFilter,
                         onInspectPacket = { inspectedPacket = it },
-                        onPlotTraceroute = onPlotTraceroute
+                        onPlotTraceroute = onPlotTraceroute,
+                        onInspectNode = onInspectNode
                     )
                 }
 
@@ -830,7 +957,8 @@ private fun PacketFirehoseTabContent(
     isPaused: Boolean,
     onFilterStateChange: (FirehoseFilterState) -> Unit,
     onInspectPacket: (LivePacketEvent) -> Unit,
-    onPlotTraceroute: ((DecodedTraceroute) -> Unit)? = null
+    onPlotTraceroute: ((DecodedTraceroute) -> Unit)? = null,
+    onInspectNode: ((MeshNode) -> Unit)? = null
 ) {
     val listState = rememberLazyListState()
     var isFilterBarExpanded by rememberSaveable { mutableStateOf(true) }
@@ -1019,7 +1147,7 @@ private fun PacketFirehoseTabContent(
                     }
                 }
 
-                // Packet Type chips (Errors Only + multi-select categories)
+                // Packet Type chips: All | Telemetry | Position | NodeInfo | RF / Trace | Text / Admin | Errors Only
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1027,6 +1155,39 @@ private fun PacketFirehoseTabContent(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val isAllSelected = filterState.selectedCategories.isEmpty() && !filterState.errorsOnly
+                    FilterChip(
+                        selected = isAllSelected,
+                        onClick = {
+                            onFilterStateChange(
+                                filterState.copy(
+                                    selectedCategories = emptySet(),
+                                    errorsOnly = false
+                                )
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "All",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = NodeDirectGreen.copy(alpha = 0.2f),
+                            selectedLabelColor = NodeDirectGreen,
+                            containerColor = TacticalSurfaceElevated,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isAllSelected,
+                            borderColor = TacticalOutline,
+                            selectedBorderColor = NodeDirectGreen
+                        ),
+                        modifier = Modifier.testTag("firehose_filter_all")
+                    )
+
                     FilterChip(
                         selected = filterState.errorsOnly,
                         onClick = {
@@ -1054,7 +1215,11 @@ private fun PacketFirehoseTabContent(
                         modifier = Modifier.testTag("firehose_filter_errors")
                     )
 
-                    FirehoseCategory.entries.forEach { category ->
+                    listOf(
+                        FirehoseCategory.TELEMETRY,
+                        FirehoseCategory.POSITION,
+                        FirehoseCategory.NODEINFO
+                    ).forEach { category ->
                         val isSelected = category in filterState.selectedCategories
                         FilterChip(
                             selected = isSelected,
@@ -1088,6 +1253,74 @@ private fun PacketFirehoseTabContent(
                             modifier = Modifier.testTag(category.tag)
                         )
                     }
+
+                    val rfTraceCategories = setOf(FirehoseCategory.ROUTING, FirehoseCategory.TRACEROUTE)
+                    val isRfTraceSelected = rfTraceCategories.any { it in filterState.selectedCategories }
+                    FilterChip(
+                        selected = isRfTraceSelected,
+                        onClick = {
+                            val nextCats = if (isRfTraceSelected) {
+                                filterState.selectedCategories - rfTraceCategories
+                            } else {
+                                filterState.selectedCategories + rfTraceCategories
+                            }
+                            onFilterStateChange(filterState.copy(selectedCategories = nextCats))
+                        },
+                        label = {
+                            Text(
+                                text = "RF / Trace",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.2f),
+                            selectedLabelColor = NodeMultiHopSky,
+                            containerColor = TacticalSurfaceElevated,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isRfTraceSelected,
+                            borderColor = TacticalOutline,
+                            selectedBorderColor = NodeMultiHopSky
+                        ),
+                        modifier = Modifier.testTag("firehose_filter_rf_trace")
+                    )
+
+                    val textAdminCategories = setOf(FirehoseCategory.TEXT, FirehoseCategory.ADMIN)
+                    val isTextAdminSelected = textAdminCategories.any { it in filterState.selectedCategories }
+                    FilterChip(
+                        selected = isTextAdminSelected,
+                        onClick = {
+                            val nextCats = if (isTextAdminSelected) {
+                                filterState.selectedCategories - textAdminCategories
+                            } else {
+                                filterState.selectedCategories + textAdminCategories
+                            }
+                            onFilterStateChange(filterState.copy(selectedCategories = nextCats))
+                        },
+                        label = {
+                            Text(
+                                text = "Text / Admin",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.2f),
+                            selectedLabelColor = NodeMultiHopSky,
+                            containerColor = TacticalSurfaceElevated,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isTextAdminSelected,
+                            borderColor = TacticalOutline,
+                            selectedBorderColor = NodeMultiHopSky
+                        ),
+                        modifier = Modifier.testTag("firehose_filter_text_admin")
+                    )
                 }
 
                 // Hops + Signal chips in horizontally scrollable rows
@@ -1192,6 +1425,7 @@ private fun PacketFirehoseTabContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .clip(RoundedCornerShape(6.dp))
                     .clickable { isFilterBarExpanded = !isFilterBarExpanded }
                     .padding(horizontal = 4.dp, vertical = 4.dp)
@@ -1207,8 +1441,11 @@ private fun PacketFirehoseTabContent(
                     text = "Showing ${filteredPackets.size} of $totalPacketCount packets",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = if (filterState.isAnyActive) NodeMultiHopSky else TextSecondary,
                     modifier = Modifier
+                        .weight(1f, fill = false)
                         .semantics(mergeDescendants = true) {}
                         .testTag("firehose_filter_status_text")
                 )
@@ -1223,9 +1460,9 @@ private fun PacketFirehoseTabContent(
             if (filterState.isAnyActive) {
                 TextButton(
                     onClick = { onFilterStateChange(FirehoseFilterState()) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     modifier = Modifier
-                        .heightIn(min = 32.dp)
+                        .heightIn(min = 28.dp)
                         .testTag("firehose_reset_filters_button")
                 ) {
                     Text(
@@ -1292,11 +1529,18 @@ private fun PacketFirehoseTabContent(
                     items = filteredPackets,
                     key = { it.id }
                 ) { event ->
+                    val targetNodeForInspection = remember(event, allNodes) {
+                        resolveOrStubInspectableNode(event, allNodes)
+                    }
                     PacketEventCard(
                         event = event,
                         senderDisplay = resolvePacketSenderName(event, allNodes),
+                        destinationDisplay = resolvePacketDestinationName(event, allNodes),
                         onClick = { onInspectPacket(event) },
-                        onPlotTraceroute = onPlotTraceroute
+                        onPlotTraceroute = onPlotTraceroute,
+                        onInspectSourceNode = if (onInspectNode != null && targetNodeForInspection != null) {
+                            { onInspectNode(targetNodeForInspection) }
+                        } else null
                     )
                 }
             }
@@ -1308,176 +1552,312 @@ private fun PacketFirehoseTabContent(
 private fun PacketEventCard(
     event: LivePacketEvent,
     senderDisplay: String,
+    destinationDisplay: String,
     onClick: () -> Unit,
-    onPlotTraceroute: ((DecodedTraceroute) -> Unit)? = null
+    onPlotTraceroute: ((DecodedTraceroute) -> Unit)? = null,
+    onInspectSourceNode: (() -> Unit)? = null
 ) {
     val palette = LocalTacticalPalette.current
+    var isRawExpanded by rememberSaveable(event.id) { mutableStateOf(false) }
     val isAlertOrError = event.isRoutingError || event.isSystemAlert
     val borderColor = when {
         event.isSystemAlert -> DisconnectAlertCrimson.copy(alpha = 0.85f)
         event.isRoutingError -> AlertErrorRed.copy(alpha = 0.75f)
-        else -> palette.cardBorder
+        else -> Color(0xFF334458)
     }
     val containerColor = when {
         event.isSystemAlert -> DisconnectAlertCrimson.copy(alpha = 0.16f)
         event.isRoutingError -> AlertErrorRed.copy(alpha = 0.12f)
         else -> palette.level1CardSurface
     }
+    val portBadgeColor = when {
+        event.isSystemAlert -> AlertErrorRed
+        event.isRoutingError -> AlertErrorRed
+        event.portNum == PortNum.POSITION_APP.value -> NodeDirectGreen
+        event.portNum == PortNum.TELEMETRY_APP.value -> NodeMultiHopSky
+        event.portNum == PortNum.NODEINFO_APP.value -> NodeSelfAmber
+        event.portNum == PortNum.TRACEROUTE_APP.value -> Color(0xFFA855F7)
+        event.portNum == PortNum.TEXT_MESSAGE_APP.value -> NodeDirectGreen
+        event.portNum == PortNum.ADMIN_APP.value -> NodeSelfAmber
+        else -> palette.textSecondary
+    }
+    val portBadgeLabel = if (event.isSystemAlert) {
+        "ALERT"
+    } else {
+        event.portName.removeSuffix("_APP")
+    }
 
     Surface(
         onClick = onClick,
         color = containerColor,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(palette.cardBorderWidth, borderColor),
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("firehose_packet_card_${event.id}")
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+                .height(IntrinsicSize.Min)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .background(portBadgeColor)
+                    .testTag("firehose_packet_stripe_${event.id}")
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = MeshtasticWireInspector.formatTimestampMillis(event.timestampMs),
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp,
-                        color = palette.textMuted
-                    )
-                    Text(
-                        text = senderDisplay,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!event.isSystemAlert || event.fromNodeNum != 0) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
-                            text = event.fromNodeIdHex,
+                            text = MeshtasticWireInspector.formatTimestampMillis(event.timestampMs),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = palette.textSecondary
+                            style = MaterialTheme.typography.labelSmall.tnum(),
+                            color = palette.textMuted,
+                            maxLines = 1
+                        )
+
+                        val senderLabelText = if (!event.isSystemAlert || event.fromNodeNum != 0) {
+                            "$senderDisplay (${event.fromNodeIdHex})"
+                        } else {
+                            senderDisplay
+                        }
+
+                        if (onInspectSourceNode != null) {
+                            Surface(
+                                onClick = onInspectSourceNode,
+                                color = palette.level2MetricWell,
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, portBadgeColor.copy(alpha = 0.45f)),
+                                modifier = Modifier.testTag("firehose_inspect_node_${event.id}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = senderLabelText,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NodeMultiHopSky,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = senderLabelText,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (!event.isSystemAlert) {
+                            Text(
+                                text = "→ $destinationDisplay",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 12.sp,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Surface(
+                        color = portBadgeColor.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, portBadgeColor.copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = portBadgeLabel,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = portBadgeColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
 
-                val portBadgeColor = when {
-                    event.isSystemAlert -> AlertErrorRed
-                    event.isRoutingError -> AlertErrorRed
-                    event.portNum == PortNum.POSITION_APP.value -> NodeDirectGreen
-                    event.portNum == PortNum.TELEMETRY_APP.value -> NodeMultiHopSky
-                    event.portNum == PortNum.NODEINFO_APP.value -> NodeSelfAmber
-                    else -> palette.textSecondary
-                }
-                val portBadgeLabel = if (event.isSystemAlert) {
-                    "ALERT"
-                } else {
-                    event.portName.removeSuffix("_APP")
-                }
-                Surface(
-                    color = portBadgeColor.copy(alpha = 0.18f),
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, portBadgeColor.copy(alpha = 0.55f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = portBadgeLabel,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = portBadgeColor,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                event.hopsUsed?.let { used ->
-                    val hopLabel = if (used == 0) {
-                        "0-hop direct"
-                    } else {
-                        "$used/${event.hopStart} hops"
+                    event.hopsUsed?.let { used ->
+                        val hopLabel = if (used == 0) {
+                            "0-hop direct"
+                        } else {
+                            "$used/${event.hopStart} hops"
+                        }
+                        DiagnosticMetricPill(
+                            text = hopLabel,
+                            color = if (used == 0) NodeDirectGreen else NodeMultiHopSky
+                        )
                     }
-                    DiagnosticMetricPill(
-                        text = hopLabel,
-                        color = if (used == 0) NodeDirectGreen else NodeMultiHopSky
-                    )
+                    event.rxSnr?.let { snr ->
+                        DiagnosticMetricPill(
+                            text = String.format(Locale.US, "SNR %+.1f dB", snr),
+                            color = if (snr >= 0f) NodeDirectGreen else NodeSelfAmber
+                        )
+                    }
+                    event.rxRssi?.let { rssi ->
+                        DiagnosticMetricPill(
+                            text = "RSSI $rssi dBm",
+                            color = TextSecondary
+                        )
+                    }
+                    if (event.isRoutingError && event.routingErrorName != null) {
+                        DiagnosticMetricPill(
+                            text = event.routingErrorName,
+                            color = AlertErrorRed
+                        )
+                    }
                 }
-                event.rxSnr?.let { snr ->
-                    DiagnosticMetricPill(
-                        text = String.format(Locale.US, "SNR %+.1f dB", snr),
-                        color = if (snr >= 0f) NodeDirectGreen else NodeSelfAmber
-                    )
-                }
-                event.rxRssi?.let { rssi ->
-                    DiagnosticMetricPill(
-                        text = "RSSI $rssi dBm",
-                        color = TextSecondary
-                    )
-                }
-                if (event.isRoutingError && event.routingErrorName != null) {
-                    DiagnosticMetricPill(
-                        text = event.routingErrorName,
-                        color = AlertErrorRed
-                    )
-                }
-            }
 
-            Text(
-                text = event.decodedSummary,
-                style = MaterialTheme.typography.bodySmall,
-                color = when {
-                    event.isSystemAlert -> NodeSelfAmber
-                    event.isRoutingError -> AlertErrorRed
-                    else -> TextPrimary
-                },
-                fontWeight = if (isAlertOrError) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+                Text(
+                    text = event.decodedSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 12.sp,
+                    color = when {
+                        event.isSystemAlert -> NodeSelfAmber
+                        event.isRoutingError -> AlertErrorRed
+                        else -> TextPrimary
+                    },
+                    fontWeight = if (isAlertOrError) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-            val trace = event.decodedTraceroute
-            if (event.portNum == PortNum.TRACEROUTE_APP.value && trace != null && onPlotTraceroute != null) {
-                OutlinedButton(
-                    onClick = { onPlotTraceroute(trace) },
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = NodeMultiHopSky.copy(alpha = 0.12f),
-                        contentColor = NodeMultiHopSky
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("firehose_plot_traceroute_${event.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Route,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Plot on Map",
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
+                val hasRawWire = event.rawHex.isNotBlank() || event.wireFieldBreakdown.isNotEmpty()
+                if (hasRawWire) {
+                    Surface(
+                        onClick = { isRawExpanded = !isRawExpanded },
+                        color = palette.level2MetricWell,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, palette.wellBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("firehose_raw_toggle_${event.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Raw Protobuf / Hex",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = NodeMultiHopSky
+                            )
+                            Icon(
+                                imageVector = if (isRawExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (isRawExpanded) "Hide Raw Protobuf / Hex" else "Show Raw Protobuf / Hex",
+                                tint = NodeMultiHopSky,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = isRawExpanded) {
+                        Surface(
+                            color = palette.level0Backdrop,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, palette.wellBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("firehose_inline_raw_${event.id}")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (event.rawHex.isNotBlank()) {
+                                    Text(
+                                        text = "HEX: ${event.rawHex}",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.sp,
+                                        color = NodeDirectGreen
+                                    )
+                                }
+                                if (event.wireFieldBreakdown.isNotEmpty()) {
+                                    Text(
+                                        text = event.wireFieldBreakdown.joinToString("\n"),
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.sp,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val trace = event.decodedTraceroute
+                if (event.portNum == PortNum.TRACEROUTE_APP.value && trace != null && onPlotTraceroute != null) {
+                    OutlinedButton(
+                        onClick = { onPlotTraceroute(trace) },
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = NodeMultiHopSky.copy(alpha = 0.12f),
+                            contentColor = NodeMultiHopSky
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("firehose_plot_traceroute_${event.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Route,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Plot on Map",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

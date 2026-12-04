@@ -126,6 +126,7 @@ class LiveTravelTracker(
     private var activeProfile: LocationRequestProfile? = null
     private var activeListener: LocationListener? = null
     private var monitorJob: Job? = null
+    private val breadcrumbTracker = TravelBreadcrumbTracker()
 
     init {
         monitorJob = scope.launch {
@@ -168,20 +169,54 @@ class LiveTravelTracker(
         _permissionPulse.update { it + 1L }
     }
 
+    fun isPhoneGpsBreadcrumbModeActive(): Boolean {
+        val mode = prefsRepository.locationTrackingMode.value
+        return mode != LocationTrackingMode.RADIO_GPS_ONLY &&
+            DeviceLocationResolver.hasAnyLocationPermission(context)
+    }
+
     fun onRadioPositionUpdate(
         updates: List<LiveTelemetryUpdate>,
         myNodeNum: Long?,
         nowMs: Long = System.currentTimeMillis()
     ) {
         val localPos = updates.lastOrNull { upd ->
-            val lat = upd.latitude
-            val lon = upd.longitude
             val isLocal = upd.isSelf == true || (myNodeNum != null && upd.nodeNum == myNodeNum)
-            isLocal && isValidCoordinate(lat, lon)
+            isLocal && TravelBreadcrumbTracker.validateNodePositionQuality(
+                lat = upd.latitude,
+                lon = upd.longitude,
+                precisionBits = upd.precisionBits,
+                satsInView = upd.satsInView,
+                pdop = upd.pdop
+            ) == null
         } ?: return
 
         val lat = localPos.latitude!!
         val lon = localPos.longitude!!
+        val fixTsSec = TravelBreadcrumbTracker.normalizeFixTimestampSec(
+            rawFixTimestampSec = localPos.fixTimestampSec ?: localPos.lastHeard,
+            receivedAtMs = nowMs
+        )
+        val radioCheck = breadcrumbTracker.evaluateAndAccept(
+            BreadcrumbFixCandidate(
+                nodeNum = myNodeNum ?: localPos.nodeNum ?: 1L,
+                latitude = lat,
+                longitude = lon,
+                altitudeMeters = localPos.altitude,
+                fixTimestampSec = fixTsSec,
+                receivedAtMs = nowMs,
+                sourceType = BreadcrumbSource.NODE_RF,
+                satsInView = localPos.satsInView,
+                pdop = localPos.pdop,
+                precisionBits = localPos.precisionBits
+            )
+        )
+        if (radioCheck.acceptedFixes.isEmpty() &&
+            radioCheck.rejectedReason != BreadcrumbRejectReason.DUPLICATE_FIX_TIMESTAMP
+        ) {
+            return
+        }
+
         val alt = localPos.altitude?.toDouble()
         val mode = prefsRepository.locationTrackingMode.value
         val prevLat = _telemetry.value.latitude
@@ -223,14 +258,23 @@ class LiveTravelTracker(
 
         bleRepository.recordRangeTestMovementFix(lat, lon, nowMs)
         val bleState = bleRepository.uiState.value
-        if (bleState.isActiveOrConnected && mode == LocationTrackingMode.RADIO_GPS_ONLY) {
-            recordBreadcrumbIfConnected(
-                lat = lat,
-                lon = lon,
-                altitudeMeters = localPos.altitude,
-                myNodeNum = myNodeNum,
-                nowMs = nowMs
-            )
+        if (bleState.isActiveOrConnected &&
+            mode == LocationTrackingMode.RADIO_GPS_ONLY &&
+            radioCheck.acceptedFixes.isNotEmpty()
+        ) {
+            radioCheck.acceptedFixes.forEach { accepted ->
+                recordBreadcrumbIfConnected(
+                    lat = accepted.latitude,
+                    lon = accepted.longitude,
+                    altitudeMeters = accepted.altitudeMeters,
+                    myNodeNum = myNodeNum,
+                    nowMs = accepted.receivedAtMs,
+                    fixTimestampSec = accepted.fixTimestampSec,
+                    accuracyMeters = null,
+                    sourceType = BreadcrumbSource.NODE_RF,
+                    requireAccuracy = false
+                )
+            }
         }
     }
 
@@ -241,11 +285,35 @@ class LiveTravelTracker(
         speedMps: Float?,
         bearingDeg: Float?,
         accuracyMeters: Float?,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        fixTimestampSec: Long? = null
     ) {
-        if (!isValidCoordinate(latitude, longitude)) return
+        if (TravelBreadcrumbTracker.validatePhoneLocationQuality(latitude, longitude, accuracyMeters) != null) {
+            return
+        }
         val mode = prefsRepository.locationTrackingMode.value
         if (mode == LocationTrackingMode.RADIO_GPS_ONLY) return
+
+        val bleState = bleRepository.uiState.value
+        val myNodeNum = bleState.myNodeNum
+        val resolvedFixSec = TravelBreadcrumbTracker.normalizeFixTimestampSec(fixTimestampSec, nowMs)
+        val phoneCheck = breadcrumbTracker.evaluateAndAccept(
+            BreadcrumbFixCandidate(
+                nodeNum = myNodeNum ?: 1L,
+                latitude = latitude,
+                longitude = longitude,
+                altitudeMeters = altitudeMeters?.roundToInt(),
+                fixTimestampSec = resolvedFixSec,
+                receivedAtMs = nowMs,
+                sourceType = BreadcrumbSource.PHONE_GPS,
+                accuracyMeters = accuracyMeters
+            )
+        )
+        if (phoneCheck.acceptedFixes.isEmpty() &&
+            phoneCheck.rejectedReason != BreadcrumbRejectReason.DUPLICATE_FIX_TIMESTAMP
+        ) {
+            return
+        }
 
         val nextMotion = evaluateMotionTransition(
             state = motionState,
@@ -259,8 +327,6 @@ class LiveTravelTracker(
         motionState = nextMotion
 
         val targetProfile = resolveTargetProfile(mode, nextMotion.isActiveTravel)
-        val bleState = bleRepository.uiState.value
-        val myNodeNum = bleState.myNodeNum
         val nextSource = if (nextMotion.isActiveTravel) {
             ActiveLocationSource.PHONE_GNSS_TRAVEL
         } else {
@@ -289,15 +355,21 @@ class LiveTravelTracker(
             syncLocationListener(shouldListen = true)
         }
 
-        if (bleState.isActiveOrConnected) {
+        if (bleState.isActiveOrConnected && phoneCheck.acceptedFixes.isNotEmpty()) {
             bleRepository.recordRangeTestMovementFix(latitude, longitude, nowMs)
-            recordBreadcrumbIfConnected(
-                lat = latitude,
-                lon = longitude,
-                altitudeMeters = altitudeMeters?.roundToInt(),
-                myNodeNum = myNodeNum,
-                nowMs = nowMs
-            )
+            phoneCheck.acceptedFixes.forEach { accepted ->
+                recordBreadcrumbIfConnected(
+                    lat = accepted.latitude,
+                    lon = accepted.longitude,
+                    altitudeMeters = accepted.altitudeMeters,
+                    myNodeNum = myNodeNum,
+                    nowMs = accepted.receivedAtMs,
+                    fixTimestampSec = accepted.fixTimestampSec,
+                    accuracyMeters = accepted.accuracyMeters,
+                    sourceType = BreadcrumbSource.PHONE_GPS,
+                    requireAccuracy = true
+                )
+            }
         }
     }
 
@@ -306,7 +378,11 @@ class LiveTravelTracker(
         lon: Double,
         altitudeMeters: Int?,
         myNodeNum: Long?,
-        nowMs: Long
+        nowMs: Long,
+        fixTimestampSec: Long = TravelBreadcrumbTracker.normalizeFixTimestampSec(null, nowMs),
+        accuracyMeters: Float? = null,
+        sourceType: BreadcrumbSource = BreadcrumbSource.PHONE_GPS,
+        requireAccuracy: Boolean = (sourceType == BreadcrumbSource.PHONE_GPS)
     ) {
         val bleState = bleRepository.uiState.value
         val localLabel = bleState.connectedDeviceName
@@ -325,7 +401,11 @@ class LiveTravelTracker(
             myNodeNum = myNodeNum,
             nowMs = nowMs,
             requireSurveyActive = false,
-            rangeTestPdrPct = activePdr
+            rangeTestPdrPct = activePdr,
+            fixTimestampSec = fixTimestampSec,
+            accuracyMeters = accuracyMeters,
+            sourceType = sourceType,
+            requireAccuracy = requireAccuracy
         )
         if (recorded != null) {
             val nodeNumInt = myNodeNum?.toInt()
@@ -333,7 +413,9 @@ class LiveTravelTracker(
                 scope.launch {
                     telemetryHistoryRepository.recordDriveTestPoint(
                         nodeNum = nodeNumInt,
-                        point = recorded
+                        point = recorded,
+                        sourceType = sourceType,
+                        enforcePhoneAccuracy = requireAccuracy
                     )
                 }
             }
@@ -371,13 +453,15 @@ class LiveTravelTracker(
 
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
+                val fixSec = if (location.time > 0L) location.time / 1000L else null
                 onPhoneLocationFix(
                     latitude = location.latitude,
                     longitude = location.longitude,
                     altitudeMeters = if (location.hasAltitude()) location.altitude else null,
                     speedMps = if (location.hasSpeed()) location.speed else null,
                     bearingDeg = if (location.hasBearing()) location.bearing else null,
-                    accuracyMeters = if (location.hasAccuracy()) location.accuracy else null
+                    accuracyMeters = if (location.hasAccuracy()) location.accuracy else null,
+                    fixTimestampSec = fixSec
                 )
             }
 
@@ -402,13 +486,15 @@ class LiveTravelTracker(
             if (_telemetry.value.phoneUpdatedAtMs == null) {
                 val seed = lm.getLastKnownLocation(provider)
                 if (seed != null && isValidCoordinate(seed.latitude, seed.longitude)) {
+                    val seedFixSec = if (seed.time > 0L) seed.time / 1000L else null
                     onPhoneLocationFix(
                         latitude = seed.latitude,
                         longitude = seed.longitude,
                         altitudeMeters = if (seed.hasAltitude()) seed.altitude else null,
                         speedMps = if (seed.hasSpeed()) seed.speed else null,
                         bearingDeg = if (seed.hasBearing()) seed.bearing else null,
-                        accuracyMeters = if (seed.hasAccuracy()) seed.accuracy else null
+                        accuracyMeters = if (seed.hasAccuracy()) seed.accuracy else null,
+                        fixTimestampSec = seedFixSec
                     )
                 }
             }
@@ -432,8 +518,8 @@ class LiveTravelTracker(
     companion object {
         const val STATIONARY_INTERVAL_MS = 30_000L
         const val STATIONARY_MIN_DISTANCE_METERS = 15f
-        const val TRAVEL_INTERVAL_MS = 1_000L
-        const val TRAVEL_MIN_DISTANCE_METERS = 0f
+        const val TRAVEL_INTERVAL_MS = 2_000L
+        const val TRAVEL_MIN_DISTANCE_METERS = 8f
 
         const val PROMOTION_DISPLACEMENT_METERS = 15.0
         const val PROMOTION_SPEED_MPS = 1.2f

@@ -79,6 +79,7 @@ import us.lemesh.nodedb.data.TelemetrySampleEntity
 import us.lemesh.nodedb.data.TelemetryTimeframe
 import us.lemesh.nodedb.data.TerrariumDemRepository
 import us.lemesh.nodedb.data.TerrariumTileGrid
+import us.lemesh.nodedb.data.TracerouteHaptics
 import us.lemesh.nodedb.data.TracerouteRecordEntity
 import us.lemesh.nodedb.ui.state.MapViewportStateHolder
 import us.lemesh.nodedb.ui.state.NodeInventoryState
@@ -770,11 +771,30 @@ class NodeMapViewModel @JvmOverloads constructor(
     private val emptyTrackingMode = MutableStateFlow(LocationTrackingMode.AUTO_MOTION)
     private val emptyHighContrastCabMode = MutableStateFlow(false)
     private val emptyAutoShowTraceroutePopup = MutableStateFlow(true)
+    private val emptyVibrateOnTraceroute = MutableStateFlow(true)
     private val emptyOutreachContactConfig = MutableStateFlow(OutreachContactConfig())
+    private val _lastResolvedDeviceOriginGps = MutableStateFlow<Pair<Double, Double>?>(null)
+    private val _fullMapTracerouteNonce = MutableStateFlow(0L)
+    val fullMapTracerouteNonce: StateFlow<Long> = _fullMapTracerouteNonce.asStateFlow()
 
     val liveTravelTelemetry: StateFlow<LiveTravelTelemetry> = runCatching {
         MeshAppRuntime.get(application).liveTravelTracker.telemetry
     }.getOrElse { emptyLiveTravel.asStateFlow() }
+
+    val fallbackOriginGps: StateFlow<Pair<Double, Double>?> = combine(
+        liveTravelTelemetry,
+        _lastResolvedDeviceOriginGps
+    ) { live, cached ->
+        if (live.hasValidPosition) {
+            live.latitude!! to live.longitude!!
+        } else {
+            cached
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = null
+    )
 
     val locationTrackingMode: StateFlow<LocationTrackingMode> = runCatching {
         MeshAppRuntime.get(application).notificationPrefsRepository.locationTrackingMode
@@ -805,6 +825,18 @@ class NodeMapViewModel @JvmOverloads constructor(
             MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setAutoShowTraceroutePopup(enabled)
         }.onFailure {
             emptyAutoShowTraceroutePopup.value = enabled
+        }
+    }
+
+    val vibrateOnTraceroute: StateFlow<Boolean> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.vibrateOnTraceroute
+    }.getOrElse { emptyVibrateOnTraceroute.asStateFlow() }
+
+    fun setVibrateOnTraceroute(enabled: Boolean) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setVibrateOnTraceroute(enabled)
+        }.onFailure {
+            emptyVibrateOnTraceroute.value = enabled
         }
     }
 
@@ -908,7 +940,11 @@ class NodeMapViewModel @JvmOverloads constructor(
 
     fun viewTracerouteOnFullMap(record: TracerouteRecordEntity) {
         _activeTraceroutePopup.value = null
-        showHistoricalTracerouteOnMap(record)
+        val decoded = record.toDecodedTraceroute() ?: return
+        _fullMapTracerouteNonce.update { it + 1L }
+        bleRepository?.setActiveTraceroute(decoded)
+        coordinator.switchMode(WorkspaceMode.MESH)
+        viewportHolder.requestFitTraceroute()
     }
 
     fun deleteTracerouteRecord(recordId: Long) {
@@ -1361,6 +1397,12 @@ class NodeMapViewModel @JvmOverloads constructor(
                             val id = dao?.insertRecord(record) ?: 0L
                             record.copy(id = id)
                         }.getOrDefault(record)
+                        if (vibrateOnTraceroute.value) {
+                            TracerouteHaptics.trigger(
+                                getApplication(),
+                                TracerouteHaptics.resolveOutcome(savedRecord)
+                            )
+                        }
                         if (autoShowTraceroutePopup.value) {
                             _activeTraceroutePopup.value = savedRecord
                         }
@@ -1390,6 +1432,12 @@ class NodeMapViewModel @JvmOverloads constructor(
                             val id = dao?.insertRecord(record) ?: 0L
                             record.copy(id = id)
                         }.getOrDefault(record)
+                        if (vibrateOnTraceroute.value) {
+                            TracerouteHaptics.trigger(
+                                getApplication(),
+                                TracerouteHaptics.resolveOutcome(savedRecord)
+                            )
+                        }
                         if (autoShowTraceroutePopup.value) {
                             _activeTraceroutePopup.value = savedRecord
                         }
@@ -1398,11 +1446,30 @@ class NodeMapViewModel @JvmOverloads constructor(
             } else {
                 viewModelScope.launch {
                     runtime.savedTracerouteRecords.collect { savedRecord ->
+                        if (vibrateOnTraceroute.value) {
+                            TracerouteHaptics.trigger(
+                                getApplication(),
+                                TracerouteHaptics.resolveOutcome(savedRecord)
+                            )
+                        }
                         if (autoShowTraceroutePopup.value) {
                             _activeTraceroutePopup.value = savedRecord
                         }
                     }
                 }
+            }
+        }
+        viewModelScope.launch {
+            liveTravelTelemetry.collect { telemetry ->
+                if (telemetry.hasValidPosition) {
+                    _lastResolvedDeviceOriginGps.value = telemetry.latitude!! to telemetry.longitude!!
+                }
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val cachedFix = DeviceLocationResolver.fetchQuickDeviceLocation(getApplication(), timeoutMs = 1_000L)
+            if (cachedFix != null && MeshGeoUtils.isValidGps(cachedFix.first, cachedFix.second)) {
+                _lastResolvedDeviceOriginGps.compareAndSet(null, cachedFix)
             }
         }
         viewModelScope.launch {
@@ -4186,12 +4253,12 @@ class NodeMapViewModel @JvmOverloads constructor(
                 }
                 nodeRepository.clearAllNodes()
             } else {
-                nodeRepository.clearNonVirtualNodes()
                 runCatching {
                     if (cacheJsonFile.exists()) cacheJsonFile.delete()
                     if (cacheMetaFile.exists()) cacheMetaFile.delete()
                     CustomNodeStore.saveToFile(customStoreFile, customStoreData)
                 }
+                nodeRepository.clearNonVirtualNodes()
             }
         }
     }

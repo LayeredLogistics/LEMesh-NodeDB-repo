@@ -190,6 +190,9 @@ class NotificationPrefsRepository(
     private val _autoShowTraceroutePopup = MutableStateFlow(true)
     val autoShowTraceroutePopup: StateFlow<Boolean> = _autoShowTraceroutePopup.asStateFlow()
 
+    private val _vibrateOnTraceroute = MutableStateFlow(true)
+    val vibrateOnTraceroute: StateFlow<Boolean> = _vibrateOnTraceroute.asStateFlow()
+
     val configFlow: Flow<PersistentNotificationConfig> = dataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -260,6 +263,16 @@ class NotificationPrefsRepository(
         }
         .map { prefs -> prefs[KEY_AUTO_SHOW_TRACEROUTE_POPUP] ?: true }
 
+    val vibrateOnTracerouteFlow: Flow<Boolean> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> prefs[KEY_VIBRATE_ON_TRACEROUTE] ?: true }
+
     init {
         scope.launch {
             configFlow.collect { loaded ->
@@ -294,6 +307,11 @@ class NotificationPrefsRepository(
         scope.launch {
             autoShowTraceroutePopupFlow.collect { loaded ->
                 _autoShowTraceroutePopup.value = loaded
+            }
+        }
+        scope.launch {
+            vibrateOnTracerouteFlow.collect { loaded ->
+                _vibrateOnTraceroute.value = loaded
             }
         }
     }
@@ -442,6 +460,18 @@ class NotificationPrefsRepository(
         scope.launch { updateAutoShowTraceroutePopup(enabled) }
     }
 
+    suspend fun updateVibrateOnTraceroute(enabled: Boolean) {
+        _vibrateOnTraceroute.value = enabled
+        dataStore.edit { prefs ->
+            prefs[KEY_VIBRATE_ON_TRACEROUTE] = enabled
+        }
+    }
+
+    fun setVibrateOnTraceroute(enabled: Boolean) {
+        _vibrateOnTraceroute.value = enabled
+        scope.launch { updateVibrateOnTraceroute(enabled) }
+    }
+
     suspend fun updateOutreachContactConfig(config: OutreachContactConfig) {
         val sanitized = config.copy(
             organizationName = config.organizationName.trim(),
@@ -542,5 +572,6 @@ class NotificationPrefsRepository(
         private val KEY_OUTREACH_WEBSITE_URL = stringPreferencesKey("outreach_website_url")
         private val KEY_OUTREACH_TAGLINE = stringPreferencesKey("outreach_tagline")
         private val KEY_AUTO_SHOW_TRACEROUTE_POPUP = booleanPreferencesKey("auto_show_traceroute_popup")
+        private val KEY_VIBRATE_ON_TRACEROUTE = booleanPreferencesKey("vibrate_on_traceroute")
     }
 }

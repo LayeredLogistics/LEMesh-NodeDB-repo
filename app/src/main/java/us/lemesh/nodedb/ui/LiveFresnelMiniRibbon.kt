@@ -45,6 +45,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -53,6 +55,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -250,6 +254,22 @@ fun LiveFresnelMiniRibbon(
             marginBadge.isMarginal -> HorizonColors.Amber
             else -> HorizonColors.Emerald
         }
+        val ribbonUpdateKey = remember(data) {
+            listOf(
+                data.linkMarginDb,
+                data.worstClearanceM,
+                data.totalDistanceKm,
+                data.activeFollowLabel,
+                data.tier
+            )
+        }
+        val ribbonFlash = rememberLiveUpdateFlashState(
+            updateKey = ribbonUpdateKey,
+            identityKey = "live_fresnel_mini_ribbon",
+            accentColor = marginColor,
+            peakScale = 1.015f
+        )
+        val flashProgress = ribbonFlash.progress.coerceIn(0f, 1f)
         val toggleCd = stringResource(
             if (isExpanded) R.string.live_fresnel_collapse_cd else R.string.live_fresnel_expand_cd
         )
@@ -257,19 +277,50 @@ fun LiveFresnelMiniRibbon(
         Surface(
             color = palette.level3FloatingHud,
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(palette.hudBorderWidth, palette.hudBorder),
+            border = BorderStroke(
+                width = ribbonFlash.borderWidth(
+                    baseWidth = palette.hudBorderWidth.coerceAtLeast(1.5.dp),
+                    peakWidth = 3.0.dp
+                ),
+                color = ribbonFlash.borderColor(palette.hudBorder)
+            ),
             tonalElevation = 6.dp,
             shadowElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(animatedHeight)
-                .semantics { contentDescription = toggleCd }
+                .graphicsLayer {
+                    scaleX = ribbonFlash.scale
+                    scaleY = ribbonFlash.scale
+                }
+                .drawBehind {
+                    if (flashProgress > 0.005f) {
+                        val rPx = 10.dp.toPx()
+                        val padPx = 3.dp.toPx()
+                        drawRoundRect(
+                            color = marginColor.copy(alpha = 0.28f * flashProgress),
+                            topLeft = Offset(-padPx, -padPx),
+                            size = Size(size.width + padPx * 2f, size.height + padPx * 2f),
+                            cornerRadius = CornerRadius(rPx + padPx, rPx + padPx),
+                            style = Stroke(width = 4.dp.toPx())
+                        )
+                    }
+                }
+                .semantics {
+                    contentDescription = toggleCd
+                    liveFlashProgress = flashProgress
+                }
                 .clickable { isExpanded = !isExpanded }
                 .testTag("live_fresnel_mini_ribbon")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .drawBehind {
+                        if (flashProgress > 0.005f) {
+                            drawRect(color = marginColor.copy(alpha = 0.14f * flashProgress))
+                        }
+                    }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
@@ -375,9 +426,9 @@ fun LiveFresnelMiniRibbon(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             lineHeight = 13.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = if (ribbonFlash.isFlashing) FontWeight.Black else FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = marginColor,
+                            color = lerp(marginColor, Color.White, 0.45f * flashProgress),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("live_fresnel_margin_badge")
@@ -387,9 +438,9 @@ fun LiveFresnelMiniRibbon(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             lineHeight = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = if (ribbonFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = tierColor,
+                            color = lerp(tierColor, Color.White, 0.35f * flashProgress),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("live_fresnel_clearance_text")

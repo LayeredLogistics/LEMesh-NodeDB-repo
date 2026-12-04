@@ -23,15 +23,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -44,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
@@ -53,9 +62,20 @@ import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 
 /**
+ * Provides the enclosing [TacticalStatusCard]'s live-update flash state to nested headers/badges.
+ */
+val LocalCardLiveUpdateFlashState = staticCompositionLocalOf<LiveUpdateFlashState?> { null }
+
+/**
  * Level 1 Tactical Status Card:
  * Elevated Level 1 container surface (`level1CardSurface`) with crisp `cardBorder`
  * and a flush `3.dp` vertical semantic status bar along the left edge.
+ *
+ * When [updateKey] changes after initial composition (for the same [identityKey]),
+ * pops the card border `1.5.dp -> 3.0.dp` in [updateAccentColor], illuminates the inner & outer
+ * perimeter with an ambient neon halo, flares the left status stripe `3.dp -> 5.dp`, pulses
+ * scale gently (`1.0f -> 1.018f -> 1.0f`), and exposes `showBadge = true` for `2,200 ms`
+ * via [LocalCardLiveUpdateFlashState].
  */
 @Composable
 fun TacticalStatusCard(
@@ -65,33 +85,91 @@ fun TacticalStatusCard(
     borderColor: Color? = null,
     borderWidth: Dp? = null,
     shape: Shape = RoundedCornerShape(12.dp),
+    cornerRadius: Dp = 12.dp,
     statusBarWidth: Dp = 3.dp,
+    updateKey: Any? = null,
+    identityKey: Any? = Unit,
+    updateAccentColor: Color = statusBarColor,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = LocalTacticalPalette.current
     val resolvedContainer = containerColor ?: palette.level1CardSurface
-    val resolvedBorder = borderColor ?: palette.cardBorder
-    val resolvedBorderWidth = borderWidth ?: palette.cardBorderWidth
+    val baseBorder = borderColor ?: palette.cardBorder
+    val baseBorderWidth = borderWidth ?: palette.cardBorderWidth
+
+    val flashState = rememberLiveUpdateFlashState(
+        updateKey = updateKey,
+        identityKey = identityKey,
+        accentColor = updateAccentColor
+    )
+    val flashProgress = flashState.progress.coerceIn(0f, 1f)
+    val resolvedBorder = flashState.borderColor(baseBorder)
+    val resolvedBorderWidth = if (flashProgress > 0.005f) {
+        flashState.borderWidth(
+            baseWidth = baseBorderWidth.coerceAtLeast(1.5.dp),
+            peakWidth = 3.0.dp
+        )
+    } else {
+        baseBorderWidth
+    }
+    val resolvedStatusBarWidth = if (statusBarWidth > 0.dp && flashProgress > 0.005f) {
+        flashState.statusBarWidth(baseWidth = statusBarWidth, peakWidth = (statusBarWidth + 2.dp).coerceAtLeast(5.dp))
+    } else {
+        statusBarWidth
+    }
+
+    val outerFlashModifier = modifier
+        .semantics {
+            liveFlashProgress = flashProgress
+        }
+        .graphicsLayer {
+            scaleX = flashState.scale
+            scaleY = flashState.scale
+        }
+        .drawBehind {
+            if (flashProgress > 0.005f) {
+                val rPx = cornerRadius.toPx()
+                val padPx = 3.dp.toPx()
+                drawRoundRect(
+                    color = updateAccentColor.copy(alpha = 0.28f * flashProgress),
+                    topLeft = Offset(-padPx, -padPx),
+                    size = Size(size.width + padPx * 2f, size.height + padPx * 2f),
+                    cornerRadius = CornerRadius(rPx + padPx, rPx + padPx),
+                    style = Stroke(width = 4.dp.toPx())
+                )
+            }
+        }
 
     val cardBody: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawWithContent {
-                    drawContent()
-                    if (statusBarWidth > 0.dp && statusBarColor.alpha > 0f) {
-                        val barPx = statusBarWidth.toPx()
-                        drawRect(
-                            color = statusBarColor,
-                            topLeft = Offset.Zero,
-                            size = Size(width = barPx, height = size.height)
-                        )
+        CompositionLocalProvider(LocalCardLiveUpdateFlashState provides flashState) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        if (flashProgress > 0.005f) {
+                            drawRect(color = updateAccentColor.copy(alpha = 0.14f * flashProgress))
+                        }
                     }
-                }
-                .padding(start = statusBarWidth),
-            content = content
-        )
+                    .drawWithContent {
+                        drawContent()
+                        if (resolvedStatusBarWidth > 0.dp && statusBarColor.alpha > 0f) {
+                            val barPx = resolvedStatusBarWidth.toPx()
+                            drawRect(
+                                color = if (flashProgress > 0.005f) {
+                                    lerp(statusBarColor, updateAccentColor, 0.35f * flashProgress)
+                                } else {
+                                    statusBarColor
+                                },
+                                topLeft = Offset.Zero,
+                                size = Size(width = barPx, height = size.height)
+                            )
+                        }
+                    }
+                    .padding(start = resolvedStatusBarWidth),
+                content = content
+            )
+        }
     }
 
     if (onClick != null) {
@@ -101,7 +179,7 @@ fun TacticalStatusCard(
             contentColor = palette.textPrimary,
             shape = shape,
             border = BorderStroke(resolvedBorderWidth, resolvedBorder),
-            modifier = modifier
+            modifier = outerFlashModifier
         ) {
             cardBody()
         }
@@ -111,7 +189,7 @@ fun TacticalStatusCard(
             contentColor = palette.textPrimary,
             shape = shape,
             border = BorderStroke(resolvedBorderWidth, resolvedBorder),
-            modifier = modifier
+            modifier = outerFlashModifier
         ) {
             cardBody()
         }
@@ -129,22 +207,45 @@ fun MetricWell(
     containerColor: Color? = null,
     borderColor: Color? = null,
     shape: Shape = RoundedCornerShape(8.dp),
+    updateKey: Any? = null,
+    identityKey: Any? = Unit,
+    updateAccentColor: Color = HorizonColors.Cyan,
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = LocalTacticalPalette.current
+    val flashState = rememberLiveUpdateFlashState(
+        updateKey = updateKey,
+        identityKey = identityKey,
+        accentColor = updateAccentColor,
+        durationMs = LIVE_METRIC_WELL_FLASH_DURATION_MS,
+        peakScale = 1.0f
+    )
+    val p = flashState.progress.coerceIn(0f, 1f)
+    val baseContainer = containerColor ?: palette.level2MetricWell
+    val resolvedContainer = if (p > 0.005f) {
+        updateAccentColor.copy(alpha = 0.16f * p).compositeOver(baseContainer)
+    } else {
+        baseContainer
+    }
+    val baseBorder = borderColor ?: palette.wellBorder
+    val resolvedBorderColor = lerp(baseBorder, updateAccentColor, p)
+    val resolvedBorderWidth = lerp(1.dp, 2.dp, p)
+
     Surface(
-        color = containerColor ?: palette.level2MetricWell,
+        color = resolvedContainer,
         contentColor = palette.textPrimary,
         shape = shape,
-        border = BorderStroke(1.dp, borderColor ?: palette.wellBorder),
-        modifier = modifier
+        border = BorderStroke(resolvedBorderWidth, resolvedBorderColor),
+        modifier = modifier.semantics {
+            liveFlashProgress = p
+        }
     ) {
         Box(modifier = Modifier.fillMaxWidth(), content = content)
     }
 }
 
 /**
- * Consistent Rule-of-3 card header: 1 icon + 1 title + optional badge on the left,
+ * Consistent Rule-of-3 card header: 1 icon + 1 title + optional badge/UPDATED pill on the left,
  * max 1 optional action slot on the right.
  */
 @Composable
@@ -154,9 +255,13 @@ fun TacticalCardHeader(
     title: String,
     modifier: Modifier = Modifier,
     badge: (@Composable () -> Unit)? = null,
+    showUpdatedBadge: Boolean = true,
+    updatedBadgeLabel: String = "UPDATED",
+    updatedBadgeTestTag: String = "live_update_badge_pill",
     trailingAction: (@Composable () -> Unit)? = null
 ) {
     val palette = LocalTacticalPalette.current
+    val cardFlash = LocalCardLiveUpdateFlashState.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -188,6 +293,14 @@ fun TacticalCardHeader(
             )
             if (badge != null) {
                 badge()
+            }
+            if (showUpdatedBadge && cardFlash != null) {
+                LiveUpdateBadgePill(
+                    visible = cardFlash.showBadge,
+                    accentColor = cardFlash.accentColor,
+                    label = updatedBadgeLabel,
+                    testTag = updatedBadgeTestTag
+                )
             }
         }
         if (trailingAction != null) {

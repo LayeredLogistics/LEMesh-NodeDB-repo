@@ -90,6 +90,8 @@ fun TracerouteExportPreviewSheet(
     onShowMessage: (String) -> Unit = {},
     onDismiss: () -> Unit,
     enableLiveBasemapTiles: Boolean = true,
+    fallbackOriginGps: Pair<Double, Double>? = null,
+    connectedRadioNodeNum: Long? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -114,7 +116,9 @@ fun TracerouteExportPreviewSheet(
             mapStyle = mapStyle,
             onShowMessage = onShowMessage,
             onDismiss = onDismiss,
-            enableLiveBasemapTiles = enableLiveBasemapTiles
+            enableLiveBasemapTiles = enableLiveBasemapTiles,
+            fallbackOriginGps = fallbackOriginGps,
+            connectedRadioNodeNum = connectedRadioNodeNum
         )
     }
 }
@@ -129,6 +133,8 @@ internal fun TracerouteExportPreviewSheetContent(
     onShowMessage: (String) -> Unit = {},
     onDismiss: () -> Unit = {},
     enableLiveBasemapTiles: Boolean = true,
+    fallbackOriginGps: Pair<Double, Double>? = null,
+    connectedRadioNodeNum: Long? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -174,7 +180,9 @@ internal fun TracerouteExportPreviewSheetContent(
         hideCoordinates,
         jitterLatDeg,
         jitterLonDeg,
-        enableLiveBasemapTiles
+        enableLiveBasemapTiles,
+        fallbackOriginGps,
+        connectedRadioNodeNum
     ) {
         isRenderingPreview = true
         val rendered = runCatching {
@@ -188,7 +196,9 @@ internal fun TracerouteExportPreviewSheetContent(
                 hideCoordinates = hideCoordinates,
                 jitterLatDeg = jitterLatDeg,
                 jitterLonDeg = jitterLonDeg,
-                enableLiveBasemapTiles = enableLiveBasemapTiles
+                enableLiveBasemapTiles = enableLiveBasemapTiles,
+                fallbackOriginGps = fallbackOriginGps,
+                connectedRadioNodeNum = connectedRadioNodeNum
             )
         }.getOrNull()
         val previous = previewBitmap

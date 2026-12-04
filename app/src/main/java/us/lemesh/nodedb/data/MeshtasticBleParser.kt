@@ -897,6 +897,7 @@ object MeshtasticBleParser {
             ?.takeIf { it.isNotEmpty() }
             ?.let { Base64.getEncoder().encodeToString(it) }
 
+        val posMeta = extractPositionMetadata(nodeInfo.position, lastHeardRaw)
         return LiveTelemetryUpdate(
             nodeNum = nodeNum,
             nodeId = nodeId,
@@ -919,6 +920,10 @@ object MeshtasticBleParser {
             uptimeSeconds = dm?.uptime_seconds?.let { unsignedNodeNum(it) }?.takeIf { it > 0L },
             isSelf = if (isSelf) true else null,
             publicKeyBase64 = publicKeyB64,
+            fixTimestampSec = posMeta.fixTimestampSec,
+            precisionBits = posMeta.precisionBits,
+            satsInView = posMeta.satsInView,
+            pdop = posMeta.pdop,
             rawJson = buildBleSummaryJson(
                 source = "ble_node_info",
                 nodeId = nodeId,
@@ -1005,6 +1010,7 @@ object MeshtasticBleParser {
                 val pos = runCatching { Position.ADAPTER.decode(payloadBytes) }.getOrNull()
                 val (lat, lon, alt) = extractPosition(pos)
                 if (lat == null && alt == null && rxSnr == null && rxRssi == null) return emptyList()
+                val posMeta = extractPositionMetadata(pos, rxTimeRaw.takeIf { it > 0L } ?: lastHeard)
                 listOf(
                     LiveTelemetryUpdate(
                         nodeNum = fromNum,
@@ -1018,6 +1024,10 @@ object MeshtasticBleParser {
                         viaMqtt = viaMqtt,
                         lastHeard = lastHeard,
                         isSelf = if (isSelf) true else null,
+                        fixTimestampSec = posMeta.fixTimestampSec,
+                        precisionBits = posMeta.precisionBits,
+                        satsInView = posMeta.satsInView,
+                        pdop = posMeta.pdop,
                         rawJson = baseSummary
                     )
                 )
@@ -1447,6 +1457,36 @@ object MeshtasticBleParser {
                 )
             )
         }
+    }
+
+    private data class PositionMetadata(
+        val fixTimestampSec: Long?,
+        val precisionBits: Int?,
+        val satsInView: Int?,
+        val pdop: Int?
+    )
+
+    private fun extractPositionMetadata(pos: Position?, fallbackEpochSec: Long): PositionMetadata {
+        if (pos == null) {
+            return PositionMetadata(
+                fixTimestampSec = fallbackEpochSec.takeIf { it > 0L },
+                precisionBits = null,
+                satsInView = null,
+                pdop = null
+            )
+        }
+        val timeSec = unsignedNodeNum(pos.time).takeIf { it > 0L }
+        val tsSec = unsignedNodeNum(pos.timestamp).takeIf { it > 0L }
+        val resolvedFixSec = timeSec ?: tsSec ?: fallbackEpochSec.takeIf { it > 0L }
+        val precision = pos.precision_bits.takeIf { it > 0 }
+        val sats = pos.sats_in_view.takeIf { it > 0 }
+        val pdopVal = pos.PDOP.takeIf { it > 0 }
+        return PositionMetadata(
+            fixTimestampSec = resolvedFixSec,
+            precisionBits = precision,
+            satsInView = sats,
+            pdop = pdopVal
+        )
     }
 
     private fun extractPosition(pos: Position?): Triple<Double?, Double?, Int?> {

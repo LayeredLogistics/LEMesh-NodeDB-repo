@@ -11,6 +11,7 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
 import us.lemesh.nodedb.data.DecodedTraceroute
+import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleParser
 import us.lemesh.nodedb.data.TracerouteHopLeg
@@ -125,7 +126,9 @@ internal fun colorForForwardTracerouteSnr(snrDb: Float?): Int = colorForTracerou
 internal fun resolveTracerouteGeometry(
     traceroute: DecodedTraceroute,
     allNodes: List<MeshNode>,
-    selfNode: MeshNode? = null
+    selfNode: MeshNode? = null,
+    fallbackOriginGps: Pair<Double, Double>? = null,
+    connectedRadioNodeNum: Long? = null
 ): TracerouteRenderGeometry {
     val gpsByUnsignedNum = LinkedHashMap<Long, GeoPoint>()
     val gpsByHexLower = LinkedHashMap<String, GeoPoint>()
@@ -133,7 +136,7 @@ internal fun resolveTracerouteGeometry(
     fun registerNodeGps(node: MeshNode) {
         val lat = node.latitude
         val lon = node.longitude
-        if (!node.hasValidGps || lat == null || lon == null) return
+        if (!MeshGeoUtils.isValidGps(lat, lon) || lat == null || lon == null) return
         val point = GeoPoint(lat, lon)
         node.num?.let { gpsByUnsignedNum.putIfAbsent(it, point) }
         val normalizedId = node.id.trim().lowercase(Locale.US)
@@ -145,10 +148,26 @@ internal fun resolveTracerouteGeometry(
     selfNode?.let(::registerNodeGps)
     allNodes.forEach(::registerNodeGps)
 
+    val requesterUnsigned = MeshtasticBleParser.unsignedNodeNum(traceroute.requesterNodeNum)
+    val localOriginUnsigned = selfNode?.num?.takeIf { it > 0L }
+        ?: connectedRadioNodeNum?.takeIf { it > 0L }
+    val validFallbackPoint = fallbackOriginGps
+        ?.takeIf { us.lemesh.nodedb.data.MeshGeoUtils.isValidGps(it.first, it.second) }
+        ?.let { GeoPoint(it.first, it.second) }
+
+    fun isLocalOriginNode(nodeNum: Int): Boolean {
+        if (nodeNum == 0) return true
+        val uNum = MeshtasticBleParser.unsignedNodeNum(nodeNum)
+        if (localOriginUnsigned != null) return uNum == localOriginUnsigned
+        return requesterUnsigned > 0L && uNum == requesterUnsigned
+    }
+
     fun findGps(nodeNum: Int): GeoPoint? {
         val uNum = MeshtasticBleParser.unsignedNodeNum(nodeNum)
         val hex = MeshtasticBleParser.formatNodeId(uNum).lowercase(Locale.US)
-        return gpsByUnsignedNum[uNum] ?: gpsByHexLower[hex]
+        val nodePoint = gpsByUnsignedNum[uNum] ?: gpsByHexLower[hex]
+        if (nodePoint != null) return nodePoint
+        return if (isLocalOriginNode(nodeNum)) validFallbackPoint else null
     }
 
     val missingGpsIds = LinkedHashSet<String>()
@@ -571,12 +590,16 @@ internal fun addTracerouteOverlays(
     traceroute: DecodedTraceroute,
     allNodes: List<MeshNode>,
     selfNode: MeshNode? = null,
-    pathFilter: TraceroutePathFilter = TraceroutePathFilter.BOTH
+    pathFilter: TraceroutePathFilter = TraceroutePathFilter.BOTH,
+    fallbackOriginGps: Pair<Double, Double>? = null,
+    connectedRadioNodeNum: Long? = null
 ): TracerouteRenderGeometry {
     val geometry = resolveTracerouteGeometry(
         traceroute = traceroute,
         allNodes = allNodes,
-        selfNode = selfNode
+        selfNode = selfNode,
+        fallbackOriginGps = fallbackOriginGps,
+        connectedRadioNodeNum = connectedRadioNodeNum
     )
     if (geometry.forwardSegments.isNotEmpty() || geometry.returnSegments.isNotEmpty()) {
         mapView.overlays.add(TracerouteMapOverlay(geometry = geometry, pathFilter = pathFilter))

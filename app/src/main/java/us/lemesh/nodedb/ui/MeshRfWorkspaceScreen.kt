@@ -86,6 +86,8 @@ import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Vibration
+import us.lemesh.nodedb.data.MeshGeoUtils
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -131,7 +133,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -582,6 +592,10 @@ fun MeshRfWorkspaceScreen(
     onToggleHighContrastCabMode: () -> Unit = {},
     autoShowTraceroutePopup: Boolean = true,
     onToggleAutoShowTraceroutePopup: () -> Unit = {},
+    vibrateOnTraceroute: Boolean = true,
+    onToggleVibrateOnTraceroute: () -> Unit = {},
+    fullMapTracerouteNonce: Long = 0L,
+    fallbackOriginGps: Pair<Double, Double>? = null,
     outreachContactConfig: OutreachContactConfig = OutreachContactConfig(),
     onUpdateOutreachContactConfig: (OutreachContactConfig) -> Unit = {},
     tracerouteHistoryRecords: List<TracerouteRecordEntity> = emptyList(),
@@ -927,6 +941,54 @@ fun MeshRfWorkspaceScreen(
         meshActions.onSelectNode(null)
     }
 
+    val effectiveFallbackOriginGps = remember(fallbackOriginGps, liveTravelTelemetry) {
+        fallbackOriginGps?.takeIf { (lat, lon) -> MeshGeoUtils.isValidGps(lat, lon) }
+            ?: liveTravelTelemetry
+                .takeIf { it.hasValidPosition && MeshGeoUtils.isValidGps(it.latitude, it.longitude) }
+                ?.let { it.latitude!! to it.longitude!! }
+    }
+
+    val collapseAllForFullMapTrace: () -> Unit = {
+        isNodeInspectorOpen = false
+        inspectedRfNode = null
+        inspectorFallbackNode = null
+        meshActions.onSelectNode(null)
+        meshActions.onCloseDirectLinksSheet()
+        meshActions.onCloseNoGpsSheet()
+        meshActions.onDismissNodeEditor()
+        showNodeDirectorySheet = false
+        directorySelectionForTelemetry = false
+        showMeshCommsSheet = false
+        showTracerouteHistorySheet = false
+        isContextMenuExpanded = false
+        showLiveSyncSheet = false
+        showPacketFirehoseSheet = false
+        showRemoteAdminSheet = false
+        showExportDialog = false
+        showOutreachExportSheet = false
+        showOutreachSettingsSheet = false
+        showOfflineMapsDialog = false
+        showBridgeExportSheet = false
+        showMapToolsSheet = false
+        showFiltersSheet = false
+        showSavedLayersSheet = false
+        showSaveLayerDialog = false
+        showConfirmRangeTestDialog = false
+        showAlignmentHud = false
+        showMapStyleGridPopover = false
+        showMapLayersPopover = false
+        editingStudyEndpointRole = null
+        exportingTracerouteRecord = null
+        drawerDetent = TacticalDrawerDetent.PEEK
+    }
+
+    LaunchedEffect(fullMapTracerouteNonce) {
+        if (fullMapTracerouteNonce > 0L) {
+            collapseAllForFullMapTrace()
+            fitTracerouteRequestId++
+        }
+    }
+
     val openRemoteAdminSheetForNode: (MeshNode?) -> Unit = { node ->
         remoteAdminTargetNode = node
         if (node != null) {
@@ -1227,6 +1289,7 @@ fun MeshRfWorkspaceScreen(
                 fitTracerouteRequestId = props.fitTracerouteRequestId,
                 allNodesForTraceroute = mState.allNodes,
                 connectedRadioNodeNum = props.connectedRadioNodeNum,
+                fallbackOriginGps = props.fallbackOriginGps,
                 isNeighborLinksEnabled = mState.isNeighborLinksEnabled,
                 directedNeighborEdges = props.directedNeighborEdges,
                 isTerrainGridEnabled = mState.isTerrainGridEnabled,
@@ -1375,8 +1438,7 @@ fun MeshRfWorkspaceScreen(
         val rootMaxHeight = maxHeight
 
         val hasMeshActiveBanners = activeMode == WorkspaceMode.MESH && (
-            activeTraceroute != null ||
-                rangeTestState.isActive ||
+            rangeTestState.isActive ||
                 (spiderfiedState?.nodes?.isNotEmpty() == true) ||
                 liveFresnelRibbonData != null ||
                 surveyTrailState.isRecording
@@ -1738,6 +1800,7 @@ fun MeshRfWorkspaceScreen(
                                 traceroutePathFilter = traceroutePathFilter,
                                 fitTracerouteRequestId = fitTracerouteRequestId + viewportState.fitTracerouteRequestId,
                                 connectedRadioNodeNum = bleSyncState.myNodeNum,
+                                fallbackOriginGps = effectiveFallbackOriginGps,
                                 directedNeighborEdges = directedNeighborEdges,
                                 spiderfiedCluster = spiderfiedState,
                                 onTriggerSpiderfy = onTriggerSpiderfy,
@@ -2119,6 +2182,8 @@ fun MeshRfWorkspaceScreen(
                                 onToggleHighContrastCabMode = onToggleHighContrastCabMode,
                                 autoShowTraceroutePopup = autoShowTraceroutePopup,
                                 onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
+                                vibrateOnTraceroute = vibrateOnTraceroute,
+                                onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
                                 tracerouteHistoryCount = tracerouteHistoryRecords.size,
                                 packetFirehoseCount = packetFirehose.size,
                                 onOpenTracerouteHistory = {
@@ -2275,6 +2340,48 @@ fun MeshRfWorkspaceScreen(
                         },
                         isWideScreen = isWideScreen,
                         initialTopCardExpanded = initialTopCardExpanded,
+                        packetFirehose = packetFirehose,
+                        lastPacketTimestampMs = lastPacketTimestampMs,
+                        onOpenPacketFirehose = {
+                            isContextMenuExpanded = false
+                            showPacketFirehoseSheet = true
+                        },
+                        tracerouteHudStripContent = if (activeMode == WorkspaceMode.MESH && activeTraceroute != null) {
+                            {
+                                ActiveTracerouteHudStrip(
+                                    traceroute = activeTraceroute,
+                                    allNodes = displayAllNodes,
+                                    selfNode = meshState.selfNode,
+                                    pathFilter = traceroutePathFilter,
+                                    onSelectPathFilter = { traceroutePathFilter = it },
+                                    onClear = onClearActiveTraceroute,
+                                    onExportCard = {
+                                        val matching = tracerouteHistoryRecords.firstOrNull {
+                                            it.packetId == activeTraceroute.packetId &&
+                                                it.timestampMs == activeTraceroute.timestampMs
+                                        }
+                                        if (matching != null) {
+                                            exportingTracerouteRecord = matching
+                                        } else {
+                                            val targetNum = activeTraceroute.responderNodeNum
+                                            val uTarget = us.lemesh.nodedb.data.MeshtasticBleParser.unsignedNodeNum(targetNum)
+                                            val hexTarget = us.lemesh.nodedb.data.MeshtasticBleParser.formatNodeId(uTarget)
+                                            val matchedNode = displayAllNodes.firstOrNull {
+                                                (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
+                                            }
+                                            exportingTracerouteRecord = TracerouteRecordEntity.fromDecodedTraceroute(
+                                                trace = activeTraceroute,
+                                                targetNodeName = matchedNode?.displayLongName ?: "",
+                                                targetShortName = matchedNode?.displayShortName ?: ""
+                                            )
+                                        }
+                                    },
+                                    onOpenHistory = { showTracerouteHistorySheet = true },
+                                    fallbackOriginGps = effectiveFallbackOriginGps,
+                                    connectedRadioNodeNum = bleSyncState.myNodeNum
+                                )
+                            }
+                        } else null,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .zIndex(20f)
@@ -2352,58 +2459,6 @@ fun MeshRfWorkspaceScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(HorizonDimens.HudGap)
                             ) {
-                                if (activeMode == WorkspaceMode.MESH && activeTraceroute != null) {
-                                    val activeTraceGeometry = remember(activeTraceroute, meshState.allNodes, meshState.selfNode) {
-                                        resolveTracerouteGeometry(
-                                            traceroute = activeTraceroute,
-                                            allNodes = meshState.allNodes,
-                                            selfNode = meshState.selfNode
-                                        )
-                                    }
-                                    ActiveTracerouteBanner(
-                                        traceroute = activeTraceroute,
-                                        recentTraceroutes = traceroutes,
-                                        allNodes = meshState.allNodes,
-                                        selfNode = meshState.selfNode,
-                                        missingGpsRelayIds = activeTraceGeometry.missingGpsRelayIds,
-                                        pathFilter = traceroutePathFilter,
-                                        tracerouteCooldownSec = tracerouteCooldownSec,
-                                        tracerouteHistoryCount = tracerouteHistoryRecords.size,
-                                        onSelectPathFilter = { traceroutePathFilter = it },
-                                        onSelectTraceroute = { chosen ->
-                                            onSelectTraceroute(chosen)
-                                            fitTracerouteRequestId++
-                                        },
-                                        onOpenTracerouteHistory = { showTracerouteHistorySheet = true },
-                                        onExportCard = {
-                                            val matching = tracerouteHistoryRecords.firstOrNull {
-                                                it.packetId == activeTraceroute.packetId &&
-                                                    it.timestampMs == activeTraceroute.timestampMs
-                                            }
-                                            if (matching != null) {
-                                                exportingTracerouteRecord = matching
-                                            } else {
-                                                val targetNum = activeTraceroute.responderNodeNum
-                                                val uTarget = us.lemesh.nodedb.data.MeshtasticBleParser.unsignedNodeNum(targetNum)
-                                                val hexTarget = us.lemesh.nodedb.data.MeshtasticBleParser.formatNodeId(uTarget)
-                                                val matchedNode = displayAllNodes.firstOrNull {
-                                                    (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
-                                                }
-                                                exportingTracerouteRecord = TracerouteRecordEntity.fromDecodedTraceroute(
-                                                    trace = activeTraceroute,
-                                                    targetNodeName = matchedNode?.displayLongName ?: "",
-                                                    targetShortName = matchedNode?.displayShortName ?: ""
-                                                )
-                                            }
-                                        },
-                                        onCompareInRfBench = if (onCompareTracerouteInRfBench != null) {
-                                            { onCompareTracerouteInRfBench(activeTraceroute) }
-                                        } else null,
-                                        onClear = onClearActiveTraceroute,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-
                                 if (activeMode == WorkspaceMode.MESH && rangeTestState.isActive) {
                                     ActiveRangeTestBanner(
                                         state = rangeTestState,
@@ -2747,10 +2802,14 @@ fun MeshRfWorkspaceScreen(
                         filterState = firehoseFilterState,
                         onFilterStateChange = onUpdateFirehoseFilterState,
                         onPlotTraceroute = { trace ->
+                            collapseAllForFullMapTrace()
                             onSelectTraceroute(trace)
                             fitTracerouteRequestId++
                             onSwitchMode(WorkspaceMode.MESH)
+                        },
+                        onInspectNode = { node ->
                             showPacketFirehoseSheet = false
+                            openInspectorForNode(node)
                         }
                     )
                 }
@@ -3096,9 +3155,9 @@ fun MeshRfWorkspaceScreen(
                         allNodes = displayAllNodes,
                         selfNode = meshState.selfNode,
                         onShowOnMap = { record ->
+                            collapseAllForFullMapTrace()
                             onShowHistoricalTracerouteOnMap(record)
                             fitTracerouteRequestId++
-                            showTracerouteHistorySheet = false
                             if (activeMode != WorkspaceMode.MESH) {
                                 onSwitchMode(WorkspaceMode.MESH)
                             }
@@ -3214,7 +3273,7 @@ fun MeshRfWorkspaceScreen(
         if (activeTraceroutePopup != null) {
             TracerouteResultPopupDialog(
                 record = activeTraceroutePopup,
-                allNodes = meshState.allNodes,
+                allNodes = displayAllNodes,
                 selfNode = meshState.selfNode,
                 onDismiss = onDismissTraceroutePopup,
                 onExportCard = { record ->
@@ -3222,10 +3281,14 @@ fun MeshRfWorkspaceScreen(
                     exportingTracerouteRecord = record
                 },
                 onShowOnFullMap = { record ->
+                    collapseAllForFullMapTrace()
                     onViewTracerouteOnFullMap(record)
                     onSwitchMode(WorkspaceMode.MESH)
                     fitTracerouteRequestId++
-                }
+                },
+                mapStyle = selectedMapStyle,
+                fallbackOriginGps = effectiveFallbackOriginGps,
+                connectedRadioNodeNum = bleSyncState.myNodeNum
             )
         }
 
@@ -3240,7 +3303,9 @@ fun MeshRfWorkspaceScreen(
                 onShowMessage = { msg ->
                     coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                 },
-                onDismiss = { exportingTracerouteRecord = null }
+                onDismiss = { exportingTracerouteRecord = null },
+                fallbackOriginGps = effectiveFallbackOriginGps,
+                connectedRadioNodeNum = bleSyncState.myNodeNum
             )
         }
     }
@@ -3269,15 +3334,42 @@ private fun MeshTravelTelemetryPill(
         "-- km/h • --°T • --m"
     }
     val indicatorColor = if (isRangeTestActive) HorizonColors.Crimson else HorizonColors.Emerald
+    val pillFlash = rememberLiveUpdateFlashState(
+        updateKey = listOf(
+            liveTravelTelemetry.hasValidPosition,
+            liveTravelTelemetry.speedMps,
+            liveTravelTelemetry.bearingDeg,
+            liveTravelTelemetry.altitudeMeters
+        ),
+        identityKey = "mesh_travel_telemetry_pill",
+        accentColor = indicatorColor,
+        peakScale = 1.015f
+    )
+    val pillColor = if (pillFlash.isFlashing) {
+        indicatorColor.copy(alpha = 0.16f * pillFlash.progress)
+            .compositeOver(palette.level3FloatingHud.copy(alpha = 0.94f))
+    } else {
+        palette.level3FloatingHud.copy(alpha = 0.94f)
+    }
 
     Surface(
-        color = palette.level3FloatingHud.copy(alpha = 0.94f),
+        color = pillColor,
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, Color(0xFF334155)),
+        border = BorderStroke(
+            width = pillFlash.borderWidth(1.dp, 2.5.dp),
+            color = pillFlash.borderColor(Color(0xFF334155))
+        ),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = modifier
-            .semantics { contentDescription = pillCd }
+            .graphicsLayer {
+                scaleX = pillFlash.scale
+                scaleY = pillFlash.scale
+            }
+            .semantics {
+                contentDescription = pillCd
+                liveFlashProgress = pillFlash.progress
+            }
             .testTag("mesh_travel_telemetry_pill")
     ) {
         Row(
@@ -3295,9 +3387,9 @@ private fun MeshTravelTelemetryPill(
                 text = formatMetricAnnotatedString(summaryText, unitColor = palette.textUnitSuffix),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (pillFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                 style = MaterialTheme.typography.labelSmall.tnum(),
-                color = palette.textPrimary,
+                color = lerp(palette.textPrimary, indicatorColor, 0.7f * pillFlash.progress),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -3458,6 +3550,8 @@ private fun ContextMenuPopupCard(
     onToggleHighContrastCabMode: () -> Unit = {},
     autoShowTraceroutePopup: Boolean = true,
     onToggleAutoShowTraceroutePopup: () -> Unit = {},
+    vibrateOnTraceroute: Boolean = true,
+    onToggleVibrateOnTraceroute: () -> Unit = {},
     tracerouteHistoryCount: Int = 0,
     packetFirehoseCount: Int = 0,
     onOpenTracerouteHistory: () -> Unit = {},
@@ -3771,6 +3865,53 @@ private fun ContextMenuPopupCard(
                         uncheckedTrackColor = palette.level2MetricWell
                     ),
                     modifier = Modifier.testTag("context_menu_auto_popup_traceroute_toggle")
+                )
+            }
+
+            // Vibrate on Traceroute Toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(onClick = onToggleVibrateOnTraceroute)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .testTag("context_menu_vibrate_traceroute_row"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Vibration,
+                    contentDescription = null,
+                    tint = if (vibrateOnTraceroute) HorizonColors.Emerald else palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.context_menu_vibrate_traceroute),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.context_menu_vibrate_traceroute_sub),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Switch(
+                    checked = vibrateOnTraceroute,
+                    onCheckedChange = { onToggleVibrateOnTraceroute() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = palette.level0Backdrop,
+                        checkedTrackColor = HorizonColors.Emerald,
+                        uncheckedThumbColor = palette.textSecondary,
+                        uncheckedTrackColor = palette.level2MetricWell
+                    ),
+                    modifier = Modifier.testTag("context_menu_vibrate_traceroute_toggle")
                 )
             }
         }
@@ -4149,18 +4290,58 @@ internal fun ActiveTracerouteBanner(
         )
     }
 
+    val traceFlash = rememberLiveUpdateFlashState(
+        updateKey = listOf(
+            traceroute.packetId,
+            traceroute.timestampMs,
+            traceroute.forwardHops.size,
+            traceroute.returnHops.size,
+            traceroute.hasReturnPath
+        ),
+        identityKey = "active_traceroute_banner",
+        accentColor = HorizonColors.Cyan
+    )
+    val traceP = traceFlash.progress.coerceIn(0f, 1f)
+
     Surface(
         color = HorizonColors.surfaceHud,
         contentColor = HorizonColors.textMain,
         shape = HorizonShapes.CardShape,
-        border = BorderStroke(HorizonColors.borderWidthHud, HorizonColors.borderHud),
+        border = BorderStroke(
+            width = traceFlash.borderWidth(HorizonColors.borderWidthHud.coerceAtLeast(1.5.dp), 3.0.dp),
+            color = traceFlash.borderColor(HorizonColors.borderHud)
+        ),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
-        modifier = modifier.testTag("active_traceroute_banner")
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = traceFlash.scale
+                scaleY = traceFlash.scale
+            }
+            .drawBehind {
+                if (traceP > 0.005f) {
+                    val rPx = 12.dp.toPx()
+                    val padPx = 3.dp.toPx()
+                    drawRoundRect(
+                        color = HorizonColors.Cyan.copy(alpha = 0.28f * traceP),
+                        topLeft = Offset(-padPx, -padPx),
+                        size = Size(size.width + padPx * 2f, size.height + padPx * 2f),
+                        cornerRadius = CornerRadius(rPx + padPx, rPx + padPx),
+                        style = Stroke(width = 4.dp.toPx())
+                    )
+                }
+            }
+            .semantics { liveFlashProgress = traceP }
+            .testTag("active_traceroute_banner")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .drawBehind {
+                    if (traceP > 0.005f) {
+                        drawRect(color = HorizonColors.Cyan.copy(alpha = 0.14f * traceP))
+                    }
+                }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -4186,12 +4367,13 @@ internal fun ActiveTracerouteBanner(
                         fontWeight = FontWeight.Bold,
                         color = HorizonColors.textMain,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Surface(
-                        color = HorizonColors.Cyan.copy(alpha = 0.14f),
+                        color = HorizonColors.Cyan.copy(alpha = 0.14f + 0.14f * traceP),
                         shape = HorizonShapes.ControlShape,
-                        border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.4f))
+                        border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.4f + 0.6f * traceP))
                     ) {
                         val hopsLabel = buildString {
                             append("${traceroute.forwardHops.size} fwd")
@@ -4204,11 +4386,16 @@ internal fun ActiveTracerouteBanner(
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = if (traceFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             color = HorizonColors.Cyan,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
+                    LiveUpdateBadgePill(
+                        visible = traceFlash.showBadge,
+                        accentColor = HorizonColors.Cyan,
+                        testTag = "traceroute_banner_updated_pill"
+                    )
                 }
 
                 Row(
@@ -4686,6 +4873,7 @@ private data class PersistentMapCanvasProps(
     val traceroutePathFilter: TraceroutePathFilter = TraceroutePathFilter.BOTH,
     val fitTracerouteRequestId: Long = 0L,
     val connectedRadioNodeNum: Long? = null,
+    val fallbackOriginGps: Pair<Double, Double>? = null,
     val directedNeighborEdges: List<DirectedNeighborEdgeUi> = emptyList(),
     val spiderfiedCluster: SpiderfiedCluster? = null,
     val onTriggerSpiderfy: (GeoPoint, List<MeshNode>, List<SpiderfySpoke>) -> Unit = { _, _, _ -> },
@@ -5084,6 +5272,7 @@ private fun TacticalWorkspaceDrawerHost(
                                 testTagPrefix = "lidar",
                                 showRxControls = false,
                                 txSiteConfig = lidarState.txSiteConfig,
+                                syncTriggerKey = activeStudySession.updatedAtMs,
                                 onTogglePlaceTx = { lidarActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
                                 onClearPins = lidarActions.onResetPins
                             )
@@ -5092,6 +5281,8 @@ private fun TacticalWorkspaceDrawerHost(
                                 hasRxSet = false,
                                 showRxControls = false,
                                 isViewshedStale = false,
+                                syncTriggerKey = activeStudySession.updatedAtMs,
+                                txSiteConfig = lidarState.txSiteConfig,
                                 onEditTx = onEditStudyTx
                             )
                             Row(
@@ -5149,6 +5340,7 @@ private fun TacticalWorkspaceDrawerHost(
                                 rxSiteConfig = viewshedState.rxSiteConfig,
                                 isTxLocked = viewshedState.txConfigLocked,
                                 isRxLocked = viewshedState.rxConfigLocked,
+                                syncTriggerKey = activeStudySession.updatedAtMs,
                                 onTogglePlaceTx = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
                                 onTogglePlaceRx = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
                                 onSwapTxRx = viewshedActions.onSwapTxRx,
@@ -5159,6 +5351,9 @@ private fun TacticalWorkspaceDrawerHost(
                                 hasRxSet = viewshedState.hasRxSet,
                                 showRxControls = true,
                                 isViewshedStale = viewshedState.isCoverageStale,
+                                syncTriggerKey = activeStudySession.updatedAtMs,
+                                txSiteConfig = viewshedState.txSiteConfig,
+                                rxSiteConfig = viewshedState.rxSiteConfig,
                                 onEditTx = onEditStudyTx,
                                 onEditRx = onEditStudyRx
                             )
@@ -5270,6 +5465,7 @@ private fun TacticalWorkspaceDrawerHost(
                             rxSiteConfig = bridgeState.rxSiteConfig,
                             isTxLocked = bridgeState.txConfigLocked,
                             isRxLocked = bridgeState.rxConfigLocked,
+                            syncTriggerKey = activeStudySession.updatedAtMs,
                             onTogglePlaceTx = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
                             onTogglePlaceRx = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
                             onSwapTxRx = bridgeActions.onSwapTxRx,
@@ -5280,6 +5476,9 @@ private fun TacticalWorkspaceDrawerHost(
                             hasRxSet = bridgeState.hasRxSet,
                             showRxControls = true,
                             isViewshedStale = false,
+                            syncTriggerKey = activeStudySession.updatedAtMs,
+                            txSiteConfig = bridgeState.txSiteConfig,
+                            rxSiteConfig = bridgeState.rxSiteConfig,
                             onEditTx = onEditStudyTx,
                             onEditRx = onEditStudyRx
                         )

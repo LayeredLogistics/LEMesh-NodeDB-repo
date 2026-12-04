@@ -693,7 +693,7 @@ interface PlannedNodeDao {
         RadioProfileEntity::class,
         NodeTemplateEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class RfPlannerDatabase : RoomDatabase() {
@@ -1115,6 +1115,61 @@ abstract class RfPlannerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13: Migration = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val trackColumns = HashSet<String>()
+                db.query("PRAGMA table_info(gps_track_points)").use { cursor ->
+                    val nameIdx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIdx >= 0) {
+                            trackColumns += cursor.getString(nameIdx)
+                        }
+                    }
+                }
+                if (trackColumns.isNotEmpty()) {
+                    if ("fixTimestampSec" !in trackColumns) {
+                        db.execSQL("ALTER TABLE gps_track_points ADD COLUMN fixTimestampSec INTEGER NOT NULL DEFAULT 0")
+                    }
+                    if ("receivedAtMs" !in trackColumns) {
+                        db.execSQL("ALTER TABLE gps_track_points ADD COLUMN receivedAtMs INTEGER NOT NULL DEFAULT 0")
+                    }
+                    if ("sourceType" !in trackColumns) {
+                        db.execSQL("ALTER TABLE gps_track_points ADD COLUMN sourceType TEXT NOT NULL DEFAULT 'NODE_RF'")
+                    }
+                    if ("accuracyMeters" !in trackColumns) {
+                        db.execSQL("ALTER TABLE gps_track_points ADD COLUMN accuracyMeters REAL")
+                    }
+                    if ("satsInView" !in trackColumns) {
+                        db.execSQL("ALTER TABLE gps_track_points ADD COLUMN satsInView INTEGER")
+                    }
+                    if ("pdop" !in trackColumns) {
+                        db.execSQL("ALTER TABLE gps_track_points ADD COLUMN pdop INTEGER")
+                    }
+                    if ("precisionBits" !in trackColumns) {
+                        db.execSQL("ALTER TABLE gps_track_points ADD COLUMN precisionBits INTEGER")
+                    }
+                    db.execSQL(
+                        """
+                        UPDATE gps_track_points
+                        SET
+                            fixTimestampSec = CASE
+                                WHEN fixTimestampSec > 0 THEN fixTimestampSec
+                                WHEN timestampMs > 10000000000 THEN (timestampMs / 1000)
+                                ELSE timestampMs
+                            END,
+                            receivedAtMs = CASE
+                                WHEN receivedAtMs > 0 THEN receivedAtMs
+                                ELSE timestampMs
+                            END
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS index_gps_track_points_nodeNum_sourceType_fixTimestampSec_receivedAtMs ON gps_track_points (nodeNum, sourceType, fixTimestampSec, receivedAtMs)"
+                    )
+                }
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration> by lazy {
             arrayOf(
                 MIGRATION_1_2,
@@ -1127,7 +1182,8 @@ abstract class RfPlannerDatabase : RoomDatabase() {
                 MIGRATION_8_9,
                 MIGRATION_9_10,
                 MIGRATION_10_11,
-                MIGRATION_11_12
+                MIGRATION_11_12,
+                MIGRATION_12_13
             )
         }
 

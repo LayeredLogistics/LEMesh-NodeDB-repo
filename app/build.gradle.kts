@@ -13,8 +13,8 @@ android {
     applicationId = "com.lemesh.nodedbmap"
     minSdk = 26
     targetSdk = 36
-    versionCode = 59
-    versionName = "59.0"
+    versionCode = 61
+    versionName = "61.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -121,7 +121,7 @@ dependencies {
 
 tasks.register("exportShareableApk") {
   val apkDir = layout.buildDirectory.dir("outputs/apk/debug")
-  val destFile = rootProject.layout.projectDirectory.file("LEMesh-Horizon-Share.apk")
+  val destFile = layout.buildDirectory.file("outputs/share/LEMesh-Horizon-Share.apk")
   inputs.files(apkDir.map { dir -> dir.asFileTree.matching { include("*.apk") } })
   outputs.file(destFile)
   mustRunAfter(tasks.matching { it.name == "packageDebug" || it.name == "createDebugApkListingFileRedirect" })
@@ -129,12 +129,13 @@ tasks.register("exportShareableApk") {
     val apk = apkDir.get().asFile.listFiles()
       ?.firstOrNull { it.isFile && it.extension.equals("apk", ignoreCase = true) }
     if (apk != null) {
-      apk.copyTo(destFile.asFile, overwrite = true)
+      val outFile = destFile.get().asFile
+      outFile.parentFile?.mkdirs()
+      apk.copyTo(outFile, overwrite = true)
     }
   }
 }
 
-tasks.matching { it.name == "assembleDebug" }.configureEach {
-  finalizedBy("exportShareableApk")
+tasks.register<Delete>("cleanRootShareApk") {
+  delete(rootProject.layout.projectDirectory.file("LEMesh-Horizon-Share.apk"))
 }
-

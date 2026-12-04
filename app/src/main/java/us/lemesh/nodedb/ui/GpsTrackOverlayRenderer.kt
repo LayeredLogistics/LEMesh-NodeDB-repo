@@ -2,6 +2,7 @@ package us.lemesh.nodedb.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Point
 import android.graphics.RadialGradient
@@ -9,25 +10,35 @@ import android.graphics.Shader
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
+import us.lemesh.nodedb.data.BreadcrumbSource
 import us.lemesh.nodedb.data.GpsTrackPointEntity
 import us.lemesh.nodedb.data.MeshGeoUtils
+import us.lemesh.nodedb.data.TravelBreadcrumbTracker
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Computes total path length across chronological [GpsTrackPointEntity] entries in kilometers.
+ * Computes total path length across clean, chronological, gap-split [GpsTrackPointEntity] segments
+ * (separating `PHONE_GPS` and `NODE_RF` streams so straight-line bridges across > 5 min or > 1.5 km
+ * gaps are never included in distance totals).
  */
 internal fun computeTrackTotalDistanceKm(points: List<GpsTrackPointEntity>): Double {
     if (points.size < 2) return 0.0
     var totalKm = 0.0
-    for (i in 1 until points.size) {
-        val prev = points[i - 1]
-        val curr = points[i]
-        totalKm += MeshGeoUtils.haversineKm(
-            prev.latitude,
-            prev.longitude,
-            curr.latitude,
-            curr.longitude
+    points.groupBy { it.breadcrumbSource }.values.forEach { sourcePoints ->
+        val segments = TravelBreadcrumbTracker.prepareTrackSegments(
+            points = sourcePoints,
+            latSelector = { it.latitude },
+            lonSelector = { it.longitude },
+            fixTimestampSecSelector = { it.effectiveFixTimestampSec },
+            receivedAtMsSelector = { it.effectiveReceivedAtMs },
+            idSelector = { it.id },
+            rdpEpsilonMeters = 0.0
+        )
+        totalKm += TravelBreadcrumbTracker.computeSegmentedDistanceKm(
+            segments = segments,
+            latSelector = { it.latitude },
+            lonSelector = { it.longitude }
         )
     }
     return totalKm
@@ -127,25 +138,74 @@ internal fun addGpsTrackAndHeatmapOverlays(
 ) {
     if (points.isEmpty()) return
 
-    if (showHeatmap) {
-        mapView.overlays.add(GpsVisitHeatmapOverlay(points))
-    }
+    val bySource = points.groupBy { it.breadcrumbSource }
+    val hasBothSources = bySource.size > 1
+    val orderedSources = listOf(BreadcrumbSource.NODE_RF, BreadcrumbSource.PHONE_GPS)
+        .filter { !bySource[it].isNullOrEmpty() }
 
-    if (points.size >= 2) {
-        val geoPoints = points.map { GeoPoint(it.latitude, it.longitude) }
-        mapView.overlays.add(
-            PassivePolyline(mapView).apply {
-                setPoints(geoPoints)
-                outlinePaint.color = trackColorInt
-                outlinePaint.strokeWidth = 6f
-                outlinePaint.strokeCap = Paint.Cap.ROUND
-                outlinePaint.strokeJoin = Paint.Join.ROUND
-                outlinePaint.isAntiAlias = true
-            }
+    val cleanedPointsForHeatmap = ArrayList<GpsTrackPointEntity>(points.size)
+    val segmentsBySource = ArrayList<Pair<BreadcrumbSource, List<List<GpsTrackPointEntity>>>>(orderedSources.size)
+
+    orderedSources.forEach { source ->
+        val raw = bySource[source].orEmpty()
+        val dedupedSorted = TravelBreadcrumbTracker.sortAndDeduplicateTrackPoints(
+            points = raw,
+            fixTimestampSecSelector = { it.effectiveFixTimestampSec },
+            receivedAtMsSelector = { it.effectiveReceivedAtMs },
+            idSelector = { it.id }
         )
+        cleanedPointsForHeatmap.addAll(dedupedSorted)
+        val segments = TravelBreadcrumbTracker.prepareTrackSegments(
+            points = dedupedSorted,
+            latSelector = { it.latitude },
+            lonSelector = { it.longitude },
+            fixTimestampSecSelector = { it.effectiveFixTimestampSec },
+            receivedAtMsSelector = { it.effectiveReceivedAtMs },
+            idSelector = { it.id },
+            rdpEpsilonMeters = TravelBreadcrumbTracker.RDP_EPSILON_METERS
+        )
+        if (segments.isNotEmpty()) {
+            segmentsBySource.add(source to segments)
+        }
     }
 
-    val start = points.first()
+    if (showHeatmap && cleanedPointsForHeatmap.isNotEmpty()) {
+        mapView.overlays.add(GpsVisitHeatmapOverlay(cleanedPointsForHeatmap))
+    }
+
+    val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+    segmentsBySource.forEach { (source, segments) ->
+        val isSecondaryRfWithPhone = hasBothSources && source == BreadcrumbSource.NODE_RF
+        val colorInt = if (isSecondaryRfWithPhone) 0xFFF59E0B.toInt() else trackColorInt
+        val widthPx = if (isSecondaryRfWithPhone) 4.2f * density else 5.2f * density
+        segments.forEach { seg ->
+            if (seg.size >= 2) {
+                val geoPoints = seg.map { GeoPoint(it.latitude, it.longitude) }
+                mapView.overlays.add(
+                    PassivePolyline(mapView).apply {
+                        setPoints(geoPoints)
+                        outlinePaint.color = colorInt
+                        outlinePaint.strokeWidth = widthPx
+                        outlinePaint.strokeCap = Paint.Cap.ROUND
+                        outlinePaint.strokeJoin = Paint.Join.ROUND
+                        outlinePaint.isAntiAlias = true
+                        if (isSecondaryRfWithPhone) {
+                            outlinePaint.pathEffect = DashPathEffect(floatArrayOf(10f * density, 7f * density), 0f)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    val primaryCleaned = cleanedPointsForHeatmap.sortedWith(
+        compareBy<GpsTrackPointEntity> { it.effectiveFixTimestampSec }
+            .thenBy { it.effectiveReceivedAtMs }
+            .thenBy { it.id }
+    )
+    if (primaryCleaned.isEmpty()) return
+
+    val start = primaryCleaned.first()
     mapView.overlays.add(
         CanvasBitmapOverlay(
             position = GeoPoint(start.latitude, start.longitude),
@@ -157,14 +217,14 @@ internal fun addGpsTrackAndHeatmapOverlays(
         )
     )
 
-    if (points.size >= 2) {
-        val end = points.last()
+    if (primaryCleaned.size >= 2) {
+        val end = primaryCleaned.last()
         mapView.overlays.add(
             CanvasBitmapOverlay(
                 position = GeoPoint(end.latitude, end.longitude),
                 bitmap = createDistancePillBitmap(
                     context = context,
-                    text = String.format(Locale.US, "END (%d pts)", points.size),
+                    text = String.format(Locale.US, "END (%d pts)", primaryCleaned.size),
                     borderColorInt = trackColorInt
                 )
             )

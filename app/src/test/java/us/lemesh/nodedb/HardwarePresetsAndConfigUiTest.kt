@@ -318,7 +318,8 @@ class HardwarePresetsAndConfigUiTest {
         val db = Room.databaseBuilder(app, RfPlannerDatabase::class.java, dbName)
             .addMigrations(
                 RfPlannerDatabase.MIGRATION_10_11,
-                RfPlannerDatabase.MIGRATION_11_12
+                RfPlannerDatabase.MIGRATION_11_12,
+                RfPlannerDatabase.MIGRATION_12_13
             )
             .allowMainThreadQueries()
             .build()

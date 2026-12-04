@@ -734,11 +734,25 @@ fun NodeInspectorContent(
             // ================================================================
             0 -> {
                 val hasDeviceBody = hasDeviceTelemetry || isPollingDevice
+                val deviceUpdateKey = listOf(
+                    dm?.batteryLevel,
+                    dm?.voltage,
+                    dm?.channelUtilization,
+                    dm?.airUtilTx,
+                    dm?.uptimeSeconds,
+                    pm,
+                    node.lastChUtilTimestampMs,
+                    multiSampleAverages?.sampleCount
+                )
                 // 1. Device Telemetry Card (collapsed 1-row header with Poll button when empty & not polling)
                 InspectorSectionCard(
                     title = "Device Telemetry",
                     icon = Icons.Default.BatteryChargingFull,
                     accentColor = NodeDirectGreen,
+                    updateAccentColor = HorizonColors.Emerald,
+                    updateKey = deviceUpdateKey,
+                    identityKey = node.stableKey,
+                    updatedBadgeTestTag = "inspector_device_updated_pill",
                     showBody = hasDeviceBody,
                     modifier = Modifier.testTag("inspector_device_telemetry_card"),
                     headerActions = if (onPollTelemetryNow != null) {
@@ -771,6 +785,9 @@ fun NodeInspectorContent(
                                 subValue = if (hasMultiAvg) {
                                     multiSampleAverages?.avgBattery?.let { String.format(Locale.US, "Avg %.0f%%", it) }
                                 } else null,
+                                changeTrigger = dm.batteryLevel,
+                                identityKey = "${node.stableKey}_dev_battery",
+                                accentColor = HorizonColors.Emerald,
                                 modifier = Modifier.weight(1f)
                             )
                             MetricTile(
@@ -779,6 +796,9 @@ fun NodeInspectorContent(
                                 subValue = if (hasMultiAvg) {
                                     multiSampleAverages?.avgVoltage?.let { String.format(Locale.US, "Avg %.2f V", it) }
                                 } else null,
+                                changeTrigger = dm.voltage,
+                                identityKey = "${node.stableKey}_dev_voltage",
+                                accentColor = HorizonColors.Emerald,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -790,6 +810,9 @@ fun NodeInspectorContent(
                                 subValue = if (hasMultiAvg) {
                                     multiSampleAverages?.avgChannelUtilPct?.let { String.format(Locale.US, "Avg %.1f%%", it) }
                                 } else null,
+                                changeTrigger = dm.channelUtilization to node.lastChUtilTimestampMs,
+                                identityKey = "${node.stableKey}_dev_chutil",
+                                accentColor = HorizonColors.Emerald,
                                 modifier = Modifier.weight(1f)
                             )
                             MetricTile(
@@ -798,6 +821,9 @@ fun NodeInspectorContent(
                                 subValue = if (hasMultiAvg) {
                                     multiSampleAverages?.avgAirUtilTxPct?.let { String.format(Locale.US, "Avg %.1f%%", it) }
                                 } else null,
+                                changeTrigger = dm.airUtilTx,
+                                identityKey = "${node.stableKey}_dev_airutil",
+                                accentColor = HorizonColors.Emerald,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -835,6 +861,9 @@ fun NodeInspectorContent(
                                     MetricTile(
                                         label = "INA219 Ch$ch",
                                         value = txt.ifBlank { "N/A" },
+                                        changeTrigger = v to i,
+                                        identityKey = "${node.stableKey}_dev_ina_$ch",
+                                        accentColor = HorizonColors.Emerald,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -856,10 +885,26 @@ fun NodeInspectorContent(
 
                 // 2. Environment Telemetry Card (collapsed 1-row header with Poll button when empty & not polling)
                 val hasEnvBody = hasEnvironmentTelemetry || isPollingEnvironment
+                val envUpdateKey = listOf(
+                    em?.temperature,
+                    em?.relativeHumidity,
+                    em?.barometricPressure,
+                    em?.lux,
+                    em?.iaq,
+                    em?.windSpeed,
+                    em?.windDirection,
+                    em?.voltage,
+                    em?.current,
+                    multiSampleAverages?.sampleCount
+                )
                 InspectorSectionCard(
                     title = "Environment Telemetry",
                     icon = Icons.Default.DeviceThermostat,
                     accentColor = classification.color,
+                    updateAccentColor = HorizonColors.Emerald,
+                    updateKey = envUpdateKey,
+                    identityKey = node.stableKey,
+                    updatedBadgeTestTag = "inspector_env_updated_pill",
                     showBody = hasEnvBody,
                     modifier = Modifier.testTag("inspector_environment_telemetry_card"),
                     headerActions = if (onPollTelemetryNow != null) {
@@ -895,6 +940,9 @@ fun NodeInspectorContent(
                                 subValue = if (hasMultiAvg) {
                                     multiSampleAverages?.avgTempC?.let { "Avg ${TemperatureUtils.formatFahrenheit(it)}" }
                                 } else null,
+                                changeTrigger = em.temperature,
+                                identityKey = "${node.stableKey}_env_temp",
+                                accentColor = HorizonColors.Emerald,
                                 modifier = Modifier.weight(1.1f)
                             )
                             MetricTile(
@@ -903,6 +951,9 @@ fun NodeInspectorContent(
                                 subValue = if (hasMultiAvg) {
                                     multiSampleAverages?.avgHumidity?.let { String.format(Locale.US, "Avg %.1f%%", it) }
                                 } else null,
+                                changeTrigger = em.relativeHumidity,
+                                identityKey = "${node.stableKey}_env_humidity",
+                                accentColor = HorizonColors.Emerald,
                                 modifier = Modifier.weight(0.95f)
                             )
                             MetricTile(
@@ -911,6 +962,9 @@ fun NodeInspectorContent(
                                 subValue = if (hasMultiAvg) {
                                     multiSampleAverages?.avgPressure?.let { String.format(Locale.US, "Avg %.1f hPa", it) }
                                 } else null,
+                                changeTrigger = em.barometricPressure,
+                                identityKey = "${node.stableKey}_env_pressure",
+                                accentColor = HorizonColors.Emerald,
                                 modifier = Modifier.weight(1.05f)
                             )
                         }
@@ -921,11 +975,17 @@ fun NodeInspectorContent(
                                 MetricTile(
                                     label = "Lux",
                                     value = em.lux?.let { String.format(Locale.US, "%.0f lx", it) } ?: "--",
+                                    changeTrigger = em.lux,
+                                    identityKey = "${node.stableKey}_env_lux",
+                                    accentColor = HorizonColors.Emerald,
                                     modifier = Modifier.weight(1f)
                                 )
                                 MetricTile(
                                     label = "IAQ",
                                     value = em.iaq?.toString() ?: "--",
+                                    changeTrigger = em.iaq,
+                                    identityKey = "${node.stableKey}_env_iaq",
+                                    accentColor = HorizonColors.Emerald,
                                     modifier = Modifier.weight(0.85f)
                                 )
                                 MetricTile(
@@ -936,6 +996,9 @@ fun NodeInspectorContent(
                                         }.orEmpty()
                                         String.format(Locale.US, "%.1f m/s%s", ws, dir)
                                     } ?: "--",
+                                    changeTrigger = em.windSpeed to em.windDirection,
+                                    identityKey = "${node.stableKey}_env_wind",
+                                    accentColor = HorizonColors.Emerald,
                                     modifier = Modifier.weight(1.15f)
                                 )
                             }
@@ -948,6 +1011,9 @@ fun NodeInspectorContent(
                                         subValue = if (hasMultiAvg) {
                                             multiSampleAverages?.avgEnvVoltage?.let { String.format(Locale.US, "Avg %.2f V", it) }
                                         } else null,
+                                        changeTrigger = em.voltage,
+                                        identityKey = "${node.stableKey}_env_svolt",
+                                        accentColor = HorizonColors.Emerald,
                                         modifier = Modifier.weight(1f)
                                     )
                                     MetricTile(
@@ -956,6 +1022,9 @@ fun NodeInspectorContent(
                                         subValue = if (hasMultiAvg) {
                                             multiSampleAverages?.avgEnvCurrentMa?.let { String.format(Locale.US, "Avg %.1f mA", it) }
                                         } else null,
+                                        changeTrigger = em.current,
+                                        identityKey = "${node.stableKey}_env_scurr",
+                                        accentColor = HorizonColors.Emerald,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -981,12 +1050,26 @@ fun NodeInspectorContent(
                 val linkMarginDb: Int? = if (node.rssi != null && effectiveLatestNf != null) {
                     node.rssi - effectiveLatestNf.roundToInt()
                 } else null
+                val rfLinkUpdateKey = listOf(
+                    node.lastHeard,
+                    node.lastLocalStatsTimestampMs,
+                    node.snr,
+                    node.rssi,
+                    node.latestNoiseFloorDbm,
+                    node.avgNoiseFloorDbm,
+                    node.hopsAway,
+                    node.viaMqtt
+                )
 
                 val showTracePill = !node.isSelf && onSendTraceroute != null
                 InspectorSectionCard(
                     title = "RF Link Metrics",
                     icon = Icons.Default.Radar,
                     accentColor = NodeMultiHopSky,
+                    updateAccentColor = HorizonColors.Cyan,
+                    updateKey = rfLinkUpdateKey,
+                    identityKey = node.stableKey,
+                    updatedBadgeTestTag = "inspector_rf_updated_pill",
                     modifier = Modifier.testTag("inspector_rf_link_metrics_card"),
                     headerActions = if (showTracePill || signalNfAction != null) {
                         {
@@ -1041,6 +1124,9 @@ fun NodeInspectorContent(
                             } else {
                                 stringResource(R.string.probe_noise_tap_to_poll)
                             },
+                            changeTrigger = effectiveLatestNf to node.lastLocalStatsTimestampMs,
+                            identityKey = "${node.stableKey}_rf_noise_floor",
+                            accentColor = HorizonColors.Cyan,
                             modifier = Modifier
                                 .weight(1.25f)
                                 .testTag("inspector_noise_floor_tile")
@@ -1051,12 +1137,18 @@ fun NodeInspectorContent(
                             subValue = if (hasMultiAvg) {
                                 multiSampleAverages?.avgSnr?.let { String.format(Locale.US, "Avg %+.1f dB", it) }
                             } else null,
+                            changeTrigger = node.snr to node.lastHeard,
+                            identityKey = "${node.stableKey}_rf_snr",
+                            accentColor = HorizonColors.Cyan,
                             modifier = Modifier.weight(0.95f)
                         )
                         MetricTile(
                             label = "RSSI",
                             value = node.rssi?.let { "$it dBm" } ?: "--",
                             subValue = linkMarginDb?.let { String.format(Locale.US, "Margin %+d dB", it) },
+                            changeTrigger = node.rssi to node.lastHeard,
+                            identityKey = "${node.stableKey}_rf_rssi",
+                            accentColor = HorizonColors.Cyan,
                             modifier = Modifier.weight(0.95f)
                         )
                     }
@@ -1065,11 +1157,17 @@ fun NodeInspectorContent(
                         MetricTile(
                             label = "Hops Away",
                             value = node.hopsAway?.toString() ?: "--",
+                            changeTrigger = node.hopsAway,
+                            identityKey = "${node.stableKey}_rf_hops",
+                            accentColor = HorizonColors.Cyan,
                             modifier = Modifier.weight(1f)
                         )
                         MetricTile(
                             label = "Via MQTT",
                             value = if (node.viaMqtt) "Yes" else "No",
+                            changeTrigger = node.viaMqtt,
+                            identityKey = "${node.stableKey}_rf_mqtt",
+                            accentColor = HorizonColors.Cyan,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -2441,11 +2539,18 @@ private fun InspectorSectionCard(
     accentColor: Color,
     modifier: Modifier = Modifier,
     showBody: Boolean = true,
+    updateKey: Any? = null,
+    identityKey: Any? = Unit,
+    updateAccentColor: Color = accentColor,
+    updatedBadgeTestTag: String = "live_update_badge_pill",
     headerActions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     TacticalStatusCard(
         statusBarColor = accentColor,
+        updateKey = updateKey,
+        identityKey = identityKey,
+        updateAccentColor = updateAccentColor,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -2453,6 +2558,7 @@ private fun InspectorSectionCard(
                 icon = icon,
                 iconTint = accentColor,
                 title = title,
+                updatedBadgeTestTag = updatedBadgeTestTag,
                 trailingAction = if (headerActions != null) {
                     {
                         Row(
@@ -2476,48 +2582,20 @@ private fun MetricTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    subValue: String? = null
+    subValue: String? = null,
+    changeTrigger: Any? = value,
+    identityKey: Any? = label,
+    accentColor: Color = HorizonColors.Cyan
 ) {
-    val palette = LocalTacticalPalette.current
-    MetricWell(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontSize = 12.sp,
-                color = palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            MetricFormattedText(
-                text = value,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                unitFontSize = 12.sp,
-                color = palette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subValue.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                MetricFormattedText(
-                    text = subValue,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 12.sp,
-                    unitFontSize = 12.sp,
-                    color = palette.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    AnimatedMetricWell(
+        label = label,
+        value = value,
+        subValue = subValue,
+        changeTrigger = changeTrigger,
+        identityKey = identityKey,
+        accentColor = accentColor,
+        modifier = modifier
+    )
 }
 
 @Composable

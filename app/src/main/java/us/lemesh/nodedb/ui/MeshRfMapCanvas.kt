@@ -133,6 +133,7 @@ fun MeshRfMapCanvas(
     fitTracerouteRequestId: Long = 0L,
     allNodesForTraceroute: List<MeshNode> = nodes,
     connectedRadioNodeNum: Long? = null,
+    fallbackOriginGps: Pair<Double, Double>? = null,
     spiderfiedCluster: SpiderfiedCluster? = null,
     // Camera requests
     fitBoundsRequestId: Long = 0L,
@@ -818,7 +819,9 @@ fun MeshRfMapCanvas(
                         traceroute = activeTraceroute,
                         allNodes = allNodesForTraceroute,
                         selfNode = selfNode,
-                        pathFilter = traceroutePathFilter
+                        pathFilter = traceroutePathFilter,
+                        fallbackOriginGps = fallbackOriginGps,
+                        connectedRadioNodeNum = connectedRadioNodeNum
                     )
                 }
 
@@ -907,20 +910,37 @@ fun MeshRfMapCanvas(
         }
     }
 
-    LaunchedEffect(fitTracerouteRequestId, activeTraceroute, allNodesForTraceroute, selfNode, mapViewRef) {
+    LaunchedEffect(
+        fitTracerouteRequestId,
+        activeTraceroute,
+        allNodesForTraceroute,
+        selfNode,
+        fallbackOriginGps,
+        connectedRadioNodeNum,
+        mapViewRef
+    ) {
         val mapView = mapViewRef ?: return@LaunchedEffect
         val trace = activeTraceroute ?: return@LaunchedEffect
         if (fitTracerouteRequestId > 0L && fitTracerouteRequestId != lastHandledTracerouteFitId) {
             val geometry = resolveTracerouteGeometry(
                 traceroute = trace,
                 allNodes = allNodesForTraceroute,
-                selfNode = selfNode
+                selfNode = selfNode,
+                fallbackOriginGps = fallbackOriginGps,
+                connectedRadioNodeNum = connectedRadioNodeNum
             )
             if (geometry.allGpsPoints.isNotEmpty()) {
-                lastHandledTracerouteFitId = fitTracerouteRequestId
-                mapView.post {
-                    if (mapView.isAttachedToWindow && mapView.width > 0 && mapView.height > 0) {
-                        fitMapToPoints(mapView, geometry.allGpsPoints)
+                var attempts = 0
+                while (attempts < 16 && (!mapView.isAttachedToWindow || mapView.width <= 0 || mapView.height <= 0)) {
+                    kotlinx.coroutines.delay(32L)
+                    attempts++
+                }
+                if (mapView.isAttachedToWindow && mapView.width > 0 && mapView.height > 0) {
+                    lastHandledTracerouteFitId = fitTracerouteRequestId
+                    mapView.post {
+                        if (mapView.isAttachedToWindow && mapView.width > 0 && mapView.height > 0) {
+                            fitTracerouteToPoints(mapView, geometry.allGpsPoints)
+                        }
                     }
                 }
             }

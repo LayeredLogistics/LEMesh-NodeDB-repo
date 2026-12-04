@@ -116,7 +116,8 @@ class MeshAppRuntime private constructor(appContext: Context) {
                 surveyTrailRecorder.recordTelemetryUpdates(
                     updates = updates,
                     myNodeNum = myNum,
-                    packetFirehose = bleRepository.packetFirehose.value
+                    packetFirehose = bleRepository.packetFirehose.value,
+                    isPhoneTrackingActive = liveTravelTracker.isPhoneGpsBreadcrumbModeActive()
                 )
                 liveTravelTracker.onRadioPositionUpdate(
                     updates = updates,
