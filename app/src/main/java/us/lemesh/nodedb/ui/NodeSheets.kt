@@ -2441,7 +2441,7 @@ fun NodeInspectorContent(
 }
 
 @Composable
-private fun InspectorPendingBanner(
+internal fun InspectorPendingBanner(
     text: String,
     accentColor: Color,
     testTag: String
@@ -2466,7 +2466,7 @@ private fun InspectorPendingBanner(
 }
 
 @Composable
-private fun InspectorCardHeaderPillButton(
+internal fun InspectorCardHeaderPillButton(
     label: String,
     icon: ImageVector,
     accentColor: Color,
@@ -2475,6 +2475,7 @@ private fun InspectorCardHeaderPillButton(
     isSpinning: Boolean,
     contentDescription: String,
     testTag: String,
+    enforceMinTouchTarget: Boolean = false,
     onClick: () -> Unit
 ) {
     val palette = LocalTacticalPalette.current
@@ -2508,7 +2509,13 @@ private fun InspectorCardHeaderPillButton(
             disabledContentColor = if (isSpinning) accentColor else palette.textMuted
         ),
         modifier = Modifier
-            .height(30.dp)
+            .then(
+                if (enforceMinTouchTarget) {
+                    Modifier.heightIn(min = 48.dp)
+                } else {
+                    Modifier.height(30.dp)
+                }
+            )
             .alpha(if (isCooldown) 0.6f else 1f)
             .semantics { this.contentDescription = contentDescription }
             .testTag(testTag)
@@ -2533,7 +2540,7 @@ private fun InspectorCardHeaderPillButton(
 }
 
 @Composable
-private fun InspectorSectionCard(
+internal fun InspectorSectionCard(
     title: String,
     icon: ImageVector,
     accentColor: Color,
@@ -2578,7 +2585,7 @@ private fun InspectorSectionCard(
 }
 
 @Composable
-private fun MetricTile(
+internal fun MetricTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,

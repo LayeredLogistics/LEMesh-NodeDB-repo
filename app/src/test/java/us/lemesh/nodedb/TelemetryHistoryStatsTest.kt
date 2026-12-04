@@ -523,11 +523,23 @@ class TelemetryHistoryStatsTest {
         }
 
         composeRule.onNodeWithTag("telemetry_compact_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_tab_live").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_tab_charts").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_tab_map").assertIsDisplayed()
+
+        // Empty sensor cards collapse to 1-row headers on Live tab without empty metric wells
+        composeRule.onNodeWithTag("telemetry_group_rf_link_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("kpi_temp_card").assertDoesNotExist()
+
+        // Switch to Charts tab for empty state & timeframe filter
+        composeRule.onNodeWithTag("telemetry_tab_charts").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("telemetry_empty_state").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("telemetry_timeframe_24h").performClick()
         assertEquals(TelemetryTimeframe.H24, selectedTf)
 
         composeRule.onNodeWithTag("telemetry_tab_map").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("telemetry_show_on_main_map_toggle").assertIsDisplayed()
         composeRule.onNodeWithTag("telemetry_empty_gps_banner").assertIsDisplayed()
     }
@@ -631,15 +643,18 @@ class TelemetryHistoryStatsTest {
         composeRule.onNodeWithTag("telemetry_show_on_main_map_toggle").performClick()
         assertEquals(0x11223344, pinnedToggledNode)
 
-        composeRule.onNodeWithTag("telemetry_export_csv_button").performClick()
-        assertTrue(exportedCsv)
-        composeRule.onNodeWithTag("telemetry_export_json_button").performClick()
-        assertTrue(exportedJson)
-
         composeRule.onNodeWithTag("telemetry_selected_node_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("telemetry_received_records_bar").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("telemetry_delete_history_button").assertDoesNotExist()
         assertEquals(null, deletedNode)
+
+        // Switch left pane to Charts tab for CSV/JSON exports
+        composeRule.onNodeWithTag("telemetry_tab_charts").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("telemetry_export_csv_button").performClick()
+        assertTrue(exportedCsv)
+        composeRule.onNodeWithTag("telemetry_export_json_button").performClick()
+        assertTrue(exportedJson)
     }
 
     @Test
@@ -1544,6 +1559,7 @@ class TelemetryHistoryStatsTest {
         )
 
         var switchNodeClicks = 0
+        var toggledFavNode: Int? = null
         composeRule.setContent {
             var nodes by remember { mutableStateOf(initialNodes) }
             var selectedNum by remember { mutableStateOf(101) }
@@ -1592,6 +1608,7 @@ class TelemetryHistoryStatsTest {
                         onDeleteNodeHistory = {},
                         onClose = {},
                         onToggleNodeFavorite = { num ->
+                            toggledFavNode = num
                             nodes = nodes.map { n ->
                                 if (n.num?.toInt() == num) n.copy(isFavorite = !n.isFavorite) else n
                             }
@@ -1601,15 +1618,17 @@ class TelemetryHistoryStatsTest {
             }
         }
 
-        // Decluttered Telemetry header: single Selected Node Bar + Switch button, no quick-switch strip or favorite toggle
+        // Pinned Node-Inspector-style header: identity card, favorite toggle, and Switch button (no legacy quick-switch strip)
         composeRule.onNodeWithTag("telemetry_selected_node_bar").assertIsDisplayed()
         composeRule.onNodeWithText("Presque Isle Wx").assertIsDisplayed()
         composeRule.onAllNodesWithText("68.0°F").onFirst().performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("telemetry_favorites_quick_strip").assertDoesNotExist()
-        composeRule.onNodeWithTag("telemetry_header_favorite_toggle").assertDoesNotExist()
+        composeRule.onNodeWithTag("telemetry_header_favorite_toggle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(101, toggledFavNode)
         composeRule.onNodeWithTag("telemetry_node_selector").assertDoesNotExist()
 
-        // Tapping Switch › opens the external directory selector and switches node cleanly
+        // Tapping Switch opens the external directory selector and switches node cleanly
         composeRule.onNodeWithTag("telemetry_switch_node_button").performClick()
         composeRule.waitForIdle()
         assertEquals(1, switchNodeClicks)

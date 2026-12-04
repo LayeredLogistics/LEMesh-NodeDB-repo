@@ -736,20 +736,14 @@ class TracerouteHistoryAndTelemetryRedesignTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("comms_toolbar_button").assertIsDisplayed()
 
-        // Decluttered Telemetry header + grouped Power & Environment cards ONLY (Airtime & RF hidden)
+        // Pinned Telemetry header + Live tab grouped cards (RF card collapses to 1-row without empty KPI tiles)
         composeRule.onNodeWithTag("telemetry_selected_node_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("telemetry_switch_node_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("telemetry_group_power_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("telemetry_group_environment_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("chart_power_voltage_battery").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("chart_env_temp_humidity").performScrollTo().assertIsDisplayed()
-
-        composeRule.onNodeWithTag("telemetry_group_airtime_card").assertDoesNotExist()
-        composeRule.onNodeWithTag("telemetry_group_rf_link_card").assertDoesNotExist()
-        composeRule.onNodeWithTag("chart_ch_util_pct").assertDoesNotExist()
-        composeRule.onNodeWithTag("chart_rf_snr").assertDoesNotExist()
-        composeRule.onNodeWithTag("kpi_ch_util_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("telemetry_group_rf_link_card").assertIsDisplayed()
         composeRule.onNodeWithTag("kpi_snr_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("kpi_ch_util_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("telemetry_group_power_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_group_environment_card").performScrollTo().assertIsDisplayed()
 
         // Bottom clickable sample summary opens raw records sheet with category filters
         composeRule.onNodeWithTag("telemetry_received_records_bar").performScrollTo().assertIsDisplayed().performClick()
@@ -758,5 +752,15 @@ class TracerouteHistoryAndTelemetryRedesignTest {
         composeRule.onNodeWithTag("telemetry_records_filter_weather").performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodesWithText("2 / 2").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_records_close").performClick()
+        composeRule.waitForIdle()
+
+        // Switch to Charts tab and verify populated Power & Environment charts (ChUtil & SNR absent)
+        composeRule.onNodeWithTag("telemetry_tab_charts").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chart_power_voltage_battery").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("chart_env_temp_humidity").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("chart_ch_util_pct").assertDoesNotExist()
+        composeRule.onNodeWithTag("chart_rf_snr").assertDoesNotExist()
     }
 }

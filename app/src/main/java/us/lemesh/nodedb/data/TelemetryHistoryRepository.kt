@@ -18,6 +18,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Entity(
     tableName = "telemetry_samples",
@@ -135,7 +136,12 @@ data class TelemetryAggregateStats(
     val avgEnvCurrent: Double? = null,
     val minEnvCurrent: Double? = null,
     val maxEnvCurrent: Double? = null,
-    val avgNoiseFloorDbm: Double? = null
+    val avgNoiseFloorDbm: Double? = null,
+    val minNoiseFloorDbm: Double? = null,
+    val maxNoiseFloorDbm: Double? = null,
+    val avgRssi: Double? = null,
+    val minRssi: Int? = null,
+    val maxRssi: Int? = null
 )
 
 data class MetricSummary(
@@ -170,8 +176,17 @@ data class NodeTelemetryUiState(
     val pressureHpa: MetricSummary = MetricSummary.EMPTY,
     val lux: MetricSummary = MetricSummary.EMPTY,
     val ina219VoltageV: MetricSummary = MetricSummary.EMPTY,
-    val ina219CurrentMa: MetricSummary = MetricSummary.EMPTY
-)
+    val ina219CurrentMa: MetricSummary = MetricSummary.EMPTY,
+    val noiseFloorDbm: MetricSummary = MetricSummary.EMPTY,
+    val rssiDbm: MetricSummary = MetricSummary.EMPTY
+) {
+    val linkMarginDb: Int?
+        get() {
+            val rssi = rssiDbm.latestValue?.roundToInt() ?: return null
+            val nf = noiseFloorDbm.latestValue?.roundToInt() ?: return null
+            return rssi - nf
+        }
+}
 
 data class NodeMultiSampleAverages(
     val nodeNum: Int,
@@ -329,7 +344,12 @@ interface TelemetryHistoryDao {
             AVG(envCurrent) AS avgEnvCurrent,
             MIN(envCurrent) AS minEnvCurrent,
             MAX(envCurrent) AS maxEnvCurrent,
-            AVG(noiseFloorDbm) AS avgNoiseFloorDbm
+            AVG(noiseFloorDbm) AS avgNoiseFloorDbm,
+            MIN(noiseFloorDbm) AS minNoiseFloorDbm,
+            MAX(noiseFloorDbm) AS maxNoiseFloorDbm,
+            AVG(rxRssi) AS avgRssi,
+            MIN(rxRssi) AS minRssi,
+            MAX(rxRssi) AS maxRssi
         FROM telemetry_samples
         WHERE nodeNum = :nodeNum AND timestampMs >= :sinceMs
         """
@@ -373,7 +393,12 @@ interface TelemetryHistoryDao {
             AVG(envCurrent) AS avgEnvCurrent,
             MIN(envCurrent) AS minEnvCurrent,
             MAX(envCurrent) AS maxEnvCurrent,
-            AVG(noiseFloorDbm) AS avgNoiseFloorDbm
+            AVG(noiseFloorDbm) AS avgNoiseFloorDbm,
+            MIN(noiseFloorDbm) AS minNoiseFloorDbm,
+            MAX(noiseFloorDbm) AS maxNoiseFloorDbm,
+            AVG(rxRssi) AS avgRssi,
+            MIN(rxRssi) AS minRssi,
+            MAX(rxRssi) AS maxRssi
         FROM telemetry_samples
         WHERE nodeNum = :nodeNum AND timestampMs >= :sinceMs
         """
@@ -1018,7 +1043,7 @@ class TelemetryHistoryRepository(
             appendLine("# LEMesh Horizon Telemetry & GPS History")
             appendLine("# Node: $nodeLabel ($nodeIdHex)")
             appendLine(
-                "record_type,timestamp_iso,timestamp_ms,battery_pct,voltage_v,ch_util_pct,air_util_tx_pct,uptime_s,temperature_f,humidity_pct,pressure_hpa,env_voltage_v,env_current_ma,iaq,lux,wind_dir_deg,wind_speed_mps,rx_snr_db,rx_rssi_dbm,latitude,longitude,altitude_m,source_type,fix_timestamp_sec"
+                "record_type,timestamp_iso,timestamp_ms,battery_pct,voltage_v,ch_util_pct,air_util_tx_pct,uptime_s,temperature_f,humidity_pct,pressure_hpa,env_voltage_v,env_current_ma,iaq,lux,wind_dir_deg,wind_speed_mps,rx_snr_db,rx_rssi_dbm,latitude,longitude,altitude_m,source_type,fix_timestamp_sec,noise_floor_dbm"
             )
             samples.forEach { s ->
                 val tsIso = isoFormatter.format(Instant.ofEpochMilli(s.timestampMs))
@@ -1050,7 +1075,8 @@ class TelemetryHistoryRepository(
                         "",
                         "",
                         "",
-                        ""
+                        "",
+                        s.noiseFloorDbm?.let { String.format(Locale.US, "%.1f", it) }.orEmpty()
                     ).joinToString(",")
                 )
             }
@@ -1068,7 +1094,8 @@ class TelemetryHistoryRepository(
                         String.format(Locale.US, "%.6f", p.longitude),
                         p.altitudeMeters?.toString().orEmpty(),
                         p.sourceType,
-                        p.effectiveFixTimestampSec.toString()
+                        p.effectiveFixTimestampSec.toString(),
+                        ""
                     ).joinToString(",")
                 )
             }
@@ -1110,6 +1137,7 @@ class TelemetryHistoryRepository(
                             s.windSpeed?.let { put("windSpeedMps", it.toDouble()) }
                             s.rxSnr?.let { put("rxSnrDb", it.toDouble()) }
                             s.rxRssi?.let { put("rxRssiDbm", it) }
+                            s.noiseFloorDbm?.let { put("noiseFloorDbm", it.toDouble()) }
                         })
                     }
                 })
@@ -1313,6 +1341,8 @@ class TelemetryHistoryRepository(
             val uptime = matchingNode?.deviceMetrics?.uptimeSeconds
             val snr = matchingNode?.snr?.toFloat()
             val rssi = matchingNode?.rssi
+            val noiseFloor = matchingNode?.latestNoiseFloorDbm?.takeIf { it != 0f }
+                ?: (if (isBleRadio) bleState.currentNoiseFloorDbm?.toFloat()?.takeIf { it != 0f } else null)
 
             val hasAny = tempC != null ||
                 humidity != null ||
@@ -1321,6 +1351,8 @@ class TelemetryHistoryRepository(
                 battery != null ||
                 lux != null ||
                 snr != null ||
+                rssi != null ||
+                noiseFloor != null ||
                 chUtil != null ||
                 airUtilTx != null
             if (!hasAny) return null
@@ -1352,7 +1384,8 @@ class TelemetryHistoryRepository(
                 windDirection = matchingNode?.environmentMetrics?.windDirection,
                 windSpeed = matchingNode?.environmentMetrics?.windSpeed?.toFloat(),
                 rxSnr = snr,
-                rxRssi = rssi
+                rxRssi = rssi,
+                noiseFloorDbm = noiseFloor
             )
         }
 
@@ -1430,7 +1463,13 @@ class TelemetryHistoryRepository(
                 maxEnvVoltage = sample.envVoltage?.toDouble(),
                 avgEnvCurrent = sample.envCurrent?.toDouble(),
                 minEnvCurrent = sample.envCurrent?.toDouble(),
-                maxEnvCurrent = sample.envCurrent?.toDouble()
+                maxEnvCurrent = sample.envCurrent?.toDouble(),
+                avgNoiseFloorDbm = sample.noiseFloorDbm?.toDouble(),
+                minNoiseFloorDbm = sample.noiseFloorDbm?.toDouble(),
+                maxNoiseFloorDbm = sample.noiseFloorDbm?.toDouble(),
+                avgRssi = sample.rxRssi?.toDouble(),
+                minRssi = sample.rxRssi,
+                maxRssi = sample.rxRssi
             )
         }
 
@@ -1533,6 +1572,14 @@ class TelemetryHistoryRepository(
                 ?: activeMeshNode?.deviceMetrics?.airUtilTx?.toFloat())
                 ?.takeIf { it.isFinite() && it >= 0f }?.coerceIn(0f, 100f)
             val liveSnr = activeMeshNode?.snr?.toFloat()
+            val liveRssi = activeMeshNode?.rssi?.toFloat()
+            val liveNoiseFloor = activeMeshNode?.latestNoiseFloorDbm?.takeIf { it != 0f }
+                ?: (if (isBleRadio) bleState?.currentNoiseFloorDbm?.toFloat()?.takeIf { it != 0f } else null)
+            val nfLiveTs = maxOf(
+                activeMeshNode?.lastLocalStatsTimestampMs ?: 0L,
+                if (isBleRadio && bleState?.currentNoiseFloorDbm != null) bleTsMs else 0L,
+                nodeHeardMs
+            )
             val liveLux = activeMeshNode?.environmentMetrics?.lux?.toFloat()
             val liveInaVolt = activeMeshNode?.powerMetrics?.ch1Voltage
                 ?: activeMeshNode?.environmentMetrics?.voltage?.toFloat()
@@ -1630,6 +1677,25 @@ class TelemetryHistoryRepository(
                     windowMin = aggregateStats?.minEnvCurrent?.toFloat(),
                     windowMax = aggregateStats?.maxEnvCurrent?.toFloat(),
                     sampleSelector = { it.envCurrent }
+                ),
+                noiseFloorDbm = buildSummary(
+                    liveValue = liveNoiseFloor,
+                    liveTimestampMs = nfLiveTs,
+                    windowAvg = aggregateStats?.avgNoiseFloorDbm?.toFloat(),
+                    windowMin = aggregateStats?.minNoiseFloorDbm?.toFloat(),
+                    windowMax = aggregateStats?.maxNoiseFloorDbm?.toFloat(),
+                    sampleSelector = { it.noiseFloorDbm?.takeIf { v -> v.isFinite() && v != 0f } }
+                ).let { summary ->
+                    if (summary.windowAvg != null) summary
+                    else summary.copy(windowAvg = activeMeshNode?.avgNoiseFloorDbm?.takeIf { it != 0f })
+                },
+                rssiDbm = buildSummary(
+                    liveValue = liveRssi,
+                    liveTimestampMs = nodeHeardMs,
+                    windowAvg = aggregateStats?.avgRssi?.toFloat(),
+                    windowMin = aggregateStats?.minRssi?.toFloat(),
+                    windowMax = aggregateStats?.maxRssi?.toFloat(),
+                    sampleSelector = { it.rxRssi?.toFloat() }
                 )
             )
         }

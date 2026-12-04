@@ -618,4 +618,18 @@
     <string name="traceroute_hud_history_cd">Open traceroute history</string>
     <string name="traceroute_hud_missing_gps_cd">One or more hops lack GPS coordinates</string>
     <string name="traceroute_popup_asymmetric_badge">ASYMMETRIC</string>
+    <string name="telemetry_tab_live">Live</string>
+    <string name="telemetry_tab_charts">Charts</string>
+    <string name="telemetry_tab_map_short">Map</string>
+    <string name="telemetry_card_rf_link_title">RF Link &amp; Noise Floor</string>
+    <string name="telemetry_card_device_title">Device Telemetry</string>
+    <string name="telemetry_card_environment_title">Environment Telemetry</string>
+    <string name="telemetry_chart_noise_floor_title">Noise Floor History (dBm)</string>
+    <string name="telemetry_chart_noise_floor_empty">Probe Noise Floor to build an RF interference trend</string>
+    <string name="telemetry_chart_noise_floor_single_hint">1 sample captured • Probe Noise again to plot trend</string>
+    <string name="telemetry_charts_empty_hint">No historical telemetry points recorded in this timeframe yet.</string>
+    <string name="telemetry_empty_card_hint">No readings yet — tap to poll</string>
+    <string name="telemetry_connect_ble_to_poll">Connect BLE radio to poll live sensors or probe Noise Floor</string>
+    <string name="telemetry_kpi_noise_floor_label">Noise Floor</string>
+    <string name="telemetry_kpi_link_margin_fmt">Margin %+d dB</string>
 </resources>

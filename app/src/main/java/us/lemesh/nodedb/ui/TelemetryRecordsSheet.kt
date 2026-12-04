@@ -65,12 +65,14 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class TelemetryRecordCategory(val label: String) {
     ALL("All"),
     DEVICE("Device"),
     WEATHER("Weather"),
-    POWER("Power")
+    POWER("Power"),
+    RF("RF")
 }
 
 internal fun classifySampleCategories(sample: TelemetrySampleEntity): Set<TelemetryRecordCategory> {
@@ -97,6 +99,12 @@ internal fun classifySampleCategories(sample: TelemetrySampleEntity): Set<Teleme
         sample.voltage != null
     ) {
         out += TelemetryRecordCategory.POWER
+    }
+    if (sample.noiseFloorDbm?.takeIf { it != 0f } != null ||
+        sample.rxSnr != null ||
+        sample.rxRssi != null
+    ) {
+        out += TelemetryRecordCategory.RF
     }
     return out
 }
@@ -263,6 +271,7 @@ internal fun TelemetryRecordsSheetContent(
                             TelemetryRecordCategory.DEVICE -> HorizonColors.Cyan
                             TelemetryRecordCategory.WEATHER -> HorizonColors.Amber
                             TelemetryRecordCategory.POWER -> HorizonColors.Emerald
+                            TelemetryRecordCategory.RF -> HorizonColors.Cyan
                         }
                         FilterChip(
                             selected = selected,
@@ -341,6 +350,7 @@ private fun TelemetryRecordRowCard(sample: TelemetrySampleEntity) {
     val primaryCat = when {
         TelemetryRecordCategory.WEATHER in categories -> TelemetryRecordCategory.WEATHER
         TelemetryRecordCategory.POWER in categories -> TelemetryRecordCategory.POWER
+        TelemetryRecordCategory.RF in categories -> TelemetryRecordCategory.RF
         else -> TelemetryRecordCategory.DEVICE
     }
     val statusColor = when (primaryCat) {
@@ -366,19 +376,26 @@ private fun TelemetryRecordRowCard(sample: TelemetrySampleEntity) {
             sample.channelUtilization?.let { add(String.format(Locale.US, "ChUtil %.1f%%", it)) }
             sample.airUtilTx?.let { add(String.format(Locale.US, "AirTX %.1f%%", it)) }
             sample.lux?.let { add(String.format(Locale.US, "%.0f lx", it)) }
+            sample.noiseFloorDbm?.takeIf { it != 0f }?.let { nf ->
+                add(String.format(Locale.US, "NF %d dBm", nf.roundToInt()))
+            }
         }
     }
 
-    val rfReceiptText = remember(sample.rxSnr, sample.rxRssi) {
-        when {
-            sample.rxSnr != null && sample.rxRssi != null ->
-                String.format(Locale.US, "SNR %+.1f dB • %d dBm", sample.rxSnr, sample.rxRssi)
-            sample.rxSnr != null ->
-                String.format(Locale.US, "SNR %+.1f dB", sample.rxSnr)
-            sample.rxRssi != null ->
-                "${sample.rxRssi} dBm"
-            else -> null
-        }
+    val rfReceiptText = remember(sample.rxSnr, sample.rxRssi, sample.noiseFloorDbm) {
+        buildList {
+            sample.noiseFloorDbm?.takeIf { it != 0f }?.let { nf ->
+                add(String.format(Locale.US, "NF %d dBm", nf.roundToInt()))
+            }
+            sample.rxSnr?.let { add(String.format(Locale.US, "SNR %+.1f dB", it)) }
+            sample.rxRssi?.let { rssi ->
+                add("$rssi dBm")
+                sample.noiseFloorDbm?.takeIf { it != 0f }?.let { nf ->
+                    val margin = rssi - nf.roundToInt()
+                    add(String.format(Locale.US, "Margin %+d dB", margin))
+                }
+            }
+        }.takeIf { it.isNotEmpty() }?.joinToString(" • ")
     }
 
     TacticalStatusCard(

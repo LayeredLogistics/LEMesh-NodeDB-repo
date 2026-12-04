@@ -357,7 +357,8 @@ fun TacticalSegmentedBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     accentColor: Color = HorizonColors.Cyan,
-    testTagPrefix: String = "segmented_tab"
+    testTagPrefix: String = "segmented_tab",
+    testTags: List<String>? = null
 ) {
     val palette = LocalTacticalPalette.current
     Surface(
@@ -377,6 +378,7 @@ fun TacticalSegmentedBar(
         ) {
             options.forEachIndexed { index, label ->
                 val isSelected = index == selectedIndex
+                val resolvedTag = testTags?.getOrNull(index) ?: "${testTagPrefix}_$index"
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -390,7 +392,7 @@ fun TacticalSegmentedBar(
                             onClick = { onSelect(index) }
                         )
                         .semantics { selected = isSelected }
-                        .testTag("${testTagPrefix}_$index"),
+                        .testTag(resolvedTag),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

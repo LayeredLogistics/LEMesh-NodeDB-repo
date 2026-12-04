@@ -111,18 +111,15 @@ import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshUnreadBadgeState
 import us.lemesh.nodedb.data.MeshtasticBleParser
-import us.lemesh.nodedb.data.MetricSummary
+import us.lemesh.nodedb.data.NodeMultiSampleAverages
 import us.lemesh.nodedb.data.NodeTelemetryUiState
 import us.lemesh.nodedb.data.NodeWeatherOverviewRow
 import us.lemesh.nodedb.data.PlannedNodeEntity
-import us.lemesh.nodedb.data.PowerMetricsSnapshot
 import us.lemesh.nodedb.data.TelemetryAggregateStats
-import us.lemesh.nodedb.data.TelemetryHistoryRepository
 import us.lemesh.nodedb.data.TelemetryPollType
 import us.lemesh.nodedb.data.TelemetryPollUiState
 import us.lemesh.nodedb.data.TelemetrySampleEntity
 import us.lemesh.nodedb.data.TelemetryTimeframe
-import us.lemesh.nodedb.data.TemperatureUtils
 import us.lemesh.nodedb.data.TimeUtils
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
@@ -153,8 +150,9 @@ data class TelemetryNodeOption(
     val effectiveLastHeardMs: Long = 0L
 )
 
-private enum class CompactStatsTab {
-    STATS,
+private enum class TelemetryWorkspaceTab {
+    LIVE,
+    CHARTS,
     MAP
 }
 
@@ -193,6 +191,13 @@ fun NodeTelemetryStatsScreen(
     telemetryUiState: NodeTelemetryUiState? = null,
     allNodeSamples: List<TelemetrySampleEntity> = samples,
     onSwitchNodeClick: (() -> Unit)? = null,
+    onProbeSignalNoiseFloor: ((Int) -> Unit)? = null,
+    onSendTraceroute: ((Int) -> Unit)? = null,
+    tracerouteCooldownSec: Int = 0,
+    pendingTracerouteTargetNum: Long? = null,
+    bleNoiseFloorDbm: Int? = null,
+    bleConnectedNodeNum: Long? = null,
+    nodeMultiSampleAverages: NodeMultiSampleAverages? = null,
     modifier: Modifier = Modifier
 ) {
     @Suppress("UNUSED_VARIABLE")
@@ -222,9 +227,8 @@ fun NodeTelemetryStatsScreen(
         }
     }
 
-    var compactTab by rememberSaveable { mutableStateOf(CompactStatsTab.STATS) }
+    var activeTab by rememberSaveable { mutableStateOf(TelemetryWorkspaceTab.LIVE) }
     var showHeatmap by rememberSaveable { mutableStateOf(true) }
-    var nodeDropdownExpanded by remember { mutableStateOf(false) }
     var showTelemetryRecordsSheet by rememberSaveable { mutableStateOf(false) }
 
     val activeNode = remember(nodeOptions, selectedNodeNum) {
@@ -246,6 +250,9 @@ fun NodeTelemetryStatsScreen(
         LocalTacticalPalette.current.textMuted
     }
 
+    val effectiveNoiseProbeAction: ((Int) -> Unit)? = onProbeSignalNoiseFloor
+        ?: onPollTelemetryNow?.let { poll -> { target -> poll(target, TelemetryPollType.LOCAL_STATS) } }
+
     val palette = LocalTacticalPalette.current
 
     Surface(
@@ -263,7 +270,7 @@ fun NodeTelemetryStatsScreen(
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
-            // Decluttered Header: Slim 48.dp Selected Node Bar + Timeframe Pills
+            // Pinned Node-Inspector-Style Identity Header
             Surface(
                 color = palette.level3FloatingHud,
                 contentColor = palette.textPrimary,
@@ -284,305 +291,18 @@ fun NodeTelemetryStatsScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Slim 48.dp Selected Node Bar
-                    Surface(
-                        color = palette.level1CardSurface,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("telemetry_selected_node_bar")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(headerFreshnessColor)
-                            )
-                            Surface(
-                                color = NodeMultiHopSky.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.55f))
-                            ) {
-                                Text(
-                                    text = activeNode?.shortName?.take(4) ?: "----",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NodeMultiHopSky,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = activeNode?.displayName ?: "No Recorded Nodes",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (activeNode != null && headerHeardMs > 0L) {
-                                    Text(
-                                        text = TimeUtils.formatLastHeard(
-                                            lastHeardMs = headerHeardMs,
-                                            nowMs = liveNowMs,
-                                            compact = true
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall.tnum(),
-                                        fontSize = 12.sp,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        color = headerFreshnessColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            if (activeNodeNum != null && onPollTelemetryNow != null) {
-                                var pollMenuExpanded by remember { mutableStateOf(false) }
-                                Box {
-                                    OutlinedButton(
-                                        onClick = { pollMenuExpanded = true },
-                                        enabled = isBleConnected,
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isBleConnected) HorizonColors.Cyan.copy(alpha = 0.7f) else palette.wellBorder
-                                        ),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = palette.level2MetricWell,
-                                            contentColor = HorizonColors.Cyan,
-                                            disabledContentColor = palette.textMuted
-                                        ),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("telemetry_poll_now_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Sensors,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = stringResource(R.string.probe_poll_now),
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = pollMenuExpanded,
-                                        onDismissRequest = { pollMenuExpanded = false },
-                                        modifier = Modifier.background(palette.level3FloatingHud)
-                                    ) {
-                                        TelemetryPollType.entries.forEach { pollType ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = pollType.label,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = palette.textPrimary
-                                                    )
-                                                },
-                                                onClick = {
-                                                    pollMenuExpanded = false
-                                                    onPollTelemetryNow(activeNodeNum, pollType)
-                                                },
-                                                modifier = Modifier.testTag("telemetry_poll_type_${pollType.name.lowercase()}")
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Box {
-                                OutlinedButton(
-                                    onClick = {
-                                        when {
-                                            onSwitchNodeClick != null -> onSwitchNodeClick()
-                                            onOpenNodeDirectory != null -> onOpenNodeDirectory()
-                                            nodeOptions.isNotEmpty() -> nodeDropdownExpanded = true
-                                        }
-                                    },
-                                    enabled = onSwitchNodeClick != null || onOpenNodeDirectory != null || nodeOptions.isNotEmpty(),
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    border = BorderStroke(1.dp, HorizonColors.Emerald.copy(alpha = 0.7f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = HorizonColors.Emerald.copy(alpha = 0.12f),
-                                        contentColor = HorizonColors.Emerald
-                                    ),
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("telemetry_switch_node_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.SwapHoriz,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = stringResource(R.string.telemetry_switch_node),
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChevronRight,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-
-                                DropdownMenu(
-                                    expanded = nodeDropdownExpanded,
-                                    onDismissRequest = { nodeDropdownExpanded = false },
-                                    modifier = Modifier
-                                        .background(palette.level3FloatingHud)
-                                        .widthIn(min = 240.dp, max = 340.dp)
-                                        .heightIn(max = 300.dp)
-                                ) {
-                                    nodeOptions.forEach { option ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = "${option.displayName} (${option.shortName})",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = if (option.nodeNum == activeNodeNum) FontWeight.Bold else FontWeight.Normal,
-                                                    color = palette.textPrimary
-                                                )
-                                            },
-                                            onClick = {
-                                                nodeDropdownExpanded = false
-                                                onSelectNodeNum(option.nodeNum)
-                                            },
-                                            modifier = Modifier.testTag("telemetry_switch_dropdown_item_${option.nodeNum}")
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (activeNodeNum != null &&
-                        telemetryPollState.isPending &&
-                        telemetryPollState.targetNodeNum == (activeNodeNum.toLong() and 0xFFFFFFFFL)
-                    ) {
-                        Surface(
-                            color = HorizonColors.Cyan.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.5f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("telemetry_poll_pending_badge")
-                        ) {
-                            Text(
-                                text = "${stringResource(R.string.probe_polling_sensors)} (${telemetryPollState.pollType.shortLabel})",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = HorizonColors.Cyan,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    // Timeframe filter chips + Export pills
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TelemetryTimeframe.entries.forEach { tf ->
-                            val selected = tf == timeframe
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSelectTimeframe(tf) },
-                                label = {
-                                    Text(
-                                        text = tf.label,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = palette.level2MetricWell,
-                                    labelColor = palette.textSecondary,
-                                    selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
-                                    selectedLabelColor = NodeDirectGreen
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = selected,
-                                    borderColor = palette.wellBorder,
-                                    selectedBorderColor = NodeDirectGreen.copy(alpha = 0.7f)
-                                ),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("telemetry_timeframe_${tf.label.lowercase(Locale.US)}")
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        OutlinedButton(
-                            onClick = onExportCsv,
-                            enabled = activeNodeNum != null && (samples.isNotEmpty() || gpsPoints.isNotEmpty()),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.65f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeMultiHopSky),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("telemetry_export_csv_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FileDownload,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("CSV", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        OutlinedButton(
-                            onClick = onExportJson,
-                            enabled = activeNodeNum != null && (samples.isNotEmpty() || gpsPoints.isNotEmpty()),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.65f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeSelfAmber),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("telemetry_export_json_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FileDownload,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    TelemetryPinnedNodeHeader(
+                        activeNode = activeNode,
+                        activeMeshNode = activeMeshNode,
+                        nodeOptions = nodeOptions,
+                        headerHeardMs = headerHeardMs,
+                        headerFreshnessColor = headerFreshnessColor,
+                        liveNowMs = liveNowMs,
+                        onSelectNodeNum = onSelectNodeNum,
+                        onToggleNodeFavorite = onToggleNodeFavorite,
+                        onSwitchNodeClick = onSwitchNodeClick,
+                        onOpenNodeDirectory = onOpenNodeDirectory
+                    )
                 }
             }
 
@@ -596,55 +316,103 @@ fun NodeTelemetryStatsScreen(
                 val isWideUnfolded = maxWidth >= 600.dp
 
                 if (isWideUnfolded) {
-                    Column(
+                    val wideLeftTab = if (activeTab == TelemetryWorkspaceTab.CHARTS) {
+                        TelemetryWorkspaceTab.CHARTS
+                    } else {
+                        TelemetryWorkspaceTab.LIVE
+                    }
+                    Row(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("telemetry_wide_two_pane"),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .testTag("telemetry_wide_two_pane"),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .weight(0.50f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            TelemetryStatsAndChartsPane(
-                                samples = samples,
-                                allNodeSamples = allNodeSamples,
-                                aggregateStats = aggregateStats,
-                                timeframe = timeframe,
-                                activeMeshNode = activeMeshNode,
-                                telemetryUiState = telemetryUiState,
-                                liveNowMs = liveNowMs,
-                                weatherOverviewRows = weatherOverviewRows,
-                                selectedNodeNum = activeNodeNum,
-                                onSelectNodeNum = onSelectNodeNum,
-                                onToggleNodeFavorite = onToggleNodeFavorite,
-                                showWeatherOverview = true,
-                                powerMetrics = activeMeshNode?.powerMetrics,
-                                onOpenRecordsSheet = { showTelemetryRecordsSheet = true },
-                                modifier = Modifier
-                                    .weight(0.45f)
-                                    .fillMaxHeight()
-                            )
-                            GpsTrackHeatmapPane(
-                                activeNode = activeNode,
-                                gpsPoints = gpsPoints,
-                                totalDistanceKm = totalDistanceKm,
-                                baseLayer = baseLayer,
-                                showHeatmap = showHeatmap,
-                                onToggleHeatmap = { showHeatmap = it },
-                                isPinnedOnMainMap = isPinnedOnMainMap,
-                                onTogglePinToMainMap = {
-                                    activeNodeNum?.let(onTogglePinToMainMap)
+                            TacticalSegmentedBar(
+                                options = listOf(
+                                    stringResource(R.string.telemetry_tab_live),
+                                    stringResource(R.string.telemetry_tab_charts)
+                                ),
+                                selectedIndex = if (wideLeftTab == TelemetryWorkspaceTab.CHARTS) 1 else 0,
+                                onSelect = { idx ->
+                                    activeTab = if (idx == 1) TelemetryWorkspaceTab.CHARTS else TelemetryWorkspaceTab.LIVE
                                 },
-                                modifier = Modifier
-                                    .weight(0.55f)
-                                    .fillMaxHeight()
+                                accentColor = HorizonColors.Cyan,
+                                testTagPrefix = "telemetry_tab",
+                                testTags = listOf("telemetry_tab_live", "telemetry_tab_charts")
                             )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            ) {
+                                if (wideLeftTab == TelemetryWorkspaceTab.CHARTS) {
+                                    TelemetryChartsPane(
+                                        samples = samples,
+                                        gpsPointsEmpty = gpsPoints.isEmpty(),
+                                        timeframe = timeframe,
+                                        selectedNodeNum = activeNodeNum,
+                                        telemetryPollState = telemetryPollState,
+                                        isBleConnected = isBleConnected,
+                                        onSelectTimeframe = onSelectTimeframe,
+                                        onExportCsv = onExportCsv,
+                                        onExportJson = onExportJson,
+                                        onProbeSignalNoiseFloor = effectiveNoiseProbeAction,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    TelemetryLivePane(
+                                        samples = samples,
+                                        allNodeSamples = allNodeSamples,
+                                        aggregateStats = aggregateStats,
+                                        timeframe = timeframe,
+                                        activeMeshNode = activeMeshNode,
+                                        telemetryUiState = telemetryUiState,
+                                        liveNowMs = liveNowMs,
+                                        weatherOverviewRows = weatherOverviewRows,
+                                        selectedNodeNum = activeNodeNum,
+                                        onSelectNodeNum = onSelectNodeNum,
+                                        onToggleNodeFavorite = onToggleNodeFavorite,
+                                        powerMetrics = activeMeshNode?.powerMetrics,
+                                        telemetryPollState = telemetryPollState,
+                                        isBleConnected = isBleConnected,
+                                        onPollTelemetryNow = onPollTelemetryNow,
+                                        onProbeSignalNoiseFloor = effectiveNoiseProbeAction,
+                                        onSendTraceroute = onSendTraceroute,
+                                        tracerouteCooldownSec = tracerouteCooldownSec,
+                                        pendingTracerouteTargetNum = pendingTracerouteTargetNum,
+                                        bleNoiseFloorDbm = bleNoiseFloorDbm,
+                                        bleConnectedNodeNum = bleConnectedNodeNum,
+                                        nodeMultiSampleAverages = nodeMultiSampleAverages,
+                                        onOpenRecordsSheet = { showTelemetryRecordsSheet = true },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
                         }
+
+                        GpsTrackHeatmapPane(
+                            activeNode = activeNode,
+                            gpsPoints = gpsPoints,
+                            totalDistanceKm = totalDistanceKm,
+                            baseLayer = baseLayer,
+                            showHeatmap = showHeatmap,
+                            onToggleHeatmap = { showHeatmap = it },
+                            isPinnedOnMainMap = isPinnedOnMainMap,
+                            onTogglePinToMainMap = {
+                                activeNodeNum?.let(onTogglePinToMainMap)
+                            },
+                            modifier = Modifier
+                                .weight(0.50f)
+                                .fillMaxHeight()
+                        )
                     }
                 } else {
                     Column(
@@ -655,41 +423,28 @@ fun NodeTelemetryStatsScreen(
                             .testTag("telemetry_compact_pane"),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Segmented 2-tab switch
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.level2MetricWell)
-                                .border(1.dp, palette.wellBorder, RoundedCornerShape(12.dp))
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            CompactSegmentButton(
-                                label = stringResource(R.string.telemetry_tab_stats),
-                                icon = Icons.AutoMirrored.Filled.ShowChart,
-                                selected = compactTab == CompactStatsTab.STATS,
-                                onClick = { compactTab = CompactStatsTab.STATS },
-                                testTag = "telemetry_tab_stats",
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompactSegmentButton(
-                                label = stringResource(R.string.telemetry_tab_map),
-                                icon = Icons.Default.Map,
-                                selected = compactTab == CompactStatsTab.MAP,
-                                onClick = { compactTab = CompactStatsTab.MAP },
-                                testTag = "telemetry_tab_map",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        TacticalSegmentedBar(
+                            options = listOf(
+                                stringResource(R.string.telemetry_tab_live),
+                                stringResource(R.string.telemetry_tab_charts),
+                                stringResource(R.string.telemetry_tab_map_short)
+                            ),
+                            selectedIndex = activeTab.ordinal,
+                            onSelect = { idx ->
+                                activeTab = TelemetryWorkspaceTab.entries.getOrElse(idx) { TelemetryWorkspaceTab.LIVE }
+                            },
+                            accentColor = HorizonColors.Cyan,
+                            testTagPrefix = "telemetry_tab",
+                            testTags = listOf("telemetry_tab_live", "telemetry_tab_charts", "telemetry_tab_map")
+                        )
 
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
                         ) {
-                            when (compactTab) {
-                                CompactStatsTab.STATS -> TelemetryStatsAndChartsPane(
+                            when (activeTab) {
+                                TelemetryWorkspaceTab.LIVE -> TelemetryLivePane(
                                     samples = samples,
                                     allNodeSamples = allNodeSamples,
                                     aggregateStats = aggregateStats,
@@ -701,12 +456,34 @@ fun NodeTelemetryStatsScreen(
                                     selectedNodeNum = activeNodeNum,
                                     onSelectNodeNum = onSelectNodeNum,
                                     onToggleNodeFavorite = onToggleNodeFavorite,
-                                    showWeatherOverview = true,
                                     powerMetrics = activeMeshNode?.powerMetrics,
+                                    telemetryPollState = telemetryPollState,
+                                    isBleConnected = isBleConnected,
+                                    onPollTelemetryNow = onPollTelemetryNow,
+                                    onProbeSignalNoiseFloor = effectiveNoiseProbeAction,
+                                    onSendTraceroute = onSendTraceroute,
+                                    tracerouteCooldownSec = tracerouteCooldownSec,
+                                    pendingTracerouteTargetNum = pendingTracerouteTargetNum,
+                                    bleNoiseFloorDbm = bleNoiseFloorDbm,
+                                    bleConnectedNodeNum = bleConnectedNodeNum,
+                                    nodeMultiSampleAverages = nodeMultiSampleAverages,
                                     onOpenRecordsSheet = { showTelemetryRecordsSheet = true },
                                     modifier = Modifier.fillMaxSize()
                                 )
-                                CompactStatsTab.MAP -> GpsTrackHeatmapPane(
+                                TelemetryWorkspaceTab.CHARTS -> TelemetryChartsPane(
+                                    samples = samples,
+                                    gpsPointsEmpty = gpsPoints.isEmpty(),
+                                    timeframe = timeframe,
+                                    selectedNodeNum = activeNodeNum,
+                                    telemetryPollState = telemetryPollState,
+                                    isBleConnected = isBleConnected,
+                                    onSelectTimeframe = onSelectTimeframe,
+                                    onExportCsv = onExportCsv,
+                                    onExportJson = onExportJson,
+                                    onProbeSignalNoiseFloor = effectiveNoiseProbeAction,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                TelemetryWorkspaceTab.MAP -> GpsTrackHeatmapPane(
                                     activeNode = activeNode,
                                     gpsPoints = gpsPoints,
                                     totalDistanceKm = totalDistanceKm,
@@ -744,962 +521,7 @@ fun NodeTelemetryStatsScreen(
 }
 
 @Composable
-private fun CompactSegmentButton(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalTacticalPalette.current
-    Surface(
-        onClick = onClick,
-        color = if (selected) NodeDirectGreen.copy(alpha = 0.2f) else Color.Transparent,
-        shape = RoundedCornerShape(9.dp),
-        border = if (selected) BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.65f)) else null,
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .testTag(testTag)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) NodeDirectGreen else palette.textSecondary,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) NodeDirectGreen else palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun TelemetryStatsAndChartsPane(
-    samples: List<TelemetrySampleEntity>,
-    allNodeSamples: List<TelemetrySampleEntity> = samples,
-    aggregateStats: TelemetryAggregateStats?,
-    timeframe: TelemetryTimeframe = TelemetryTimeframe.D7,
-    activeMeshNode: MeshNode? = null,
-    telemetryUiState: NodeTelemetryUiState? = null,
-    liveNowMs: Long = System.currentTimeMillis(),
-    weatherOverviewRows: List<NodeWeatherOverviewRow> = emptyList(),
-    selectedNodeNum: Int? = null,
-    onSelectNodeNum: (Int) -> Unit = {},
-    onToggleNodeFavorite: (Int) -> Unit = {},
-    showWeatherOverview: Boolean = false,
-    powerMetrics: PowerMetricsSnapshot? = null,
-    onOpenRecordsSheet: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    val resolvedUiState = telemetryUiState ?: remember(
-        selectedNodeNum,
-        timeframe,
-        activeMeshNode,
-        samples,
-        aggregateStats
-    ) {
-        TelemetryHistoryRepository.resolveNodeTelemetryUiState(
-            nodeNum = selectedNodeNum,
-            timeframe = timeframe,
-            activeMeshNode = activeMeshNode,
-            samples = samples,
-            aggregateStats = aggregateStats
-        )
-    }
-
-    fun formatWindowSubText(
-        summary: MetricSummary,
-        formatAvg: (Float) -> String,
-        formatBound: (Float) -> String
-    ): String {
-        val avg = summary.windowAvg
-        if (avg == null) {
-            return if (summary.latestValue != null) {
-                "No samples in ${timeframe.label}"
-            } else {
-                "--"
-            }
-        }
-        val min = summary.windowMin
-        val max = summary.windowMax
-        return if (min != null && max != null) {
-            "Avg ${formatAvg(avg)} • ${formatBound(min)}–${formatBound(max)}"
-        } else {
-            "Avg ${formatAvg(avg)}"
-        }
-    }
-
-    val tempLatestVal = resolvedUiState.temperatureF.latestValue
-    val tempLatestText = tempLatestVal?.let { String.format(Locale.US, "%.1f°F", it) } ?: "--"
-    val tempSubText = formatWindowSubText(
-        summary = resolvedUiState.temperatureF,
-        formatAvg = { String.format(Locale.US, "%.1f°F", it) },
-        formatBound = { String.format(Locale.US, "%.1f°", it) }
-    )
-    val tempFreshness = TimeUtils.formatMetricFreshness(resolvedUiState.temperatureF.latestTimestampMs, liveNowMs)
-
-    val humLatestVal = resolvedUiState.humidityPct.latestValue
-    val humLatestText = humLatestVal?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"
-    val humSubText = formatWindowSubText(
-        summary = resolvedUiState.humidityPct,
-        formatAvg = { String.format(Locale.US, "%.1f%%", it) },
-        formatBound = { String.format(Locale.US, "%.0f", it) }
-    ).let { sub ->
-        if (resolvedUiState.humidityPct.windowAvg != null &&
-            resolvedUiState.humidityPct.windowMin != null &&
-            resolvedUiState.humidityPct.windowMax != null
-        ) "$sub%" else sub
-    }
-    val humFreshness = TimeUtils.formatMetricFreshness(resolvedUiState.humidityPct.latestTimestampMs, liveNowMs)
-
-    val battLatestVal = resolvedUiState.batteryPct.latestValue?.roundToInt()
-    val battLatestText = when {
-        battLatestVal == null -> "--"
-        battLatestVal > 100 -> "USB"
-        else -> "${battLatestVal}%"
-    }
-    val battColor = when {
-        battLatestVal == null -> null
-        battLatestVal > 100 -> HorizonColors.Cyan
-        battLatestVal < 25 -> HorizonColors.Crimson
-        battLatestVal < 50 -> HorizonColors.Amber
-        else -> HorizonColors.Emerald
-    }
-    val battSubText = formatWindowSubText(
-        summary = resolvedUiState.batteryPct,
-        formatAvg = { String.format(Locale.US, "%.0f%%", it) },
-        formatBound = { String.format(Locale.US, "%.0f", it) }
-    ).let { sub ->
-        if (resolvedUiState.batteryPct.windowAvg != null &&
-            resolvedUiState.batteryPct.windowMin != null &&
-            resolvedUiState.batteryPct.windowMax != null
-        ) "$sub%" else sub
-    }
-    val battFreshness = TimeUtils.formatMetricFreshness(resolvedUiState.batteryPct.latestTimestampMs, liveNowMs)
-
-    val voltLatestVal = resolvedUiState.voltageV.latestValue
-    val voltLatestText = voltLatestVal?.let { String.format(Locale.US, "%.2f V", it) } ?: "--"
-    val voltSubText = formatWindowSubText(
-        summary = resolvedUiState.voltageV,
-        formatAvg = { String.format(Locale.US, "%.2f V", it) },
-        formatBound = { String.format(Locale.US, "%.2f", it) }
-    ).let { sub ->
-        if (resolvedUiState.voltageV.windowAvg != null &&
-            resolvedUiState.voltageV.windowMin != null &&
-            resolvedUiState.voltageV.windowMax != null
-        ) "$sub V" else sub
-    }
-    val voltFreshness = TimeUtils.formatMetricFreshness(resolvedUiState.voltageV.latestTimestampMs, liveNowMs)
-
-    val snrLatestVal = resolvedUiState.snrDb.latestValue
-    val snrLatestText = snrLatestVal?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "--"
-    val snrColor = when {
-        snrLatestVal == null -> null
-        snrLatestVal >= 0f -> HorizonColors.Emerald
-        snrLatestVal >= -8f -> HorizonColors.Amber
-        else -> HorizonColors.Crimson
-    }
-    val snrSubText = formatWindowSubText(
-        summary = resolvedUiState.snrDb,
-        formatAvg = { String.format(Locale.US, "%+.1f dB", it) },
-        formatBound = { String.format(Locale.US, "%+.1f", it) }
-    )
-    val snrFreshness = TimeUtils.formatMetricFreshness(resolvedUiState.snrDb.latestTimestampMs, liveNowMs)
-
-    val pressureLatestVal = resolvedUiState.pressureHpa.latestValue
-    val pressureLatestText = pressureLatestVal?.let { String.format(Locale.US, "%.1f hPa", it) } ?: "--"
-    val pressureSubText = formatWindowSubText(
-        summary = resolvedUiState.pressureHpa,
-        formatAvg = { String.format(Locale.US, "%.1f hPa", it) },
-        formatBound = { String.format(Locale.US, "%.0f", it) }
-    )
-    val pressureFreshness = TimeUtils.formatMetricFreshness(resolvedUiState.pressureHpa.latestTimestampMs, liveNowMs)
-
-    val chUtilLatestVal = resolvedUiState.chUtilPct.latestValue
-    val chUtilLatestText = chUtilLatestVal?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"
-    val chUtilAccent = chUtilLatestVal?.let { ChUtilHeatmapMath.badgeColorForChUtil(it.toDouble()) }
-        ?: HorizonColors.Amber
-    val chUtilSubText = formatWindowSubText(
-        summary = resolvedUiState.chUtilPct,
-        formatAvg = { String.format(Locale.US, "%.1f%%", it) },
-        formatBound = { String.format(Locale.US, "%.1f", it) }
-    ).let { sub ->
-        if (resolvedUiState.chUtilPct.windowAvg != null &&
-            resolvedUiState.chUtilPct.windowMin != null &&
-            resolvedUiState.chUtilPct.windowMax != null
-        ) "$sub%" else sub
-    }
-    val chUtilFreshness = TimeUtils.formatMetricFreshness(resolvedUiState.chUtilPct.latestTimestampMs, liveNowMs)
-
-    val airUtilLatestVal = resolvedUiState.airUtilTxPct.latestValue
-    val airUtilLatestText = airUtilLatestVal?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"
-    val airUtilSubText = formatWindowSubText(
-        summary = resolvedUiState.airUtilTxPct,
-        formatAvg = { String.format(Locale.US, "%.1f%%", it) },
-        formatBound = { String.format(Locale.US, "%.1f", it) }
-    ).let { sub ->
-        if (resolvedUiState.airUtilTxPct.windowAvg != null &&
-            resolvedUiState.airUtilTxPct.windowMin != null &&
-            resolvedUiState.airUtilTxPct.windowMax != null
-        ) "$sub%" else sub
-    }
-    val airUtilFreshness = TimeUtils.formatMetricFreshness(resolvedUiState.airUtilTxPct.latestTimestampMs, liveNowMs)
-
-    val inaVLatest = resolvedUiState.ina219VoltageV.latestValue
-    val inaCLatest = resolvedUiState.ina219CurrentMa.latestValue
-    val inaLatestText = when {
-        inaVLatest != null && inaCLatest != null ->
-            String.format(Locale.US, "%.2f V / %.0f mA", inaVLatest, inaCLatest)
-        inaVLatest != null -> String.format(Locale.US, "%.2f V", inaVLatest)
-        inaCLatest != null -> String.format(Locale.US, "%.0f mA", inaCLatest)
-        else -> "--"
-    }
-    val inaVAvg = resolvedUiState.ina219VoltageV.windowAvg
-    val inaCAvg = resolvedUiState.ina219CurrentMa.windowAvg
-    val inaSubText = when {
-        inaVAvg != null && inaCAvg != null ->
-            String.format(Locale.US, "Avg %.2f V • Avg %.0f mA", inaVAvg, inaCAvg)
-        inaVAvg != null -> String.format(Locale.US, "Avg %.2f V", inaVAvg)
-        inaCAvg != null -> String.format(Locale.US, "Avg %.0f mA", inaCAvg)
-        inaVLatest != null || inaCLatest != null -> "No samples in ${timeframe.label}"
-        else -> "--"
-    }
-    val inaFreshness = TimeUtils.formatMetricFreshness(
-        maxOf(
-            resolvedUiState.ina219VoltageV.latestTimestampMs,
-            resolvedUiState.ina219CurrentMa.latestTimestampMs
-        ),
-        liveNowMs
-    )
-
-    val luxLatestVal = resolvedUiState.lux.latestValue
-    val luxLatestText = luxLatestVal?.let { String.format(Locale.US, "%.0f lx", it) } ?: "--"
-    val luxSubText = formatWindowSubText(
-        summary = resolvedUiState.lux,
-        formatAvg = { String.format(Locale.US, "%.0f lx", it) },
-        formatBound = { String.format(Locale.US, "%.0f", it) }
-    )
-    val luxFreshness = TimeUtils.formatMetricFreshness(resolvedUiState.lux.latestTimestampMs, liveNowMs)
-
-    val rssiVal = activeMeshNode?.rssi
-    val hopsVal = activeMeshNode?.hopsAway
-
-    // Strict empty-state flags
-    val hasPowerData = battLatestVal != null ||
-        voltLatestVal != null ||
-        inaVLatest != null ||
-        inaCLatest != null ||
-        (powerMetrics?.hasAnyChannel == true)
-    val hasAirtimeData = chUtilLatestVal != null || airUtilLatestVal != null
-    val hasEnvironmentData = tempLatestVal != null ||
-        humLatestVal != null ||
-        pressureLatestVal != null ||
-        luxLatestVal != null
-    val hasRfLinkData = snrLatestVal != null || rssiVal != null
-    val hasAnyCategory = hasPowerData || hasAirtimeData || hasEnvironmentData || hasRfLinkData
-
-    val tempPoints = remember(samples) {
-        samples.mapNotNull { s ->
-            s.temperatureCelsius?.let { c ->
-                ChartDataPoint(timestampMs = s.timestampMs, value = TemperatureUtils.celsiusToFahrenheit(c))
-            }
-        }
-    }
-    val humPoints = remember(samples) {
-        samples.mapNotNull { s ->
-            s.relativeHumidity?.let { h -> ChartDataPoint(timestampMs = s.timestampMs, value = h) }
-        }
-    }
-    val pressurePoints = remember(samples) {
-        samples.mapNotNull { s ->
-            s.barometricPressure?.let { p -> ChartDataPoint(timestampMs = s.timestampMs, value = p) }
-        }
-    }
-    val luxPoints = remember(samples) {
-        samples.mapNotNull { s ->
-            s.lux?.let { lx -> ChartDataPoint(timestampMs = s.timestampMs, value = lx) }
-        }
-    }
-    val voltPoints = remember(samples) {
-        samples.mapNotNull { s ->
-            s.voltage?.let { v -> ChartDataPoint(timestampMs = s.timestampMs, value = v) }
-        }
-    }
-    val batteryPoints = remember(samples) {
-        samples.mapNotNull { s ->
-            s.batteryLevel?.takeIf { it in 0..100 }?.let { b ->
-                ChartDataPoint(timestampMs = s.timestampMs, value = b.toFloat())
-            }
-        }
-    }
-    val chUtilPoints = remember(samples) {
-        samples.mapNotNull { s ->
-            s.channelUtilization?.takeIf { it.isFinite() && it >= 0f }?.let { c ->
-                ChartDataPoint(timestampMs = s.timestampMs, value = c.coerceIn(0f, 100f))
-            }
-        }
-    }
-    val airUtilTxPoints = remember(samples) {
-        samples.mapNotNull { s ->
-            s.airUtilTx?.takeIf { it.isFinite() && it >= 0f }?.let { a ->
-                ChartDataPoint(timestampMs = s.timestampMs, value = a.coerceIn(0f, 100f))
-            }
-        }
-    }
-    val snrPoints = remember(samples) {
-        samples.mapNotNull { s ->
-            s.rxSnr?.takeIf { it.isFinite() }?.let { snr ->
-                ChartDataPoint(timestampMs = s.timestampMs, value = snr)
-            }
-        }
-    }
-
-    val palette = LocalTacticalPalette.current
-
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        if (!hasAnyCategory && samples.isEmpty()) {
-            Surface(
-                color = palette.level1CardSurface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("telemetry_empty_state")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ShowChart,
-                        contentDescription = null,
-                        tint = palette.textMuted,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.telemetry_no_samples_hint),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = palette.textSecondary
-                    )
-                    Text(
-                        text = "Incoming BLE and live telemetry samples are throttled at 30s intervals per node.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textMuted
-                    )
-                }
-            }
-        }
-
-        // 1. Power & Battery Group Card + Combined Voltage/Battery Chart
-        if (hasPowerData) {
-            val powerSampleTs = remember(samples) {
-                samples.lastOrNull {
-                    it.batteryLevel != null || it.voltage != null || it.envVoltage != null || it.envCurrent != null
-                }?.timestampMs ?: 0L
-            }
-            val powerUpdateKey = listOf(
-                battLatestVal,
-                voltLatestVal,
-                inaVLatest,
-                inaCLatest,
-                powerMetrics,
-                powerSampleTs
-            )
-            val powerItems = buildList<@Composable (Modifier) -> Unit> {
-                if (battLatestVal != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = "Battery",
-                            value = battLatestText,
-                            subValue = battSubText,
-                            freshnessText = battFreshness,
-                            icon = Icons.Default.BatteryChargingFull,
-                            accentColor = battColor ?: NodeDirectGreen,
-                            valueColor = battColor,
-                            testTag = "kpi_battery_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = battLatestVal to resolvedUiState.batteryPct.latestTimestampMs,
-                            identityKey = "${selectedNodeNum}_kpi_battery_card",
-                            modifier = m
-                        )
-                    }
-                }
-                if (voltLatestVal != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = "Pack Voltage",
-                            value = voltLatestText,
-                            subValue = voltSubText,
-                            freshnessText = voltFreshness,
-                            icon = Icons.Default.Speed,
-                            accentColor = NodeDirectGreen,
-                            testTag = "kpi_voltage_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = voltLatestVal to resolvedUiState.voltageV.latestTimestampMs,
-                            identityKey = "${selectedNodeNum}_kpi_voltage_card",
-                            modifier = m
-                        )
-                    }
-                }
-                if (inaVLatest != null || inaCLatest != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = "INA219 Power",
-                            value = inaLatestText,
-                            subValue = inaSubText,
-                            freshnessText = inaFreshness,
-                            icon = Icons.Default.BatteryChargingFull,
-                            accentColor = HorizonColors.Cyan,
-                            testTag = "kpi_ina219_power_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = Triple(
-                                inaVLatest,
-                                inaCLatest,
-                                resolvedUiState.ina219VoltageV.latestTimestampMs
-                            ),
-                            identityKey = "${selectedNodeNum}_kpi_ina219_power_card",
-                            modifier = m
-                        )
-                    }
-                }
-            }
-            if (powerItems.isNotEmpty()) {
-                TelemetryGroupedSectionCard(
-                    title = "POWER & BATTERY",
-                    accentColor = battColor ?: NodeDirectGreen,
-                    updateAccentColor = HorizonColors.Emerald,
-                    icon = Icons.Default.BatteryChargingFull,
-                    testTag = "telemetry_group_power_card",
-                    updateKey = powerUpdateKey,
-                    identityKey = selectedNodeNum
-                ) {
-                    TelemetryTwoColumnWellGrid(items = powerItems)
-                }
-            }
-            if (powerMetrics != null && powerMetrics.hasAnyChannel) {
-                val rails = listOf(
-                    Triple(1, powerMetrics.ch1Voltage, powerMetrics.ch1CurrentMa),
-                    Triple(2, powerMetrics.ch2Voltage, powerMetrics.ch2CurrentMa),
-                    Triple(3, powerMetrics.ch3Voltage, powerMetrics.ch3CurrentMa),
-                    Triple(4, powerMetrics.ch4Voltage, powerMetrics.ch4CurrentMa),
-                    Triple(5, powerMetrics.ch5Voltage, powerMetrics.ch5CurrentMa),
-                    Triple(6, powerMetrics.ch6Voltage, powerMetrics.ch6CurrentMa),
-                    Triple(7, powerMetrics.ch7Voltage, powerMetrics.ch7CurrentMa),
-                    Triple(8, powerMetrics.ch8Voltage, powerMetrics.ch8CurrentMa)
-                ).filter { (_, v, i) -> v != null || i != null }
-                TacticalStatusCard(
-                    statusBarColor = HorizonColors.Cyan,
-                    borderColor = HorizonColors.Cyan.copy(alpha = 0.45f),
-                    updateKey = powerMetrics,
-                    identityKey = selectedNodeNum,
-                    updateAccentColor = HorizonColors.Emerald,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("telemetry_power_metrics_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val railsFlash = LocalCardLiveUpdateFlashState.current
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "INA219 Power Rails",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = HorizonColors.Cyan
-                            )
-                            LiveUpdateBadgePill(
-                                visible = railsFlash?.showBadge == true,
-                                accentColor = HorizonColors.Emerald,
-                                testTag = "telemetry_power_metrics_updated_pill"
-                            )
-                        }
-                        rails.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                pair.forEach { (ch, v, i) ->
-                                    val valText = v?.let { String.format(Locale.US, "%.2f V", it) } ?: "--"
-                                    val subText = i?.let { String.format(Locale.US, "%.0f mA", it) } ?: "Current --"
-                                    TelemetryKpiCard(
-                                        label = "INA219 Ch$ch",
-                                        value = valText,
-                                        subValue = subText,
-                                        freshnessText = "",
-                                        icon = Icons.Default.BatteryChargingFull,
-                                        accentColor = HorizonColors.Cyan,
-                                        testTag = "kpi_ina219_ch$ch",
-                                        containerColor = palette.level2MetricWell,
-                                        changeTrigger = v to i,
-                                        identityKey = "${selectedNodeNum}_kpi_ina219_ch$ch",
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
-            if (voltPoints.isNotEmpty() || batteryPoints.isNotEmpty()) {
-                CombinedDualSeriesChartCard(
-                    title = "Voltage (V) & Battery (%) History",
-                    primarySeries = voltPoints,
-                    primaryLabel = "V",
-                    primaryColor = NodeDirectGreen,
-                    primaryDecimals = 2,
-                    primaryUnit = "V",
-                    secondarySeries = batteryPoints,
-                    secondaryLabel = "Batt",
-                    secondaryColor = HorizonColors.Cyan,
-                    secondaryDecimals = 0,
-                    secondaryUnit = "%",
-                    testTag = "chart_power_voltage_battery"
-                )
-            }
-        }
-
-        // 2. Airtime & Channel Load Group Card + Combined Chart
-        if (hasAirtimeData) {
-            val airtimeSampleTs = remember(samples) {
-                samples.lastOrNull {
-                    it.channelUtilization != null || it.airUtilTx != null
-                }?.timestampMs ?: 0L
-            }
-            val airtimeUpdateKey = listOf(
-                chUtilLatestVal,
-                airUtilLatestVal,
-                activeMeshNode?.lastChUtilTimestampMs,
-                airtimeSampleTs
-            )
-            val airtimeItems = buildList<@Composable (Modifier) -> Unit> {
-                if (chUtilLatestVal != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = stringResource(R.string.telemetry_kpi_chutil_title),
-                            value = chUtilLatestText,
-                            subValue = chUtilSubText,
-                            freshnessText = chUtilFreshness,
-                            icon = Icons.Rounded.GraphicEq,
-                            accentColor = chUtilAccent,
-                            valueColor = chUtilAccent,
-                            testTag = "kpi_chutil_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = chUtilLatestVal to resolvedUiState.chUtilPct.latestTimestampMs,
-                            identityKey = "${selectedNodeNum}_kpi_chutil_card",
-                            modifier = m
-                        )
-                    }
-                }
-                if (airUtilLatestVal != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = stringResource(R.string.telemetry_kpi_airutil_title),
-                            value = airUtilLatestText,
-                            subValue = airUtilSubText,
-                            freshnessText = airUtilFreshness,
-                            icon = Icons.Default.Sensors,
-                            accentColor = HorizonColors.Cyan,
-                            testTag = "kpi_airutil_tx_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = airUtilLatestVal to resolvedUiState.airUtilTxPct.latestTimestampMs,
-                            identityKey = "${selectedNodeNum}_kpi_airutil_tx_card",
-                            modifier = m
-                        )
-                    }
-                }
-            }
-            if (airtimeItems.isNotEmpty()) {
-                TelemetryGroupedSectionCard(
-                    title = "AIRTIME & CHANNEL LOAD",
-                    accentColor = chUtilAccent,
-                    updateAccentColor = chUtilAccent,
-                    icon = Icons.Rounded.GraphicEq,
-                    testTag = "telemetry_group_airtime_card",
-                    updateKey = airtimeUpdateKey,
-                    identityKey = selectedNodeNum
-                ) {
-                    TelemetryTwoColumnWellGrid(items = airtimeItems)
-                }
-            }
-            if (chUtilPoints.isNotEmpty() || airUtilTxPoints.isNotEmpty()) {
-                ChannelUtilizationChartCard(
-                    chUtilPoints = chUtilPoints,
-                    airUtilTxPoints = airUtilTxPoints
-                )
-            }
-        }
-
-        // 3. Environment & Weather Group Card + Combined Temp/Humidity/Pressure Chart
-        if (hasEnvironmentData) {
-            val envSampleTs = remember(samples) {
-                samples.lastOrNull {
-                    it.temperatureCelsius != null ||
-                        it.relativeHumidity != null ||
-                        it.barometricPressure != null ||
-                        it.lux != null
-                }?.timestampMs ?: 0L
-            }
-            val envUpdateKey = listOf(
-                tempLatestVal,
-                humLatestVal,
-                pressureLatestVal,
-                luxLatestVal,
-                envSampleTs
-            )
-            val envItems = buildList<@Composable (Modifier) -> Unit> {
-                if (tempLatestVal != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = "Temperature",
-                            value = tempLatestText,
-                            subValue = tempSubText,
-                            freshnessText = tempFreshness,
-                            icon = Icons.Default.DeviceThermostat,
-                            accentColor = NodeSelfAmber,
-                            testTag = "kpi_temp_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = tempLatestVal to resolvedUiState.temperatureF.latestTimestampMs,
-                            identityKey = "${selectedNodeNum}_kpi_temp_card",
-                            modifier = m
-                        )
-                    }
-                }
-                if (humLatestVal != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = "Humidity",
-                            value = humLatestText,
-                            subValue = humSubText,
-                            freshnessText = humFreshness,
-                            icon = Icons.Default.WaterDrop,
-                            accentColor = NodeMultiHopSky,
-                            testTag = "kpi_humidity_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = humLatestVal to resolvedUiState.humidityPct.latestTimestampMs,
-                            identityKey = "${selectedNodeNum}_kpi_humidity_card",
-                            modifier = m
-                        )
-                    }
-                }
-                if (pressureLatestVal != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = "Pressure",
-                            value = pressureLatestText,
-                            subValue = pressureSubText,
-                            freshnessText = pressureFreshness,
-                            icon = Icons.Default.Sensors,
-                            accentColor = NodeFavoritePurple,
-                            testTag = "kpi_pressure_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = pressureLatestVal to resolvedUiState.pressureHpa.latestTimestampMs,
-                            identityKey = "${selectedNodeNum}_kpi_pressure_card",
-                            modifier = m
-                        )
-                    }
-                }
-                if (luxLatestVal != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = "Illuminance",
-                            value = luxLatestText,
-                            subValue = luxSubText,
-                            freshnessText = luxFreshness,
-                            icon = Icons.Default.LightMode,
-                            accentColor = NodeSelfAmber,
-                            testTag = "kpi_lux_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = luxLatestVal to resolvedUiState.lux.latestTimestampMs,
-                            identityKey = "${selectedNodeNum}_kpi_lux_card",
-                            modifier = m
-                        )
-                    }
-                }
-            }
-            if (envItems.isNotEmpty()) {
-                TelemetryGroupedSectionCard(
-                    title = "ENVIRONMENT & WEATHER",
-                    accentColor = NodeSelfAmber,
-                    updateAccentColor = HorizonColors.Amber,
-                    icon = Icons.Default.DeviceThermostat,
-                    testTag = "telemetry_group_environment_card",
-                    updateKey = envUpdateKey,
-                    identityKey = selectedNodeNum
-                ) {
-                    TelemetryTwoColumnWellGrid(items = envItems)
-                }
-            }
-            if (tempPoints.isNotEmpty() || humPoints.isNotEmpty() || pressurePoints.isNotEmpty()) {
-                CombinedEnvironmentChartCard(
-                    tempPoints = tempPoints,
-                    humPoints = humPoints,
-                    pressurePoints = pressurePoints
-                )
-            }
-            if (luxPoints.isNotEmpty()) {
-                ScrubbableTelemetryChartCard(
-                    title = "Illuminance (Lux)",
-                    points = luxPoints,
-                    lineColor = NodeFavoritePurple,
-                    unitSuffix = " lx",
-                    decimals = 0,
-                    emptyLabel = "No lux readings",
-                    testTag = "chart_lux"
-                )
-            }
-        }
-
-        // 4. RF Link Quality Group Card + SNR Stability Chart
-        if (hasRfLinkData) {
-            val rfSampleTs = remember(samples) {
-                samples.lastOrNull { it.rxSnr != null }?.timestampMs ?: 0L
-            }
-            val rfLinkUpdateKey = listOf(
-                snrLatestVal,
-                rssiVal,
-                hopsVal,
-                activeMeshNode?.viaMqtt,
-                activeMeshNode?.lastHeard,
-                rfSampleTs
-            )
-            val rfItems = buildList<@Composable (Modifier) -> Unit> {
-                if (snrLatestVal != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = "SNR",
-                            value = snrLatestText,
-                            subValue = snrSubText,
-                            freshnessText = snrFreshness,
-                            icon = Icons.Default.Sensors,
-                            accentColor = snrColor ?: NodeMultiHopSky,
-                            valueColor = snrColor,
-                            testTag = "kpi_snr_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = snrLatestVal to resolvedUiState.snrDb.latestTimestampMs,
-                            identityKey = "${selectedNodeNum}_kpi_snr_card",
-                            modifier = m
-                        )
-                    }
-                }
-                if (rssiVal != null) {
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = "RSSI",
-                            value = "$rssiVal dBm",
-                            subValue = "Live radio link",
-                            freshnessText = "",
-                            icon = Icons.Rounded.Router,
-                            accentColor = HorizonColors.Cyan,
-                            testTag = "kpi_rssi_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = rssiVal to activeMeshNode?.lastHeard,
-                            identityKey = "${selectedNodeNum}_kpi_rssi_card",
-                            modifier = m
-                        )
-                    }
-                }
-                if (hopsVal != null) {
-                    val hopsText = when (hopsVal) {
-                        0 -> "Direct (0)"
-                        1 -> "1 hop"
-                        else -> "$hopsVal hops"
-                    }
-                    add { m ->
-                        TelemetryKpiCard(
-                            label = "Hop Count",
-                            value = hopsText,
-                            subValue = if (activeMeshNode?.viaMqtt == true) "Via MQTT" else "Over RF",
-                            freshnessText = "",
-                            icon = Icons.Default.Timeline,
-                            accentColor = if (hopsVal == 0) HorizonColors.Emerald else HorizonColors.Amber,
-                            testTag = "kpi_hops_card",
-                            containerColor = palette.level2MetricWell,
-                            changeTrigger = hopsVal to activeMeshNode?.viaMqtt,
-                            identityKey = "${selectedNodeNum}_kpi_hops_card",
-                            modifier = m
-                        )
-                    }
-                }
-            }
-            if (rfItems.isNotEmpty()) {
-                TelemetryGroupedSectionCard(
-                    title = "RF LINK QUALITY",
-                    accentColor = snrColor ?: HorizonColors.Cyan,
-                    updateAccentColor = HorizonColors.Cyan,
-                    icon = Icons.Default.Sensors,
-                    testTag = "telemetry_group_rf_link_card",
-                    updateKey = rfLinkUpdateKey,
-                    identityKey = selectedNodeNum
-                ) {
-                    TelemetryTwoColumnWellGrid(items = rfItems)
-                }
-            }
-            if (snrPoints.isNotEmpty()) {
-                ScrubbableTelemetryChartCard(
-                    title = "SNR Signal Stability (dB)",
-                    points = snrPoints,
-                    lineColor = snrColor ?: HorizonColors.Cyan,
-                    unitSuffix = " dB",
-                    decimals = 1,
-                    emptyLabel = "No SNR readings in timeframe",
-                    testTag = "chart_rf_snr"
-                )
-            }
-        }
-
-        // Clickable Received Telemetry Records summary bar -> TelemetryRecordsSheet
-        TacticalStatusCard(
-            statusBarColor = HorizonColors.Cyan,
-            onClick = onOpenRecordsSheet,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .testTag("telemetry_received_records_bar")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.History,
-                        contentDescription = null,
-                        tint = HorizonColors.Cyan,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.telemetry_received_records_fmt, allNodeSamples.size),
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp).tnum(),
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = "Open raw telemetry records",
-                    tint = HorizonColors.Cyan,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-
-        if (showWeatherOverview) {
-            WeatherNetworkOverviewCard(
-                rows = weatherOverviewRows,
-                selectedNodeNum = selectedNodeNum,
-                onSelectNodeNum = onSelectNodeNum,
-                onToggleNodeFavorite = onToggleNodeFavorite,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-}
-
-@Composable
-private fun TelemetryGroupedSectionCard(
-    title: String,
-    accentColor: Color,
-    icon: ImageVector,
-    testTag: String,
-    updateKey: Any? = null,
-    identityKey: Any? = Unit,
-    updateAccentColor: Color = accentColor,
-    content: @Composable () -> Unit
-) {
-    TacticalStatusCard(
-        statusBarColor = accentColor,
-        updateKey = updateKey,
-        identityKey = identityKey,
-        updateAccentColor = updateAccentColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(testTag)
-    ) {
-        val cardFlash = LocalCardLiveUpdateFlashState.current
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = title,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.7.sp,
-                        color = accentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                LiveUpdateBadgePill(
-                    visible = cardFlash?.showBadge == true,
-                    accentColor = cardFlash?.accentColor ?: updateAccentColor,
-                    testTag = "${testTag}_updated_pill"
-                )
-            }
-            content()
-        }
-    }
-}
-
-@Composable
-private fun TelemetryTwoColumnWellGrid(
+internal fun TelemetryTwoColumnWellGrid(
     items: List<@Composable (Modifier) -> Unit>
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1720,7 +542,7 @@ private fun TelemetryTwoColumnWellGrid(
 }
 
 @Composable
-private fun TelemetryKpiCard(
+internal fun TelemetryKpiCard(
     label: String,
     value: String,
     subValue: String,
@@ -1755,16 +577,16 @@ private fun TelemetryKpiCard(
     )
 }
 
-private data class ChartDataPoint(
+internal data class ChartDataPoint(
     val timestampMs: Long,
     val value: Float
 )
 
-private val chartTimeFormatter = DateTimeFormatter.ofPattern("MM/dd HH:mm", Locale.US)
+internal val chartTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd HH:mm", Locale.US)
     .withZone(ZoneId.systemDefault())
 
 @Composable
-private fun ScrubbableTelemetryChartCard(
+internal fun ScrubbableTelemetryChartCard(
     title: String,
     points: List<ChartDataPoint>,
     lineColor: Color,
@@ -1989,7 +811,7 @@ private fun ScrubbableTelemetryChartCard(
 }
 
 @Composable
-private fun ChannelUtilizationChartCard(
+internal fun ChannelUtilizationChartCard(
     chUtilPoints: List<ChartDataPoint>,
     airUtilTxPoints: List<ChartDataPoint>
 ) {
@@ -2260,7 +1082,7 @@ private fun ChannelUtilizationChartCard(
 }
 
 @Composable
-private fun CombinedDualSeriesChartCard(
+internal fun CombinedDualSeriesChartCard(
     title: String,
     primarySeries: List<ChartDataPoint>,
     primaryLabel: String,
@@ -2448,7 +1270,7 @@ private fun CombinedDualSeriesChartCard(
 }
 
 @Composable
-private fun CombinedEnvironmentChartCard(
+internal fun CombinedEnvironmentChartCard(
     tempPoints: List<ChartDataPoint>,
     humPoints: List<ChartDataPoint>,
     pressurePoints: List<ChartDataPoint>

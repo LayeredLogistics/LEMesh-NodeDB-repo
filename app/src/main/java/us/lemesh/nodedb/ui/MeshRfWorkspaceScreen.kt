@@ -1618,6 +1618,17 @@ fun MeshRfWorkspaceScreen(
                                 onPollNodeTelemetry(nodeNum.toLong() and 0xFFFFFFFFL, pollType)
                             }
                         } else null,
+                        onProbeSignalNoiseFloor = if (onProbeNodeSignalNoiseFloor != null) {
+                            { nodeNum ->
+                                onProbeNodeSignalNoiseFloor(nodeNum.toLong() and 0xFFFFFFFFL)
+                            }
+                        } else null,
+                        onSendTraceroute = onSendTraceroute,
+                        tracerouteCooldownSec = tracerouteCooldownSec,
+                        pendingTracerouteTargetNum = pendingTracerouteTargetNum?.let { it.toLong() and 0xFFFFFFFFL },
+                        bleNoiseFloorDbm = bleSyncState.currentNoiseFloorDbm,
+                        bleConnectedNodeNum = bleSyncState.myNodeNum,
+                        nodeMultiSampleAverages = activeStatsNodeNum?.let { nodeMultiSampleAverages[it] },
                         onOpenComms = {
                             commsInitialTab = if (commsUnreadBadge.hasUnreadDm) CommsThreadTab.DIRECT else CommsThreadTab.CHANNELS
                             commsInitialChannelIndex = 0
