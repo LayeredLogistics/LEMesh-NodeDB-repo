@@ -187,6 +187,9 @@ class NotificationPrefsRepository(
     private val _favoriteWatchdogConfig = MutableStateFlow(FavoriteWatchdogConfig())
     val favoriteWatchdogConfig: StateFlow<FavoriteWatchdogConfig> = _favoriteWatchdogConfig.asStateFlow()
 
+    private val _autoShowTraceroutePopup = MutableStateFlow(true)
+    val autoShowTraceroutePopup: StateFlow<Boolean> = _autoShowTraceroutePopup.asStateFlow()
+
     val configFlow: Flow<PersistentNotificationConfig> = dataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -247,6 +250,16 @@ class NotificationPrefsRepository(
         }
         .map { prefs -> prefs.toFavoriteWatchdogConfig() }
 
+    val autoShowTraceroutePopupFlow: Flow<Boolean> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> prefs[KEY_AUTO_SHOW_TRACEROUTE_POPUP] ?: true }
+
     init {
         scope.launch {
             configFlow.collect { loaded ->
@@ -276,6 +289,11 @@ class NotificationPrefsRepository(
         scope.launch {
             favoriteWatchdogConfigFlow.collect { loaded ->
                 _favoriteWatchdogConfig.value = loaded
+            }
+        }
+        scope.launch {
+            autoShowTraceroutePopupFlow.collect { loaded ->
+                _autoShowTraceroutePopup.value = loaded
             }
         }
     }
@@ -412,6 +430,18 @@ class NotificationPrefsRepository(
         scope.launch { updateHighContrastCabMode(enabled) }
     }
 
+    suspend fun updateAutoShowTraceroutePopup(enabled: Boolean) {
+        _autoShowTraceroutePopup.value = enabled
+        dataStore.edit { prefs ->
+            prefs[KEY_AUTO_SHOW_TRACEROUTE_POPUP] = enabled
+        }
+    }
+
+    fun setAutoShowTraceroutePopup(enabled: Boolean) {
+        _autoShowTraceroutePopup.value = enabled
+        scope.launch { updateAutoShowTraceroutePopup(enabled) }
+    }
+
     suspend fun updateOutreachContactConfig(config: OutreachContactConfig) {
         val sanitized = config.copy(
             organizationName = config.organizationName.trim(),
@@ -511,5 +541,6 @@ class NotificationPrefsRepository(
         private val KEY_OUTREACH_CONTACT_EMAIL = stringPreferencesKey("outreach_contact_email")
         private val KEY_OUTREACH_WEBSITE_URL = stringPreferencesKey("outreach_website_url")
         private val KEY_OUTREACH_TAGLINE = stringPreferencesKey("outreach_tagline")
+        private val KEY_AUTO_SHOW_TRACEROUTE_POPUP = booleanPreferencesKey("auto_show_traceroute_popup")
     }
 }

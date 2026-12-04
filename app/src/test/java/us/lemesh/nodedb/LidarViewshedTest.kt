@@ -497,15 +497,15 @@ class LidarViewshedTest {
         composeRule.waitForIdle()
         assertEquals(WorkspaceMode.VIEWSHED, activeModeState.value)
 
-        composeRule.onNodeWithTag("top_card_collapse_toggle").performClick()
+        composeRule.onNodeWithTag("viewshed_drawer_toggle").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_preset_lidar_500m").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_500m").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(ViewshedRangePreset.LIDAR_500M, presetState.value)
 
-        composeRule.onNodeWithTag("lidar_place_tx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("lidar_clear_pins_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("lidar_source_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("lidar_place_tx_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lidar_clear_pins_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lidar_source_badge").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lidar_top_mode_tx").assertDoesNotExist()
         composeRule.onNodeWithTag("lidar_top_mode_probe").assertDoesNotExist()
     }
@@ -608,7 +608,9 @@ class LidarViewshedTest {
             }
         }
 
-        composeRule.onNodeWithText("LiDAR Street Viewshed").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inspector_tab_2").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("LiDAR").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("inspector_lidar_street_button").performScrollTo().performClick()
         assertTrue(lidarHandoffClicked)
     }

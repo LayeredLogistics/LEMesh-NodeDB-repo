@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -130,20 +131,37 @@ class ChUtilTelemetryPipelineTest {
         rawDb.execSQL(
             """
             CREATE TABLE IF NOT EXISTS `planned_nodes` (
-                `nodeId` TEXT NOT NULL,
-                `nodeNum` INTEGER NOT NULL,
-                `shortName` TEXT NOT NULL,
+                `id` TEXT NOT NULL,
+                `nodeNum` INTEGER,
                 `longName` TEXT NOT NULL,
+                `shortName` TEXT NOT NULL,
                 `role` TEXT,
+                `hwModel` TEXT,
                 `latitude` REAL,
                 `longitude` REAL,
-                `altitudeMeters` INTEGER,
                 `groundElevationMeters` REAL,
-                `snr` REAL,
-                `rssi` INTEGER,
-                `viaMqtt` INTEGER NOT NULL,
-                `hopsAway` INTEGER,
+                `antennaHeightFeet` REAL,
+                `txPowerDbm` REAL,
+                `antennaGainDbi` REAL,
+                `cableLossDb` REAL,
+                `modemPreset` TEXT,
+                `isVirtual` INTEGER NOT NULL,
+                `lastHeardTimestampMs` INTEGER,
+                `lastRxSnr` REAL,
+                `lastRxRssi` INTEGER,
                 `batteryLevel` INTEGER,
+                `notes` TEXT,
+                `altitude` INTEGER,
+                `hopsAway` INTEGER,
+                `viaMqtt` INTEGER NOT NULL,
+                `isFavorite` INTEGER NOT NULL DEFAULT 0,
+                `isSelf` INTEGER NOT NULL,
+                `isEdited` INTEGER NOT NULL,
+                `customColorArgb` INTEGER,
+                `maskLocationOnExport` INTEGER NOT NULL,
+                `overrideLocation` INTEGER NOT NULL,
+                `overrideTelemetry` INTEGER NOT NULL,
+                `overrideName` INTEGER NOT NULL,
                 `voltage` REAL,
                 `channelUtilization` REAL,
                 `airUtilTx` REAL,
@@ -151,49 +169,31 @@ class ChUtilTelemetryPipelineTest {
                 `temperature` REAL,
                 `relativeHumidity` REAL,
                 `barometricPressure` REAL,
-                `gasResistance` REAL,
-                `iaq` INTEGER,
-                `windDirection` INTEGER,
-                `windSpeed` REAL,
-                `lux` REAL,
                 `envVoltage` REAL,
                 `envCurrent` REAL,
-                `lastHeardTimestampMs` INTEGER,
-                `isSelf` INTEGER NOT NULL,
-                `isVirtual` INTEGER NOT NULL,
-                `isEdited` INTEGER NOT NULL,
+                `iaq` INTEGER,
+                `lux` REAL,
+                `windDirection` INTEGER,
+                `windSpeed` REAL,
+                `neighborLinksJson` TEXT,
+                `rawJson` TEXT NOT NULL,
                 `isConfigLocked` INTEGER NOT NULL DEFAULT 0,
-                `isFavorite` INTEGER NOT NULL DEFAULT 0,
-                `isLocationMasked` INTEGER NOT NULL DEFAULT 0,
-                `customTxPowerDbm` REAL,
-                `customAntennaGainDbi` REAL,
-                `customCableLossDb` REAL,
-                `customMastHeightMeters` REAL,
-                `customColorHex` TEXT,
-                `operatorNotes` TEXT,
-                `panelWatts` REAL NOT NULL DEFAULT 10.0,
-                `panelTiltDegrees` REAL NOT NULL DEFAULT 42.0,
-                `batteryCapacityAh` REAL NOT NULL DEFAULT 12.0,
-                `batteryNominalVoltage` REAL NOT NULL DEFAULT 3.7,
                 `batteryChemistry` TEXT NOT NULL DEFAULT 'LI_ION',
-                `chargeController` TEXT NOT NULL DEFAULT 'MPPT',
-                `avgCurrentDrawMa` REAL NOT NULL DEFAULT 45.0,
-                `heaterWatts` REAL NOT NULL DEFAULT 0.0,
-                `updatedAtMs` INTEGER NOT NULL,
-                PRIMARY KEY(`nodeId`)
-            )
-            """.trimIndent()
-        )
-        rawDb.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS `dataset_meta` (
-                `id` INTEGER NOT NULL,
-                `hasLoadedFile` INTEGER NOT NULL,
-                `loadedFileName` TEXT,
+                `batteryNominalVoltage` REAL NOT NULL DEFAULT 3.7,
+                `batteryCapacityMah` INTEGER NOT NULL DEFAULT 9600,
+                `avgCurrentDrawMa` REAL NOT NULL DEFAULT 14.0,
+                `solarPanelWatts` REAL NOT NULL DEFAULT 6.0,
+                `panelTiltDegrees` INTEGER NOT NULL DEFAULT 60,
+                `chargeControllerType` TEXT NOT NULL DEFAULT 'MPPT',
+                `controllerEfficiencyPct` INTEGER NOT NULL DEFAULT 92,
+                `winterHeaterWatts` REAL NOT NULL DEFAULT 0.0,
+                `heaterDutyCyclePct` INTEGER NOT NULL DEFAULT 35,
+                `winterDeratingPct` INTEGER NOT NULL DEFAULT 45,
                 PRIMARY KEY(`id`)
             )
             """.trimIndent()
         )
+        rawDb.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_planned_nodes_nodeNum` ON `planned_nodes` (`nodeNum`)")
         rawDb.execSQL(
             """
             CREATE TABLE IF NOT EXISTS `telemetry_samples` (
@@ -202,8 +202,6 @@ class ChUtilTelemetryPipelineTest {
                 `timestampMs` INTEGER NOT NULL,
                 `batteryLevel` INTEGER,
                 `voltage` REAL,
-                `channelUtilization` REAL,
-                `airUtilTx` REAL,
                 `uptimeSeconds` INTEGER,
                 `temperatureCelsius` REAL,
                 `relativeHumidity` REAL,
@@ -241,9 +239,10 @@ class ChUtilTelemetryPipelineTest {
         rawDb.execSQL(
             """
             INSERT INTO `planned_nodes` (
-                nodeId, nodeNum, shortName, longName, viaMqtt, isSelf, isVirtual, isEdited,
-                isConfigLocked, isFavorite, updatedAtMs
-            ) VALUES ('!00000101', 257, 'ERIE', 'Erie Tower', 0, 0, 0, 0, 1, 1, 1000)
+                id, nodeNum, shortName, longName, viaMqtt, isSelf, isVirtual, isEdited,
+                overrideLocation, overrideTelemetry, overrideName, maskLocationOnExport, rawJson,
+                isConfigLocked, isFavorite
+            ) VALUES ('!00000101', 257, 'ERIE', 'Erie Tower', 0, 0, 0, 0, 0, 0, 0, 0, '{}', 1, 1)
             """.trimIndent()
         )
         rawDb.version = 5
@@ -260,7 +259,8 @@ class ChUtilTelemetryPipelineTest {
                 RfPlannerDatabase.MIGRATION_7_8,
                 RfPlannerDatabase.MIGRATION_8_9,
                 RfPlannerDatabase.MIGRATION_9_10,
-                RfPlannerDatabase.MIGRATION_10_11
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -392,6 +392,7 @@ class ChUtilTelemetryPipelineTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h840dp")
     fun meshMap_bottomDockChUtilToggle_rendersLegendPillAndSwitchesMetricAndTimeMode() {
         val sampleNode = MeshNode(
             id = "!00000001",
@@ -439,8 +440,9 @@ class ChUtilTelemetryPipelineTest {
         composeRule.onNodeWithTag("map_control_layers").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("layers_popover_chutil_heatmap").assertIsDisplayed().performClick()
         assertTrue(meshState.isChUtilHeatmapEnabled)
-        composeRule.onNodeWithTag("map_layers_active_dot").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_layers_active_dot", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("chutil_heatmap_legend_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_control_layers").performClick()
         composeRule.onNodeWithTag("chutil_legend_metric_airutil").performClick()
         assertEquals(ChUtilHeatmapMetric.AIR_UTIL_TX, meshState.chUtilHeatmapMetric)
         composeRule.onNodeWithTag("chutil_legend_time_peak1h").performClick()
@@ -448,6 +450,7 @@ class ChUtilTelemetryPipelineTest {
     }
 
     @Test
+    @Config(qualifiers = "w800dp-h1400dp")
     fun telemetryScreen_displaysChUtilKpiCards_chart_andWeatherOverviewChUtilColumnSort() {
         val now = 1_750_000_000_000L
         val samples = listOf(
@@ -565,19 +568,20 @@ class ChUtilTelemetryPipelineTest {
             }
         }
 
-        composeRule.onNodeWithTag("kpi_chutil_card").assertIsDisplayed()
-        composeRule.onNodeWithText("26.8%").assertIsDisplayed()
-        composeRule.onNodeWithText("Avg 19.4% • 12.0–26.8%").assertIsDisplayed()
-        composeRule.onNodeWithTag("kpi_airutil_tx_card").assertIsDisplayed()
-        composeRule.onNodeWithText("6.4%").assertIsDisplayed()
-        composeRule.onNodeWithText("Avg 4.2%").assertIsDisplayed()
+        composeRule.onNodeWithTag("kpi_chutil_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("26.8%").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Avg 19.4% • 12.0–26.8%").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("kpi_airutil_tx_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("6.4%").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Avg 4.2% • 2.0–6.4%").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("chart_ch_util_pct").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("chart_ch_util_airtx_toggle").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("chart_ch_util_airtx_toggle").performScrollTo().assertIsDisplayed().performClick()
 
         // Expand bottom Weather Network Overview and verify ChUtil column & sorting header
         composeRule.onNodeWithTag("weather_overview_expand_toggle").performScrollTo().performClick()
+        composeRule.onNodeWithTag("weather_overview_metric_scroll").performScrollTo()
         composeRule.onNodeWithTag("weather_sort_chutil").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("31.4%").assertIsDisplayed()
+        composeRule.onNodeWithText("31.4%").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -713,6 +717,7 @@ class ChUtilTelemetryPipelineTest {
                         drawerExpanded = false,
                         onToggleDrawerExpanded = {},
                         onConfigChange = {},
+                        modifier = Modifier.height(760.dp),
                         measured24hAverages = avg24h,
                         nowProvider = { now }
                     )

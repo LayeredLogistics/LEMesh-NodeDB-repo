@@ -183,7 +183,7 @@ internal fun BridgeFinderHeaderCard(
                 Text(
                     text = formatMetricAnnotatedString(summaryText, unitColor = palette.textUnitSuffix),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = summaryColor,
                     maxLines = 1,
@@ -196,7 +196,7 @@ internal fun BridgeFinderHeaderCard(
                 onClick = onCalculateBridge,
                 enabled = uiState.areBothEndpointsSet && !uiState.isCalculating,
                 shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = HorizonColors.Emerald,
                     contentColor = TacticalCanvas,
@@ -204,8 +204,8 @@ internal fun BridgeFinderHeaderCard(
                     disabledContentColor = palette.textMuted
                 ),
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 44.dp)
-                    .heightIn(min = 44.dp)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("compact_find_bridge_button")
             ) {
                 Text(
@@ -233,7 +233,7 @@ internal fun BridgeFinderHeaderCard(
                     disabledContentColor = palette.textMuted
                 ),
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("bridge_export_button")
             ) {
                 Icon(
@@ -284,7 +284,7 @@ internal fun BridgeViewSwitcher(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(palette.level2MetricWell)
             .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(10.dp))
@@ -353,7 +353,7 @@ private fun BridgeSegmentButton(
 
     Row(
         modifier = modifier
-            .heightIn(min = 38.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) activeFill else Color.Transparent)
             .then(
@@ -395,7 +395,7 @@ private fun BridgeSegmentButton(
             Text(
                 text = badgeText,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = badgeColor,

@@ -3,7 +3,9 @@ package us.lemesh.nodedb
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import us.lemesh.nodedb.data.ActiveStudySessionState
 import us.lemesh.nodedb.data.BridgeParams
 import us.lemesh.nodedb.data.BridgeRankTier
 import us.lemesh.nodedb.data.LAYER_TINT_PALETTE
@@ -12,6 +14,7 @@ import us.lemesh.nodedb.data.LinkClassification
 import us.lemesh.nodedb.data.LosAnalyzer
 import us.lemesh.nodedb.data.LosEndpoint
 import us.lemesh.nodedb.data.LosStatus
+import us.lemesh.nodedb.data.MeshAppRuntime
 import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.NodeDbParser
@@ -25,14 +28,17 @@ import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.data.ViewshedResult
 import us.lemesh.nodedb.data.createTintedLayerBitmap
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import kotlin.math.cos
 import kotlin.math.floor
@@ -42,6 +48,22 @@ import kotlin.math.tan
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ExampleRobolectricTest {
+
+    @Before
+    fun resetSharedStudySession() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val layersDir = java.io.File(context.filesDir, "viewshed_layers")
+        if (layersDir.exists()) layersDir.deleteRecursively()
+        val repo = MeshAppRuntime.get(context).activeStudySessionRepository
+        repo.clearSession(null)
+        repo.persistNow(ActiveStudySessionState())
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @After
+    fun idleMainLooperAfterTest() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+    }
 
     @Test
     fun `read app name from context`() {
@@ -1197,8 +1219,8 @@ class ExampleRobolectricTest {
         assertFalse(viewshedVm.uiState.value.areBothEndpointsSet)
         val rejected = bridgeVm.importFromViewshed(viewshedVm.uiState.value, autoSolve = false)
         assertFalse(rejected)
-        // Bridge retains its unplaced TX coordinate instead of partially overwriting
-        assertNull(bridgeVm.uiState.value.txLat)
+        // ActiveStudySessionRepository syncs TX site immediately, while importFromViewshed returns false with RX unset
+        assertEquals(42.11, bridgeVm.uiState.value.txLat!!, 1e-5)
         assertNull(bridgeVm.uiState.value.rxLat)
 
         // 2. Customize Bridge relay height and inject a stale result + error to ensure import preserves relay height and clears stale state
@@ -1296,11 +1318,11 @@ class ExampleRobolectricTest {
             val worldX = ((lonA + 180.0) / 360.0) * n
             val ty = floor(worldY).toInt()
             val tx = floor(worldX).toInt()
-            val py = ((worldY - ty) * 256.0).toInt().coerceIn(3, 252)
+            val py = ((worldY - ty) * 256.0).toInt().coerceIn(5, 250)
             val raw = elevMeters + 32768
             val rgb = Color.rgb(raw shr 8, raw and 0xFF, 0)
             val arr = tiles[TerrariumTileGrid.tileKey(tx, ty)] ?: return
-            for (y in (py - 2)..(py + 2)) {
+            for (y in (py - 4)..(py + 4)) {
                 for (px in 0 until 256) {
                     arr[y * 256 + px] = rgb
                 }
@@ -1730,7 +1752,7 @@ class ExampleRobolectricTest {
     @Test
     fun `carto basemaps include all 6 styles with authenticated rastertiles URLs and dark matter default`() {
         val allLayers = us.lemesh.nodedb.ui.MapBaseLayer.entries
-        assertEquals(10, allLayers.size)
+        assertEquals(11, allLayers.size)
 
         val cartoLayers = allLayers.filter { it.requiresCartoKey }
         assertEquals(

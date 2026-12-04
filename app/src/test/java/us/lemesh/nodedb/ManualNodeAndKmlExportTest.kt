@@ -14,11 +14,13 @@ import us.lemesh.nodedb.data.CustomNodeStore
 import us.lemesh.nodedb.data.CustomNodeStoreData
 import us.lemesh.nodedb.data.MapExportEngine
 import us.lemesh.nodedb.data.MapKmlExportBuilder
+import us.lemesh.nodedb.data.MeshAppRuntime
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.NodeColorPalette
 import us.lemesh.nodedb.data.NodeDbParser
 import us.lemesh.nodedb.data.NodeOverride
 import us.lemesh.nodedb.data.RelayBridgeEngine
+import us.lemesh.nodedb.data.RfPlannerDatabase
 import us.lemesh.nodedb.ui.BridgeUiState
 import us.lemesh.nodedb.ui.MainScreen
 import us.lemesh.nodedb.ui.MapExportHost
@@ -41,6 +43,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -178,6 +181,17 @@ class ManualNodeAndKmlExportTest {
         if (storeFile.exists()) storeFile.delete()
     }
 
+    private suspend fun waitUntil(timeoutMs: Long = 5_000L, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            ShadowLooper.idleMainLooper()
+            if (predicate()) return
+            delay(20L)
+        }
+        ShadowLooper.idleMainLooper()
+        assertTrue("Timed out waiting for async ViewModel state transition.", predicate())
+    }
+
     @Test
     fun `viewmodel saves manual nodes across restarts and supports editing and reverting`() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -187,9 +201,11 @@ class ManualNodeAndKmlExportTest {
         if (storeFile.exists()) storeFile.delete()
         if (cacheJsonFile.exists()) cacheJsonFile.delete()
         if (cacheMetaFile.exists()) cacheMetaFile.delete()
+        val runtime = MeshAppRuntime.get(app)
+        runtime.nodePersistenceRepository.clearAllNodes()
 
         val vm1 = NodeMapViewModel(app)
-        delay(200L)
+        waitUntil { vm1.uiState.value.isInitialCacheRestored }
 
         vm1.openNewNodeEditor(lat = 42.1292, lon = -80.0851)
         val draft = vm1.uiState.value.editingDraft!!
@@ -210,7 +226,10 @@ class ManualNodeAndKmlExportTest {
             )
         )
         assertNull(err)
-        delay(200L)
+        waitUntil {
+            vm1.uiState.value.manualNodeCount == 1 &&
+                runBlocking { runtime.nodePersistenceRepository.countNodes() } == 1
+        }
 
         assertEquals(1, vm1.uiState.value.totalCount)
         assertEquals(1, vm1.uiState.value.manualNodeCount)
@@ -218,7 +237,7 @@ class ManualNodeAndKmlExportTest {
         assertEquals(roseArgb, vm1.uiState.value.allNodes.first().customColorArgb)
 
         val vm2 = NodeMapViewModel(app)
-        delay(250L)
+        waitUntil { vm2.uiState.value.isInitialCacheRestored && vm2.uiState.value.manualNodeCount == 1 }
         assertEquals(1, vm2.uiState.value.manualNodeCount)
         val restored = vm2.uiState.value.allNodes.first()
         assertEquals("East Pier Beacon", restored.longName)
@@ -235,7 +254,7 @@ class ManualNodeAndKmlExportTest {
                 )
             )
         )
-        delay(150L)
+        waitUntil { vm2.uiState.value.allNodes.firstOrNull()?.longName == "West Pier Beacon" }
         val updated = vm2.uiState.value.allNodes.first()
         assertEquals("West Pier Beacon", updated.longName)
         assertEquals(tealArgb, updated.customColorArgb)
@@ -247,10 +266,11 @@ class ManualNodeAndKmlExportTest {
         vm2.updateSearchQuery("")
 
         vm2.deleteManualNode(updated)
-        delay(150L)
+        waitUntil { vm2.uiState.value.totalCount == 0 && vm2.uiState.value.manualNodeCount == 0 }
         assertEquals(0, vm2.uiState.value.totalCount)
         assertEquals(0, vm2.uiState.value.manualNodeCount)
 
+        runtime.nodePersistenceRepository.clearAllNodes()
         if (storeFile.exists()) storeFile.delete()
     }
 
@@ -447,7 +467,9 @@ class ManualNodeAndKmlExportTest {
 
         composeRule.onNodeWithText("MANUAL").assertIsDisplayed()
         composeRule.onNodeWithText("Check battery voltage monthly").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("inspector_edit_node_button").performClick()
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inspector_edit_node_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals(node, editedClicked)

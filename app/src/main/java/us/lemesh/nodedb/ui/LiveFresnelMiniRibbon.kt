@@ -216,7 +216,7 @@ fun LiveFresnelMiniRibbon(
 ) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
     val animatedHeight by animateDpAsState(
-        targetValue = if (isExpanded) 124.dp else 58.dp,
+        targetValue = if (isExpanded) 196.dp else 84.dp,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "liveFresnelRibbonHeight"
     )
@@ -273,11 +273,11 @@ fun LiveFresnelMiniRibbon(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top 48dp compact strip: 62% spark-profile + 38% tabular link readout
+                // Top compact strip: 62% spark-profile + 38% tabular link readout
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(74.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -373,7 +373,7 @@ fun LiveFresnelMiniRibbon(
                         Text(
                             text = formatMetricAnnotatedString(marginBadge.text, unitColor = unitColor),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             lineHeight = 13.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
@@ -385,7 +385,7 @@ fun LiveFresnelMiniRibbon(
                         Text(
                             text = formatMetricAnnotatedString(clearanceReadout, unitColor = unitColor),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             lineHeight = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
@@ -401,7 +401,7 @@ fun LiveFresnelMiniRibbon(
                             Text(
                                 text = "$distanceText • ${data.activeFollowLabel}",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 lineHeight = 13.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = HorizonColors.Cyan,
@@ -428,7 +428,7 @@ fun LiveFresnelMiniRibbon(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(58.dp)
+                            .heightIn(min = 64.dp)
                             .testTag("live_fresnel_expanded_details"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -445,21 +445,21 @@ fun LiveFresnelMiniRibbon(
                                 Text(
                                     text = "0 km",
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = palette.textSecondary,
                                     style = MaterialTheme.typography.labelSmall.tnum()
                                 )
                                 Text(
                                     text = String.format(Locale.US, "%.1f km", data.totalDistanceKm * 0.5),
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = palette.textSecondary,
                                     style = MaterialTheme.typography.labelSmall.tnum()
                                 )
                                 Text(
                                     text = formatRibbonDistanceLabel(data.totalDistanceKm),
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = palette.textSecondary,
                                     style = MaterialTheme.typography.labelSmall.tnum()
                                 )
@@ -475,7 +475,7 @@ fun LiveFresnelMiniRibbon(
                                     unitColor = palette.textUnitSuffix
                                 ),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = palette.textSecondary,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 maxLines = 1,
@@ -492,7 +492,7 @@ fun LiveFresnelMiniRibbon(
                                     unitColor = palette.textUnitSuffix
                                 ),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = if (data.diffractionLossDb > 0.1) tierColor else palette.textPrimary,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 maxLines = 1,
@@ -523,7 +523,7 @@ fun LiveFresnelMiniRibbon(
                             Text(
                                 text = stringResource(R.string.live_fresnel_full_profile),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = HorizonColors.Cyan,
                                 maxLines = 1

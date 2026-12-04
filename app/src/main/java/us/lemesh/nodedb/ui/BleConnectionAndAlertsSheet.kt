@@ -123,7 +123,8 @@ internal fun BleConnectionAndAlertsContent(
     bleAlertPrefs: BleAlertPreferences = BleAlertPreferences(),
     bleAlertActions: BleAlertSettingsActions = BleAlertSettingsActions(),
     favoriteWatchdogConfig: FavoriteWatchdogConfig = FavoriteWatchdogConfig(),
-    favoriteWatchdogActions: FavoriteWatchdogActions = FavoriteWatchdogActions()
+    favoriteWatchdogActions: FavoriteWatchdogActions = FavoriteWatchdogActions(),
+    onOpenPacketFirehose: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val palette = LocalTacticalPalette.current
@@ -260,7 +261,7 @@ internal fun BleConnectionAndAlertsContent(
             Text(
                 text = stringResource(R.string.ble_section_radio_link),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.7.sp,
                 color = palette.textSecondary
@@ -324,7 +325,7 @@ internal fun BleConnectionAndAlertsContent(
                                 Text(
                                     text = statusSubtitle,
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = palette.textSecondary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -432,7 +433,7 @@ internal fun BleConnectionAndAlertsContent(
                             )
                             Text(
                                 text = stringResource(R.string.ble_auto_reconnect_sub),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = palette.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -451,6 +452,28 @@ internal fun BleConnectionAndAlertsContent(
                                 .minimumInteractiveComponentSize()
                                 .testTag("ble_auto_reconnect_switch")
                         )
+                    }
+
+                    if (onOpenPacketFirehose != null) {
+                        OutlinedButton(
+                            onClick = onOpenPacketFirehose,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.75f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = palette.level2MetricWell,
+                                contentColor = HorizonColors.Cyan
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("ble_open_packet_firehose_button")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ble_open_packet_firehose),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     // Sync & Packet Telemetry Counters
@@ -630,7 +653,7 @@ internal fun BleConnectionAndAlertsContent(
                                 Text(
                                     text = "REMEMBERED RADIO",
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = NodeMultiHopSky
                                 )
@@ -649,7 +672,7 @@ internal fun BleConnectionAndAlertsContent(
                                 Text(
                                     text = savedRadio.address,
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = TextSecondary
                                 )
                             }
@@ -671,7 +694,7 @@ internal fun BleConnectionAndAlertsContent(
                             Text(
                                 text = "Radio wasn't in range during launch auto-connect. Tap Reconnect once powered on nearby.",
                                 style = MaterialTheme.typography.bodySmall,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = NodeSelfAmber
                             )
                         }
@@ -757,7 +780,7 @@ internal fun BleConnectionAndAlertsContent(
                     Text(
                         text = "NEARBY MESHTASTIC RADIOS (${bleState.discoveredDevices.size})",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textSecondary
                     )
@@ -780,7 +803,7 @@ internal fun BleConnectionAndAlertsContent(
                 Text(
                     text = "Tap \"Scan for Nodes\" to discover nearby Meshtastic radios advertising BLE service 6ba1b218.",
                     style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = palette.textMuted
                 )
             }
@@ -800,7 +823,7 @@ internal fun BleConnectionAndAlertsContent(
             Text(
                 text = stringResource(R.string.ble_section_alerts),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.7.sp,
                 color = palette.textSecondary
@@ -836,7 +859,7 @@ internal fun BleConnectionAndAlertsContent(
                         )
                         Text(
                             text = stringResource(R.string.ble_mute_alerts_sub),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -878,7 +901,7 @@ internal fun BleConnectionAndAlertsContent(
         Text(
             text = "Non-destructive BLE sync: downloads your radio's NodeDB and streams live positions, SNR/RSSI, battery, and environment metrics while preserving custom site names, notes, AGL overrides, and manual sites.",
             style = MaterialTheme.typography.bodySmall,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = palette.textMuted
         )
     }
@@ -934,7 +957,7 @@ internal fun FavoriteWatchdogSettingsCard(
                     )
                     Text(
                         text = stringResource(R.string.watchdog_card_sub),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -963,7 +986,7 @@ internal fun FavoriteWatchdogSettingsCard(
                     Text(
                         text = stringResource(R.string.watchdog_overdue_label),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textSecondary
                     )
@@ -981,7 +1004,7 @@ internal fun FavoriteWatchdogSettingsCard(
                                     Text(
                                         text = chipLabel,
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1
                                     )
@@ -1049,7 +1072,7 @@ internal fun FavoriteWatchdogSettingsCard(
                                         Text(
                                             text = voltsText,
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                         )
                                     },
@@ -1130,7 +1153,7 @@ private fun BleVitalsCell(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = palette.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1183,7 +1206,7 @@ private fun BleDiscoveredDeviceCard(
                     Text(
                         text = "${device.address} • ${device.rssiDbm} dBm",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

@@ -321,7 +321,7 @@ fun HybridNumericSliderRow(
                     Text(
                         text = secondaryValueText,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = if (enabled) palette.textSecondary else palette.textMuted,
                         maxLines = 1,
@@ -354,7 +354,7 @@ fun HybridNumericSliderRow(
                     Text(
                         text = unitSuffix,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textUnitSuffix
                     )
                 },
@@ -485,7 +485,7 @@ fun CollapsibleParametersDrawer(
                 Text(
                     text = summaryText,
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = accentColor,
                     maxLines = 1,
@@ -518,7 +518,7 @@ fun CollapsibleParametersDrawer(
                             Text(
                                 text = stringResource(R.string.tech_parameters_site_locked),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = HorizonColors.Amber,
                                 maxLines = 1
@@ -538,7 +538,7 @@ fun CollapsibleParametersDrawer(
                             stringResource(R.string.tech_parameters_edit)
                         },
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textSecondary,
                         maxLines = 1
@@ -564,7 +564,7 @@ fun CollapsibleParametersDrawer(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         content = content
                     )
@@ -656,7 +656,7 @@ fun TechPinnedTargetHeader(
                             Text(
                                 text = formatMetricAnnotatedString(subtitle, unitColor = palette.textUnitSuffix),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = palette.textSecondary,
                                 maxLines = 1,
@@ -699,7 +699,7 @@ fun TechPinnedTargetHeader(
                         Text(
                             text = stringResource(R.string.telemetry_dropdown_favorites),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = HorizonColors.Amber,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -735,7 +735,7 @@ fun TechPinnedTargetHeader(
                         Text(
                             text = stringResource(R.string.telemetry_dropdown_all_nodes),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.textSecondary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -785,7 +785,7 @@ fun TechPinnedTargetHeader(
                         Text(
                             text = if (locked) "LOCKED" else "UNLOCKED",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (locked) HorizonColors.Amber else HorizonColors.Emerald,
                             maxLines = 1
@@ -816,7 +816,7 @@ fun TechPinnedTargetHeader(
                 Text(
                     text = stringResource(R.string.tech_spec_button),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
@@ -890,7 +890,7 @@ fun TechSubTabSwitcher(
                     Text(
                         text = sub,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = if (selected) HorizonColors.Cyan.copy(alpha = 0.9f) else palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -963,7 +963,7 @@ fun TechSiteSpecModalSheet(
                 Text(
                     text = specText,
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     lineHeight = 16.sp,
                     color = palette.textPrimary,
                     modifier = Modifier

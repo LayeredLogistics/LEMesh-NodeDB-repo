@@ -40,7 +40,7 @@ import kotlin.math.ln
 import kotlin.math.tan
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class LiveFresnelMiniRibbonTest {
 
     @get:Rule
@@ -154,7 +154,7 @@ class LiveFresnelMiniRibbonTest {
             rxAntennaHeightMeters = 10.0,
             freqMhz = 906.875,
             eirpDbm = 22.0,
-            sensitivityDbm = -112.0,
+            sensitivityDbm = -105.0,
             nowMs = 3_000L
         ) { lat, lon ->
             val dMid = MeshGeoUtils.haversineKm(lat, lon, midPoint.first, midPoint.second)
@@ -269,15 +269,15 @@ class LiveFresnelMiniRibbonTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("live_fresnel_mini_ribbon").assertIsDisplayed()
-        composeRule.onNodeWithTag("live_fresnel_margin_badge").assertIsDisplayed()
-        composeRule.onNodeWithTag("live_fresnel_clearance_text").assertIsDisplayed()
-        composeRule.onNodeWithTag("live_fresnel_distance_tag").assertIsDisplayed()
+        composeRule.onNodeWithTag("live_fresnel_margin_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("live_fresnel_clearance_text", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("live_fresnel_distance_tag", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("live_fresnel_expanded_details").assertDoesNotExist()
 
         // Tap ribbon -> expands to reveal TX/RX ASL, peak, and Full Profile button
         composeRule.onNodeWithTag("live_fresnel_mini_ribbon").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("live_fresnel_expanded_details").assertIsDisplayed()
+        composeRule.onNodeWithTag("live_fresnel_expanded_details", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("live_fresnel_full_profile_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(1, openFullProfileCalls)

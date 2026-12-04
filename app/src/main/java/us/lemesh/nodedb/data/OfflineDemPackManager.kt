@@ -314,16 +314,16 @@ object OfflineDemPackManager {
                     )
                 }
             } catch (_: CancellationException) {
-                val stats = withContext(Dispatchers.IO) {
-                    TerrariumDemRepository.computeDemDiskStats(context)
-                }
-                _uiState.update {
-                    it.copy(
-                        cachedTileCount = stats.fileCount,
-                        cacheSizeBytes = stats.totalBytes,
-                        activeDownload = null,
-                        statusMessage = "$packTitle download canceled (partial tiles retained)."
-                    )
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                    val stats = TerrariumDemRepository.computeDemDiskStats(context)
+                    _uiState.update {
+                        it.copy(
+                            cachedTileCount = stats.fileCount,
+                            cacheSizeBytes = stats.totalBytes,
+                            activeDownload = null,
+                            statusMessage = "$packTitle download canceled (partial tiles retained)."
+                        )
+                    }
                 }
             } finally {
                 if (activeDownloadJob?.isActive != true) {

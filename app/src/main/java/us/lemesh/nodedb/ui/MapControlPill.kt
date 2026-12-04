@@ -295,7 +295,7 @@ fun MapControlPill(
                 Text(
                     text = "Z$zoomLevelInt",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = if (isHighDetailLidarZoom) HorizonColors.Emerald else HorizonColors.textSub,

@@ -301,7 +301,18 @@ class MeshtasticBleRepository(
     private var pendingTracerouteStartedMs: Long = 0L
     @Volatile
     private var pendingTraceroutePacketId: Int = 0
-    private var telemetryPollTimeoutJob: Job? = null
+    private var devicePollTimeoutJob: Job? = null
+    private var envPollTimeoutJob: Job? = null
+    private var noiseFloorPollTimeoutJob: Job? = null
+    private var devicePollCooldownJob: Job? = null
+    private var envPollCooldownJob: Job? = null
+    private var noiseFloorPollCooldownJob: Job? = null
+    @Volatile
+    private var deviceActivePacketId: Long? = null
+    @Volatile
+    private var envActivePacketId: Long? = null
+    @Volatile
+    private var noiseFloorActivePacketId: Long? = null
     private var rangeTestJob: Job? = null
     private var bluetoothStateReceiver: BroadcastReceiver? = null
 
@@ -891,43 +902,366 @@ class MeshtasticBleRepository(
         }
     }
 
+    private fun startCategoryPollCooldown(category: TelemetryPollType) {
+        when (category) {
+            TelemetryPollType.DEVICE, TelemetryPollType.POWER -> {
+                devicePollCooldownJob?.cancel()
+                _telemetryPollState.update { it.copy(deviceCooldownRemainingSec = TELEMETRY_POLL_COOLDOWN_SEC) }
+                devicePollCooldownJob = scope.launch {
+                    for (rem in (TELEMETRY_POLL_COOLDOWN_SEC - 1) downTo 0) {
+                        delayProvider(1_000L)
+                        _telemetryPollState.update { it.copy(deviceCooldownRemainingSec = rem) }
+                    }
+                }
+            }
+            TelemetryPollType.ENVIRONMENT -> {
+                envPollCooldownJob?.cancel()
+                _telemetryPollState.update { it.copy(environmentCooldownRemainingSec = TELEMETRY_POLL_COOLDOWN_SEC) }
+                envPollCooldownJob = scope.launch {
+                    for (rem in (TELEMETRY_POLL_COOLDOWN_SEC - 1) downTo 0) {
+                        delayProvider(1_000L)
+                        _telemetryPollState.update { it.copy(environmentCooldownRemainingSec = rem) }
+                    }
+                }
+            }
+            TelemetryPollType.LOCAL_STATS -> {
+                noiseFloorPollCooldownJob?.cancel()
+                _telemetryPollState.update { it.copy(noiseFloorCooldownRemainingSec = TELEMETRY_POLL_COOLDOWN_SEC) }
+                noiseFloorPollCooldownJob = scope.launch {
+                    for (rem in (TELEMETRY_POLL_COOLDOWN_SEC - 1) downTo 0) {
+                        delayProvider(1_000L)
+                        _telemetryPollState.update { it.copy(noiseFloorCooldownRemainingSec = rem) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun TelemetryPollUiState.withNormalizedPending(): TelemetryPollUiState {
+        val anyPending = isPollingDevice || isPollingEnvironment || isPollingNoiseFloor
+        val nextSignalNf = isSignalNfProbe && isPollingNoiseFloor
+        return copy(isPending = anyPending, isSignalNfProbe = nextSignalNf)
+    }
+
+    private fun clearCategoryOnIncomingTelemetry(
+        resolvedNum: Long?,
+        upd: LiveTelemetryUpdate,
+        nowMs: Long
+    ) {
+        if (resolvedNum == null) return
+        val current = _telemetryPollState.value
+        if (!current.isPending && !current.isPollingDevice && !current.isPollingEnvironment && !current.isPollingNoiseFloor) {
+            return
+        }
+        val hasDeviceFields = upd.batteryLevel != null ||
+            upd.voltage != null ||
+            upd.channelUtilization != null ||
+            upd.airUtilTx != null ||
+            upd.uptimeSeconds != null ||
+            upd.powerMetrics?.hasAnyChannel == true
+        val hasEnvFields = upd.temperature != null ||
+            upd.relativeHumidity != null ||
+            upd.barometricPressure != null ||
+            upd.envVoltage != null ||
+            upd.envCurrent != null ||
+            upd.iaq != null ||
+            upd.lux != null ||
+            upd.windDirection != null ||
+            upd.windSpeed != null
+        val hasNoiseFloor = upd.noiseFloorDbm?.takeIf { it != 0 } != null
+
+        val matchDevice = current.isPollingDevice &&
+            current.deviceTargetNodeNum == resolvedNum &&
+            (hasDeviceFields || (!hasEnvFields && !hasNoiseFloor))
+        val matchEnv = current.isPollingEnvironment &&
+            current.environmentTargetNodeNum == resolvedNum &&
+            (hasEnvFields || (!hasDeviceFields && !hasNoiseFloor))
+        val matchNoiseFloor = current.isPollingNoiseFloor &&
+            current.noiseFloorTargetNodeNum == resolvedNum &&
+            hasNoiseFloor
+
+        if (!matchDevice && !matchEnv && !matchNoiseFloor) return
+
+        if (matchDevice) {
+            devicePollTimeoutJob?.cancel()
+            devicePollTimeoutJob = null
+        }
+        if (matchEnv) {
+            envPollTimeoutJob?.cancel()
+            envPollTimeoutJob = null
+        }
+        if (matchNoiseFloor) {
+            noiseFloorPollTimeoutJob?.cancel()
+            noiseFloorPollTimeoutJob = null
+        }
+
+        _telemetryPollState.update { state ->
+            val nextDevice = if (matchDevice) false else state.isPollingDevice
+            val nextEnv = if (matchEnv) false else state.isPollingEnvironment
+            val nextNoise = if (matchNoiseFloor) false else state.isPollingNoiseFloor
+            val note = when {
+                matchNoiseFloor -> "Noise floor updated"
+                matchEnv -> "Environment telemetry updated"
+                else -> "Sensor telemetry updated"
+            }
+            state.copy(
+                isPollingDevice = nextDevice,
+                isPollingEnvironment = nextEnv,
+                isPollingNoiseFloor = nextNoise,
+                deviceTargetNodeNum = if (nextDevice) state.deviceTargetNodeNum else null,
+                environmentTargetNodeNum = if (nextEnv) state.environmentTargetNodeNum else null,
+                noiseFloorTargetNodeNum = if (nextNoise) state.noiseFloorTargetNodeNum else null,
+                lastCompletedAtMs = nowMs,
+                statusNote = note
+            ).withNormalizedPending()
+        }
+    }
+
     fun requestNodeTelemetry(
         targetNodeNum: Long,
-        type: TelemetryPollType = TelemetryPollType.DEVICE
+        type: TelemetryPollType = TelemetryPollType.DEVICE,
+        includePower: Boolean = false
     ): Long {
+        if (targetNodeNum <= 0L || targetNodeNum == 0xFFFFFFFFL) return 0L
+        val current = _telemetryPollState.value
+        when (type) {
+            TelemetryPollType.DEVICE, TelemetryPollType.POWER -> {
+                if (current.isPollingDevice || current.deviceCooldownRemainingSec > 0) return 0L
+            }
+            TelemetryPollType.ENVIRONMENT -> {
+                if (current.isPollingEnvironment || current.environmentCooldownRemainingSec > 0) return 0L
+            }
+            TelemetryPollType.LOCAL_STATS -> {
+                if (current.isPollingNoiseFloor || current.noiseFloorCooldownRemainingSec > 0) return 0L
+            }
+        }
+
         val rawPacketId = Random.nextInt(1, Int.MAX_VALUE)
         val unsignedPacketId = MeshtasticBleParser.unsignedNodeNum(rawPacketId)
         val nowMs = clockMs()
-        telemetryPollTimeoutJob?.cancel()
-        _telemetryPollState.value = TelemetryPollUiState(
-            isPending = true,
-            targetNodeNum = targetNodeNum,
-            pollType = type,
-            activePacketId = unsignedPacketId,
-            startedAtMs = nowMs,
-            statusNote = "Polling ${type.shortLabel}…"
-        )
+
+        when (type) {
+            TelemetryPollType.DEVICE, TelemetryPollType.POWER -> {
+                devicePollTimeoutJob?.cancel()
+                deviceActivePacketId = unsignedPacketId
+                startCategoryPollCooldown(type)
+                _telemetryPollState.update {
+                    it.copy(
+                        isPending = true,
+                        targetNodeNum = targetNodeNum,
+                        pollType = type,
+                        isPollingDevice = true,
+                        deviceTargetNodeNum = targetNodeNum,
+                        activePacketId = unsignedPacketId,
+                        startedAtMs = nowMs,
+                        statusNote = "Polling ${type.shortLabel}…"
+                    )
+                }
+            }
+            TelemetryPollType.ENVIRONMENT -> {
+                envPollTimeoutJob?.cancel()
+                envActivePacketId = unsignedPacketId
+                startCategoryPollCooldown(type)
+                _telemetryPollState.update {
+                    it.copy(
+                        isPending = true,
+                        targetNodeNum = targetNodeNum,
+                        pollType = type,
+                        isPollingEnvironment = true,
+                        environmentTargetNodeNum = targetNodeNum,
+                        activePacketId = unsignedPacketId,
+                        startedAtMs = nowMs,
+                        statusNote = "Polling ${type.shortLabel}…"
+                    )
+                }
+            }
+            TelemetryPollType.LOCAL_STATS -> {
+                noiseFloorPollTimeoutJob?.cancel()
+                noiseFloorActivePacketId = unsignedPacketId
+                startCategoryPollCooldown(type)
+                _telemetryPollState.update {
+                    it.copy(
+                        isPending = true,
+                        targetNodeNum = targetNodeNum,
+                        pollType = type,
+                        isSignalNfProbe = false,
+                        isPollingNoiseFloor = true,
+                        noiseFloorTargetNodeNum = targetNodeNum,
+                        activePacketId = unsignedPacketId,
+                        startedAtMs = nowMs,
+                        statusNote = "Polling ${type.shortLabel}…"
+                    )
+                }
+            }
+        }
+
         val payload = MeshtasticBleParser.buildTelemetryRequestPacket(
             targetNodeNum = targetNodeNum,
             packetId = rawPacketId,
             type = type
         )
+        val extraPowerPayload = if (type == TelemetryPollType.DEVICE && includePower) {
+            MeshtasticBleParser.buildTelemetryRequestPacket(
+                targetNodeNum = targetNodeNum,
+                packetId = Random.nextInt(1, Int.MAX_VALUE),
+                type = TelemetryPollType.POWER
+            )
+        } else null
+
         scope.launch {
-            val wrote = transmitToRadioPayload(payload)
-            if (!wrote) {
-                telemetryPollTimeoutJob?.cancel()
+            val wrotePrimary = transmitToRadioPayload(payload)
+            val wroteExtraPower = if (wrotePrimary && extraPowerPayload != null) {
+                transmitToRadioPayload(extraPowerPayload)
+            } else false
+            if (!wrotePrimary && !wroteExtraPower) {
+                when (type) {
+                    TelemetryPollType.DEVICE, TelemetryPollType.POWER -> {
+                        devicePollTimeoutJob?.cancel()
+                        devicePollCooldownJob?.cancel()
+                        _telemetryPollState.update {
+                            if (deviceActivePacketId == unsignedPacketId) {
+                                it.copy(
+                                    isPollingDevice = false,
+                                    deviceTargetNodeNum = null,
+                                    deviceCooldownRemainingSec = 0,
+                                    statusNote = "Poll failed — BLE not connected"
+                                ).withNormalizedPending()
+                            } else it
+                        }
+                    }
+                    TelemetryPollType.ENVIRONMENT -> {
+                        envPollTimeoutJob?.cancel()
+                        envPollCooldownJob?.cancel()
+                        _telemetryPollState.update {
+                            if (envActivePacketId == unsignedPacketId) {
+                                it.copy(
+                                    isPollingEnvironment = false,
+                                    environmentTargetNodeNum = null,
+                                    environmentCooldownRemainingSec = 0,
+                                    statusNote = "Poll failed — BLE not connected"
+                                ).withNormalizedPending()
+                            } else it
+                        }
+                    }
+                    TelemetryPollType.LOCAL_STATS -> {
+                        noiseFloorPollTimeoutJob?.cancel()
+                        noiseFloorPollCooldownJob?.cancel()
+                        _telemetryPollState.update {
+                            if (noiseFloorActivePacketId == unsignedPacketId) {
+                                it.copy(
+                                    isPollingNoiseFloor = false,
+                                    noiseFloorTargetNodeNum = null,
+                                    noiseFloorCooldownRemainingSec = 0,
+                                    statusNote = "Poll failed — BLE not connected"
+                                ).withNormalizedPending()
+                            } else it
+                        }
+                    }
+                }
+            }
+        }
+
+        val timeoutJob = scope.launch {
+            delayProvider(TELEMETRY_POLL_TIMEOUT_MS)
+            when (type) {
+                TelemetryPollType.DEVICE, TelemetryPollType.POWER -> {
+                    _telemetryPollState.update {
+                        if (it.isPollingDevice && deviceActivePacketId == unsignedPacketId) {
+                            it.copy(
+                                isPollingDevice = false,
+                                deviceTargetNodeNum = null,
+                                statusNote = "No sensor reply within 12s"
+                            ).withNormalizedPending()
+                        } else it
+                    }
+                }
+                TelemetryPollType.ENVIRONMENT -> {
+                    _telemetryPollState.update {
+                        if (it.isPollingEnvironment && envActivePacketId == unsignedPacketId) {
+                            it.copy(
+                                isPollingEnvironment = false,
+                                environmentTargetNodeNum = null,
+                                statusNote = "No sensor reply within 12s"
+                            ).withNormalizedPending()
+                        } else it
+                    }
+                }
+                TelemetryPollType.LOCAL_STATS -> {
+                    _telemetryPollState.update {
+                        if (it.isPollingNoiseFloor && noiseFloorActivePacketId == unsignedPacketId) {
+                            it.copy(
+                                isPollingNoiseFloor = false,
+                                noiseFloorTargetNodeNum = null,
+                                statusNote = "No LocalStats reply within 12s"
+                            ).withNormalizedPending()
+                        } else it
+                    }
+                }
+            }
+        }
+        when (type) {
+            TelemetryPollType.DEVICE, TelemetryPollType.POWER -> devicePollTimeoutJob = timeoutJob
+            TelemetryPollType.ENVIRONMENT -> envPollTimeoutJob = timeoutJob
+            TelemetryPollType.LOCAL_STATS -> noiseFloorPollTimeoutJob = timeoutJob
+        }
+        return unsignedPacketId
+    }
+
+    fun requestSignalAndNoiseFloor(targetNodeNum: Long): Long {
+        if (targetNodeNum <= 0L || targetNodeNum == 0xFFFFFFFFL) return 0L
+        val current = _telemetryPollState.value
+        if (current.isPollingNoiseFloor || current.noiseFloorCooldownRemainingSec > 0) return 0L
+
+        val rawPacketId = Random.nextInt(1, Int.MAX_VALUE)
+        val unsignedPacketId = MeshtasticBleParser.unsignedNodeNum(rawPacketId)
+        val nowMs = clockMs()
+        noiseFloorPollTimeoutJob?.cancel()
+        noiseFloorActivePacketId = unsignedPacketId
+        startCategoryPollCooldown(TelemetryPollType.LOCAL_STATS)
+        _telemetryPollState.update {
+            it.copy(
+                isPending = true,
+                targetNodeNum = targetNodeNum,
+                pollType = TelemetryPollType.LOCAL_STATS,
+                isSignalNfProbe = true,
+                isPollingNoiseFloor = true,
+                noiseFloorTargetNodeNum = targetNodeNum,
+                activePacketId = unsignedPacketId,
+                startedAtMs = nowMs,
+                statusNote = "Polling Noise Floor…"
+            )
+        }
+        val localStatsPayload = MeshtasticBleParser.buildTelemetryRequestPacket(
+            targetNodeNum = targetNodeNum,
+            packetId = rawPacketId,
+            type = TelemetryPollType.LOCAL_STATS
+        )
+        scope.launch {
+            val wroteStats = transmitToRadioPayload(localStatsPayload)
+            if (!wroteStats) {
+                noiseFloorPollTimeoutJob?.cancel()
+                noiseFloorPollCooldownJob?.cancel()
                 _telemetryPollState.update {
-                    if (it.activePacketId == unsignedPacketId) {
-                        it.copy(isPending = false, statusNote = "Poll failed — BLE not connected")
+                    if (noiseFloorActivePacketId == unsignedPacketId) {
+                        it.copy(
+                            isPollingNoiseFloor = false,
+                            noiseFloorTargetNodeNum = null,
+                            noiseFloorCooldownRemainingSec = 0,
+                            statusNote = "Noise floor poll failed — BLE not connected"
+                        ).withNormalizedPending()
                     } else it
                 }
             }
         }
-        telemetryPollTimeoutJob = scope.launch {
+        noiseFloorPollTimeoutJob = scope.launch {
             delayProvider(TELEMETRY_POLL_TIMEOUT_MS)
             _telemetryPollState.update {
-                if (it.isPending && it.activePacketId == unsignedPacketId) {
-                    it.copy(isPending = false, statusNote = "No sensor reply within 12s")
+                if (it.isPollingNoiseFloor && noiseFloorActivePacketId == unsignedPacketId) {
+                    it.copy(
+                        isPollingNoiseFloor = false,
+                        noiseFloorTargetNodeNum = null,
+                        statusNote = "No LocalStats reply within 12s"
+                    ).withNormalizedPending()
                 } else it
             }
         }
@@ -2576,17 +2910,12 @@ class MeshtasticBleRepository(
                         if (resolvedNum != null && heardMs != null) {
                             recordLiveNodeHeard(resolvedNum.toInt(), heardMs)
                         }
-                        if (!parsed.isNodeInfoRecord && resolvedNum != null && _telemetryPollState.value.isPending &&
-                            _telemetryPollState.value.targetNodeNum == resolvedNum
-                        ) {
-                            telemetryPollTimeoutJob?.cancel()
-                            _telemetryPollState.update {
-                                it.copy(
-                                    isPending = false,
-                                    lastCompletedAtMs = nowMs,
-                                    statusNote = "Sensor telemetry updated"
-                                )
-                            }
+                        if (!parsed.isNodeInfoRecord) {
+                            clearCategoryOnIncomingTelemetry(
+                                resolvedNum = resolvedNum,
+                                upd = upd,
+                                nowMs = nowMs
+                            )
                         }
                     }
                     applyLocalRadioTelemetryUpdates(parsed.updates)
@@ -2666,17 +2995,12 @@ class MeshtasticBleRepository(
                     if (resolvedNum != null && heardMs != null) {
                         recordLiveNodeHeard(resolvedNum.toInt(), heardMs)
                     }
-                    if (!parsed.isNodeInfoRecord && resolvedNum != null && _telemetryPollState.value.isPending &&
-                        _telemetryPollState.value.targetNodeNum == resolvedNum
-                    ) {
-                        telemetryPollTimeoutJob?.cancel()
-                        _telemetryPollState.update {
-                            it.copy(
-                                isPending = false,
-                                lastCompletedAtMs = nowMs,
-                                statusNote = "Sensor telemetry updated"
-                            )
-                        }
+                    if (!parsed.isNodeInfoRecord) {
+                        clearCategoryOnIncomingTelemetry(
+                            resolvedNum = resolvedNum,
+                            upd = upd,
+                            nowMs = nowMs
+                        )
                     }
                 }
                 applyLocalRadioTelemetryUpdates(parsed.updates)
@@ -3290,8 +3614,19 @@ class MeshtasticBleRepository(
         pendingTracerouteTimeoutJob?.cancel()
         pendingTracerouteTimeoutJob = null
         _pendingTracerouteTargetNum.value = null
-        telemetryPollTimeoutJob?.cancel()
-        telemetryPollTimeoutJob = null
+        devicePollTimeoutJob?.cancel()
+        devicePollTimeoutJob = null
+        envPollTimeoutJob?.cancel()
+        envPollTimeoutJob = null
+        noiseFloorPollTimeoutJob?.cancel()
+        noiseFloorPollTimeoutJob = null
+        devicePollCooldownJob?.cancel()
+        devicePollCooldownJob = null
+        envPollCooldownJob?.cancel()
+        envPollCooldownJob = null
+        noiseFloorPollCooldownJob?.cancel()
+        noiseFloorPollCooldownJob = null
+        _telemetryPollState.value = TelemetryPollUiState()
         if (_rangeTestState.value.isActive) {
             stopRangeTest(RangeTestAutoStopReason.BLE_DISCONNECTED)
         }
@@ -3406,6 +3741,7 @@ class MeshtasticBleRepository(
         const val MAX_TRACEROUTE_HISTORY = 50
         private const val TRACEROUTE_REPLY_TIMEOUT_MS = 30_000L
         private const val TELEMETRY_POLL_TIMEOUT_MS = 12_000L
+        private const val TELEMETRY_POLL_COOLDOWN_SEC = 8
         const val NOISE_FLOOR_WINDOW_SIZE = 20
         const val VALID_NOISE_FLOOR_MIN_DBM = -145
         const val VALID_NOISE_FLOOR_MAX_DBM = -50

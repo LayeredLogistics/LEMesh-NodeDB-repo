@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -410,7 +411,7 @@ internal fun LiveNodeTickerBar(
                 Text(
                     text = relativeTimerText,
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = when {
@@ -435,7 +436,7 @@ internal fun LiveNodeTickerBar(
                 Text(
                     text = marqueeText,
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = if (isReconnecting) NodeSelfAmber else TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
@@ -455,7 +456,7 @@ internal fun LiveNodeTickerBar(
                         Text(
                             text = "${errorCount} ERR",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = AlertErrorRed,
@@ -473,7 +474,7 @@ internal fun LiveNodeTickerBar(
                         Text(
                             text = "MSG",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = EmeraldPulseGreen,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -578,7 +579,10 @@ internal fun PacketFirehoseSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         Column(
             modifier = Modifier
@@ -613,7 +617,7 @@ internal fun PacketFirehoseSheet(
                             "${packetFirehose.size} pkts • ${firmwareLogs.size} logs"
                         },
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = if (isPaused) NodeSelfAmber else TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -743,7 +747,7 @@ internal fun PacketFirehoseSheet(
                                     Text(
                                         text = routingErrorCount.toString(),
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.textPrimary
                                     )
@@ -922,7 +926,7 @@ private fun PacketFirehoseTabContent(
                         textStyle = MaterialTheme.typography.bodySmall.copy(
                             color = TextPrimary,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = NodeMultiHopSky,
@@ -1202,7 +1206,7 @@ private fun PacketFirehoseTabContent(
                 Text(
                     text = "Showing ${filteredPackets.size} of $totalPacketCount packets",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = if (filterState.isAnyActive) NodeMultiHopSky else TextSecondary,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {}
@@ -1226,7 +1230,7 @@ private fun PacketFirehoseTabContent(
                 ) {
                     Text(
                         text = "Reset Filters",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = AlertWarningAmber
                     )
@@ -1348,7 +1352,7 @@ private fun PacketEventCard(
                     Text(
                         text = MeshtasticWireInspector.formatTimestampMillis(event.timestampMs),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textMuted
                     )
                     Text(
@@ -1363,7 +1367,7 @@ private fun PacketEventCard(
                         Text(
                             text = event.fromNodeIdHex,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textSecondary
                         )
                     }
@@ -1390,7 +1394,7 @@ private fun PacketEventCard(
                     Text(
                         text = portBadgeLabel,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = portBadgeColor,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1492,10 +1496,10 @@ private fun DiagnosticMetricPill(text: String, color: Color) {
             text = formatMetricAnnotatedString(
                 text = text,
                 unitColor = palette.textUnitSuffix,
-                unitFontSize = 11.sp
+                unitFontSize = 12.sp
             ),
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.labelSmall.tnum(),
             color = color,
@@ -1548,7 +1552,7 @@ internal fun RawPacketInspectorDialog(
                 Text(
                     text = "${packet.portName} • ${MeshtasticWireInspector.formatTimestampMillis(packet.timestampMs)}",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = if (packet.isRoutingError) AlertErrorRed else NodeMultiHopSky
                 )
             }
@@ -1624,15 +1628,15 @@ internal fun RawPacketInspectorDialog(
                         Text(
                             text = hexDump,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
                             color = NodeDirectGreen
                         )
                         Text(
                             text = "Base64: ${packet.rawBase64}",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
                             color = palette.textSecondary
                         )
                     }
@@ -1663,7 +1667,7 @@ internal fun RawPacketInspectorDialog(
                     Text(
                         text = treeText,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         lineHeight = 15.sp,
                         color = palette.textPrimary
                     )
@@ -1815,7 +1819,7 @@ private fun FirmwareLogsTabContent(
                             "No firmware logs captured yet.\nConnect to a Meshtastic BLE radio streaming LogRecord or logradio notifications."
                         },
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = TextMuted
                     )
                 }
@@ -1843,7 +1847,7 @@ private fun FirmwareLogsTabContent(
                         Text(
                             text = "[$ts] ${line.level.label.padEnd(5)} $srcTag${line.message}",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             lineHeight = 15.sp,
                             color = levelColor
                         )

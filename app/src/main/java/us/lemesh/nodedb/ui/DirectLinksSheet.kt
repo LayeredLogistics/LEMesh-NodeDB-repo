@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -77,7 +79,10 @@ fun DirectRfLinksBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         Column(
             modifier = Modifier
@@ -112,7 +117,7 @@ fun DirectRfLinksBottomSheet(
                                 "Self node GPS required for automatic 0-hop range"
                             },
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textSecondary
                         )
                     }
@@ -242,7 +247,7 @@ private fun DirectSummaryStat(
                 text = formatMetricAnnotatedString(
                     text = value,
                     unitColor = palette.textUnitSuffix,
-                    unitFontSize = 11.sp
+                    unitFontSize = 12.sp
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
@@ -327,7 +332,7 @@ private fun DirectRfLinkRow(
                             append(String.format(Locale.US, "%.0f° %s", link.bearingDegrees, cardinal))
                         },
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textSecondary
                     )
                 }
@@ -337,7 +342,7 @@ private fun DirectRfLinkRow(
                         text = formatMetricAnnotatedString(
                             text = String.format(Locale.US, "%.2f mi", link.distanceMiles),
                             unitColor = palette.textUnitSuffix,
-                            unitFontSize = 11.sp
+                            unitFontSize = 12.sp
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
@@ -349,10 +354,10 @@ private fun DirectRfLinkRow(
                         text = formatMetricAnnotatedString(
                             text = String.format(Locale.US, "%.2f km", link.distanceKm),
                             unitColor = palette.textUnitSuffix,
-                            unitFontSize = 11.sp
+                            unitFontSize = 12.sp
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = palette.textSecondary
                     )
@@ -382,11 +387,11 @@ private fun DirectRfLinkRow(
                                 diagnostic.tier.shortLabel
                             ),
                             unitColor = palette.textUnitSuffix,
-                            unitFontSize = 11.sp
+                            unitFontSize = 12.sp
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = tierAccent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -401,10 +406,10 @@ private fun DirectRfLinkRow(
                                 diagnostic.predictedSnrDb
                             ),
                             unitColor = palette.textUnitSuffix,
-                            unitFontSize = 11.sp
+                            unitFontSize = 12.sp
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textSecondary,
                         maxLines = 1
                     )
@@ -431,10 +436,10 @@ private fun DirectRfLinkRow(
                             text = formatMetricAnnotatedString(
                                 text = "$snrText  •  $rssiText",
                                 unitColor = palette.textUnitSuffix,
-                                unitFontSize = 11.sp
+                                unitFontSize = 12.sp
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = NodeMultiHopSky
                         )
                     }
@@ -588,7 +593,7 @@ fun RfLinkRulerBar(
                                 text = formatMetricAnnotatedString(
                                     text = String.format(Locale.US, "%.2f mi  •  %.2f km", miles, distanceKm),
                                     unitColor = palette.textUnitSuffix,
-                                    unitFontSize = 11.sp
+                                    unitFontSize = 12.sp
                                 ),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
@@ -610,10 +615,10 @@ fun RfLinkRulerBar(
                                         }
                                     },
                                     unitColor = palette.textUnitSuffix,
-                                    unitFontSize = 11.sp
+                                    unitFontSize = 12.sp
                                 ),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = palette.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

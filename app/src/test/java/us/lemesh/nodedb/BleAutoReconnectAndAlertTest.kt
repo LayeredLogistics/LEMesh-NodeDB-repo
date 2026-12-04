@@ -5,6 +5,9 @@ import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
@@ -457,7 +461,9 @@ class BleAutoReconnectAndAlertTest {
                     reconnectPhase = BleReconnectPhase.FAST_RECOVERY,
                     savedRadio = SavedBleRadio("AA:BB:CC:DD:EE:FF", "Heltec-Base", "HB")
                 )
-                androidx.compose.foundation.layout.Column {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
                     MergedHorizonStatusPill(
                         isOfflineOnlyMode = false,
                         isOfflineDownloading = false,
@@ -499,6 +505,7 @@ class BleAutoReconnectAndAlertTest {
             .assertTextContains(MeshtasticBleRepository.DISCONNECT_FIREHOSE_MESSAGE, substring = true)
 
         composeRule.onNodeWithTag("ble_retry_now_button")
+            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         assertEquals(2, retryTappedCount)

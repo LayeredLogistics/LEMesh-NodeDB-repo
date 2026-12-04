@@ -168,9 +168,8 @@ class ActiveStudySessionRepository(
     }
 
     fun clearSession(sourceTab: WorkspaceMode? = null) {
-        val current = _session.value
-        if (!current.hasAnyEndpoint && current.lastModifiedInTab == null) return
         hasLocalMutation = true
+        val current = _session.value
         val cleared = ActiveStudySessionState(
             txSiteConfig = null,
             rxSiteConfig = null,
@@ -178,7 +177,12 @@ class ActiveStudySessionRepository(
             updatedAtMs = System.currentTimeMillis()
         )
         _session.value = cleared
-        scope.launch { writeToDataStore(cleared) }
+        val toPersist = if (current.hasAnyEndpoint || current.lastModifiedInTab != null || sourceTab != null) {
+            cleared
+        } else {
+            ActiveStudySessionState()
+        }
+        scope.launch { writeToDataStore(toPersist) }
     }
 
     fun updateFromNodeConfig(

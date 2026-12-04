@@ -1,0 +1,63 @@
+name: Archive Debug APK to Releases
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  archive-apk:
+    name: Build & Archive Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Prepare Gradle wrapper and debug keystore
+        run: |
+          chmod +x ./gradlew
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Generate build timestamp and compile Debug APK
+        run: |
+          BUILD_DATE=$(date -u +'%Y-%m-%d_%H%M')
+          echo "BUILD_DATE=${BUILD_DATE}" >> "$GITHUB_ENV"
+          ./gradlew assembleDebug -PversionCode=${{ github.run_number }} --no-daemon
+
+      - name: Copy APK artifacts for release
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "LEMesh-Horizon-b${{ github.run_number }}-${{ env.BUILD_DATE }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "LEMesh-Horizon-latest.apk"
+
+      - name: Publish dated archival GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: archive-b${{ github.run_number }}
+          name: "LEMesh Horizon Build #${{ github.run_number }} (${{ env.BUILD_DATE }})"
+          prerelease: true
+          files: LEMesh-Horizon-b${{ github.run_number }}-${{ env.BUILD_DATE }}.apk
+
+      - name: Update rolling latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: latest
+          name: "LEMesh Horizon Latest"
+          files: LEMesh-Horizon-latest.apk

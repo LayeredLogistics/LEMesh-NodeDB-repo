@@ -186,7 +186,7 @@ class BidirectionalBridgeRfTest {
         vm.updateTxSensitivityDbm(-135f)
         vm.updateTxAntennaHeight(25f)
 
-        vm.updateRxPowerDbm(17f)
+        vm.updateRxPowerDbm(19f)
         vm.updateRxAntennaGainDbi(1.5f)
         vm.updateRxSensitivityDbm(-118f)
         vm.updateRxAntennaHeight(8f)
@@ -197,7 +197,7 @@ class BidirectionalBridgeRfTest {
 
         vm.swapTxAndRx()
         val swapped = vm.uiState.value
-        assertEquals(17f, swapped.txPowerDbm, 1e-4f)
+        assertEquals(19f, swapped.txPowerDbm, 1e-4f)
         assertEquals(1.5f, swapped.txAntennaGainDbi, 1e-4f)
         assertEquals(-118f, swapped.txSensitivityDbm, 1e-4f)
         assertEquals(25f, swapped.rxAntennaHeightMeters, 1e-4f)

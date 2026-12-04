@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -93,6 +95,7 @@ fun TracerouteHistorySheet(
     onDeleteRecord: (Long) -> Unit,
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
+    onExportCard: ((TracerouteRecordEntity) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -107,6 +110,7 @@ fun TracerouteHistorySheet(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .displayCutoutPadding()
             .testTag("traceroute_history_modal")
     ) {
         TracerouteHistorySheetContent(
@@ -116,7 +120,8 @@ fun TracerouteHistorySheet(
             onShowOnMap = onShowOnMap,
             onDeleteRecord = onDeleteRecord,
             onClearAll = onClearAll,
-            onDismiss = onDismiss
+            onDismiss = onDismiss,
+            onExportCard = onExportCard
         )
     }
 }
@@ -130,6 +135,7 @@ internal fun TracerouteHistorySheetContent(
     onDeleteRecord: (Long) -> Unit,
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
+    onExportCard: ((TracerouteRecordEntity) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -175,7 +181,7 @@ internal fun TracerouteHistorySheetContent(
                     Text(
                         text = records.size.toString(),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = HorizonColors.Cyan,
@@ -199,7 +205,7 @@ internal fun TracerouteHistorySheetContent(
                     ) {
                         Text(
                             text = stringResource(R.string.traceroute_history_clear_all),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
@@ -270,6 +276,7 @@ internal fun TracerouteHistorySheetContent(
                         allNodes = allNodes,
                         selfNode = selfNode,
                         onShowOnMap = { onShowOnMap(record) },
+                        onExportCard = onExportCard?.let { cb -> { cb(record) } },
                         onDelete = { onDeleteRecord(record.id) }
                     )
                 }
@@ -285,6 +292,7 @@ private fun TracerouteHistoryRowCard(
     allNodes: List<MeshNode>,
     selfNode: MeshNode?,
     onShowOnMap: () -> Unit,
+    onExportCard: (() -> Unit)? = null,
     onDelete: () -> Unit
 ) {
     val palette = LocalTacticalPalette.current
@@ -340,7 +348,7 @@ private fun TracerouteHistoryRowCard(
                     Text(
                         text = targetShort.take(4),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = statusColor,
                         maxLines = 1,
@@ -364,7 +372,7 @@ private fun TracerouteHistoryRowCard(
                         Text(
                             text = formattedTime,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = palette.textSecondary,
                             maxLines = 1
@@ -373,7 +381,7 @@ private fun TracerouteHistoryRowCard(
                             Text(
                                 text = "• $rttText",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = palette.textSecondary,
                                 maxLines = 1
@@ -394,7 +402,7 @@ private fun TracerouteHistoryRowCard(
                             stringResource(R.string.traceroute_status_timed_out)
                         },
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = statusColor,
                         maxLines = 1,
@@ -480,10 +488,25 @@ private fun TracerouteHistoryRowCard(
                     )
                 }
 
+                if (onExportCard != null) {
+                    IconButton(
+                        onClick = onExportCard,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("traceroute_history_export_${record.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = stringResource(R.string.traceroute_export_card_cd),
+                            tint = HorizonColors.Emerald
+                        )
+                    }
+                }
+
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
+                        .size(48.dp)
                         .testTag("traceroute_history_delete_${record.id}")
                 ) {
                     Icon(
@@ -510,7 +533,7 @@ private fun HopSequenceSection(
         Text(
             text = prefix,
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = palette.textSecondary
         )
@@ -528,7 +551,7 @@ private fun HopSequenceSection(
                 Text(
                     text = firstStop,
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -545,7 +568,7 @@ private fun HopSequenceSection(
                     Text(
                         text = "\u2192 $nextStop (${formatTracerouteSnrText(hop.snrDb)})",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = snrColor,

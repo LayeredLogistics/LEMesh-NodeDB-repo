@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -236,6 +237,7 @@ fun MainScreen(
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .statusBarsPadding()
+                    .displayCutoutPadding()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -244,21 +246,35 @@ fun MainScreen(
                     onToggleExpanded = { isTopCardExpanded = !isTopCardExpanded },
                     savedLayersActiveCount = layersBadgeCount,
                     onOpenLayers = { showSavedLayersSheet = true }
-                ) {
-                    UnifiedMeshTopCardBody(
-                        searchQuery = uiState.searchQuery,
-                        activeFilterCount = activeFilterCount,
-                        onSearchQueryChange = onSearchQueryChange,
-                        onOpenFilters = { showFiltersSheet = true },
-                        showStandbyActions = !uiState.hasLoadedFile && !uiState.isLoading,
-                        showAddNodeButton = !uiState.isAddNodeMode,
-                        onLoadJsonClick = onLoadJsonClick,
-                        onToggleAddNodeMode = onToggleAddNodeMode,
-                        hasFilteredSubset = hasFilteredSubset,
-                        filteredCount = uiState.filteredMapNodes.size,
-                        plottedGpsCount = uiState.plottedGpsCount,
-                        onResetFilters = resetVisibilityFilters
-                    )
+                ) {}
+                AnimatedVisibility(visible = isTopCardExpanded) {
+                    Surface(
+                        color = TacticalSurface.copy(alpha = 0.94f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, TacticalOutline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp)
+                        ) {
+                            UnifiedMeshTopCardBody(
+                                searchQuery = uiState.searchQuery,
+                                activeFilterCount = activeFilterCount,
+                                onSearchQueryChange = onSearchQueryChange,
+                                onOpenFilters = { showFiltersSheet = true },
+                                showStandbyActions = !uiState.hasLoadedFile && !uiState.isLoading,
+                                showAddNodeButton = !uiState.isAddNodeMode,
+                                onLoadJsonClick = onLoadJsonClick,
+                                onToggleAddNodeMode = onToggleAddNodeMode,
+                                hasFilteredSubset = hasFilteredSubset,
+                                filteredCount = uiState.filteredMapNodes.size,
+                                plottedGpsCount = uiState.plottedGpsCount,
+                                onResetFilters = resetVisibilityFilters
+                            )
+                        }
+                    }
                 }
 
                 AnimatedVisibility(visible = uiState.isAggregateCoverageLoading) {
@@ -281,7 +297,7 @@ fun MainScreen(
                             Text(
                                 text = "${stringResource(R.string.aggregate_coverage_computing)} ${uiState.aggregateCoverageProgressDone}/${uiState.aggregateCoverageProgressTotal}",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = TextPrimary
                             )
                             TextButton(
@@ -325,7 +341,7 @@ fun MainScreen(
                                     uiState.sightlinesTotalCount
                                 ),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = TextPrimary
                             )
                         }

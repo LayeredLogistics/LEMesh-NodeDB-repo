@@ -197,7 +197,10 @@ data class MeshNode(
     val winterDeratingPct: Int = 45,
     val lastChUtilTimestampMs: Long? = null,
     val powerMetrics: PowerMetricsSnapshot? = null,
-    val publicKeyBase64: String? = null
+    val publicKeyBase64: String? = null,
+    val latestNoiseFloorDbm: Float? = null,
+    val avgNoiseFloorDbm: Float? = null,
+    val lastLocalStatsTimestampMs: Long? = null
 ) {
     val hasValidGps: Boolean
         get() = latitude != null && longitude != null

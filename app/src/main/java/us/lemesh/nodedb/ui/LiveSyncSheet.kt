@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -154,7 +156,7 @@ fun LiveSyncToolbarBadge(
             Text(
                 text = label,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (status == LiveSyncStatus.OFFLINE) palette.textPrimary else accent,
                 maxLines = 1,
@@ -191,6 +193,7 @@ fun LiveSyncBottomSheet(
     favoriteWatchdogActions: FavoriteWatchdogActions = FavoriteWatchdogActions(),
     persistedNodeCount: Int = 0,
     onClearLocalDatabase: () -> Unit = {},
+    onOpenPacketFirehose: (() -> Unit)? = null,
     initialTab: SyncSheetTab = if (uiState.status != LiveSyncStatus.OFFLINE && !bleState.isActiveOrConnected) {
         if (uiState.config.transport == LiveSyncTransport.LOCAL_JSON) SyncSheetTab.LOCAL_JSON else SyncSheetTab.MQTT
     } else {
@@ -235,7 +238,10 @@ fun LiveSyncBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         Column(
             modifier = Modifier
@@ -335,7 +341,8 @@ fun LiveSyncBottomSheet(
                     bleAlertPrefs = bleAlertPrefs,
                     bleAlertActions = bleAlertActions,
                     favoriteWatchdogConfig = favoriteWatchdogConfig,
-                    favoriteWatchdogActions = favoriteWatchdogActions
+                    favoriteWatchdogActions = favoriteWatchdogActions,
+                    onOpenPacketFirehose = onOpenPacketFirehose
                 )
             } else {
                 // Status summary & one-tap connect toggle for MQTT / Local JSON
@@ -377,7 +384,7 @@ fun LiveSyncBottomSheet(
                             Text(
                                 text = uiState.config.toRedactedEndpointSummary(),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = palette.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -385,7 +392,7 @@ fun LiveSyncBottomSheet(
                             Text(
                                 text = "${uiState.packetsReceived} packets • ${uiState.nodesUpdatedCount} node updates",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = palette.textMuted
                             )
                         }
@@ -510,7 +517,7 @@ fun LiveSyncBottomSheet(
                             Text(
                                 text = "Port 8883 standard for encrypted brokers",
                                 style = MaterialTheme.typography.bodySmall,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = TextSecondary
                             )
                         }
@@ -588,7 +595,7 @@ fun LiveSyncBottomSheet(
             Text(
                 text = "Non-destructive merge: live updates refresh positions, battery, and neighbor SNR while preserving your custom notes, colors, and manual sites. Credentials stay private on-device.",
                 style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextMuted
             )
 

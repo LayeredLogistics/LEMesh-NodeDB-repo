@@ -198,7 +198,7 @@ fun BridgeObstructionsSection(
                             unitColor = palette.textUnitSuffix
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = if (activeHopForBanner.isBidirectionalViable) palette.textSecondary else AlertErrorRed
                     )
@@ -224,7 +224,7 @@ fun BridgeObstructionsSection(
                                     Text(
                                         text = if (cand.rank == 1) "#1 Best" else "#${cand.rank}",
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp
+                                        fontSize = 12.sp
                                     )
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
@@ -396,7 +396,7 @@ private fun ObstructionPeakCard(
                             text = "#$overallRank $statusLabel",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = TacticalCanvas
                         )
                     }
@@ -417,7 +417,7 @@ private fun ObstructionPeakCard(
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = statusColor
                 )
@@ -436,7 +436,7 @@ private fun ObstructionPeakCard(
                         pt.longitude
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     fontWeight = FontWeight.SemiBold,
                     color = NodeMultiHopSky
@@ -452,7 +452,7 @@ private fun ObstructionPeakCard(
                         unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textSecondary
                 )
@@ -475,7 +475,7 @@ private fun ObstructionPeakCard(
                         unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textSecondary,
                     maxLines = 1,
@@ -489,7 +489,7 @@ private fun ObstructionPeakCard(
                         unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textPrimary
                 )
@@ -588,7 +588,7 @@ fun BridgeSelectedObstructionCallout(
                         unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textPrimary,
                     maxLines = 1,

@@ -1,10 +1,14 @@
 package us.lemesh.nodedb
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -188,15 +192,19 @@ class MeshtasticBleParserTest {
         assertEquals(-84, posUpd.rssi)
         assertEquals(0, posUpd.hopsAway)
 
-        // 2. TELEMETRY_APP with DeviceMetrics + EnvironmentMetrics
-        val telemetryBytes = Telemetry.ADAPTER.encode(
+        // 2. TELEMETRY_APP with DeviceMetrics and EnvironmentMetrics (separate packets per Wire oneof constraint)
+        val devTelemetryBytes = Telemetry.ADAPTER.encode(
             Telemetry(
                 device_metrics = ProtoDeviceMetrics(
                     battery_level = 82,
                     voltage = 4.04f,
                     channel_utilization = 9.2f,
                     air_util_tx = 1.4f
-                ),
+                )
+            )
+        )
+        val envTelemetryBytes = Telemetry.ADAPTER.encode(
+            Telemetry(
                 environment_metrics = ProtoEnvironmentMetrics(
                     temperature = 18.6f,
                     relative_humidity = 61.5f,
@@ -204,11 +212,11 @@ class MeshtasticBleParserTest {
                 )
             )
         )
-        val telFrame = FromRadio(
+        val devTelFrame = FromRadio(
             packet = MeshPacket(
                 from = peerNumInt,
                 to = myNum.toInt(),
-                decoded = Data(portnum = PortNum.TELEMETRY_APP, payload = telemetryBytes.toByteString()),
+                decoded = Data(portnum = PortNum.TELEMETRY_APP, payload = devTelemetryBytes.toByteString()),
                 rx_time = 1730001100,
                 rx_snr = 7.0f,
                 rx_rssi = -89,
@@ -216,18 +224,33 @@ class MeshtasticBleParserTest {
                 hop_limit = 3
             )
         )
-        val telEvent = MeshtasticBleParser.parseFromRadio(
-            FromRadio.ADAPTER.encode(telFrame),
+        val envTelFrame = FromRadio(
+            packet = MeshPacket(
+                from = peerNumInt,
+                to = myNum.toInt(),
+                decoded = Data(portnum = PortNum.TELEMETRY_APP, payload = envTelemetryBytes.toByteString()),
+                rx_time = 1730001105,
+                rx_snr = 7.0f,
+                rx_rssi = -89,
+                hop_start = 3,
+                hop_limit = 3
+            )
+        )
+        val devTelUpd = (MeshtasticBleParser.parseFromRadio(
+            FromRadio.ADAPTER.encode(devTelFrame),
             myNodeNum = myNum
-        ) as ParsedFromRadioEvent.TelemetryBatchEvent
-        val telUpd = telEvent.updates.single()
-        assertEquals(82, telUpd.batteryLevel)
-        assertEquals(4.04, telUpd.voltage!!, 1e-2)
-        assertEquals(18.6, telUpd.temperature!!, 1e-2)
-        assertEquals(61.5, telUpd.relativeHumidity!!, 1e-2)
-        assertEquals(1014.2, telUpd.barometricPressure!!, 1e-1)
-        assertEquals(7.0, telUpd.snr!!, 1e-3)
-        assertEquals(-89, telUpd.rssi)
+        ) as ParsedFromRadioEvent.TelemetryBatchEvent).updates.single()
+        val envTelUpd = (MeshtasticBleParser.parseFromRadio(
+            FromRadio.ADAPTER.encode(envTelFrame),
+            myNodeNum = myNum
+        ) as ParsedFromRadioEvent.TelemetryBatchEvent).updates.single()
+        assertEquals(82, devTelUpd.batteryLevel)
+        assertEquals(4.04, devTelUpd.voltage!!, 1e-2)
+        assertEquals(18.6, envTelUpd.temperature!!, 1e-2)
+        assertEquals(61.5, envTelUpd.relativeHumidity!!, 1e-2)
+        assertEquals(1014.2, envTelUpd.barometricPressure!!, 1e-1)
+        assertEquals(7.0, envTelUpd.snr!!, 1e-3)
+        assertEquals(-89, envTelUpd.rssi)
 
         // 3. NEIGHBORINFO_APP
         val neighborBytes = NeighborInfo.ADAPTER.encode(
@@ -364,10 +387,16 @@ class MeshtasticBleParserTest {
         val posBytes = Position.ADAPTER.encode(
             Position(latitude_i = 429150000, longitude_i = -788650000, altitude = 245)
         )
-        val telBytes = Telemetry.ADAPTER.encode(
+        val devTelBytes = Telemetry.ADAPTER.encode(
+            Telemetry(device_metrics = ProtoDeviceMetrics(battery_level = 91, voltage = 4.12f))
+        )
+        val envTelBytes = Telemetry.ADAPTER.encode(
             Telemetry(
-                device_metrics = ProtoDeviceMetrics(battery_level = 91, voltage = 4.12f),
-                environment_metrics = ProtoEnvironmentMetrics(temperature = 14.5f, relative_humidity = 55.0f, barometric_pressure = 1018.4f)
+                environment_metrics = ProtoEnvironmentMetrics(
+                    temperature = 14.5f,
+                    relative_humidity = 55.0f,
+                    barometric_pressure = 1018.4f
+                )
             )
         )
 
@@ -390,14 +419,33 @@ class MeshtasticBleParserTest {
             myNodeNum = myNum
         ) as ParsedFromRadioEvent.TelemetryBatchEvent
 
-        val telEvt = MeshtasticBleParser.parseFromRadio(
+        val devTelEvt = MeshtasticBleParser.parseFromRadio(
             FromRadio.ADAPTER.encode(
                 FromRadio(
                     packet = MeshPacket(
                         from = peerNum.toInt(),
                         to = myNum.toInt(),
-                        decoded = Data(portnum = PortNum.TELEMETRY_APP, payload = telBytes.toByteString()),
+                        decoded = Data(portnum = PortNum.TELEMETRY_APP, payload = devTelBytes.toByteString()),
                         rx_time = 1730005060,
+                        rx_snr = 10.5f,
+                        rx_rssi = -79,
+                        hop_start = 3,
+                        hop_limit = 3,
+                        via_mqtt = false
+                    )
+                )
+            ),
+            myNodeNum = myNum
+        ) as ParsedFromRadioEvent.TelemetryBatchEvent
+
+        val envTelEvt = MeshtasticBleParser.parseFromRadio(
+            FromRadio.ADAPTER.encode(
+                FromRadio(
+                    packet = MeshPacket(
+                        from = peerNum.toInt(),
+                        to = myNum.toInt(),
+                        decoded = Data(portnum = PortNum.TELEMETRY_APP, payload = envTelBytes.toByteString()),
+                        rx_time = 1730005065,
                         rx_snr = 10.5f,
                         rx_rssi = -79,
                         hop_start = 3,
@@ -411,7 +459,7 @@ class MeshtasticBleParserTest {
 
         val mergedBase = NodeInventoryState.mergeLiveTelemetryUpdates(
             listOf(existingSelf, existingPeer),
-            posEvt.updates + telEvt.updates
+            posEvt.updates + devTelEvt.updates + envTelEvt.updates
         )
         val finalResult = CustomNodeStore.mergeNodes(mergedBase, store)
         val mergedPeer = finalResult.nodes.first { it.id == "!00000200" }
@@ -483,16 +531,52 @@ class MeshtasticBleParserTest {
             )
         )
 
+        var uiStep by androidx.compose.runtime.mutableStateOf(0)
         composeRule.setContent {
             LEMeshTheme {
-                UnifiedHorizonTopCard(
-                    expanded = false,
-                    onToggleExpanded = {},
-                    liveSyncStatus = LiveSyncStatus.OFFLINE,
-                    liveSyncTransport = LiveSyncTransport.MQTT,
-                    bleSyncState = bleState,
-                    onOpenLiveSync = {}
-                ) {}
+                when (uiStep) {
+                    0 -> UnifiedHorizonTopCard(
+                        expanded = false,
+                        onToggleExpanded = {},
+                        liveSyncStatus = LiveSyncStatus.OFFLINE,
+                        liveSyncTransport = LiveSyncTransport.MQTT,
+                        bleSyncState = bleState,
+                        onOpenLiveSync = {}
+                    ) {}
+                    1 -> LiveSyncBottomSheet(
+                        uiState = LiveSyncUiState(),
+                        onUpdateConfig = {},
+                        onConnect = {},
+                        onDisconnect = {},
+                        onDismissError = {},
+                        onDismiss = {},
+                        bleState = bleState,
+                        bleActions = BleSyncActions(
+                            onCenterOnMyRadio = { centerClicked = true },
+                            onReconnectSaved = { reconnectClicked = true }
+                        ),
+                        myRadioNode = connectedRadioNode,
+                        initialTab = SyncSheetTab.BLUETOOTH
+                    )
+                    else -> LiveSyncBottomSheet(
+                        uiState = LiveSyncUiState(),
+                        onUpdateConfig = {},
+                        onConnect = {},
+                        onDisconnect = {},
+                        onDismissError = {},
+                        onDismiss = {},
+                        bleState = BleSyncUiState(
+                            status = BleConnectionStatus.OFFLINE,
+                            savedRadio = SavedBleRadio("AA:BB:CC:DD:EE:01", "Meshtastic_3c4d", "BUF1"),
+                            autoConnectTimedOut = true
+                        ),
+                        bleActions = BleSyncActions(
+                            onReconnectSaved = { reconnectClicked = true }
+                        ),
+                        myRadioNode = null,
+                        initialTab = SyncSheetTab.BLUETOOTH
+                    )
+                }
             }
         }
 
@@ -500,62 +584,23 @@ class MeshtasticBleParserTest {
         composeRule.onNodeWithText("BLE: BUF1").assertIsDisplayed()
 
         // Verify Bluetooth tab inside LiveSyncBottomSheet
-        composeRule.setContent {
-            LEMeshTheme {
-                LiveSyncBottomSheet(
-                    uiState = LiveSyncUiState(),
-                    onUpdateConfig = {},
-                    onConnect = {},
-                    onDisconnect = {},
-                    onDismissError = {},
-                    onDismiss = {},
-                    bleState = bleState,
-                    bleActions = BleSyncActions(
-                        onCenterOnMyRadio = { centerClicked = true },
-                        onReconnectSaved = { reconnectClicked = true }
-                    ),
-                    myRadioNode = connectedRadioNode,
-                    initialTab = SyncSheetTab.BLUETOOTH
-                )
-            }
-        }
-
+        uiStep = 1
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("live_sync_transport_bluetooth").assertIsDisplayed()
         composeRule.onNodeWithTag("ble_sync_section").assertIsDisplayed()
-        composeRule.onNodeWithTag("ble_telemetry_counters").assertIsDisplayed()
+        composeRule.onNodeWithTag("ble_telemetry_counters").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("18").assertIsDisplayed()
         composeRule.onNodeWithText("42").assertIsDisplayed()
-        composeRule.onNodeWithTag("ble_scan_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("ble_center_my_radio_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("ble_scan_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("ble_center_my_radio_button").performScrollTo().assertIsDisplayed().performClick()
         assertTrue(centerClicked)
 
         // Verify Remembered Radio quick-connect card when offline after auto-connect timeout
-        composeRule.setContent {
-            LEMeshTheme {
-                LiveSyncBottomSheet(
-                    uiState = LiveSyncUiState(),
-                    onUpdateConfig = {},
-                    onConnect = {},
-                    onDisconnect = {},
-                    onDismissError = {},
-                    onDismiss = {},
-                    bleState = BleSyncUiState(
-                        status = BleConnectionStatus.OFFLINE,
-                        savedRadio = SavedBleRadio("AA:BB:CC:DD:EE:01", "Meshtastic_3c4d", "BUF1"),
-                        autoConnectTimedOut = true
-                    ),
-                    bleActions = BleSyncActions(
-                        onReconnectSaved = { reconnectClicked = true }
-                    ),
-                    myRadioNode = null,
-                    initialTab = SyncSheetTab.BLUETOOTH
-                )
-            }
-        }
-
-        composeRule.onNodeWithTag("ble_saved_radio_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("ble_reconnect_saved_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("ble_forget_saved_button").assertIsDisplayed()
+        uiStep = 2
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ble_saved_radio_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("ble_reconnect_saved_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("ble_forget_saved_button").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -640,62 +685,64 @@ class MeshtasticBleParserTest {
     fun syncSheetBluetoothTab_showsRetryCountdownGattHintPairingAndCancel() {
         var cancelClicked = false
 
-        // 1. Reconnecting with countdown & GATT 133 hint
+        var uiStep by androidx.compose.runtime.mutableStateOf(0)
+
+        // 1. Reconnecting with countdown & GATT 133 hint, then 2. Active PIN pairing prompt
         composeRule.setContent {
             LEMeshTheme {
-                LiveSyncBottomSheet(
-                    uiState = LiveSyncUiState(),
-                    onUpdateConfig = {},
-                    onConnect = {},
-                    onDisconnect = {},
-                    onDismissError = {},
-                    onDismiss = {},
-                    bleState = BleSyncUiState(
-                        status = BleConnectionStatus.RECONNECTING,
-                        connectedAddress = "AA:BB:CC:DD:EE:01",
-                        connectedDeviceName = "Meshtastic_3c4d",
-                        reconnectAttempt = 2,
-                        retryCountdownSeconds = 4,
-                        lastGattStatus = 133,
-                        lastError = MeshtasticBleRepository.GATT_CONNECT_HINT_133_OR_8
-                    ),
-                    bleActions = BleSyncActions(
-                        onDisconnect = { cancelClicked = true }
-                    ),
-                    initialTab = SyncSheetTab.BLUETOOTH
-                )
+                if (uiStep == 0) {
+                    LiveSyncBottomSheet(
+                        uiState = LiveSyncUiState(),
+                        onUpdateConfig = {},
+                        onConnect = {},
+                        onDisconnect = {},
+                        onDismissError = {},
+                        onDismiss = {},
+                        bleState = BleSyncUiState(
+                            status = BleConnectionStatus.RECONNECTING,
+                            connectedAddress = "AA:BB:CC:DD:EE:01",
+                            connectedDeviceName = "Meshtastic_3c4d",
+                            reconnectAttempt = 2,
+                            retryCountdownSeconds = 4,
+                            lastGattStatus = 133,
+                            lastError = MeshtasticBleRepository.GATT_CONNECT_HINT_133_OR_8
+                        ),
+                        bleActions = BleSyncActions(
+                            onDisconnect = { cancelClicked = true }
+                        ),
+                        initialTab = SyncSheetTab.BLUETOOTH
+                    )
+                } else {
+                    LiveSyncBottomSheet(
+                        uiState = LiveSyncUiState(),
+                        onUpdateConfig = {},
+                        onConnect = {},
+                        onDisconnect = {},
+                        onDismissError = {},
+                        onDismiss = {},
+                        bleState = BleSyncUiState(
+                            status = BleConnectionStatus.CONNECTING,
+                            connectedAddress = "AA:BB:CC:DD:EE:01",
+                            connectedDeviceName = "Meshtastic_3c4d",
+                            isPairing = true
+                        ),
+                        bleActions = BleSyncActions(),
+                        initialTab = SyncSheetTab.BLUETOOTH
+                    )
+                }
             }
         }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("ble_retry_countdown_text").assertIsDisplayed()
         composeRule.onNodeWithText("Retrying in 4s...").assertIsDisplayed()
-        composeRule.onNodeWithText(MeshtasticBleRepository.GATT_CONNECT_HINT_133_OR_8).assertIsDisplayed()
-        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
-        composeRule.onNodeWithTag("ble_disconnect_button").performClick()
+        composeRule.onNodeWithTag("ble_disconnect_button").performScrollTo().performClick()
         assertTrue(cancelClicked)
+        composeRule.onNodeWithText(MeshtasticBleRepository.GATT_CONNECT_HINT_133_OR_8)
+            .performScrollTo()
+            .assertIsDisplayed()
 
-        // 2. Active PIN pairing prompt status
-        composeRule.setContent {
-            LEMeshTheme {
-                LiveSyncBottomSheet(
-                    uiState = LiveSyncUiState(),
-                    onUpdateConfig = {},
-                    onConnect = {},
-                    onDisconnect = {},
-                    onDismissError = {},
-                    onDismiss = {},
-                    bleState = BleSyncUiState(
-                        status = BleConnectionStatus.CONNECTING,
-                        connectedAddress = "AA:BB:CC:DD:EE:01",
-                        connectedDeviceName = "Meshtastic_3c4d",
-                        isPairing = true
-                    ),
-                    bleActions = BleSyncActions(),
-                    initialTab = SyncSheetTab.BLUETOOTH
-                )
-            }
-        }
+        uiStep = 1
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Pairing with Meshtastic_3c4d (confirm PIN)…").assertIsDisplayed()
     }

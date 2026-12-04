@@ -14,14 +14,19 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -158,7 +163,7 @@ internal fun ColumnScope.UnifiedLidarTopCardBody(
                 Text(
                     text = formatMetricAnnotatedString(detailText, unitColor = palette.textUnitSuffix),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textSecondary,
                     maxLines = 1,
@@ -186,7 +191,7 @@ internal fun ColumnScope.UnifiedLidarTopCardBody(
         Text(
             text = "Place TX then tap map or node • Drag TX to adjust • SX1262 LongFast -134 dBm RX",
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = LocalTacticalPalette.current.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -331,6 +336,7 @@ internal fun LidarStreetModeSidePanel(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty())
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
             .statusBarsPadding()
             .padding(14.dp)
             .testTag("lidar_side_panel"),
@@ -374,11 +380,12 @@ internal fun LidarStreetModeSidePanel(
 }
 
 @Composable
-private fun LidarDrawerHeader(
+internal fun LidarDrawerHeader(
     uiState: LidarStreetUiState,
     controlsExpanded: Boolean,
     onCalculateViewshed: () -> Unit,
-    onToggleExpanded: () -> Unit
+    onToggleExpanded: () -> Unit,
+    showExpandToggle: Boolean = true
 ) {
     val result = uiState.currentResult
     Row(
@@ -428,7 +435,7 @@ private fun LidarDrawerHeader(
             Text(
                 text = summary,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = if (result != null) NodeDirectGreen else TextSecondary,
                 maxLines = 1,
@@ -444,12 +451,13 @@ private fun LidarDrawerHeader(
                 onClick = onCalculateViewshed,
                 enabled = uiState.hasTxSet && !uiState.isCalculating,
                 shape = HorizonShapes.ControlShape,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = HorizonColors.Emerald,
                     contentColor = TacticalCanvas
                 ),
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .minimumInteractiveComponentSize()
                     .testTag("lidar_quick_solve_button")
             ) {
@@ -458,24 +466,26 @@ private fun LidarDrawerHeader(
                 Text("Scan", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
 
-            IconButton(
-                onClick = onToggleExpanded,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("lidar_drawer_toggle")
-            ) {
-                Icon(
-                    imageVector = if (controlsExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                    contentDescription = if (controlsExpanded) "Collapse LiDAR drawer" else "Expand LiDAR drawer",
-                    tint = TextSecondary
-                )
+            if (showExpandToggle) {
+                IconButton(
+                    onClick = onToggleExpanded,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("lidar_drawer_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (controlsExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                        contentDescription = if (controlsExpanded) "Collapse LiDAR drawer" else "Expand LiDAR drawer",
+                        tint = TextSecondary
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LidarStreetControlsContent(
+internal fun LidarStreetControlsContent(
     uiState: LidarStreetUiState,
     plottedNodes: List<MeshNode>,
     onSelectTxNode: (MeshNode) -> Unit,
@@ -501,8 +511,26 @@ private fun LidarStreetControlsContent(
     connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT,
     onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> }
 ) {
-    uiState.currentResult?.let { result ->
-        LidarCoverageScorecard(result = result)
+    val currentResult = uiState.currentResult
+    if (currentResult != null) {
+        LidarCoverageScorecard(result = currentResult)
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Elevation Source",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 12.sp,
+                color = LocalTacticalPalette.current.textSecondary
+            )
+            LidarSourceBadge(
+                source = uiState.activeDataSource,
+                label = uiState.activeSourceLabel
+            )
+        }
     }
 
     RfEndpointCard(
@@ -727,7 +755,7 @@ private fun LidarStreetControlsContent(
                 Text(
                     text = uiState.exportStatusMessage,
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = NodeDirectGreen,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -809,7 +837,7 @@ private fun LidarStreetControlsContent(
                 Text(
                     text = "Local DSM/DTM: ${uiState.importedFileName}",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = NodeDirectGreen,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -868,7 +896,7 @@ private fun LidarSx1262SpecPill() {
                 Text(
                     text = stringResource(R.string.lidar_sx1262_rx_summary),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = LocalTacticalPalette.current.textSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -907,7 +935,7 @@ private fun LidarCoverageScorecard(result: LidarViewshedResult) {
                 Text(
                     text = "${result.computeTimeMs} ms • 1.0 m step",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textSecondary
                 )
@@ -988,7 +1016,7 @@ private fun LidarMetricTile(
             Text(
                 text = formatMetricAnnotatedString(secondary, unitColor = palette.textUnitSuffix),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = palette.textMuted,
                 maxLines = 1,
@@ -1100,7 +1128,7 @@ private fun LidarHybridNumericSliderRow(
                     Text(
                         text = dualSubLabel,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textSecondary
                     )
                 }
@@ -1112,7 +1140,7 @@ private fun LidarHybridNumericSliderRow(
                         Text(
                             text = unitSuffix,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textSecondary
                         )
                     },
@@ -1235,7 +1263,7 @@ private fun LidarRadioAccordion(
                         Text(
                             text = formatMetricAnnotatedString(summaryText, unitColor = palette.textUnitSuffix),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = palette.textSecondary,
                             maxLines = 1,
@@ -1355,7 +1383,7 @@ internal fun LidarSourceBadge(
             text = label,
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = accentColor,
             maxLines = 1
         )

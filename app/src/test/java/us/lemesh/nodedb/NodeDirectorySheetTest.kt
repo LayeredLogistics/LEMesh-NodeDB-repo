@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -307,7 +308,7 @@ class NodeDirectorySheetTest {
                     liveSyncStatus = LiveSyncStatus.OFFLINE,
                     liveSyncTransport = LiveSyncTransport.MQTT,
                     bleSyncState = BleSyncUiState(status = BleConnectionStatus.OFFLINE),
-                    onOpenLiveSync = {},
+                    onOpenLiveSync = null,
                     baseLayer = MapBaseLayer.DARK_MATTER,
                     onToggleQuickBaseLayer = {},
                     totalNodeCount = 209,
@@ -382,19 +383,19 @@ class NodeDirectorySheetTest {
         composeRule.onNodeWithText("Showing 3 of 3").assertIsDisplayed()
 
         // Star favorite toggle and action callbacks fire cleanly
-        composeRule.onNodeWithTag("directory_card_favorite_!000003ea").performClick()
+        composeRule.onNodeWithTag("directory_card_favorite_!000003ea").performScrollTo().performClick()
         assertEquals("BRVO" to true, toggledFavorite)
 
-        composeRule.onNodeWithTag("directory_card_set_tx_!000003ea").performClick()
+        composeRule.onNodeWithTag("directory_card_set_tx_!000003ea").performScrollTo().performClick()
         assertEquals("BRVO", assignedTxNode?.shortName)
 
-        composeRule.onNodeWithTag("directory_card_map_!000003e9").performClick()
+        composeRule.onNodeWithTag("directory_card_map_!000003e9").performScrollTo().performClick()
         assertEquals("ALPH", mappedNode?.shortName)
 
-        composeRule.onNodeWithTag("directory_card_dm_!000003ea").performClick()
+        composeRule.onNodeWithTag("directory_card_dm_!000003ea").performScrollTo().performClick()
         assertEquals("BRVO", dmNode?.shortName)
 
-        composeRule.onNodeWithTag("directory_card_stats_!000003ea").performClick()
+        composeRule.onNodeWithTag("directory_card_stats_!000003ea").performScrollTo().performClick()
         assertEquals("BRVO", statsNode?.shortName)
     }
 

@@ -3,11 +3,11 @@ package us.lemesh.nodedb
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -606,40 +606,50 @@ class Phase4DiagnosticsSyncOutreachTest {
         composeRule.setContent {
             LEMeshTheme {
                 var expanded by remember { mutableStateOf(true) }
-                UnifiedHorizonTopCard(
-                    expanded = expanded,
-                    onToggleExpanded = { expanded = !expanded },
-                    savedLayersActiveCount = 0,
-                    onOpenLayers = {},
-                    onOpenOfflineMaps = { offlineClicked = true },
-                    liveSyncStatus = LiveSyncStatus.OFFLINE,
-                    onOpenLiveSync = { liveSyncClicked = true }
-                ) {
-                    UnifiedMeshTopCardBody(
-                        searchQuery = "",
-                        activeFilterCount = 0,
-                        onSearchQueryChange = {},
-                        onOpenFilters = {},
-                        showStandbyActions = true,
-                        showAddNodeButton = true,
-                        onLoadJsonClick = {},
-                        onToggleAddNodeMode = {},
-                        hasFilteredSubset = false,
-                        filteredCount = 0,
-                        plottedGpsCount = 0,
-                        onResetFilters = {}
-                    )
+                Column {
+                    UnifiedHorizonTopCard(
+                        expanded = expanded,
+                        onToggleExpanded = { expanded = !expanded },
+                        liveSyncStatus = LiveSyncStatus.OFFLINE,
+                        onOpenLiveSync = { liveSyncClicked = true },
+                        totalNodeCount = 12,
+                        onToggleContextMenu = {},
+                        onOpenComms = {},
+                        onOpenNodeDirectory = {}
+                    ) {}
+                    if (expanded) {
+                        UnifiedMeshTopCardBody(
+                            searchQuery = "",
+                            activeFilterCount = 0,
+                            onSearchQueryChange = {},
+                            onOpenFilters = {},
+                            showStandbyActions = true,
+                            showAddNodeButton = true,
+                            onLoadJsonClick = {},
+                            onToggleAddNodeMode = {},
+                            hasFilteredSubset = false,
+                            filteredCount = 0,
+                            plottedGpsCount = 0,
+                            onResetFilters = {},
+                            savedLayersActiveCount = 0,
+                            onOpenLayers = {},
+                            onOpenOfflineMaps = { offlineClicked = true }
+                        )
+                    }
                 }
             }
         }
         composeRule.onNodeWithTag("unified_horizon_top_card").assertIsDisplayed()
         composeRule.onNodeWithTag("horizon_brand_pill").assertIsDisplayed()
-        composeRule.onNodeWithText("LEMesh Horizon").assertIsDisplayed()
         composeRule.onAllNodesWithTag("toolbar_lemesh_emblem").assertCountEquals(1)
         composeRule.onNodeWithTag("toolbar_lemesh_emblem").assertIsDisplayed()
-        composeRule.onNodeWithTag("merged_status_pill").assertIsDisplayed()
-        composeRule.onNodeWithTag("offline_maps_toolbar_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("live_sync_toolbar_badge").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("node_directory_toolbar_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("comms_toolbar_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("context_menu_trigger").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("chip_saved_layers").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_maps_toolbar_button").assertIsDisplayed().performClick()
         assertTrue(offlineClicked)
         assertTrue(liveSyncClicked)
 
@@ -647,18 +657,5 @@ class Phase4DiagnosticsSyncOutreachTest {
         composeRule.onNodeWithTag("map_filters_button").assertIsDisplayed()
         composeRule.onNodeWithTag("load_json_button").assertIsDisplayed()
         composeRule.onNodeWithTag("standby_add_node_button").assertIsDisplayed()
-
-        // Collapse folds search & standby rows while preserving brand header
-        composeRule.onNodeWithTag("top_card_collapse_toggle").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("LEMesh Horizon").assertIsDisplayed()
-        composeRule.onNodeWithTag("map_search_input").assertDoesNotExist()
-        composeRule.onNodeWithTag("load_json_button").assertDoesNotExist()
-
-        // Expand restores search & standby rows
-        composeRule.onNodeWithTag("top_card_collapse_toggle").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("map_search_input").assertIsDisplayed()
-        composeRule.onNodeWithTag("load_json_button").assertIsDisplayed()
     }
 }

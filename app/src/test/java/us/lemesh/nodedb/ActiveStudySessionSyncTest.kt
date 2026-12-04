@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
@@ -330,12 +331,14 @@ class ActiveStudySessionSyncTest {
         assertEquals(WorkspaceMode.VIEWSHED, activeMode)
         assertEquals(PinPlacementMode.PLACE_TX, viewshedState.placementMode)
 
-        // 2. VIEWSHED header displays configured summaries, Synced TX/RX + Stale badges, and Edit TX/RX
-        composeRule.onNodeWithText("TX: EERIE • 28 dBm • 45 ft").assertIsDisplayed()
-        composeRule.onNodeWithText("RX: BAY • 22 dBm • 20 ft").assertIsDisplayed()
-        composeRule.onNodeWithTag("synced_tx_rx_badge").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_stale_sync_badge").assertIsDisplayed()
-        composeRule.onNodeWithTag("study_edit_tx_button").assertIsDisplayed().performClick()
+        // 2. Expand VIEWSHED drawer -> displays configured summaries, Synced TX/RX + Stale badges, and Edit TX/RX
+        composeRule.onNodeWithTag("viewshed_drawer_toggle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("TX: EERIE • 28 dBm • 45 ft").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("RX: BAY • 22 dBm • 20 ft").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("synced_tx_rx_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_stale_sync_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("study_edit_tx_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("study_endpoint_config_sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("study_endpoint_config_close").performClick()

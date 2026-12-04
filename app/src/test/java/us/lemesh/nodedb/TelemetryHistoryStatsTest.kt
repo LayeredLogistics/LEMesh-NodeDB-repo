@@ -289,15 +289,7 @@ class TelemetryHistoryStatsTest {
             RfPlannerDatabase::class.java,
             dbName
         )
-            .addMigrations(
-                RfPlannerDatabase.MIGRATION_1_2,
-                RfPlannerDatabase.MIGRATION_2_3,
-                RfPlannerDatabase.MIGRATION_3_4,
-                RfPlannerDatabase.MIGRATION_4_5,
-                RfPlannerDatabase.MIGRATION_5_6,
-                RfPlannerDatabase.MIGRATION_6_7,
-                RfPlannerDatabase.MIGRATION_7_8
-            )
+            .addMigrations(*RfPlannerDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -631,9 +623,9 @@ class TelemetryHistoryStatsTest {
         }
 
         composeRule.onNodeWithTag("telemetry_wide_two_pane").assertIsDisplayed()
-        composeRule.onNodeWithTag("kpi_temp_card").assertIsDisplayed()
-        composeRule.onNodeWithText("77.0°F").assertIsDisplayed()
-        composeRule.onNodeWithText("Avg 72.5°F • 68.0°–77.0°").assertIsDisplayed()
+        composeRule.onNodeWithTag("kpi_temp_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("77.0°F").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Avg 72.5°F • 68.0°–77.0°").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("telemetry_show_on_main_map_toggle").assertIsDisplayed()
 
         composeRule.onNodeWithTag("telemetry_show_on_main_map_toggle").performClick()
@@ -1221,8 +1213,10 @@ class TelemetryHistoryStatsTest {
 
         assertEquals(WorkspaceMode.TELEMETRY, currentMode)
         composeRule.onNodeWithTag("telemetry_stats_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("telemetry_favorites_empty_hint").assertIsDisplayed()
-        composeRule.onAllNodesWithText("68.0°F").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_selected_node_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_switch_node_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_favorites_quick_strip").assertDoesNotExist()
+        composeRule.onAllNodesWithText("68.0°F").onFirst().performScrollTo().assertIsDisplayed()
         // Weather Network Overview moved to bottom and starts collapsed
         composeRule.onNodeWithTag("weather_network_overview_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("weather_overview_compact_table").assertDoesNotExist()
@@ -1310,7 +1304,8 @@ class TelemetryHistoryStatsTest {
 
         assertEquals(WorkspaceMode.TELEMETRY, currentMode)
         composeRule.onNodeWithTag("telemetry_stats_screen").assertIsDisplayed()
-        composeRule.onNodeWithText("Zulu Weather (ZULU)").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Zulu Weather").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("ZULU").onFirst().assertIsDisplayed()
     }
 
     @Test
@@ -1445,7 +1440,8 @@ class TelemetryHistoryStatsTest {
                 RfPlannerDatabase.MIGRATION_7_8,
                 RfPlannerDatabase.MIGRATION_8_9,
                 RfPlannerDatabase.MIGRATION_9_10,
-                RfPlannerDatabase.MIGRATION_10_11
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -1485,7 +1481,8 @@ class TelemetryHistoryStatsTest {
                 RfPlannerDatabase.MIGRATION_7_8,
                 RfPlannerDatabase.MIGRATION_8_9,
                 RfPlannerDatabase.MIGRATION_9_10,
-                RfPlannerDatabase.MIGRATION_10_11
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -1605,7 +1602,7 @@ class TelemetryHistoryStatsTest {
         // Decluttered Telemetry header: single Selected Node Bar + Switch button, no quick-switch strip or favorite toggle
         composeRule.onNodeWithTag("telemetry_selected_node_bar").assertIsDisplayed()
         composeRule.onNodeWithText("Presque Isle Wx").assertIsDisplayed()
-        composeRule.onAllNodesWithText("68.0°F").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("68.0°F").onFirst().performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("telemetry_favorites_quick_strip").assertDoesNotExist()
         composeRule.onNodeWithTag("telemetry_header_favorite_toggle").assertDoesNotExist()
         composeRule.onNodeWithTag("telemetry_node_selector").assertDoesNotExist()
@@ -1615,7 +1612,7 @@ class TelemetryHistoryStatsTest {
         composeRule.waitForIdle()
         assertEquals(1, switchNodeClicks)
         composeRule.onNodeWithText("Solar Relay").assertIsDisplayed()
-        composeRule.onNodeWithText("76%").assertIsDisplayed()
+        composeRule.onNodeWithText("76%").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -1987,27 +1984,27 @@ class TelemetryHistoryStatsTest {
 
         // 1. Selected Node Bar displays live compact last-heard timer and ticks every 15 seconds
         composeRule.onNodeWithTag("telemetry_selected_node_bar").assertIsDisplayed()
-        composeRule.onNodeWithText("14m ago").assertIsDisplayed()
+        composeRule.onNodeWithText("Last heard 14m ago").assertIsDisplayed()
 
         // 2. Switching via fallback dropdown shows 2h 5m ago for staleFavNode
         composeRule.onNodeWithTag("telemetry_switch_node_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("telemetry_dropdown_item_202").performClick()
+        composeRule.onNodeWithTag("telemetry_switch_dropdown_item_202").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("2h 5m ago").assertIsDisplayed()
+        composeRule.onNodeWithText("Last heard 2h 5m ago").assertIsDisplayed()
 
         // Switch back to node 101 and verify 15s automatic live tick updates 14m ago -> 15m ago
         composeRule.onNodeWithTag("telemetry_switch_node_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("telemetry_dropdown_item_101").performClick()
+        composeRule.onNodeWithTag("telemetry_switch_dropdown_item_101").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("14m ago").assertIsDisplayed()
+        composeRule.onNodeWithText("Last heard 14m ago").assertIsDisplayed()
 
         fakeClockMs += 15_000L
         composeRule.mainClock.advanceTimeBy(15_000L)
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("15m ago").assertIsDisplayed()
+        composeRule.onNodeWithText("Last heard 15m ago").assertIsDisplayed()
     }
 
     @Test
@@ -2081,12 +2078,12 @@ class TelemetryHistoryStatsTest {
             }
         }
 
-        composeRule.onNodeWithTag("kpi_temp_card").assertIsDisplayed()
-        composeRule.onNodeWithText("77.0°F").assertIsDisplayed()
-        composeRule.onAllNodesWithText("No samples in 24H").onFirst().assertIsDisplayed()
-        composeRule.onNodeWithTag("kpi_snr_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("kpi_pressure_card").assertIsDisplayed()
-        composeRule.onAllNodesWithText("2m ago").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithTag("kpi_temp_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("77.0°F").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("No samples in 24H").onFirst().performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("kpi_snr_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("kpi_pressure_card").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("2m ago").onFirst().performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("kpi_lux_card").assertDoesNotExist()
     }
 

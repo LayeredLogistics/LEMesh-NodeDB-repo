@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -234,6 +235,7 @@ fun ViewshedPlannerScreen(
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
                 .statusBarsPadding()
+                .displayCutoutPadding()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -501,7 +503,8 @@ internal fun ViewshedDrawerHeader(
     uiState: ViewshedUiState,
     controlsExpanded: Boolean,
     onCalculateCoverage: () -> Unit,
-    onToggleExpanded: () -> Unit
+    onToggleExpanded: () -> Unit,
+    showExpandToggle: Boolean = true
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -537,7 +540,7 @@ internal fun ViewshedDrawerHeader(
             Text(
                 text = formatMetricAnnotatedString(summaryText, unitColor = palette.textUnitSuffix),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = when {
                     uiState.currentResult != null || rxHop != null -> NodeDirectGreen
@@ -554,12 +557,13 @@ internal fun ViewshedDrawerHeader(
                 onClick = onCalculateCoverage,
                 enabled = uiState.hasTxSet && !uiState.isCalculating,
                 shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = NodeDirectGreen,
                     contentColor = TacticalCanvas
                 ),
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .minimumInteractiveComponentSize()
                     .testTag("compact_calculate_coverage_button")
             ) {
@@ -569,17 +573,19 @@ internal fun ViewshedDrawerHeader(
                     fontWeight = FontWeight.Bold
                 )
             }
-            IconButton(
-                onClick = onToggleExpanded,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("viewshed_drawer_toggle")
-            ) {
-                Icon(
-                    imageVector = if (controlsExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                    contentDescription = "Toggle viewshed controls",
-                    tint = TextSecondary
-                )
+            if (showExpandToggle) {
+                IconButton(
+                    onClick = onToggleExpanded,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("viewshed_drawer_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (controlsExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                        contentDescription = "Toggle viewshed controls",
+                        tint = TextSecondary
+                    )
+                }
             }
         }
     }
@@ -631,7 +637,7 @@ internal fun SiteCoordinatesStrip(uiState: ViewshedUiState) {
     Text(
         text = statusText,
         fontFamily = JetBrainsMonoFontFamily,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = if (distKm != null) NodeDirectGreen else NodeSelfAmber,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis

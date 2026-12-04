@@ -68,7 +68,9 @@ internal fun fitMapToPoints(mapView: MapView, points: List<GeoPoint>) {
         (rawBox.latSouth - latPad).coerceAtLeast(-85.0),
         (rawBox.lonWest - lonPad).coerceAtLeast(-180.0)
     )
-    mapView.zoomToBoundingBox(paddedBox, true, 48)
+    val density = mapView.context.resources.displayMetrics.density.coerceAtLeast(1f)
+    val paddingPx = (48f * density).toInt()
+    mapView.zoomToBoundingBox(paddedBox, true, paddingPx)
 }
 
 internal fun appendSavedViewshedLayers(

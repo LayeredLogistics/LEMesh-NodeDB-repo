@@ -101,7 +101,7 @@ fun MapLayersPopover(
             Text(
                 text = stringResource(R.string.layers_popover_overlays_title),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.7.sp,
                 color = palette.textSecondary
@@ -163,7 +163,7 @@ fun MapLayersPopover(
                     Text(
                         text = stringResource(R.string.layers_drive_test_pts, surveyTrailPointCount),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = palette.textSecondary,
                         maxLines = 1
@@ -194,7 +194,7 @@ fun MapLayersPopover(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.layers_clear_short),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -243,7 +243,7 @@ fun MapLayersPopover(
                     Text(
                         text = if (isRangeTestActive) "ACTIVE" else "ARM",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isRangeTestActive) HorizonColors.Crimson else HorizonColors.Amber,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -256,7 +256,7 @@ fun MapLayersPopover(
             Text(
                 text = stringResource(R.string.tracking_mode_label).uppercase(),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.7.sp,
                 color = palette.textSecondary
@@ -298,7 +298,7 @@ fun MapLayersPopover(
                             Text(
                                 text = stringResource(labelRes),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) accent else palette.textSecondary,
                                 maxLines = 1,

@@ -36,6 +36,7 @@ import us.lemesh.nodedb.data.LosElevationSource
 import us.lemesh.nodedb.data.LosEndpoint
 import us.lemesh.nodedb.data.LosSamplePoint
 import us.lemesh.nodedb.data.LosStatus
+import us.lemesh.nodedb.data.MeshAppRuntime
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.RfViabilityTier
 import us.lemesh.nodedb.ui.BridgePlacementTarget
@@ -322,6 +323,7 @@ class UnifiedWorkspacePhase2Test {
     @Test
     fun `bridge node handoff clears unpositioned opposite endpoint then auto solves when both nodes set`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        MeshAppRuntime.get(app).activeStudySessionRepository.clearSession()
         val viewportHolder = MapViewportStateHolder()
         val coordinator = RfWorkspaceCoordinator()
         val bridgeVm = BridgeViewModel(app, viewportHolder, coordinator)
@@ -425,7 +427,9 @@ class UnifiedWorkspacePhase2Test {
             }
         }
 
-        composeRule.onNodeWithText("Viewshed from Node").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Set TX").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Set Bridge A").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Set Bridge B").performScrollTo().assertIsDisplayed()
 
@@ -610,6 +614,8 @@ class UnifiedWorkspacePhase2Test {
         composeRule.onNodeWithTag("context_menu_inspect_node").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("context_menu_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_viewshed_tx_button").assertExists()
     }
 
@@ -674,40 +680,31 @@ class UnifiedWorkspacePhase2Test {
             }
         }
 
-        // Single-row wide top header starts collapsed with summary visible and no duplicate quick basemap toggle.
+        // Wide layout keeps slim single-row top HUD with inline summary while workbench rail displays Viewshed controls cleanly.
         composeRule.onNodeWithTag("wide_header_site_summary").assertIsDisplayed()
         composeRule.onNodeWithTag("basemap_quick_toggle").assertDoesNotExist()
-        composeRule.onNodeWithTag("top_card_collapse_toggle").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_preset_lidar_500m").assertDoesNotExist()
-        composeRule.onNodeWithTag("viewshed_place_tx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("wide_viewshed_expanded_details").assertDoesNotExist()
+        composeRule.onNodeWithTag("top_card_collapse_toggle").assertDoesNotExist()
+        composeRule.onNodeWithTag("tactical_wide_side_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_500m").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_preset_dem_10km").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_preset_dem_30km").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_place_tx_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_place_rx_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_swap_tx_rx_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_clear_pins_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_layers_button").performScrollTo().assertIsDisplayed()
 
-        // Tapping chevron expands range presets, explicit Place TX/Swap/Place RX/Clear controls, elevation, and modem details.
-        composeRule.onNodeWithTag("top_card_collapse_toggle").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_preset_lidar_500m").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_preset_dem_10km").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_preset_dem_30km").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_place_tx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_place_rx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_swap_tx_rx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_clear_pins_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_layers_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("wide_viewshed_expanded_details").assertIsDisplayed()
-
-        // On >= 600dp screens, NavigationRail sits on the left, Menu trigger is in the top bar, and bottom dock spans full width.
+        // On >= 600dp screens, NavigationRail sits left of the workbench rail and Menu trigger stays inside top HUD.
         val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card").fetchSemanticsNode().boundsInRoot
-        val bottomDockBounds = composeRule.onNodeWithTag("unified_bottom_dock").fetchSemanticsNode().boundsInRoot
+        val wideRailBounds = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot
         val menuTriggerBounds = composeRule.onNodeWithTag("context_menu_trigger").fetchSemanticsNode().boundsInRoot
         val navRailBounds = composeRule.onNodeWithTag("nav_tab_map").fetchSemanticsNode().boundsInRoot
 
-        assertTrue(navRailBounds.right <= bottomDockBounds.left + 1f)
-        assertTrue(bottomDockBounds.width > 500f)
+        assertTrue(navRailBounds.right <= wideRailBounds.left + 1f)
+        assertTrue(wideRailBounds.right <= topCardBounds.left + 20f)
         assertTrue(menuTriggerBounds.top >= topCardBounds.top - 1f)
         assertTrue(menuTriggerBounds.bottom <= topCardBounds.bottom + 1f)
-        assertEquals(topCardBounds.width, bottomDockBounds.width, 4f)
-        assertTrue(bottomDockBounds.right >= topCardBounds.right - 2f)
     }
 
     @Test
@@ -738,32 +735,28 @@ class UnifiedWorkspacePhase2Test {
 
         composeRule.onNodeWithTag("wide_header_site_summary").assertIsDisplayed()
         composeRule.onNodeWithTag("basemap_quick_toggle").assertDoesNotExist()
-        composeRule.onNodeWithTag("wide_lidar_expanded_details").assertDoesNotExist()
+        composeRule.onNodeWithTag("tactical_wide_side_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_500m").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lidar_source_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lidar_place_tx_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lidar_clear_pins_button").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithTag("top_card_collapse_toggle").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_preset_lidar_500m").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").assertIsDisplayed()
-        composeRule.onNodeWithTag("lidar_source_badge").assertIsDisplayed()
-        composeRule.onNodeWithTag("lidar_place_tx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("lidar_clear_pins_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("wide_lidar_expanded_details").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").performClick()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(ViewshedRangePreset.LIDAR_2KM, selectedPreset)
 
-        // Expanding the top-bar pop-down menu renders full-width below the top bar and must not shrink the bottom bar.
+        // Expanding the top-bar pop-down menu renders full-width below the top bar without shrinking NavigationRail.
         val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card").fetchSemanticsNode().boundsInRoot
-        val barWidthBefore = composeRule.onNodeWithTag("workspace_bottom_bar").fetchSemanticsNode().boundsInRoot.width
+        val railWidthBefore = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot.width
         composeRule.onNodeWithTag("context_menu_trigger").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("context_menu_card").assertIsDisplayed()
         val menuCardBounds = composeRule.onNodeWithTag("context_menu_card").fetchSemanticsNode().boundsInRoot
         assertTrue(menuCardBounds.top >= topCardBounds.bottom - 1f)
         assertEquals(topCardBounds.width, menuCardBounds.width, 4f)
-        val barWidthAfter = composeRule.onNodeWithTag("workspace_bottom_bar").fetchSemanticsNode().boundsInRoot.width
-        assertEquals(barWidthBefore, barWidthAfter, 2f)
+        val railWidthAfter = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot.width
+        assertEquals(railWidthBefore, railWidthAfter, 2f)
     }
 
     @Test
@@ -792,7 +785,9 @@ class UnifiedWorkspacePhase2Test {
         }
 
         composeRule.onNodeWithTag("armed_placement_banner").assertDoesNotExist()
-        composeRule.onNodeWithTag("viewshed_place_tx_button").performClick()
+        composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("viewshed_place_tx_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_TX, mode)
         composeRule.onNodeWithTag("armed_placement_banner").assertIsDisplayed()
@@ -847,39 +842,40 @@ class UnifiedWorkspacePhase2Test {
                             txLon = -80.0615,
                             rxLat = 42.1600,
                             rxLon = -80.0400
-                        )
+                        ),
+                        onSwitchMode = { activeMode = it }
                     )
                 }
             }
         }
 
-        // Idle Mesh Map omits bottom dock for edge-to-edge canvas; Add Node lives in Menu.
-        composeRule.onNodeWithTag("unified_bottom_dock").assertDoesNotExist()
+        // Mesh Map renders compact PEEK bottom drawer spanning full width; Add Node is in Menu & drawer.
         val rootBounds = composeRule.onNodeWithTag("workspace_test_root").fetchSemanticsNode().boundsInRoot
         val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card").fetchSemanticsNode().boundsInRoot
+        val meshDrawerBounds = composeRule.onNodeWithTag("tactical_bottom_drawer").fetchSemanticsNode().boundsInRoot
+        assertTrue(meshDrawerBounds.width >= rootBounds.width - 4f)
 
         // Switch to Viewshed and expand bottom drawer -> spans full width and stays capped <= 48% of main content area.
-        activeMode = WorkspaceMode.VIEWSHED
+        composeRule.onNodeWithTag("nav_tab_viewshed").performClick()
         composeRule.waitForIdle()
-        val viewshedCollapsedBounds = composeRule.onNodeWithTag("unified_bottom_dock").fetchSemanticsNode().boundsInRoot
-        assertEquals(topCardBounds.width, viewshedCollapsedBounds.width, 4f)
-        assertTrue(viewshedCollapsedBounds.width >= rootBounds.width - 32f)
+        val viewshedCollapsedBounds = composeRule.onNodeWithTag("tactical_bottom_drawer").fetchSemanticsNode().boundsInRoot
+        assertTrue(viewshedCollapsedBounds.width >= topCardBounds.width)
+        assertTrue(viewshedCollapsedBounds.width >= rootBounds.width - 4f)
         composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
         composeRule.waitForIdle()
-        val viewshedDockBounds = composeRule.onNodeWithTag("unified_bottom_dock").fetchSemanticsNode().boundsInRoot
+        val viewshedDockBounds = composeRule.onNodeWithTag("tactical_bottom_drawer").fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "Expanded viewshed dock height ${viewshedDockBounds.height} exceeded 48% cap of ${rootBounds.height}",
+            "Expanded viewshed drawer height ${viewshedDockBounds.height} exceeded 48% cap of ${rootBounds.height}",
             viewshedDockBounds.height <= rootBounds.height * 0.48f + 4f
         )
 
-        // Switch to Bridge Finder and expand bottom drawer -> height must stay capped <= 48% of main content area.
-        activeMode = WorkspaceMode.BRIDGE
+        // Switch to Bridge Finder (drawer remains HALF) -> height must stay capped <= 48% of main content area.
+        composeRule.onNodeWithTag("nav_tab_bridge").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("bridge_drawer_toggle").performClick()
-        composeRule.waitForIdle()
-        val bridgeDockBounds = composeRule.onNodeWithTag("unified_bottom_dock").fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("bridge_tx_site_card").assertExists()
+        val bridgeDockBounds = composeRule.onNodeWithTag("tactical_bottom_drawer").fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "Expanded bridge dock height ${bridgeDockBounds.height} exceeded 48% cap of ${rootBounds.height}",
+            "Expanded bridge drawer height ${bridgeDockBounds.height} exceeded 48% cap of ${rootBounds.height}",
             bridgeDockBounds.height <= rootBounds.height * 0.48f + 4f
         )
     }

@@ -18,6 +18,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.runBlocking
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
@@ -25,6 +26,7 @@ import us.lemesh.nodedb.data.CustomNodeStore
 import us.lemesh.nodedb.data.CustomNodeStoreData
 import us.lemesh.nodedb.data.DeviceMetrics
 import us.lemesh.nodedb.data.MapExportEngine
+import us.lemesh.nodedb.data.MeshAppRuntime
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.NodeColorPalette
 import us.lemesh.nodedb.data.NodeDbParser
@@ -37,7 +39,7 @@ import us.lemesh.nodedb.ui.theme.LEMeshTheme
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class NodeDbMergeImportTest {
 
     @get:Rule
@@ -57,6 +59,11 @@ class NodeDbMergeImportTest {
     }
 
     private fun clearNodeDbCacheFiles() {
+        runBlocking {
+            runCatching {
+                MeshAppRuntime.get(app).nodePersistenceRepository.clearAllNodes()
+            }
+        }
         listOf("cached_nodedb.json", "cached_nodedb_meta.json", "custom_nodes_store.json").forEach { name ->
             val file = File(app.filesDir, name)
             if (file.exists()) file.delete()

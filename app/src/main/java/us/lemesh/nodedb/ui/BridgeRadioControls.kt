@@ -203,7 +203,7 @@ fun SiteRadioAndMastCard(
                         Text(
                             text = formatMetricAnnotatedString(coordLine, unitColor = palette.textUnitSuffix),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = if (lat != null && lon != null) palette.textSecondary else palette.textMuted,
                             maxLines = 1,
@@ -316,7 +316,7 @@ fun SiteRadioAndMastCard(
                         Text(
                             text = stringResource(R.string.site_locked_deployed_badge),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = HorizonColors.Amber
                         )
@@ -332,7 +332,7 @@ fun SiteRadioAndMastCard(
                 Text(
                     text = formatMetricAnnotatedString(specSummary, unitColor = palette.textUnitSuffix),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textSecondary,
                     maxLines = 1,
@@ -391,7 +391,7 @@ fun SiteRadioAndMastCard(
                                     if (followEnabled) R.string.follow_me_active_label else R.string.follow_me_label
                                 ),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (followEnabled) FontWeight.Bold else FontWeight.SemiBold,
                                 color = pillAccent,
                                 maxLines = 1
@@ -439,7 +439,7 @@ fun SiteRadioAndMastCard(
                             Text(
                                 text = stringResource(R.string.follow_me_preview_ribbon),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (isRibbonPreviewEnabled) FontWeight.Bold else FontWeight.SemiBold,
                                 color = previewAccent,
                                 maxLines = 1
@@ -476,7 +476,7 @@ fun SiteRadioAndMastCard(
                                 text = node.displayShortName,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = accentColor
                             )
                             Text(
@@ -588,7 +588,7 @@ fun BridgeRelayRadioCard(
                                 unitColor = palette.textUnitSuffix
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = palette.textSecondary,
                             maxLines = 1,
@@ -851,7 +851,7 @@ internal fun HybridRfNumericRow(
                     Text(
                         text = secondaryValueText,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = if (enabled) palette.textSecondary else TextMuted,
                         maxLines = 1,
@@ -883,7 +883,7 @@ internal fun HybridRfNumericRow(
                     Text(
                         text = unitSuffix,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textSecondary
                     )
                 },

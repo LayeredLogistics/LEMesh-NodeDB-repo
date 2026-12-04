@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -105,7 +107,10 @@ fun SiteSpecExportSheet(
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
         contentColor = palette.textPrimary,
-        modifier = Modifier.testTag("tech_spec_modal_sheet")
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
+            .testTag("tech_spec_modal_sheet")
     ) {
         SiteSpecExportContent(
             contactConfig = contactConfig,
@@ -597,7 +602,7 @@ fun SiteSpecCardPreview(
                                     text = data.siteBadge,
                                     color = Color.White,
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
@@ -607,14 +612,14 @@ fun SiteSpecCardPreview(
                             text = data.coordinatesText,
                             style = MaterialTheme.typography.bodySmall.tnum(),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = Color(0xFFE2E8F0)
                         )
                         Text(
                             text = "Proposed Mount: ${data.mountingHeightText}",
                             style = MaterialTheme.typography.bodySmall.tnum(),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFFDBA74)
                         )
@@ -630,7 +635,7 @@ fun SiteSpecCardPreview(
                     Text(
                         text = "TECHNICAL OVERVIEW",
                         color = headingColor,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp
                     )
@@ -668,14 +673,14 @@ fun SiteSpecCardPreview(
                                         Text(
                                             text = item.title.uppercase(Locale.US),
                                             color = headingColor,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             letterSpacing = 0.5.sp
                                         )
                                         Text(
                                             text = item.detail,
                                             color = bodyColor,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             lineHeight = 15.sp,
                                             fontWeight = FontWeight.Medium
                                         )
@@ -775,7 +780,7 @@ fun SiteSpecCardPreview(
                                     Text(
                                         text = cfg.organizationName.uppercase(Locale.US),
                                         color = orangeColor,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.6.sp
                                     )
@@ -818,8 +823,8 @@ fun SiteSpecCardPreview(
                                     Text(
                                         text = cfg.tagline,
                                         color = Color(0xFFCBD5E1),
-                                        fontSize = 11.sp,
-                                        lineHeight = 14.sp
+                                        fontSize = 12.sp,
+                                        lineHeight = 15.sp
                                     )
                                 }
                             }
@@ -847,7 +852,7 @@ fun SiteSpecCardPreview(
                                     Text(
                                         text = "SCAN FOR LIVE MAP",
                                         color = Color(0xFFCBD5E1),
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -875,7 +880,7 @@ private fun RfStripStat(
         Text(
             text = label,
             color = labelColor,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
         Text(

@@ -255,6 +255,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         enforceVisibleSystemStatusBar()
 
         Configuration.getInstance().apply {
@@ -293,6 +294,8 @@ class MainActivity : ComponentActivity() {
                 val pendingTracerouteTargetNum by viewModel.pendingTracerouteTargetNum.collectAsStateWithLifecycle()
                 val tracerouteHistoryRecords by viewModel.tracerouteHistoryRecords.collectAsStateWithLifecycle()
                 val tracerouteCooldownRemainingSec by viewModel.tracerouteCooldownRemainingSec.collectAsStateWithLifecycle()
+                val activeTraceroutePopup by viewModel.activeTraceroutePopup.collectAsStateWithLifecycle()
+                val autoShowTraceroutePopup by viewModel.autoShowTraceroutePopup.collectAsStateWithLifecycle()
                 val spiderfiedState by viewModel.spiderfiedState.collectAsStateWithLifecycle()
                 val selectedMapStyle by viewModel.selectedMapStyle.collectAsStateWithLifecycle()
                 val previousMapStyle by viewModel.previousMapStyle.collectAsStateWithLifecycle()
@@ -1108,6 +1111,7 @@ class MainActivity : ComponentActivity() {
                     directedNeighborEdges = directedNeighborEdges,
                     telemetryPollState = telemetryPollState,
                     onPollNodeTelemetry = viewModel::pollNodeTelemetry,
+                    onProbeNodeSignalNoiseFloor = viewModel::probeNodeSignalAndNoiseFloor,
                     rangeTestState = rangeTestState,
                     onStartRangeTest = viewModel::startRangeTest,
                     onStopRangeTest = viewModel::stopRangeTest,
@@ -1133,10 +1137,17 @@ class MainActivity : ComponentActivity() {
                     onToggleHighContrastCabMode = {
                         viewModel.setHighContrastCabMode(!highContrastCabMode)
                     },
+                    autoShowTraceroutePopup = autoShowTraceroutePopup,
+                    onToggleAutoShowTraceroutePopup = {
+                        viewModel.setAutoShowTraceroutePopup(!autoShowTraceroutePopup)
+                    },
                     outreachContactConfig = outreachContactConfig,
                     onUpdateOutreachContactConfig = viewModel::updateOutreachContactConfig,
                     tracerouteHistoryRecords = tracerouteHistoryRecords,
                     tracerouteCooldownSec = tracerouteCooldownRemainingSec,
+                    activeTraceroutePopup = activeTraceroutePopup,
+                    onDismissTraceroutePopup = viewModel::dismissTraceroutePopup,
+                    onViewTracerouteOnFullMap = viewModel::viewTracerouteOnFullMap,
                     allTelemetrySamplesForSelectedNode = allTelemetrySamplesForSelectedNode,
                     onShowHistoricalTracerouteOnMap = viewModel::showHistoricalTracerouteOnMap,
                     onDeleteTracerouteRecord = viewModel::deleteTracerouteRecord,

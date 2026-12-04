@@ -221,8 +221,8 @@ class MapStyleAndControlPillTest {
         val density = composeRule.density
         val buttonBounds = composeRule.onNodeWithTag("map_style_preview_button").fetchSemanticsNode().boundsInRoot
         with(density) {
-            assertEquals(44f, buttonBounds.width.toDp().value, 0.5f)
-            assertEquals(44f, buttonBounds.height.toDp().value, 0.5f)
+            assertEquals(48f, buttonBounds.width.toDp().value, 0.5f)
+            assertEquals(48f, buttonBounds.height.toDp().value, 0.5f)
         }
 
         // Long press quick-flips to previous style
@@ -481,8 +481,8 @@ class MapStyleAndControlPillTest {
         composeRule.mainClock.advanceTimeBy(300L)
         composeRule.waitForIdle()
 
-        // Idle Mesh Map has NO bottom dock, NO Place TX/RX bar, and NO travel telemetry pill
-        composeRule.onNodeWithTag("unified_bottom_dock").assertDoesNotExist()
+        // Idle Mesh Map has collapsed PEEK bottom drawer, NO Place TX/RX bar, and NO travel telemetry pill
+        composeRule.onNodeWithTag("tactical_bottom_drawer").assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_place_tx_button").assertDoesNotExist()
         composeRule.onNodeWithTag("bridge_place_tx_button").assertDoesNotExist()
         composeRule.onNodeWithTag("mesh_travel_telemetry_pill").assertDoesNotExist()
@@ -534,7 +534,7 @@ class MapStyleAndControlPillTest {
         composeRule.waitForIdle()
 
         val cameraCollapsed = composeRule.onNodeWithTag("map_bottom_right_camera_cluster").fetchSemanticsNode().boundsInRoot
-        val dockCollapsed = composeRule.onNodeWithTag("unified_bottom_dock").fetchSemanticsNode().boundsInRoot
+        val dockCollapsed = composeRule.onNodeWithTag("tactical_bottom_drawer").fetchSemanticsNode().boundsInRoot
         with(density) {
             assertTrue(cameraCollapsed.bottom <= dockCollapsed.top - 10.dp.toPx())
         }
@@ -544,7 +544,7 @@ class MapStyleAndControlPillTest {
         composeRule.waitForIdle()
 
         val cameraExpanded = composeRule.onNodeWithTag("map_bottom_right_camera_cluster").fetchSemanticsNode().boundsInRoot
-        val dockExpanded = composeRule.onNodeWithTag("unified_bottom_dock").fetchSemanticsNode().boundsInRoot
+        val dockExpanded = composeRule.onNodeWithTag("tactical_bottom_drawer").fetchSemanticsNode().boundsInRoot
         with(density) {
             assertTrue(dockExpanded.top < dockCollapsed.top - 40.dp.toPx())
             assertTrue(cameraExpanded.bottom < cameraCollapsed.bottom - 40.dp.toPx())

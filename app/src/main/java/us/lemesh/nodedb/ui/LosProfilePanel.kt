@@ -195,7 +195,7 @@ fun LosProfileDrawer(
                                 Text(
                                     text = String.format(Locale.US, "%.2f km", result.totalDistanceKm),
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = TextSecondary
                                 )
                                 Box(
@@ -208,7 +208,7 @@ fun LosProfileDrawer(
                                     Text(
                                         text = result.elevationSource.label,
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = NodeMultiHopSky,
                                         maxLines = 1
                                     )
@@ -218,7 +218,7 @@ fun LosProfileDrawer(
                         Text(
                             text = "${pointA?.shortLabel ?: "Tap Pt A"} → ${pointB?.shortLabel ?: "Tap Pt B"}",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -396,7 +396,7 @@ fun LosProfileDrawer(
                                             unitColor = palette.textUnitSuffix
                                         ),
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         style = MaterialTheme.typography.labelSmall.tnum(),
                                         color = palette.textSecondary,
                                         maxLines = 1,
@@ -662,7 +662,7 @@ fun LosProfileDrawer(
                                             ),
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             color = diagColor
                                         )
                                     }
@@ -704,7 +704,7 @@ fun LosProfileDrawer(
                                     Text(
                                         text = observedDiagnostic.diagnosticNote,
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = palette.textSecondary
                                     )
                                 }
@@ -753,7 +753,7 @@ fun LosProfileDrawer(
                                                 unitColor = palette.textUnitSuffix
                                             ),
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             color = palette.textPrimary
                                         )
                                     }
@@ -838,7 +838,7 @@ private fun CompactNumericField(
         label = {
             Text(
                 text = label,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -888,7 +888,7 @@ private fun LosReadoutBadge(
                 text = formatMetricAnnotatedString(value, unitColor = palette.textUnitSuffix),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = valueColor,
                 maxLines = 1,
@@ -923,7 +923,7 @@ fun LosElevationProfileChart(
     val palette = LocalTacticalPalette.current
     val axisTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = palette.textMuted
     )
 
@@ -956,7 +956,7 @@ fun LosElevationProfileChart(
                         activeSample.fresnelRadiusMeters
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = NodeMultiHopSky,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

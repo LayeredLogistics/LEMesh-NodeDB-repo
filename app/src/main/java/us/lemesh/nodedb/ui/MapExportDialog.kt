@@ -379,7 +379,7 @@ fun MapExportHost(
                         Text(
                             text = stringResource(R.string.export_preparing),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = NodeDirectGreen
                         )
                     }
@@ -524,7 +524,7 @@ private fun ExportFormatOptionCard(
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextSecondary
             )
         }

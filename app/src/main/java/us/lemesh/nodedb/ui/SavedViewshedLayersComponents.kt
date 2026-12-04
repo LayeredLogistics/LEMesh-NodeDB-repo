@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -319,7 +321,10 @@ fun SavedViewshedLayersSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         Column(
             modifier = Modifier
@@ -354,7 +359,7 @@ fun SavedViewshedLayersSheet(
                         Text(
                             text = "$enabledCount of ${layers.size} active on map",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = if (enabledCount > 0) NodeDirectGreen else palette.textSecondary
                         )
                     }
@@ -442,7 +447,7 @@ fun SavedViewshedLayersSheet(
                             text = "${(overlayOpacity * 100).roundToInt()}%",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textPrimary
                         )
                     }
@@ -671,7 +676,7 @@ private fun AggregateCoverageControlCard(
                         Text(
                             text = "${stringResource(R.string.aggregate_coverage_computing)} ${config.progressDone}/${config.progressTotal}",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = NodeDirectGreen
                         )
                     }
@@ -732,7 +737,7 @@ private fun AggregateCoverageControlCard(
                         unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = if (config.isStale) NodeSelfAmber else NodeDirectGreen
                 )
             }
@@ -767,7 +772,7 @@ private fun AggregateCoverageControlCard(
                             Text(
                                 text = "${km}km",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
@@ -809,7 +814,7 @@ private fun AggregateCoverageControlCard(
                                 Text(
                                     text = "${labelInt}m",
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp
+                                    fontSize = 12.sp
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -924,7 +929,7 @@ private fun SavedLayerCard(
                             unitColor = palette.textUnitSuffix
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -958,7 +963,7 @@ private fun SavedLayerCard(
                         Text(
                             text = if (isTintMode) "Mode: Tint" else "Mode: RSSI",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     },
                     leadingIcon = {

@@ -30,12 +30,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import us.lemesh.nodedb.R
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
-
-private val PreviewBorderSlate = Color(0xFF334155)
-private val PreviewActiveCyan = Color(0xFF06B6D4)
-private val PreviewScrimBackdrop = Color(0xD9090E14)
-private val PreviewLabelText = Color(0xFFF8FAFC)
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 
 /**
  * Miniature visual-preview basemap selector tile anchored in the top-right GIS cluster.
@@ -49,19 +46,20 @@ fun MapStylePreviewButton(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     isGridExpanded: Boolean = false,
-    previewWidth: Dp = 44.dp,
-    previewHeight: Dp = 44.dp,
+    previewWidth: Dp = 48.dp,
+    previewHeight: Dp = 48.dp,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalTacticalPalette.current
     val haptic = LocalHapticFeedback.current
     val previewCd = stringResource(R.string.map_style_preview_cd, currentStyle.label)
     val previewShape = RoundedCornerShape(10.dp)
-    val borderColor = if (isGridExpanded) PreviewActiveCyan else PreviewBorderSlate
+    val borderColor = if (isGridExpanded) HorizonColors.Cyan else palette.hudBorder
 
     Surface(
-        color = Color(0xFF090E14),
+        color = palette.level0Backdrop,
         shape = previewShape,
-        border = BorderStroke(1.5.dp, borderColor),
+        border = BorderStroke(palette.hudBorderWidth, borderColor),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = modifier
@@ -86,18 +84,18 @@ fun MapStylePreviewButton(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(15.dp)
-                    .background(PreviewScrimBackdrop)
+                    .height(17.dp)
+                    .background(Color(0xD9070B10))
                     .padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = currentStyle.badgeCode,
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
-                    lineHeight = 11.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PreviewLabelText,
+                    color = palette.textPrimary,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     softWrap = false

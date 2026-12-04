@@ -83,7 +83,7 @@ fun TechRegionalChannelAdvisorCard(
             .testTag("tech_regional_channel_advisor_card")
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -122,7 +122,7 @@ fun TechRegionalChannelAdvisorCard(
                     Text(
                         text = summary.congestionTier.label,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = tierColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -290,7 +290,7 @@ private fun ChannelAdvisorKpiTile(
             Text(
                 text = label,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.textSecondary,
                 maxLines = 1,
@@ -300,7 +300,7 @@ private fun ChannelAdvisorKpiTile(
                 text = formatMetricAnnotatedString(
                     text = value,
                     unitColor = palette.textUnitSuffix,
-                    unitFontSize = 11.sp
+                    unitFontSize = 12.sp
                 ),
                 style = MaterialTheme.typography.titleMedium.tnum(),
                 fontFamily = JetBrainsMonoFontFamily,
@@ -314,9 +314,9 @@ private fun ChannelAdvisorKpiTile(
                     text = detail,
                     unitColor = palette.textUnitSuffix
                 ),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp).tnum(),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tnum(),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

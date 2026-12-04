@@ -161,7 +161,7 @@ fun RxLinkCheckCard(
                             text = statusLabel,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = statusColor
                         )
                     }
@@ -202,7 +202,7 @@ fun RxLinkCheckCard(
                         unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textSecondary
                 )
@@ -323,7 +323,7 @@ private fun SuggestedFixOptionRow(
                             text = stringResource(R.string.viewshed_recommended_badge),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = accent
                         )
                     }
@@ -332,7 +332,7 @@ private fun SuggestedFixOptionRow(
             Text(
                 text = option.subtitle,
                 fontFamily = if (isBridge) MaterialTheme.typography.bodySmall.fontFamily else JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = palette.textSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -349,7 +349,7 @@ private fun SuggestedFixOptionRow(
                         unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = NodeDirectGreen
                 )
@@ -453,7 +453,7 @@ fun ViewshedScorecardSection(
                 unitColor = palette.textUnitSuffix
             ),
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             style = MaterialTheme.typography.labelSmall.tnum(),
             color = palette.textMuted
         )
@@ -627,7 +627,7 @@ private fun ObstructedNodeItem(
                         text = statusBadgeText,
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = statusColor
                     )
                 }
@@ -647,7 +647,7 @@ private fun ObstructedNodeItem(
                     unitColor = LocalTacticalPalette.current.textUnitSuffix
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = LocalTacticalPalette.current.textSecondary
             )
@@ -773,7 +773,7 @@ private fun ComparisonRow(
         Text(
             text = "$snapshotValue → $currentValue",
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextPrimary
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -781,7 +781,7 @@ private fun ComparisonRow(
             text = deltaText,
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = if (deltaPositive) NodeDirectGreen else AlertErrorRed
         )
     }
@@ -823,7 +823,7 @@ private fun CoveredNodeItem(covered: CoveredNetworkNode) {
                     unitColor = palette.textUnitSuffix
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = palette.textSecondary
             )
@@ -841,7 +841,7 @@ private fun CoveredNodeItem(covered: CoveredNetworkNode) {
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = when {
                     covered.predictedRssiDbm >= -100.0 -> NodeDirectGreen
@@ -927,9 +927,9 @@ fun RssiGradientLegend(sensitivityDbm: Double) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = NodeDirectGreen)
-            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = Color(0xFFFACC15))
-            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = Color(0xFFEF4444))
+            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = NodeDirectGreen)
+            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = Color(0xFFFACC15))
+            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = Color(0xFFEF4444))
         }
     }
 }

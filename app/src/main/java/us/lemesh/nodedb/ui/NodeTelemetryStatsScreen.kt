@@ -16,17 +16,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -177,6 +182,8 @@ fun NodeTelemetryStatsScreen(
     totalNodeCount: Int = 0,
     onOpenNodeDirectory: (() -> Unit)? = null,
     applySystemBarPadding: Boolean = true,
+    applyTopSystemBarPadding: Boolean = applySystemBarPadding,
+    applyLeftDisplayCutoutPadding: Boolean = true,
     enableBackHandler: Boolean = true,
     nowProvider: () -> Long = System::currentTimeMillis,
     activeMeshNode: MeshNode? = null,
@@ -248,12 +255,15 @@ fun NodeTelemetryStatsScreen(
             .fillMaxSize()
             .testTag("telemetry_stats_screen")
     ) {
+        val topCutoutSides = if (applyLeftDisplayCutoutPadding) {
+            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+        } else {
+            WindowInsetsSides.Top + WindowInsetsSides.End
+        }
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Decluttered Header: Slim 44.dp Selected Node Bar + Timeframe Pills
+            // Decluttered Header: Slim 48.dp Selected Node Bar + Timeframe Pills
             Surface(
                 color = palette.level3FloatingHud,
                 contentColor = palette.textPrimary,
@@ -262,17 +272,26 @@ fun NodeTelemetryStatsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .then(
+                            if (applyTopSystemBarPadding) {
+                                Modifier
+                                    .statusBarsPadding()
+                                    .windowInsetsPadding(WindowInsets.displayCutout.only(topCutoutSides))
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Slim 44.dp Selected Node Bar
+                    // Slim 48.dp Selected Node Bar
                     Surface(
                         color = palette.level1CardSurface,
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("telemetry_selected_node_bar")
                     ) {
                         Row(
@@ -296,7 +315,7 @@ fun NodeTelemetryStatsScreen(
                                 Text(
                                     text = activeNode?.shortName?.take(4) ?: "----",
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = NodeMultiHopSky,
                                     maxLines = 1,
@@ -320,7 +339,7 @@ fun NodeTelemetryStatsScreen(
                                             compact = true
                                         ),
                                         style = MaterialTheme.typography.labelSmall.tnum(),
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         color = headerFreshnessColor,
                                         maxLines = 1,
@@ -347,7 +366,7 @@ fun NodeTelemetryStatsScreen(
                                             disabledContentColor = palette.textMuted
                                         ),
                                         modifier = Modifier
-                                            .heightIn(min = 34.dp)
+                                            .heightIn(min = 48.dp)
                                             .testTag("telemetry_poll_now_button")
                                     ) {
                                         Icon(
@@ -359,7 +378,7 @@ fun NodeTelemetryStatsScreen(
                                         Text(
                                             text = stringResource(R.string.probe_poll_now),
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
                                         )
@@ -407,7 +426,7 @@ fun NodeTelemetryStatsScreen(
                                         contentColor = HorizonColors.Emerald
                                     ),
                                     modifier = Modifier
-                                        .heightIn(min = 34.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("telemetry_switch_node_button")
                                 ) {
                                     Icon(
@@ -419,7 +438,7 @@ fun NodeTelemetryStatsScreen(
                                     Text(
                                         text = stringResource(R.string.telemetry_switch_node),
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
@@ -475,7 +494,7 @@ fun NodeTelemetryStatsScreen(
                             Text(
                                 text = "${stringResource(R.string.probe_polling_sensors)} (${telemetryPollState.pollType.shortLabel})",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = HorizonColors.Cyan,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -500,7 +519,7 @@ fun NodeTelemetryStatsScreen(
                                     Text(
                                         text = tf.label,
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
@@ -517,7 +536,7 @@ fun NodeTelemetryStatsScreen(
                                     selectedBorderColor = NodeDirectGreen.copy(alpha = 0.7f)
                                 ),
                                 modifier = Modifier
-                                    .heightIn(min = 42.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("telemetry_timeframe_${tf.label.lowercase(Locale.US)}")
                             )
                         }
@@ -532,7 +551,7 @@ fun NodeTelemetryStatsScreen(
                             border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.65f)),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeMultiHopSky),
                             modifier = Modifier
-                                .heightIn(min = 42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("telemetry_export_csv_button")
                         ) {
                             Icon(
@@ -541,7 +560,7 @@ fun NodeTelemetryStatsScreen(
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("CSV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("CSV", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
 
                         OutlinedButton(
@@ -552,7 +571,7 @@ fun NodeTelemetryStatsScreen(
                             border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.65f)),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeSelfAmber),
                             modifier = Modifier
-                                .heightIn(min = 42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("telemetry_export_json_button")
                         ) {
                             Icon(
@@ -561,7 +580,7 @@ fun NodeTelemetryStatsScreen(
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("JSON", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -581,8 +600,8 @@ fun NodeTelemetryStatsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -632,9 +651,9 @@ fun NodeTelemetryStatsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                             .testTag("telemetry_compact_pane"),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         // Segmented 2-tab switch
                         Row(
@@ -989,7 +1008,7 @@ private fun TelemetryStatsAndChartsPane(
         humLatestVal != null ||
         pressureLatestVal != null ||
         luxLatestVal != null
-    val hasRfLinkData = snrLatestVal != null || rssiVal != null || hopsVal != null
+    val hasRfLinkData = snrLatestVal != null || rssiVal != null
     val hasAnyCategory = hasPowerData || hasAirtimeData || hasEnvironmentData || hasRfLinkData
 
     val tempPoints = remember(samples) {
@@ -1054,7 +1073,7 @@ private fun TelemetryStatsAndChartsPane(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (!hasAnyCategory && samples.isEmpty()) {
             Surface(
@@ -1171,8 +1190,8 @@ private fun TelemetryStatsAndChartsPane(
                         .testTag("telemetry_power_metrics_card")
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = "INA219 Power Rails",
@@ -1525,8 +1544,8 @@ private fun TelemetryGroupedSectionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1541,7 +1560,7 @@ private fun TelemetryGroupedSectionCard(
                 Text(
                     text = title,
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.7.sp,
                     color = accentColor
@@ -1628,7 +1647,7 @@ private fun TelemetryKpiCard(
                 if (freshnessText.isNotEmpty()) {
                     Text(
                         text = freshnessText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp).tnum(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
                         color = palette.textSecondary,
                         maxLines = 1
@@ -1645,8 +1664,8 @@ private fun TelemetryKpiCard(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = formatMetricAnnotatedString(subValue, palette.textUnitSuffix, 11.sp),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp).tnum(),
+                text = formatMetricAnnotatedString(subValue, palette.textUnitSuffix, 12.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tnum(),
                 fontFamily = JetBrainsMonoFontFamily,
                 color = palette.textSecondary,
                 maxLines = 1,
@@ -1687,7 +1706,7 @@ private fun ScrubbableTelemetryChartCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(11.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -1705,7 +1724,7 @@ private fun ScrubbableTelemetryChartCard(
                     val valueStr = String.format(Locale.US, "%.${decimals}f%s", activePoint.value, unitSuffix)
                     val timeStr = chartTimeFormatter.format(Instant.ofEpochMilli(activePoint.timestampMs))
                     Text(
-                        text = formatMetricAnnotatedString("$valueStr • $timeStr", palette.textUnitSuffix, 11.sp),
+                        text = formatMetricAnnotatedString("$valueStr • $timeStr", palette.textUnitSuffix, 12.sp),
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
                         color = lineColor
@@ -1864,22 +1883,22 @@ private fun ScrubbableTelemetryChartCard(
                             text = formatMetricAnnotatedString(
                                 String.format(Locale.US, "Max %.${decimals}f%s", maxVal, unitSuffix),
                                 palette.textUnitSuffix,
-                                11.sp
+                                12.sp
                             ),
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textMuted
                         )
                         Text(
                             text = formatMetricAnnotatedString(
                                 String.format(Locale.US, "Min %.${decimals}f%s", minVal, unitSuffix),
                                 palette.textUnitSuffix,
-                                11.sp
+                                12.sp
                             ),
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textMuted
                         )
                     }
@@ -1913,7 +1932,7 @@ private fun ChannelUtilizationChartCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(11.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -1938,7 +1957,7 @@ private fun ChannelUtilizationChartCard(
                     }
                     val timeStr = chartTimeFormatter.format(Instant.ofEpochMilli(activePrimary.timestampMs))
                     Text(
-                        text = formatMetricAnnotatedString("$primaryStr • $timeStr", palette.textUnitSuffix, 11.sp),
+                        text = formatMetricAnnotatedString("$primaryStr • $timeStr", palette.textUnitSuffix, 12.sp),
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
                         color = HorizonColors.Amber
@@ -1959,7 +1978,7 @@ private fun ChannelUtilizationChartCard(
                         Text(
                             text = "15% Warn • 25% Congested",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textMuted
                         )
                         if (showAirTxOverlay && activeAirTx != null) {
@@ -1967,7 +1986,7 @@ private fun ChannelUtilizationChartCard(
                                 text = formatMetricAnnotatedString(
                                     String.format(Locale.US, "AirTX %.1f%%", activeAirTx.value),
                                     palette.textUnitSuffix,
-                                    11.sp
+                                    12.sp
                                 ),
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 fontFamily = JetBrainsMonoFontFamily,
@@ -1983,7 +2002,7 @@ private fun ChannelUtilizationChartCard(
                             color = if (showAirTxOverlay) HorizonColors.Cyan else palette.wellBorder
                         ),
                         modifier = Modifier
-                            .heightIn(min = 32.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { showAirTxOverlay = !showAirTxOverlay }
                             .testTag("chart_ch_util_airtx_toggle")
@@ -1991,7 +2010,7 @@ private fun ChannelUtilizationChartCard(
                         Text(
                             text = if (showAirTxOverlay) "AirUtilTX ON" else "AirUtilTX OFF",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (showAirTxOverlay) HorizonColors.Cyan else palette.textMuted,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
@@ -2140,18 +2159,18 @@ private fun ChannelUtilizationChartCard(
                         text = formatMetricAnnotatedString(
                             String.format(Locale.US, "Peak %.1f%%", rawMax),
                             palette.textUnitSuffix,
-                            11.sp
+                            12.sp
                         ),
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textMuted
                     )
                     Text(
                         text = "25% • 15% ref",
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = HorizonColors.Amber
                     )
                 }
@@ -2196,7 +2215,7 @@ private fun CombinedDualSeriesChartCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(11.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -2223,7 +2242,7 @@ private fun CombinedDualSeriesChartCard(
                         String.format(Locale.US, " • %s %.${secondaryDecimals}f%s", secondaryLabel, it.value, secondaryUnit)
                     }.orEmpty()
                     Text(
-                        text = formatMetricAnnotatedString("$pFmt$sFmt", palette.textUnitSuffix, 11.sp),
+                        text = formatMetricAnnotatedString("$pFmt$sFmt", palette.textUnitSuffix, 12.sp),
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
                         color = primaryColor,
@@ -2370,7 +2389,7 @@ private fun CombinedEnvironmentChartCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(11.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -2401,7 +2420,7 @@ private fun CombinedEnvironmentChartCard(
                         add(timeStr)
                     }.joinToString(" • ")
                     Text(
-                        text = formatMetricAnnotatedString(summary, palette.textUnitSuffix, 11.sp),
+                        text = formatMetricAnnotatedString(summary, palette.textUnitSuffix, 12.sp),
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
                         color = NodeSelfAmber,
@@ -2424,6 +2443,7 @@ private fun CombinedEnvironmentChartCard(
                             if (showPressureOverlay) NodeFavoritePurple else palette.wellBorder
                         ),
                         modifier = Modifier
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { showPressureOverlay = !showPressureOverlay }
                             .testTag("chart_env_pressure_toggle")
@@ -2431,7 +2451,7 @@ private fun CombinedEnvironmentChartCard(
                         Text(
                             text = if (showPressureOverlay) "Pressure ON" else "Pressure OFF",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (showPressureOverlay) NodeFavoritePurple else palette.textMuted,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
@@ -2630,7 +2650,7 @@ private fun GpsTrackHeatmapPane(
                                     "0.00 mi (0.00 km) • 0 pts"
                                 },
                                 palette.textUnitSuffix,
-                                11.sp
+                                12.sp
                             ),
                             style = MaterialTheme.typography.labelLarge.tnum(),
                             fontFamily = JetBrainsMonoFontFamily,
@@ -2848,7 +2868,7 @@ private fun HeatLegendDot(color: Color, label: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = palette.textPrimary
         )
     }

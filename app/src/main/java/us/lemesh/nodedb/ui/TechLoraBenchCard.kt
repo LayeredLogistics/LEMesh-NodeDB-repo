@@ -108,8 +108,8 @@ fun TechLoraBenchCard(
             .testTag("tech_lora_bench_card")
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             TechLoraBenchSummaryBody(
                 config = config,
@@ -167,8 +167,8 @@ fun TechLoraBenchSummaryCard(
             .testTag("tech_lora_bench_card")
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             TechLoraBenchSummaryBody(
                 config = config,
@@ -276,7 +276,7 @@ private fun TechLoraBenchSummaryBody(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.tech_lora_pull_map_link),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
@@ -306,7 +306,7 @@ private fun TechLoraBenchSummaryBody(
                             Text(
                                 text = "Measured Over-the-Air Link",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = HorizonColors.Cyan
                             )
@@ -347,7 +347,7 @@ private fun TechLoraBenchSummaryBody(
                                     unitColor = palette.textUnitSuffix
                                 ),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = marginColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -442,51 +442,61 @@ private fun TechLoraBenchSummaryBody(
                 }
             }
 
-            // Secondary Operational Telemetry Strip (4-item row)
+            // Secondary Operational Telemetry Strip (2x2 Rule-of-3 compliant grid)
             MetricWell(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("tech_lora_ops_strip")
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LoraOpsMetricCell(
-                        label = "BITRATE",
-                        value = String.format(Locale.US, "%.0f bps", result.effectiveBitrateBps),
-                        accent = HorizonColors.Cyan,
-                        modifier = Modifier.weight(1f),
-                        testTag = "tech_lora_ops_bitrate"
-                    )
-                    LoraOpsMetricCell(
-                        label = "MAX LOS",
-                        value = String.format(Locale.US, "%.1f km", result.maxTheoreticalLosKm),
-                        accent = HorizonColors.Emerald,
-                        modifier = Modifier.weight(1f),
-                        testTag = "tech_lora_ops_los"
-                    )
-                    LoraOpsMetricCell(
-                        label = "ENERGY / TX",
-                        value = String.format(
-                            Locale.US,
-                            "%.1fµAh\n%.3fmWh",
-                            result.txChargeMicroAh,
-                            result.txEnergyMwh
-                        ),
-                        accent = HorizonColors.Amber,
-                        modifier = Modifier.weight(1f),
-                        testTag = "tech_lora_ops_energy"
-                    )
-                    LoraOpsMetricCell(
-                        label = "10% DUTY",
-                        value = String.format(Locale.US, "%.1f pkt/m", result.maxPacketsPerMinAt10PctDuty),
-                        accent = palette.textPrimary,
-                        modifier = Modifier.weight(1f),
-                        testTag = "tech_lora_ops_duty"
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LoraOpsMetricCell(
+                            label = "BITRATE",
+                            value = String.format(Locale.US, "%.0f bps", result.effectiveBitrateBps),
+                            accent = HorizonColors.Cyan,
+                            modifier = Modifier.weight(1f),
+                            testTag = "tech_lora_ops_bitrate"
+                        )
+                        LoraOpsMetricCell(
+                            label = "MAX LOS",
+                            value = String.format(Locale.US, "%.1f km", result.maxTheoreticalLosKm),
+                            accent = HorizonColors.Emerald,
+                            modifier = Modifier.weight(1f),
+                            testTag = "tech_lora_ops_los"
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LoraOpsMetricCell(
+                            label = "ENERGY / TX",
+                            value = String.format(
+                                Locale.US,
+                                "%.1fµAh • %.3fmWh",
+                                result.txChargeMicroAh,
+                                result.txEnergyMwh
+                            ),
+                            accent = HorizonColors.Amber,
+                            modifier = Modifier.weight(1f),
+                            testTag = "tech_lora_ops_energy"
+                        )
+                        LoraOpsMetricCell(
+                            label = "10% DUTY",
+                            value = String.format(Locale.US, "%.1f pkt/m", result.maxPacketsPerMinAt10PctDuty),
+                            accent = palette.textPrimary,
+                            modifier = Modifier.weight(1f),
+                            testTag = "tech_lora_ops_duty"
+                        )
+                    }
                 }
             }
         }
@@ -770,8 +780,8 @@ fun TechLoraBenchSfMatrixCard(
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             TechLoraBenchSfMatrixBody(
                 config = config,
@@ -812,7 +822,7 @@ private fun TechLoraBenchSfMatrixBody(
                     Text(
                         text = "SF",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textSecondary,
                         modifier = Modifier.weight(0.7f)
@@ -820,7 +830,7 @@ private fun TechLoraBenchSfMatrixBody(
                     Text(
                         text = "ToA ms",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textSecondary,
                         textAlign = TextAlign.End,
@@ -829,7 +839,7 @@ private fun TechLoraBenchSfMatrixBody(
                     Text(
                         text = "Sens dBm",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textSecondary,
                         textAlign = TextAlign.End,
@@ -838,7 +848,7 @@ private fun TechLoraBenchSfMatrixBody(
                     Text(
                         text = "Margin dB",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textSecondary,
                         textAlign = TextAlign.End,
@@ -847,7 +857,7 @@ private fun TechLoraBenchSfMatrixBody(
                     Text(
                         text = "TX µAh",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textSecondary,
                         textAlign = TextAlign.End,
@@ -884,7 +894,7 @@ private fun TechLoraBenchSfMatrixBody(
                             Text(
                                 text = "SF${row.spreadingFactor}",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isSelected) HorizonColors.Emerald else palette.textPrimary,
                                 modifier = Modifier.weight(0.7f)
@@ -892,7 +902,7 @@ private fun TechLoraBenchSfMatrixBody(
                             Text(
                                 text = String.format(Locale.US, "%.1f", row.totalAirtimeMs),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = palette.textPrimary,
                                 textAlign = TextAlign.End,
@@ -901,7 +911,7 @@ private fun TechLoraBenchSfMatrixBody(
                             Text(
                                 text = String.format(Locale.US, "%.1f", row.rxSensitivityDbm),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = palette.textPrimary,
                                 textAlign = TextAlign.End,
@@ -910,7 +920,7 @@ private fun TechLoraBenchSfMatrixBody(
                             Text(
                                 text = String.format(Locale.US, "%+.1f", row.benchLinkMarginDb),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = rowMarginColor,
@@ -920,7 +930,7 @@ private fun TechLoraBenchSfMatrixBody(
                             Text(
                                 text = String.format(Locale.US, "%.1f", row.txChargeMicroAh),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = palette.textSecondary,
                                 textAlign = TextAlign.End,
@@ -1005,7 +1015,7 @@ private fun LoraSegmentedChip(
             Text(
                 text = label,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (selected) accentColor else palette.textPrimary,
                 maxLines = 1,
@@ -1035,7 +1045,7 @@ private fun LoraKpiTile(
             Text(
                 text = label,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.textSecondary,
                 maxLines = 1,
@@ -1045,7 +1055,7 @@ private fun LoraKpiTile(
                 text = formatMetricAnnotatedString(
                     text = value,
                     unitColor = palette.textUnitSuffix,
-                    unitFontSize = 11.sp
+                    unitFontSize = 12.sp
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 15.sp,
@@ -1060,7 +1070,7 @@ private fun LoraKpiTile(
                     unitColor = palette.textUnitSuffix
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = palette.textSecondary,
                 maxLines = 1,
@@ -1087,7 +1097,7 @@ private fun LoraOpsMetricCell(
         Text(
             text = label,
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = palette.textSecondary,
             maxLines = 1,
@@ -1097,10 +1107,10 @@ private fun LoraOpsMetricCell(
             text = formatMetricAnnotatedString(
                 text = value,
                 unitColor = palette.textUnitSuffix,
-                unitFontSize = 11.sp
+                unitFontSize = 12.sp
             ),
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             lineHeight = 14.sp,
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelSmall.tnum(),

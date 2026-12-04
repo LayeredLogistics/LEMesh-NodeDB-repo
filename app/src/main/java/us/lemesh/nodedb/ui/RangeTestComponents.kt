@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Warning
@@ -73,10 +77,14 @@ internal fun ConfirmRangeTestTxDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         containerColor = palette.level3FloatingHud,
         titleContentColor = palette.textPrimary,
         textContentColor = palette.textPrimary,
-        modifier = Modifier.testTag("confirm_range_test_dialog"),
+        modifier = Modifier
+            .widthIn(min = 280.dp, max = 380.dp)
+            .padding(horizontal = 16.dp)
+            .testTag("confirm_range_test_dialog"),
         icon = {
             Icon(
                 imageVector = Icons.Filled.Warning,
@@ -94,7 +102,9 @@ internal fun ConfirmRangeTestTxDialog(
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
             ) {
                 Surface(
                     color = HorizonColors.Amber.copy(alpha = 0.12f),
@@ -134,7 +144,7 @@ internal fun ConfirmRangeTestTxDialog(
                                 Text(
                                     text = "${sec}s",
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp
+                                    fontSize = 12.sp
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -165,7 +175,7 @@ internal fun ConfirmRangeTestTxDialog(
                                 Text(
                                     text = label,
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp
+                                    fontSize = 12.sp
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -196,7 +206,7 @@ internal fun ConfirmRangeTestTxDialog(
                                 Text(
                                     text = "$cap pkts",
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp
+                                    fontSize = 12.sp
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -301,7 +311,7 @@ internal fun ActiveRangeTestBanner(
                     Text(
                         text = "RANGE TX #${state.sentCount}/${state.config.packetCap} (${state.config.intervalSec}s) • [STOP]",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
                         maxLines = 1,
@@ -319,7 +329,7 @@ internal fun ActiveRangeTestBanner(
                         Text(
                             text = String.format(Locale.US, "PDR %d%%", pdr.roundToInt()),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = HorizonColors.Emerald,
@@ -350,7 +360,7 @@ internal fun ActiveRangeTestBanner(
                     Text(
                         text = "STOP",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }

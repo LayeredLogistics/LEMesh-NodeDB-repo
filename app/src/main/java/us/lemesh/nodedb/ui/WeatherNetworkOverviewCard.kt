@@ -756,7 +756,7 @@ private fun WeatherNodeCell(
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = if (isSelected) NodeDirectGreen else NodeMultiHopSky,
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
@@ -775,7 +775,7 @@ private fun WeatherNodeCell(
                 text = formatRelativeUpdateAge(row.lastTelemetryTimestampMs, nowMs),
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = palette.textMuted,
                 maxLines = 1
             )
@@ -801,7 +801,7 @@ private fun WeatherTempCell(
         contentAlignment = Alignment.CenterStart
     ) {
         Text(
-            text = formatMetricAnnotatedString(text, palette.textUnitSuffix, 11.sp),
+            text = formatMetricAnnotatedString(text, palette.textUnitSuffix, 12.sp),
             style = MaterialTheme.typography.bodySmall.tnum(),
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
@@ -823,7 +823,7 @@ private fun WeatherHumidityCell(
         contentAlignment = Alignment.CenterStart
     ) {
         Text(
-            text = formatMetricAnnotatedString(text, palette.textUnitSuffix, 11.sp),
+            text = formatMetricAnnotatedString(text, palette.textUnitSuffix, 12.sp),
             style = MaterialTheme.typography.bodySmall.tnum(),
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.SemiBold,
@@ -911,7 +911,7 @@ private fun WeatherBatteryCell(
                     text = formatMetricAnnotatedString(
                         String.format(Locale.US, "%.2fV", v),
                         palette.textUnitSuffix,
-                        11.sp
+                        12.sp
                     ),
                     style = MaterialTheme.typography.bodySmall.tnum(),
                     fontFamily = JetBrainsMonoFontFamily,
@@ -922,10 +922,10 @@ private fun WeatherBatteryCell(
             }
             batteryPercent?.let { pct ->
                 Text(
-                    text = formatMetricAnnotatedString("$pct%", palette.textUnitSuffix, 11.sp),
+                    text = formatMetricAnnotatedString("$pct%", palette.textUnitSuffix, 12.sp),
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = if (voltage != null && voltage < 3.45f) tintColor else palette.textSecondary,
                     maxLines = 1
                 )
@@ -961,7 +961,7 @@ private fun WeatherChUtilCell(
                     formatMetricAnnotatedString(
                         String.format(Locale.US, "%.1f%%", it),
                         palette.textUnitSuffix,
-                        11.sp
+                        12.sp
                     )
                 } ?: androidx.compose.ui.text.AnnotatedString("--"),
                 style = MaterialTheme.typography.bodySmall.tnum(),
@@ -975,11 +975,11 @@ private fun WeatherChUtilCell(
                     text = formatMetricAnnotatedString(
                         String.format(Locale.US, "Air %.1f%%", air),
                         palette.textUnitSuffix,
-                        11.sp
+                        12.sp
                     ),
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = HorizonColors.Cyan,
                     maxLines = 1
                 )
@@ -1047,7 +1047,7 @@ private fun WeatherNetworkSummaryFooter(
                 text = "${stations.size} active • Min / Max",
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = palette.textMuted,
                 maxLines = 1
             )
@@ -1072,7 +1072,7 @@ private fun SummaryMetricCell(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = formatMetricAnnotatedString(avgText, palette.textUnitSuffix, 11.sp),
+            text = formatMetricAnnotatedString(avgText, palette.textUnitSuffix, 12.sp),
             style = MaterialTheme.typography.labelSmall.tnum(),
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
@@ -1081,10 +1081,10 @@ private fun SummaryMetricCell(
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = formatMetricAnnotatedString(rangeText, palette.textUnitSuffix, 11.sp),
+            text = formatMetricAnnotatedString(rangeText, palette.textUnitSuffix, 12.sp),
             style = MaterialTheme.typography.labelSmall.tnum(),
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = palette.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

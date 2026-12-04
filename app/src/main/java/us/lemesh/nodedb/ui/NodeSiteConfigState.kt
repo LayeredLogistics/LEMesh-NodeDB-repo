@@ -297,7 +297,7 @@ internal fun LiveRadioRfTelemetryPill(
             Text(
                 text = summaryText,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = palette.textPrimary,
@@ -308,7 +308,7 @@ internal fun LiveRadioRfTelemetryPill(
             Text(
                 text = statusText,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (profile.isLiveConnected) HorizonColors.Emerald else palette.textSecondary,
                 maxLines = 1

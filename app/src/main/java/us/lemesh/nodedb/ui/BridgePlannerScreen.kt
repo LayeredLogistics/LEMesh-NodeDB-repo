@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -251,6 +252,7 @@ fun BridgePlannerScreen(
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
                 .statusBarsPadding()
+                .displayCutoutPadding()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -593,7 +595,7 @@ internal fun BridgeStatusLine(uiState: BridgeUiState) {
     Text(
         text = statusText,
         fontFamily = JetBrainsMonoFontFamily,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = if (distKm != null) NodeDirectGreen else NodeSelfAmber,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis

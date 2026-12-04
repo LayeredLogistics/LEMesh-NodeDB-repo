@@ -52,46 +52,46 @@ data class TacticalColorPalette(
 
 val StandardTacticalPalette = TacticalColorPalette(
     isHighContrastCabMode = false,
-    level0Backdrop = Color(0xFF090E14),
-    level1CardSurface = Color(0xFF151F2B),
-    level2MetricWell = Color(0xFF1E2B3A),
-    level3FloatingHud = Color(0xF7101822),
-    cardBorder = Color(0xFF283749),
-    hudBorder = Color(0xFF334155),
-    wellBorder = Color(0xFF2C3E52),
-    cardBorderWidth = 1.dp,
-    hudBorderWidth = 1.dp,
-    textPrimary = Color(0xFFF8FAFC),
-    textSecondary = Color(0xFFCBD5E1),
-    textUnitSuffix = Color(0xFF94A3B8),
-    textMuted = Color(0xFF94A3B8),
-    chatIncomingContainer = Color(0xFF1A2634),
-    chatIncomingBorder = Color(0xFF2E3F52),
-    chatOutgoingContainer = Color(0xFF13313D),
-    chatOutgoingBorder = Color(0xFF234E5E),
-    chatReceiptPillBg = Color(0xFF0D151E)
+    level0Backdrop = Color(0xFF070B10),
+    level1CardSurface = Color(0xFF151E29),
+    level2MetricWell = Color(0xFF0D141D),
+    level3FloatingHud = Color(0xF70F1722),
+    cardBorder = Color(0xFF334458),
+    hudBorder = Color(0xFF3B4E66),
+    wellBorder = Color(0xFF263547),
+    cardBorderWidth = 1.5.dp,
+    hudBorderWidth = 1.5.dp,
+    textPrimary = Color(0xFFFFFFFF),
+    textSecondary = Color(0xFFD8E2EE),
+    textUnitSuffix = Color(0xFFD8E2EE),
+    textMuted = Color(0xFFD8E2EE),
+    chatIncomingContainer = Color(0xFF151E29),
+    chatIncomingBorder = Color(0xFF334458),
+    chatOutgoingContainer = Color(0xFF0F2B38),
+    chatOutgoingBorder = Color(0xFF1F586E),
+    chatReceiptPillBg = Color(0xFF0D141D)
 )
 
 val HighContrastCabTacticalPalette = TacticalColorPalette(
     isHighContrastCabMode = true,
-    level0Backdrop = Color(0xFF060A0F),
-    level1CardSurface = Color(0xFF192534),
-    level2MetricWell = Color(0xFF243447),
+    level0Backdrop = Color(0xFF05080C),
+    level1CardSurface = Color(0xFF1B2736),
+    level2MetricWell = Color(0xFF0F1722),
     level3FloatingHud = Color(0xFC0E1620),
-    cardBorder = Color(0xFF3B4D63),
-    hudBorder = Color(0xFF475569),
-    wellBorder = Color(0xFF3E526A),
-    cardBorderWidth = 1.5.dp,
-    hudBorderWidth = 1.5.dp,
+    cardBorder = Color(0xFF4B627D),
+    hudBorder = Color(0xFF4B627D),
+    wellBorder = Color(0xFF3A4E66),
+    cardBorderWidth = 2.dp,
+    hudBorderWidth = 2.dp,
     textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFFE2E8F0),
-    textUnitSuffix = Color(0xFFCBD5E1),
-    textMuted = Color(0xFFCBD5E1),
-    chatIncomingContainer = Color(0xFF202F40),
-    chatIncomingBorder = Color(0xFF3B4D63),
-    chatOutgoingContainer = Color(0xFF173D4C),
-    chatOutgoingBorder = Color(0xFF2E6175),
-    chatReceiptPillBg = Color(0xFF0A1119)
+    textSecondary = Color(0xFFD8E2EE),
+    textUnitSuffix = Color(0xFFD8E2EE),
+    textMuted = Color(0xFFD8E2EE),
+    chatIncomingContainer = Color(0xFF1B2736),
+    chatIncomingBorder = Color(0xFF4B627D),
+    chatOutgoingContainer = Color(0xFF133A4A),
+    chatOutgoingBorder = Color(0xFF2E6B82),
+    chatReceiptPillBg = Color(0xFF0A1018)
 )
 
 val LocalTacticalPalette = staticCompositionLocalOf { StandardTacticalPalette }
@@ -102,8 +102,8 @@ private val METRIC_UNIT_REGEX = Regex(
 
 /**
  * Formats a metric string so unit suffixes (`dB`, `dBm`, `V`, `mA`, `°F`, `%`, `km`, `mAh`, `hPa`,
- * `ASL`, `Wh/d`, etc.) render slightly smaller and dimmed (`textUnitSuffix`), keeping the
- * numerical hero figure sharp and instantly scannable.
+ * `ASL`, `Wh/d`, etc.) render clearly (`textUnitSuffix`), keeping the numerical hero figure sharp
+ * and instantly scannable.
  */
 fun formatMetricAnnotatedString(
     text: String,
@@ -118,10 +118,15 @@ fun formatMetricAnnotatedString(
     if (matches.isEmpty()) {
         return AnnotatedString(text)
     }
+    val resolvedUnitSize = if (unitFontSize != null && unitFontSize != TextUnit.Unspecified) {
+        unitFontSize.value.coerceAtLeast(12f).sp
+    } else {
+        TextUnit.Unspecified
+    }
     val unitStyle = SpanStyle(
         color = unitColor,
         fontWeight = FontWeight.Medium,
-        fontSize = unitFontSize ?: TextUnit.Unspecified
+        fontSize = resolvedUnitSize
     )
     return buildAnnotatedString {
         var cursor = 0
@@ -161,15 +166,20 @@ fun buildMetricUnitAnnotatedString(
     valueText: String,
     unitText: String,
     unitColor: Color,
-    unitFontSize: TextUnit = 11.sp
+    unitFontSize: TextUnit = 12.sp
 ): AnnotatedString = buildAnnotatedString {
     append(valueText)
     if (unitText.isNotEmpty()) {
+        val safeSize = if (unitFontSize != TextUnit.Unspecified) {
+            unitFontSize.value.coerceAtLeast(12f).sp
+        } else {
+            12.sp
+        }
         withStyle(
             SpanStyle(
                 color = unitColor,
                 fontWeight = FontWeight.Medium,
-                fontSize = unitFontSize
+                fontSize = safeSize
             )
         ) {
             append(unitText)

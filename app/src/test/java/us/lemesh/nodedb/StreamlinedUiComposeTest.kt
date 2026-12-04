@@ -1,5 +1,7 @@
 package us.lemesh.nodedb
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,12 +14,20 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import us.lemesh.nodedb.data.LiveSyncStatus
+import us.lemesh.nodedb.data.LiveSyncUiState
+import us.lemesh.nodedb.ui.BridgeUiState
 import us.lemesh.nodedb.ui.MapBaseLayer
 import us.lemesh.nodedb.ui.MapToolsBottomSheet
 import us.lemesh.nodedb.ui.MapToolsLegendMode
+import us.lemesh.nodedb.ui.state.MapViewportState
+import us.lemesh.nodedb.ui.MeshRfWorkspaceScreen
 import us.lemesh.nodedb.ui.NodeMapFiltersSheet
 import us.lemesh.nodedb.ui.NodeMapUiState
 import us.lemesh.nodedb.ui.RfRadioParamsSection
+import us.lemesh.nodedb.ui.ViewshedUiState
+import us.lemesh.nodedb.ui.state.WorkspaceMode
 import us.lemesh.nodedb.ui.theme.LEMeshTheme
 import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
 import org.junit.Assert.assertEquals
@@ -152,106 +162,71 @@ class StreamlinedUiComposeTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h820dp")
     fun `unified top card hides standby buttons when loaded and wraps viewshed and bridge with collapse toggle`() {
+        var activeMode by mutableStateOf(WorkspaceMode.MESH)
+        var loaded by mutableStateOf(false)
+
         composeRule.setContent {
-            var activeMode by remember {
-                mutableStateOf(us.lemesh.nodedb.ui.state.WorkspaceMode.MESH)
-            }
-            var loaded by remember { mutableStateOf(false) }
-
             LEMeshTheme {
-                androidx.compose.foundation.layout.Column {
-                    androidx.compose.material3.Button(
-                        onClick = { loaded = !loaded },
-                        modifier = Modifier.testTag("test_toggle_loaded")
-                    ) { androidx.compose.material3.Text("Loaded") }
-                    androidx.compose.material3.Button(
-                        onClick = { activeMode = us.lemesh.nodedb.ui.state.WorkspaceMode.VIEWSHED },
-                        modifier = Modifier.testTag("test_mode_viewshed")
-                    ) { androidx.compose.material3.Text("Viewshed") }
-                    androidx.compose.material3.Button(
-                        onClick = { activeMode = us.lemesh.nodedb.ui.state.WorkspaceMode.BRIDGE },
-                        modifier = Modifier.testTag("test_mode_bridge")
-                    ) { androidx.compose.material3.Text("Bridge") }
-
-                    us.lemesh.nodedb.ui.WorkspaceTopFloatingOverlay(
+                Box(modifier = Modifier.size(width = 412.dp, height = 820.dp)) {
+                    MeshRfWorkspaceScreen(
                         activeMode = activeMode,
-                        meshState = NodeMapUiState(hasLoadedFile = loaded, loadedFileName = if (loaded) "mesh.json" else null),
-                        viewshedState = us.lemesh.nodedb.ui.ViewshedUiState(),
-                        bridgeState = us.lemesh.nodedb.ui.BridgeUiState(),
-                        activeFilterCount = 0,
-                        layersBadgeCount = 0,
-                        hasFilteredSubset = false,
-                        selectedBridgeObstruction = null,
-                        activeBridgeCandidateRank = null,
-                        onSearchQueryChange = {},
-                        onOpenFilters = {},
-                        onOpenLayers = {},
-                        onLoadJsonClick = {},
-                        onToggleAddNodeMode = {},
-                        onResetAllFilters = {},
-                        onCancelAggregateCompute = {},
-                        onDismissMeshError = {},
-                        onDismissAggregateError = {},
-                        onToggleViewshedPlacementMode = {},
-                        onDisarmViewshedPlacementMode = {},
-                        onSwapViewshedTxRx = {},
-                        onClearViewshedPins = {},
-                        onDismissViewshedError = {},
-                        onToggleBridgePlacementMode = {},
-                        onDisarmBridgePlacementMode = {},
-                        onSwapBridgeTxRx = {},
-                        onClearBridgePins = {},
-                        onDismissBridgeError = {},
-                        onDismissBridgeObstructionCallout = {},
-                        onOpenOfflineMaps = {},
-                        liveSyncStatus = us.lemesh.nodedb.data.LiveSyncStatus.CONNECTED,
-                        onOpenLiveSync = {},
-                        onToggleQuickBaseLayer = {},
-                        initialTopCardExpanded = true
+                        viewportState = MapViewportState(),
+                        meshState = NodeMapUiState(
+                            hasLoadedFile = loaded,
+                            loadedFileName = if (loaded) "mesh.json" else null,
+                            totalCount = if (loaded) 3 else 0
+                        ),
+                        viewshedState = ViewshedUiState(),
+                        bridgeState = BridgeUiState(),
+                        liveSyncState = LiveSyncUiState(status = LiveSyncStatus.CONNECTED),
+                        onSwitchMode = { activeMode = it }
                     )
                 }
             }
         }
+        composeRule.waitForIdle()
 
-        // Mesh standby shows Load JSON & Add Node, live sync badge, layers & offline DEM buttons without duplicate basemap toggle
-        composeRule.onNodeWithTag("load_json_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("standby_add_node_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("chip_saved_layers").assertIsDisplayed()
-        composeRule.onNodeWithTag("offline_maps_toolbar_button").assertIsDisplayed()
+        // Slim top HUD shows Live Sync badge cleanly without duplicate basemap quick toggle
+        composeRule.onNodeWithTag("unified_horizon_top_card").assertIsDisplayed()
         composeRule.onNodeWithTag("live_sync_toolbar_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("basemap_quick_toggle").assertDoesNotExist()
 
-        // Loaded NodeDB hides standby Load JSON & Add Node row
-        composeRule.onNodeWithTag("test_toggle_loaded").performClick()
+        // Expand bottom drawer on Mesh standby -> shows Load JSON, Add Node, layers, DEM, and search
+        composeRule.onNodeWithTag("mesh_drawer_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("load_json_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("standby_add_node_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("chip_saved_layers").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_maps_toolbar_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("map_search_input").performScrollTo().assertIsDisplayed()
+
+        // Loaded NodeDB hides standby Load JSON row while preserving search
+        loaded = true
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("load_json_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("standby_add_node_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("map_search_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_search_input").performScrollTo().assertIsDisplayed()
 
-        // Switching to Viewshed keeps unified header, preset pills, viewshed layers trigger & collapse toggle
-        composeRule.onNodeWithTag("test_mode_viewshed").performClick()
+        // Switching to Viewshed (drawer already HALF) reveals presets, viewshed layers, Place TX/RX & collapse toggle
+        activeMode = WorkspaceMode.VIEWSHED
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("LEMesh Horizon").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_layers_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_place_tx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_place_rx_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_layers_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_place_tx_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_place_rx_button").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithTag("top_card_collapse_toggle").performClick()
+        composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("viewshed_preset_lidar_2km").assertDoesNotExist()
-        composeRule.onNodeWithTag("viewshed_place_tx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("top_card_collapse_toggle").performClick()
+        composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_place_tx_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_preset_lidar_2km").performScrollTo().assertIsDisplayed()
 
-        // Switching to Bridge keeps unified header & bridge placement controls
-        composeRule.onNodeWithTag("test_mode_bridge").performClick()
+        // Switching to Bridge (drawer stays HALF) exposes bridge placement controls
+        activeMode = WorkspaceMode.BRIDGE
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("LEMesh Horizon").assertIsDisplayed()
-        composeRule.onNodeWithTag("bridge_place_tx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("bridge_place_rx_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("bridge_place_tx_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("bridge_place_rx_button").performScrollTo().assertIsDisplayed()
     }
 }

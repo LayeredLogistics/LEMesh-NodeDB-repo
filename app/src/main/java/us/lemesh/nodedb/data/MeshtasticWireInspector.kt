@@ -430,7 +430,7 @@ object MeshtasticWireInspector {
         val packetsRxBad = extractVarintField(localStatsBytes, 6)?.let { it and 0xFFFFFFFFL }
         val onlineNodes = extractVarintField(localStatsBytes, 13)?.toInt()
         val totalNodes = extractVarintField(localStatsBytes, 14)?.toInt()
-        val noiseFloor = extractVarintField(localStatsBytes, 15)?.toInt()
+        val noiseFloor = extractVarintField(localStatsBytes, 15)?.toInt()?.takeIf { it != 0 }
         return LocalStatsMetrics(
             channelUtilization = channelUtil,
             airUtilTx = airUtilTx,

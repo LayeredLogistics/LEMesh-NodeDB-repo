@@ -212,7 +212,7 @@ private fun FieldHeaderRow(
             Text(
                 text = "NO SENSOR",
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = HorizonColors.Amber
             )
@@ -220,7 +220,7 @@ private fun FieldHeaderRow(
             Text(
                 text = "CALIBRATE ∞",
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = HorizonColors.Amber
             )
@@ -320,7 +320,7 @@ private fun LargeTrueNorthCompassRose(
         Text(
             text = "N",
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = HorizonColors.Crimson,
             modifier = Modifier
@@ -408,7 +408,7 @@ private fun TurnGuidanceTargetCard(
                         unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textSecondary
                 )
@@ -416,7 +416,7 @@ private fun TurnGuidanceTargetCard(
                 Text(
                     text = "TARGET BEARING",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.textSecondary
                 )
@@ -457,7 +457,7 @@ private fun PanelTiltInclinometerCard(
                 Text(
                     text = "PANEL TILT INCLINOMETER (0°–90°)",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.textSecondary,
                     modifier = Modifier.weight(1f).padding(end = 6.dp)
@@ -469,7 +469,7 @@ private fun PanelTiltInclinometerCard(
                         "Target ${targetPanelTiltDeg}°"
                     },
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = tiltColor
@@ -544,7 +544,7 @@ private fun LiveSignalPeakingCard(
                 Text(
                     text = "LIVE RX SIGNAL PEAKING",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.textSecondary
                 )
@@ -558,7 +558,7 @@ private fun LiveSignalPeakingCard(
                         unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = when {

@@ -435,7 +435,8 @@ class MeshCommsMessagingTest {
                 RfPlannerDatabase.MIGRATION_7_8,
                 RfPlannerDatabase.MIGRATION_8_9,
                 RfPlannerDatabase.MIGRATION_9_10,
-                RfPlannerDatabase.MIGRATION_10_11
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -693,27 +694,41 @@ class MeshCommsMessagingTest {
         var badgeState by mutableStateOf(MeshUnreadBadgeState(totalUnread = 2, hasUnreadDm = false))
         var inspectorDmTarget by mutableStateOf<MeshNode?>(null)
 
+        var showInspector by mutableStateOf(false)
+        var inspectedNode by mutableStateOf(remoteNode)
+
         composeRule.setContent {
             LEMeshTheme {
-                Box(modifier = Modifier.size(412.dp, 820.dp)) {
-                    LiveNodeTickerBar(
-                        packetFirehose = listOf(textEvent),
-                        allNodes = listOf(selfNode, remoteNode),
-                        lastPacketTimestampMs = textEvent.timestampMs,
-                        bleSyncState = BleSyncUiState(status = BleConnectionStatus.CONNECTED),
-                        liveSyncState = LiveSyncUiState(status = LiveSyncStatus.OFFLINE),
-                        onClick = {},
-                        applyStatusBarPadding = false,
-                        onOpenComms = { openedCommsFromTicker = true }
-                    )
-                    UnifiedHorizonTopCard(
-                        expanded = false,
-                        onToggleExpanded = {},
-                        bleSyncState = BleSyncUiState(status = BleConnectionStatus.CONNECTED),
-                        onOpenLiveSync = {},
-                        commsUnreadBadge = badgeState,
-                        onOpenComms = { openedCommsFromToolbar = true }
-                    ) {}
+                if (!showInspector) {
+                    androidx.compose.foundation.layout.Column(modifier = Modifier.size(412.dp, 820.dp)) {
+                        LiveNodeTickerBar(
+                            packetFirehose = listOf(textEvent),
+                            allNodes = listOf(selfNode, remoteNode),
+                            lastPacketTimestampMs = textEvent.timestampMs,
+                            bleSyncState = BleSyncUiState(status = BleConnectionStatus.CONNECTED),
+                            liveSyncState = LiveSyncUiState(status = LiveSyncStatus.OFFLINE),
+                            onClick = {},
+                            applyStatusBarPadding = false,
+                            onOpenComms = { openedCommsFromTicker = true }
+                        )
+                        UnifiedHorizonTopCard(
+                            expanded = false,
+                            onToggleExpanded = {},
+                            bleSyncState = BleSyncUiState(status = BleConnectionStatus.CONNECTED),
+                            onOpenLiveSync = {},
+                            commsUnreadBadge = badgeState,
+                            onOpenComms = { openedCommsFromToolbar = true }
+                        ) {}
+                    }
+                } else {
+                    Box(modifier = Modifier.size(412.dp, 820.dp)) {
+                        NodeInspectorContent(
+                            node = inspectedNode,
+                            selfNode = selfNode,
+                            onMessageNode = { inspectorDmTarget = it },
+                            modifier = Modifier.verticalScroll(rememberScrollState())
+                        )
+                    }
                 }
             }
         }
@@ -723,7 +738,7 @@ class MeshCommsMessagingTest {
 
         composeRule.onNodeWithTag("comms_toolbar_button").assertIsDisplayed().performClick()
         assertTrue(openedCommsFromToolbar)
-        composeRule.onNodeWithTag("comms_unread_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("comms_unread_badge", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("2").assertIsDisplayed()
 
         // Updating badge to include unread DM switches count to 5
@@ -732,24 +747,16 @@ class MeshCommsMessagingTest {
         composeRule.onNodeWithText("5").assertIsDisplayed()
 
         // 2. NodeInspector Send DM action for remote node (and hidden for self)
-        var inspectedNode by mutableStateOf(remoteNode)
-        composeRule.setContent {
-            LEMeshTheme {
-                Box(modifier = Modifier.size(412.dp, 820.dp)) {
-                    NodeInspectorContent(
-                        node = inspectedNode,
-                        selfNode = selfNode,
-                        onMessageNode = { inspectorDmTarget = it },
-                        modifier = Modifier.verticalScroll(rememberScrollState())
-                    )
-                }
-            }
-        }
+        showInspector = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_send_dm_button").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(remoteNode.id, inspectorDmTarget?.id)
 
         inspectedNode = selfNode
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_send_dm_button").assertDoesNotExist()
     }
@@ -845,7 +852,7 @@ class MeshCommsMessagingTest {
         composeRule.onNodeWithTag("comms_send_button").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertNotNull(lastSentPayload)
-        assertTrue(lastSentPayload!!.contains("Site check — copy?"))
+        assertTrue(lastSentPayload!!.contains("Site Check — Please Reply"))
         assertTrue(lastSentPayload!!.contains("[42.1292, -80.0851 • 245m ASL]"))
 
         // Switch channel chip

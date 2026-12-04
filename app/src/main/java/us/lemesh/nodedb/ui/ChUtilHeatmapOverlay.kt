@@ -341,7 +341,7 @@ fun ChUtilHeatmapLegendPill(
                 Text(
                     text = if (metric == ChUtilHeatmapMetric.CH_UTIL) "CHANNEL UTIL" else "TX AIRTIME",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = HorizonColors.Cyan,
                     maxLines = 1
@@ -350,7 +350,7 @@ fun ChUtilHeatmapLegendPill(
                     text = if (metric == ChUtilHeatmapMetric.CH_UTIL) "0% → 15% → 25%+" else "0% → 5% → 10%+",
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = HorizonColors.textSub,
                     maxLines = 1
                 )
@@ -454,7 +454,7 @@ private fun ChUtilMiniSegmentToggle(
             Text(
                 text = label,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected) accentColor else HorizonColors.textSub,
                 maxLines = 1,

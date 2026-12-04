@@ -6,10 +6,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -271,6 +273,7 @@ class TracerouteVisualizationTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h840dp")
     fun firehoseInspectorAndBanner_uiControlsWorkEndToEnd() {
         val nodeSelf = sampleNode(0x11111111L, "!11111111", "SELF", 42.1292, -80.0851, isSelf = true)
         val nodeRelay = sampleNode(0x22222222L, "!22222222", "HCPR", 42.1400, -80.0700)
@@ -308,43 +311,59 @@ class TracerouteVisualizationTest {
         )
         val packet = diag.packetEvent!!
         var plottedTrace: DecodedTraceroute? = null
+        var isConnected by mutableStateOf(false)
+        var isPending by mutableStateOf(false)
+        var sentToNode: MeshNode? = null
+        var activeFilter by mutableStateOf(TraceroutePathFilter.BOTH)
+        var cleared = false
+        val trace = diag.decodedTraceroute!!
+        var uiStep by mutableStateOf(0)
 
         composeRule.setContent {
             HorizonTheme {
-                PacketFirehoseSheet(
-                    packetFirehose = listOf(packet),
-                    firmwareLogs = emptyList(),
-                    allNodes = allNodes,
-                    onClearPackets = {},
-                    onClearFirmwareLogs = {},
-                    onDismiss = {},
-                    onPlotTraceroute = { plottedTrace = it }
-                )
+                when (uiStep) {
+                    0 -> PacketFirehoseSheet(
+                        packetFirehose = listOf(packet),
+                        firmwareLogs = emptyList(),
+                        allNodes = allNodes,
+                        onClearPackets = {},
+                        onClearFirmwareLogs = {},
+                        onDismiss = {},
+                        onPlotTraceroute = { plottedTrace = it }
+                    )
+                    1 -> NodeInspectorBottomSheet(
+                        node = nodeDest,
+                        selfNode = nodeSelf,
+                        onDismiss = {},
+                        isBleConnected = isConnected,
+                        isTraceroutePending = isPending,
+                        onSendTraceroute = {
+                            sentToNode = it
+                            isPending = true
+                        }
+                    )
+                    else -> ActiveTracerouteBanner(
+                        traceroute = trace,
+                        recentTraceroutes = listOf(trace),
+                        allNodes = allNodes,
+                        selfNode = nodeSelf,
+                        missingGpsRelayIds = listOf("!deadbeef"),
+                        pathFilter = activeFilter,
+                        onSelectPathFilter = { activeFilter = it },
+                        onSelectTraceroute = {},
+                        onClear = { cleared = true }
+                    )
+                }
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("firehose_packet_list")
+            .performScrollToNode(hasTestTag("firehose_plot_traceroute_99"))
         composeRule.onNodeWithTag("firehose_plot_traceroute_99").assertIsDisplayed().performClick()
         assertEquals(8801, plottedTrace?.packetId)
 
         // Inspector button states (disconnected vs connected + pending badge)
-        var isConnected by mutableStateOf(false)
-        var isPending by mutableStateOf(false)
-        var sentToNode: MeshNode? = null
-        composeRule.setContent {
-            HorizonTheme {
-                NodeInspectorBottomSheet(
-                    node = nodeDest,
-                    selfNode = nodeSelf,
-                    onDismiss = {},
-                    isBleConnected = isConnected,
-                    isTraceroutePending = isPending,
-                    onSendTraceroute = {
-                        sentToNode = it
-                        isPending = true
-                    }
-                )
-            }
-        }
+        uiStep = 1
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_send_traceroute_button").assertIsDisplayed().assertIsNotEnabled()
         composeRule.runOnUiThread { isConnected = true }
@@ -355,24 +374,7 @@ class TracerouteVisualizationTest {
         composeRule.onNodeWithTag("inspector_traceroute_pending_badge").assertIsDisplayed()
 
         // ActiveTracerouteBanner filter toggles, warning, and clear action
-        var activeFilter by mutableStateOf(TraceroutePathFilter.BOTH)
-        var cleared = false
-        val trace = diag.decodedTraceroute!!
-        composeRule.setContent {
-            HorizonTheme {
-                ActiveTracerouteBanner(
-                    traceroute = trace,
-                    recentTraceroutes = listOf(trace),
-                    allNodes = allNodes,
-                    selfNode = nodeSelf,
-                    missingGpsRelayIds = listOf("!deadbeef"),
-                    pathFilter = activeFilter,
-                    onSelectPathFilter = { activeFilter = it },
-                    onSelectTraceroute = {},
-                    onClear = { cleared = true }
-                )
-            }
-        }
+        uiStep = 2
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("active_traceroute_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("traceroute_missing_gps_warning").assertIsDisplayed()

@@ -546,8 +546,35 @@ class NodeMapViewModel @JvmOverloads constructor(
     @Volatile
     internal var tracerouteCooldownTickMs: Long = 1_000L
 
+    private val _activeTraceroutePopup = MutableStateFlow<TracerouteRecordEntity?>(null)
+    val activeTraceroutePopup: StateFlow<TracerouteRecordEntity?> = _activeTraceroutePopup.asStateFlow()
+
     val telemetryPollState: StateFlow<TelemetryPollUiState> =
         bleRepository?.telemetryPollState ?: emptyTelemetryPollState.asStateFlow()
+
+    val isPollingDevice: StateFlow<Boolean> = telemetryPollState
+        .map { it.isPollingDevice }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false
+        )
+
+    val isPollingEnvironment: StateFlow<Boolean> = telemetryPollState
+        .map { it.isPollingEnvironment }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false
+        )
+
+    val isPollingNoiseFloor: StateFlow<Boolean> = telemetryPollState
+        .map { it.isPollingNoiseFloor }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false
+        )
 
     val rangeTestState: StateFlow<RangeTestState> =
         bleRepository?.rangeTestState ?: emptyRangeTestState.asStateFlow()
@@ -742,6 +769,7 @@ class NodeMapViewModel @JvmOverloads constructor(
     private val emptyLiveTravel = MutableStateFlow(LiveTravelTelemetry())
     private val emptyTrackingMode = MutableStateFlow(LocationTrackingMode.AUTO_MOTION)
     private val emptyHighContrastCabMode = MutableStateFlow(false)
+    private val emptyAutoShowTraceroutePopup = MutableStateFlow(true)
     private val emptyOutreachContactConfig = MutableStateFlow(OutreachContactConfig())
 
     val liveTravelTelemetry: StateFlow<LiveTravelTelemetry> = runCatching {
@@ -765,6 +793,18 @@ class NodeMapViewModel @JvmOverloads constructor(
     fun setHighContrastCabMode(enabled: Boolean) {
         runCatching {
             MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setHighContrastCabMode(enabled)
+        }
+    }
+
+    val autoShowTraceroutePopup: StateFlow<Boolean> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.autoShowTraceroutePopup
+    }.getOrElse { emptyAutoShowTraceroutePopup.asStateFlow() }
+
+    fun setAutoShowTraceroutePopup(enabled: Boolean) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setAutoShowTraceroutePopup(enabled)
+        }.onFailure {
+            emptyAutoShowTraceroutePopup.value = enabled
         }
     }
 
@@ -859,6 +899,16 @@ class NodeMapViewModel @JvmOverloads constructor(
         val decoded = record.toDecodedTraceroute() ?: return
         bleRepository?.setActiveTraceroute(decoded)
         coordinator.switchMode(WorkspaceMode.MESH)
+        viewportHolder.requestFitTraceroute()
+    }
+
+    fun dismissTraceroutePopup() {
+        _activeTraceroutePopup.value = null
+    }
+
+    fun viewTracerouteOnFullMap(record: TracerouteRecordEntity) {
+        _activeTraceroutePopup.value = null
+        showHistoricalTracerouteOnMap(record)
     }
 
     fun deleteTracerouteRecord(recordId: Long) {
@@ -880,7 +930,29 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun pollNodeTelemetry(nodeNum: Long, pollType: TelemetryPollType = TelemetryPollType.DEVICE) {
-        bleRepository?.requestNodeTelemetry(targetNodeNum = nodeNum, type = pollType)
+        if (nodeNum <= 0L || nodeNum == 0xFFFFFFFFL) return
+        val includePower = if (pollType == TelemetryPollType.DEVICE) {
+            val state = _uiState.value
+            val matchingNode = state.selfNode?.takeIf { it.num == nodeNum }
+                ?: state.allNodes.firstOrNull { it.num == nodeNum }
+            matchingNode?.powerMetrics?.hasAnyChannel == true
+        } else {
+            false
+        }
+        bleRepository?.requestNodeTelemetry(
+            targetNodeNum = nodeNum,
+            type = pollType,
+            includePower = includePower
+        )
+    }
+
+    fun pollNodeNoiseFloor(targetNodeNum: Long): Long {
+        if (targetNodeNum <= 0L || targetNodeNum == 0xFFFFFFFFL) return 0L
+        return bleRepository?.requestSignalAndNoiseFloor(targetNodeNum = targetNodeNum) ?: 0L
+    }
+
+    fun probeNodeSignalAndNoiseFloor(nodeNum: Long) {
+        pollNodeNoiseFloor(targetNodeNum = nodeNum)
     }
 
     fun startRangeTest(config: RangeTestConfig, confirmed: Boolean): Boolean {
@@ -1260,12 +1332,75 @@ class NodeMapViewModel @JvmOverloads constructor(
                 }
             }
         }
-        val runtimeBleRepo = MeshAppRuntime.get(getApplication()).bleRepository
+        val runtime = runCatching { MeshAppRuntime.get(getApplication()) }.getOrNull()
+        val runtimeBleRepo = runtime?.bleRepository
         bleRepository?.let { repo ->
             if (repo !== runtimeBleRepo) {
                 viewModelScope.launch {
                     repo.incomingUpdates.collect { batch ->
                         applyLiveTelemetryUpdates(batch)
+                    }
+                }
+                viewModelScope.launch {
+                    repo.decodedTracerouteEvents.collect { trace ->
+                        val uTarget = MeshtasticBleParser.unsignedNodeNum(trace.responderNodeNum)
+                        val hexTarget = MeshtasticBleParser.formatNodeId(uTarget)
+                        val state = _uiState.value
+                        val matched = state.selfNode?.takeIf {
+                            (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
+                        } ?: state.allNodes.firstOrNull {
+                            (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
+                        }
+                        val record = TracerouteRecordEntity.fromDecodedTraceroute(
+                            trace = trace,
+                            targetNodeName = matched?.displayLongName ?: "",
+                            targetShortName = matched?.displayShortName ?: ""
+                        )
+                        val savedRecord = runCatching {
+                            val dao = runtime?.rfPlannerDatabase?.tracerouteRecordDao()
+                            val id = dao?.insertRecord(record) ?: 0L
+                            record.copy(id = id)
+                        }.getOrDefault(record)
+                        if (autoShowTraceroutePopup.value) {
+                            _activeTraceroutePopup.value = savedRecord
+                        }
+                    }
+                }
+                viewModelScope.launch {
+                    repo.timedOutTracerouteEvents.collect { timeout ->
+                        val uTarget = MeshtasticBleParser.unsignedNodeNum(timeout.targetNodeNum)
+                        val hexTarget = MeshtasticBleParser.formatNodeId(uTarget)
+                        val state = _uiState.value
+                        val matched = state.selfNode?.takeIf {
+                            (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
+                        } ?: state.allNodes.firstOrNull {
+                            (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
+                        }
+                        val record = TracerouteRecordEntity.fromTimedOutTraceroute(
+                            requesterNodeNum = timeout.requesterNodeNum,
+                            targetNodeNum = timeout.targetNodeNum,
+                            targetNodeName = matched?.displayLongName ?: "",
+                            targetShortName = matched?.displayShortName ?: "",
+                            timestampMs = timeout.timestampMs,
+                            roundTripMs = timeout.elapsedMs,
+                            packetId = timeout.packetId
+                        )
+                        val savedRecord = runCatching {
+                            val dao = runtime?.rfPlannerDatabase?.tracerouteRecordDao()
+                            val id = dao?.insertRecord(record) ?: 0L
+                            record.copy(id = id)
+                        }.getOrDefault(record)
+                        if (autoShowTraceroutePopup.value) {
+                            _activeTraceroutePopup.value = savedRecord
+                        }
+                    }
+                }
+            } else {
+                viewModelScope.launch {
+                    runtime.savedTracerouteRecords.collect { savedRecord ->
+                        if (autoShowTraceroutePopup.value) {
+                            _activeTraceroutePopup.value = savedRecord
+                        }
                     }
                 }
             }
@@ -1563,7 +1698,9 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun loadFromUri(uri: Uri) {
-        viewModelScope.launch {
+        val prevImport = activeImportMutationJob
+        activeImportMutationJob = viewModelScope.launch {
+            prevImport?.join()
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
             val appContext = getApplication<Application>()
@@ -1601,7 +1738,9 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun importJsonText(fileName: String, jsonText: String) {
-        viewModelScope.launch {
+        val prevImport = activeImportMutationJob
+        activeImportMutationJob = viewModelScope.launch {
+            prevImport?.join()
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             processIncomingJsonText(fileName, jsonText)
         }

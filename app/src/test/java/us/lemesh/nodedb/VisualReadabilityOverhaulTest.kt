@@ -17,13 +17,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -131,18 +134,18 @@ class VisualReadabilityOverhaulTest {
 
         assertEquals(StandardTacticalPalette, capturedPalette)
         assertFalse(capturedPalette!!.isHighContrastCabMode)
-        assertEquals(1.dp, capturedPalette!!.cardBorderWidth)
-        assertEquals(Color(0xFF151F2B), capturedSurfaceCard)
-        assertEquals(Color(0xFF1E2B3A), capturedSurfaceWell)
+        assertEquals(1.5.dp, capturedPalette!!.cardBorderWidth)
+        assertEquals(Color(0xFF151E29), capturedSurfaceCard)
+        assertEquals(Color(0xFF0D141D), capturedSurfaceWell)
 
         cabEnabled = true
         composeRule.waitForIdle()
 
         assertEquals(HighContrastCabTacticalPalette, capturedPalette)
         assertTrue(capturedPalette!!.isHighContrastCabMode)
-        assertEquals(1.5.dp, capturedPalette!!.cardBorderWidth)
-        assertEquals(Color(0xFF192534), capturedSurfaceCard)
-        assertEquals(Color(0xFF243447), capturedSurfaceWell)
+        assertEquals(2.dp, capturedPalette!!.cardBorderWidth)
+        assertEquals(Color(0xFF1B2736), capturedSurfaceCard)
+        assertEquals(Color(0xFF0F1722), capturedSurfaceWell)
         assertEquals(Color(0xFFFFFFFF), capturedPalette!!.textPrimary)
     }
 
@@ -164,12 +167,12 @@ class VisualReadabilityOverhaulTest {
             val annotated = formatMetricAnnotatedString(
                 text = sample,
                 unitColor = unitColor,
-                unitFontSize = 11.sp
+                unitFontSize = 12.sp
             )
             assertEquals("Visible characters must match for '$sample'", sample, annotated.text)
             assertTrue(
                 "Expected at least one styled unit suffix span for '$sample'",
-                annotated.spanStyles.any { it.item.color == unitColor && it.item.fontSize == 11.sp }
+                annotated.spanStyles.any { it.item.color == unitColor && it.item.fontSize == 12.sp }
             )
         }
 
@@ -208,8 +211,8 @@ class VisualReadabilityOverhaulTest {
 
         composeRule.onNodeWithTag("test_tactical_card").assertIsDisplayed().performClick()
         assertEquals(1, clickedCount)
-        composeRule.onNodeWithTag("test_metric_well").assertIsDisplayed()
-        composeRule.onNodeWithText("72.4°F").assertIsDisplayed()
+        composeRule.onNodeWithTag("test_metric_well", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("72.4°F", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -310,81 +313,6 @@ class VisualReadabilityOverhaulTest {
             )
         )
 
-        var cabMode by mutableStateOf(false)
-        composeRule.setContent {
-            HorizonTheme(highContrastCabMode = cabMode) {
-                Box(modifier = Modifier.size(412.dp, 820.dp)) {
-                    NodeDirectoryCard(
-                        node = sensorNode,
-                        effectiveLastHeardMs = now - 120_000L,
-                        referenceOrigin = DirectoryReferenceOrigin(42.1292, -80.0851, "BASE"),
-                        onToggleFavorite = { _, _ -> },
-                        onMapClick = {},
-                        onSetTxClick = {},
-                        onSetRxClick = {},
-                        onLockedActionTap = {},
-                        onDmClick = {},
-                        onStatsClick = {},
-                        nowMsOverride = now,
-                        multiSampleAverages = NodeMultiSampleAverages(
-                            nodeNum = 0x200,
-                            sampleCount = 4,
-                            avgTempC = 20.2,
-                            avgBattery = 88.5,
-                            avgSnr = 8.1
-                        )
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Ridge Weather Relay").assertIsDisplayed()
-        composeRule.onNodeWithText("71.6°F", substring = true).assertIsDisplayed()
-
-        // Switch to High-Contrast Cab Mode and verify Telemetry Stats screen (Latest primary + Avg subtext)
-        cabMode = true
-        composeRule.setContent {
-            HorizonTheme(highContrastCabMode = cabMode) {
-                Box(modifier = Modifier.size(width = 900.dp, height = 1000.dp)) {
-                    NodeTelemetryStatsScreen(
-                        nodeOptions = listOf(
-                            TelemetryNodeOption(
-                                nodeNum = 0x200,
-                                displayName = "Ridge Weather Relay",
-                                shortName = "RDGE",
-                                nodeIdHex = "!00000200",
-                                isFavorite = true,
-                                latestTempCelsius = 22.0f,
-                                latestBatteryPercent = 91,
-                                effectiveLastHeardMs = now - 120_000L
-                            )
-                        ),
-                        selectedNodeNum = 0x200,
-                        timeframe = TelemetryTimeframe.D7,
-                        samples = emptyList(),
-                        gpsPoints = emptyList(),
-                        aggregateStats = null,
-                        telemetryUiState = telemetryUiState,
-                        activeMeshNode = sensorNode,
-                        isPinnedOnMainMap = false,
-                        onSelectNodeNum = {},
-                        onSelectTimeframe = {},
-                        onTogglePinToMainMap = {},
-                        onExportCsv = {},
-                        onExportJson = {},
-                        onDeleteNodeHistory = {},
-                        onClose = {},
-                        nowProvider = { now }
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("kpi_temp_card").assertIsDisplayed()
-        composeRule.onNodeWithText("71.6°F").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Avg", substring = true).onFirst().assertIsDisplayed()
-
-        // Verify Comms chat bubbles render incoming & outgoing ACKed bubbles cleanly in Cab Mode
         val msgsFlow = MutableStateFlow(
             listOf(
                 MeshMessageEntity(
@@ -421,29 +349,101 @@ class VisualReadabilityOverhaulTest {
             )
         )
 
+        var step by mutableStateOf(0)
+        var cabMode by mutableStateOf(false)
         composeRule.setContent {
-            HorizonTheme(highContrastCabMode = true) {
-                Box(modifier = Modifier.size(412.dp, 760.dp)) {
-                    MeshCommsSheetContent(
-                        allNodes = listOf(selfNode, sensorNode),
-                        selfNode = selfNode,
-                        bleSyncState = BleSyncUiState(
-                            status = BleConnectionStatus.CONNECTED,
-                            myNodeNum = 0x100L,
-                            connectedShortName = "BASE"
-                        ),
-                        channels = listOf(MeshChannelConfig(0, "LongFast", "PRIMARY")),
-                        summaries = emptyList(),
-                        observeMessages = { msgsFlow },
-                        initialTab = CommsThreadTab.CHANNELS,
-                        initialChannelIndex = 0,
-                        onSendMessage = { _, _, _ -> Result.success(7103L) },
-                        onRetryMessage = { Result.success(7104L) },
-                        onDismiss = {}
-                    )
+            HorizonTheme(highContrastCabMode = cabMode) {
+                when (step) {
+                    0 -> Box(modifier = Modifier.size(412.dp, 820.dp)) {
+                        NodeDirectoryCard(
+                            node = sensorNode,
+                            effectiveLastHeardMs = now - 120_000L,
+                            referenceOrigin = DirectoryReferenceOrigin(42.1292, -80.0851, "BASE"),
+                            onToggleFavorite = { _, _ -> },
+                            onMapClick = {},
+                            onSetTxClick = {},
+                            onSetRxClick = {},
+                            onLockedActionTap = {},
+                            onDmClick = {},
+                            onStatsClick = {},
+                            nowMsOverride = now,
+                            multiSampleAverages = NodeMultiSampleAverages(
+                                nodeNum = 0x200,
+                                sampleCount = 4,
+                                avgTempC = 20.2,
+                                avgBattery = 88.5,
+                                avgSnr = 8.1
+                            )
+                        )
+                    }
+                    1 -> Box(modifier = Modifier.size(width = 900.dp, height = 1000.dp)) {
+                        NodeTelemetryStatsScreen(
+                            nodeOptions = listOf(
+                                TelemetryNodeOption(
+                                    nodeNum = 0x200,
+                                    displayName = "Ridge Weather Relay",
+                                    shortName = "RDGE",
+                                    nodeIdHex = "!00000200",
+                                    isFavorite = true,
+                                    latestTempCelsius = 22.0f,
+                                    latestBatteryPercent = 91,
+                                    effectiveLastHeardMs = now - 120_000L
+                                )
+                            ),
+                            selectedNodeNum = 0x200,
+                            timeframe = TelemetryTimeframe.D7,
+                            samples = emptyList(),
+                            gpsPoints = emptyList(),
+                            aggregateStats = null,
+                            telemetryUiState = telemetryUiState,
+                            activeMeshNode = sensorNode,
+                            isPinnedOnMainMap = false,
+                            onSelectNodeNum = {},
+                            onSelectTimeframe = {},
+                            onTogglePinToMainMap = {},
+                            onExportCsv = {},
+                            onExportJson = {},
+                            onDeleteNodeHistory = {},
+                            onClose = {},
+                            nowProvider = { now }
+                        )
+                    }
+                    else -> Box(modifier = Modifier.size(412.dp, 760.dp)) {
+                        MeshCommsSheetContent(
+                            allNodes = listOf(selfNode, sensorNode),
+                            selfNode = selfNode,
+                            bleSyncState = BleSyncUiState(
+                                status = BleConnectionStatus.CONNECTED,
+                                myNodeNum = 0x100L,
+                                connectedShortName = "BASE"
+                            ),
+                            channels = listOf(MeshChannelConfig(0, "LongFast", "PRIMARY")),
+                            summaries = emptyList(),
+                            observeMessages = { msgsFlow },
+                            initialTab = CommsThreadTab.CHANNELS,
+                            initialChannelIndex = 0,
+                            onSendMessage = { _, _, _ -> Result.success(7103L) },
+                            onRetryMessage = { Result.success(7104L) },
+                            onDismiss = {}
+                        )
+                    }
                 }
             }
         }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ridge Weather Relay").assertIsDisplayed()
+        composeRule.onNodeWithText("71.6°F", substring = true).assertIsDisplayed()
+
+        // Switch to High-Contrast Cab Mode and verify Telemetry Stats screen (Latest primary + Avg subtext)
+        cabMode = true
+        step = 1
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("kpi_temp_card").assertIsDisplayed()
+        composeRule.onNodeWithText("71.6°F").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Avg", substring = true).onFirst().assertIsDisplayed()
+
+        // Verify Comms chat bubbles render incoming & outgoing ACKed bubbles cleanly in Cab Mode
+        step = 2
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("comms_message_bubble_7101").assertIsDisplayed()
         composeRule.onNodeWithTag("comms_message_bubble_7102").assertIsDisplayed()

@@ -32,6 +32,7 @@ data class MapViewportState(
     val startupTargetLon: Double? = null,
     val hasStartedStartupZoom: Boolean = false,
     val fitBoundsRequestId: Long = 0L,
+    val fitTracerouteRequestId: Long = 0L,
     val centerFocusLat: Double? = null,
     val centerFocusLon: Double? = null,
     val centerFocusMinZoom: Double? = null,
@@ -102,6 +103,15 @@ class MapViewportStateHolder {
         _state.update {
             nextId = it.fitBoundsRequestId + 1L
             it.copy(fitBoundsRequestId = nextId)
+        }
+        return nextId
+    }
+
+    fun requestFitTraceroute(): Long {
+        var nextId = 0L
+        _state.update {
+            nextId = it.fitTracerouteRequestId + 1L
+            it.copy(fitTracerouteRequestId = nextId)
         }
         return nextId
     }

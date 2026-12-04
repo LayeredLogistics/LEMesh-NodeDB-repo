@@ -18,7 +18,14 @@ enum class TelemetryPollType(
 ) {
     DEVICE("Device Metrics", "Device"),
     ENVIRONMENT("Environment Sensors", "Env"),
-    POWER("Power / INA219", "INA219")
+    POWER("Power / INA219", "INA219"),
+    LOCAL_STATS("LocalStats / Noise Floor", "Noise Floor");
+
+    companion object {
+        val DEVICE_METRICS: TelemetryPollType get() = DEVICE
+        val ENVIRONMENT_METRICS: TelemetryPollType get() = ENVIRONMENT
+        val POWER_METRICS: TelemetryPollType get() = POWER
+    }
 }
 
 data class PowerMetricsSnapshot(

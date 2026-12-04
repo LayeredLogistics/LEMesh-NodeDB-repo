@@ -45,7 +45,7 @@ import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.LEMeshTheme
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class DriveTestMobileTrackingTest {
 
     @get:Rule
@@ -544,7 +544,8 @@ class DriveTestMobileTrackingTest {
                 RfPlannerDatabase.MIGRATION_7_8,
                 RfPlannerDatabase.MIGRATION_8_9,
                 RfPlannerDatabase.MIGRATION_9_10,
-                RfPlannerDatabase.MIGRATION_10_11
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()

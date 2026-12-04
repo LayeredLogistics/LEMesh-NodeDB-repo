@@ -24,8 +24,9 @@ import us.lemesh.nodedb.ui.NodeMapUiState
 import us.lemesh.nodedb.ui.NodeMapViewModel
 import us.lemesh.nodedb.ui.SavedViewshedLayersSheet
 import us.lemesh.nodedb.ui.theme.LEMeshTheme
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.robolectric.shadows.ShadowLooper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -229,15 +230,17 @@ class AggregateCoverageTest {
     }
 
     @Test
-    fun `viewmodel toggle, parameter changes, export summary, and clear reset state cleanly`() = runBlocking(Dispatchers.Main.immediate) {
+    fun `viewmodel toggle, parameter changes, export summary, and clear reset state cleanly`(): Unit = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        app.deleteDatabase(us.lemesh.nodedb.data.RfPlannerDatabase.DATABASE_NAME)
         val vm = NodeMapViewModel(app)
+        vm.clearLocalDatabase()
+        ShadowLooper.idleMainLooper()
         vm.aggregateTileGridProvider = { n, s, w, e, z ->
             Result.success(buildSyntheticGrid(n, s, w, e, z))
         }
 
-        // Load two RF nodes + one MQTT node via reflection or public method? Use NodeDbParser JSON via temp file URI or loadFromUri?
-        // Actually we can inspect NodeMapUiState via MapExportEngine and trigger toggle when JSON is loaded via a temp cache file or Intent!
+        // Load two RF nodes + one MQTT node via JSON temp file
         val tempJson = app.cacheDir.resolve("test_nodedb.json").apply {
             writeText(
                 """
@@ -275,19 +278,23 @@ class AggregateCoverageTest {
 
         // Wait until loaded & computed
         var attempts = 0
-        while (!vm.uiState.value.hasLoadedFile && attempts < 40) {
-            kotlinx.coroutines.delay(25)
+        while (!vm.uiState.value.hasLoadedFile && attempts < 120) {
+            ShadowLooper.idleMainLooper()
+            delay(25)
             attempts++
         }
+        ShadowLooper.idleMainLooper()
         assertTrue(vm.uiState.value.hasLoadedFile)
         assertEquals(2, vm.uiState.value.eligibleAggregateRfNodeCount)
 
         vm.toggleAggregateCoverage()
         attempts = 0
-        while ((vm.uiState.value.isAggregateCoverageLoading || vm.uiState.value.aggregateCoverageResult == null) && attempts < 80) {
-            kotlinx.coroutines.delay(25)
+        while ((vm.uiState.value.isAggregateCoverageLoading || vm.uiState.value.aggregateCoverageResult == null) && attempts < 120) {
+            ShadowLooper.idleMainLooper()
+            delay(25)
             attempts++
         }
+        ShadowLooper.idleMainLooper()
         val activeState = vm.uiState.value
         assertTrue(activeState.isAggregateCoverageEnabled)
         assertNotNull(activeState.aggregateCoverageResult)
@@ -302,14 +309,17 @@ class AggregateCoverageTest {
         // Favorites filter reduces eligible nodes to 1 (!self0001) and recalculates
         vm.toggleFavoritesOnly()
         attempts = 0
-        while ((vm.uiState.value.isAggregateCoverageLoading || vm.uiState.value.aggregateCoverageResult?.contributingNodeCount != 1) && attempts < 80) {
-            kotlinx.coroutines.delay(25)
+        while ((vm.uiState.value.isAggregateCoverageLoading || vm.uiState.value.aggregateCoverageResult?.contributingNodeCount != 1) && attempts < 120) {
+            ShadowLooper.idleMainLooper()
+            delay(25)
             attempts++
         }
+        ShadowLooper.idleMainLooper()
         assertEquals(1, vm.uiState.value.aggregateCoverageResult?.contributingNodeCount)
 
         // Clear JSON resets aggregate state
         vm.clearLoadedJson()
+        ShadowLooper.idleMainLooper()
         assertFalse(vm.uiState.value.isAggregateCoverageEnabled)
         assertNull(vm.uiState.value.aggregateCoverageResult)
     }

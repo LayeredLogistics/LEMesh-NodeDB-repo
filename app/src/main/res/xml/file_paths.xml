@@ -3,4 +3,7 @@
     <cache-path
         name="exports"
         path="exports/" />
+    <cache-path
+        name="shared_traces"
+        path="shared_traces/" />
 </paths>

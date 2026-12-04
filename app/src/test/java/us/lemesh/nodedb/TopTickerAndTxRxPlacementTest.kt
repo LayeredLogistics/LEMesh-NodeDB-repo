@@ -4,6 +4,7 @@ import android.app.Application
 import android.view.MotionEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,7 @@ import us.lemesh.nodedb.data.BleSyncUiState
 import us.lemesh.nodedb.data.LivePacketEvent
 import us.lemesh.nodedb.data.LiveSyncStatus
 import us.lemesh.nodedb.data.LiveSyncUiState
+import us.lemesh.nodedb.data.MeshAppRuntime
 import us.lemesh.nodedb.data.MeshNode
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
@@ -52,8 +54,10 @@ import us.lemesh.nodedb.ui.BridgeViewModel
 import us.lemesh.nodedb.ui.CrispOverlayPool
 import us.lemesh.nodedb.ui.LidarStreetModeActions
 import us.lemesh.nodedb.ui.LidarStreetUiState
+import us.lemesh.nodedb.ui.LiveNodeTickerBar
 import us.lemesh.nodedb.ui.MeshRfWorkspaceScreen
 import us.lemesh.nodedb.ui.NodeMapUiState
+import us.lemesh.nodedb.ui.PacketFirehoseSheet
 import us.lemesh.nodedb.ui.PinPlacementMode
 import us.lemesh.nodedb.ui.RfPinDragController
 import us.lemesh.nodedb.ui.TxRxEndpointCanvasOverlay
@@ -118,28 +122,36 @@ class TopTickerAndTxRxPlacementTest {
         var packetFeed by mutableStateOf<List<LivePacketEvent>>(emptyList())
         var lastPacketTs by mutableStateOf<Long?>(null)
         var bleStatus by mutableStateOf(BleConnectionStatus.OFFLINE)
+        var showFirehoseSheet by mutableStateOf(false)
 
         composeRule.setContent {
             LEMeshTheme {
-                Box(modifier = Modifier.size(412.dp, 820.dp)) {
-                    MeshRfWorkspaceScreen(
-                        activeMode = WorkspaceMode.MESH,
-                        viewportState = MapViewportState(),
-                        meshState = NodeMapUiState(),
-                        viewshedState = ViewshedUiState(),
-                        bridgeState = BridgeUiState(),
+                Column(modifier = Modifier.size(412.dp, 820.dp)) {
+                    LiveNodeTickerBar(
+                        packetFirehose = packetFeed,
+                        allNodes = emptyList(),
+                        lastPacketTimestampMs = lastPacketTs,
                         bleSyncState = BleSyncUiState(status = bleStatus),
                         liveSyncState = LiveSyncUiState(status = LiveSyncStatus.OFFLINE),
+                        onClick = { showFirehoseSheet = true }
+                    )
+                }
+                if (showFirehoseSheet) {
+                    PacketFirehoseSheet(
                         packetFirehose = packetFeed,
-                        lastPacketTimestampMs = lastPacketTs,
-                        initialTopCardExpanded = false
+                        firmwareLogs = emptyList(),
+                        allNodes = emptyList(),
+                        onClearPackets = {},
+                        onClearFirmwareLogs = {},
+                        onDismiss = { showFirehoseSheet = false }
                     )
                 }
             }
         }
         composeRule.waitForIdle()
 
-        // Always visible when header collapsed & BLE disconnected, showing BLE Ready and Firehose prompt.
+        // Always visible when BLE disconnected, showing BLE Ready and Firehose prompt.
+        composeRule.onNodeWithTag("status_bar_backing_container").assertIsDisplayed()
         composeRule.onNodeWithTag("live_node_ticker_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("live_ticker_status_dot").assertIsDisplayed()
         composeRule.onNodeWithTag("live_ticker_timer_text").assertIsDisplayed()
@@ -274,34 +286,36 @@ class TopTickerAndTxRxPlacementTest {
         composeRule.waitForIdle()
         assertEquals(PinPlacementMode.NONE, viewshedState.placementMode)
 
-        // 2. VIEWSHED tab (DEM): single unified bar visible even when collapsed; Swap/Reset disabled until placed
-        composeRule.onNodeWithTag("viewshed_place_tx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_swap_tx_rx_button").assertIsDisplayed().assertIsNotEnabled()
-        composeRule.onNodeWithTag("viewshed_clear_pins_button").assertIsDisplayed().assertIsNotEnabled()
-        composeRule.onNodeWithTag("viewshed_place_rx_button").assertIsDisplayed().performClick()
+        // 2. VIEWSHED tab (DEM): expand TacticalBottomDrawer to verify Swap/Reset disabled until placed
+        composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("viewshed_place_tx_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("viewshed_swap_tx_rx_button").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("viewshed_clear_pins_button").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("viewshed_place_rx_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(PinPlacementMode.PLACE_RX, viewshedState.placementMode)
         composeRule.onNodeWithTag("armed_placement_banner").assertIsDisplayed()
 
         viewshedState = viewshedState.copy(txLat = 42.14, txLon = -80.06, placementMode = PinPlacementMode.NONE)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_swap_tx_rx_button").assertIsEnabled()
-        composeRule.onNodeWithTag("viewshed_clear_pins_button").assertIsDisplayed().assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("viewshed_swap_tx_rx_button").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithTag("viewshed_clear_pins_button").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertNull(viewshedState.txLat)
 
         // 3. VIEWSHED tab (LiDAR): Place TX + Reset shown, RX/Swap omitted
         viewshedPreset = ViewshedRangePreset.LIDAR_500M
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("lidar_place_tx_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("lidar_clear_pins_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("lidar_place_tx_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lidar_clear_pins_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_place_rx_button").assertDoesNotExist()
         composeRule.onNodeWithTag("viewshed_swap_tx_rx_button").assertDoesNotExist()
 
-        // 4. BRIDGE tab: single unified bar Place TX, Swap, Reset, Place RX displayed when collapsed
+        // 4. BRIDGE tab: drawer remains expanded with Place TX, Swap, Reset, Place RX
         activeMode = WorkspaceMode.BRIDGE
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("bridge_place_tx_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("bridge_place_tx_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(PinPlacementMode.PLACE_TX, bridgeState.placementMode)
         composeRule.onNodeWithTag("armed_placement_banner").assertIsDisplayed()
@@ -361,10 +375,8 @@ class TopTickerAndTxRxPlacementTest {
         composeRule.waitForIdle()
         assertEquals(PinPlacementMode.PLACE_RX, viewshedState.placementMode)
 
-        // Bridge bottom drawer expanded with unplaced TX and RX
+        // Bridge bottom drawer stays expanded with unplaced TX and RX
         activeMode = WorkspaceMode.BRIDGE
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("bridge_drawer_toggle").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("bridge_tx_site_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Not Placed — Tap Place TX").assertIsDisplayed()
@@ -382,6 +394,7 @@ class TopTickerAndTxRxPlacementTest {
     @Test
     fun viewModelsAutoDisarmOnTapAndPreserveConfigLocksAcrossSwapAndClear() {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        MeshAppRuntime.get(app).activeStudySessionRepository.clearSession()
         val coordinator = RfWorkspaceCoordinator()
         val viewport = MapViewportStateHolder()
         val viewshedVm = ViewshedViewModel(app, viewport, coordinator)
@@ -446,6 +459,7 @@ class TopTickerAndTxRxPlacementTest {
     @Test
     fun unifiedOnMapOrNodeTappedHandlesTxRxAcrossAllViewModelsAndSyncsCleanly() {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        MeshAppRuntime.get(app).activeStudySessionRepository.clearSession()
         val coordinator = RfWorkspaceCoordinator()
         val viewport = MapViewportStateHolder()
         val viewshedVm = ViewshedViewModel(app, viewport, coordinator)
@@ -607,7 +621,9 @@ class TopTickerAndTxRxPlacementTest {
         assertEquals(42.135, viewshedVm.uiState.value.txLat!!, 1e-5)
         assertEquals(42.135, bridgeVm.uiState.value.txLat!!, 1e-5)
 
-        composeRule.onNodeWithTag("viewshed_place_rx_button").performClick()
+        composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("viewshed_place_rx_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.runOnIdle {
             capturedViewshedTap?.invoke(42.121, -80.088, null)
@@ -621,7 +637,7 @@ class TopTickerAndTxRxPlacementTest {
         // VIEWSHED tab: re-place RX on node while preserving TX
         activeMode = WorkspaceMode.VIEWSHED
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_place_rx_button").performClick()
+        composeRule.onNodeWithTag("viewshed_place_rx_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(PinPlacementMode.PLACE_RX, viewshedVm.uiState.value.placementMode)
         composeRule.runOnIdle {
@@ -635,7 +651,7 @@ class TopTickerAndTxRxPlacementTest {
         // BRIDGE tab: move TX to coordinate while preserving RX, verify sync back to Viewshed
         activeMode = WorkspaceMode.BRIDGE
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("bridge_place_tx_button").performClick()
+        composeRule.onNodeWithTag("bridge_place_tx_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(PinPlacementMode.PLACE_TX, bridgeVm.uiState.value.placementMode)
         composeRule.runOnIdle {
@@ -936,6 +952,8 @@ class TopTickerAndTxRxPlacementTest {
         assertTrue(bridgeRxHandled)
         assertEquals(PinPlacementMode.NONE, bridgeVm.uiState.value.placementMode)
         assertTrue(bridgeVm.uiState.value.txLat != null && bridgeVm.uiState.value.rxLat != null)
+        mapView.onPause()
+        mapView.onDetach()
     }
 
     @Test
@@ -974,14 +992,13 @@ class TopTickerAndTxRxPlacementTest {
         }
         composeRule.waitForIdle()
 
-        val allTabs = listOf(
+        val mapTabs = listOf(
             WorkspaceMode.MESH,
             WorkspaceMode.VIEWSHED,
-            WorkspaceMode.BRIDGE,
-            WorkspaceMode.TELEMETRY
+            WorkspaceMode.BRIDGE
         )
 
-        for (tab in allTabs) {
+        for (tab in mapTabs) {
             activeMode = tab
             composeRule.waitForIdle()
 
@@ -994,27 +1011,20 @@ class TopTickerAndTxRxPlacementTest {
             )
             composeRule.waitForIdle()
 
-            val backingNode = composeRule.onNodeWithTag("status_bar_backing_container").assertIsDisplayed()
-            val tickerNode = composeRule.onNodeWithTag("live_node_ticker_bar").assertIsDisplayed()
+            val topCardNode = composeRule.onNodeWithTag("unified_horizon_top_card").assertIsDisplayed()
+            val syncBadgeNode = composeRule.onNodeWithTag("live_sync_toolbar_badge").assertIsDisplayed()
 
-            val backingBounds = backingNode.fetchSemanticsNode().boundsInRoot
-            val tickerBounds = tickerNode.fetchSemanticsNode().boundsInRoot
-            assertTrue("Expected ticker at top of root on $tab, top=${tickerBounds.top}", tickerBounds.top >= 0f && tickerBounds.height > 0f)
-            assertTrue("Expected backing to encompass ticker on $tab", backingBounds.top <= tickerBounds.top && backingBounds.bottom >= tickerBounds.bottom)
-
-            if (tab != WorkspaceMode.TELEMETRY) {
-                val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card")
-                    .assertIsDisplayed()
-                    .fetchSemanticsNode()
-                    .boundsInRoot
-                assertTrue(
-                    "Expected live_node_ticker_bar (bottom=${tickerBounds.bottom}) to sit above unified_horizon_top_card (top=${topCardBounds.top}) on $tab",
-                    tickerBounds.bottom <= topCardBounds.top + 1f
-                )
-            }
+            val topCardBounds = topCardNode.fetchSemanticsNode().boundsInRoot
+            val syncBounds = syncBadgeNode.fetchSemanticsNode().boundsInRoot
+            assertTrue("Expected top HUD pinned near top on $tab, top=${topCardBounds.top}", topCardBounds.top >= 0f && topCardBounds.height > 0f)
+            assertTrue("Expected sync badge inside top HUD on $tab", syncBounds.top >= topCardBounds.top - 1f && syncBounds.bottom <= topCardBounds.bottom + 1f)
         }
 
-        // Trigger a live packet update and confirm ticker stays visible & updates while on MESH after further zoom
+        // Switching to Telemetry hides the map HUD cleanly and switching back restores it + opens Packet Firehose
+        activeMode = WorkspaceMode.TELEMETRY
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unified_horizon_top_card").assertDoesNotExist()
+
         activeMode = WorkspaceMode.MESH
         val nowMs = System.currentTimeMillis()
         lastPacketTs = nowMs - 2_000L
@@ -1041,9 +1051,13 @@ class TopTickerAndTxRxPlacementTest {
         )
         viewportState = viewportState.copy(cameraZoom = 14.0, centerFocusRequestId = viewportState.centerFocusRequestId + 1)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("status_bar_backing_container").assertIsDisplayed()
-        composeRule.onNodeWithTag("live_node_ticker_bar").assertIsDisplayed()
-        composeRule.onNodeWithText("Last update:", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("unified_horizon_top_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("context_menu_trigger").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("context_menu_packet_firehose").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("packet_firehose_sheet").assertIsDisplayed()
+        composeRule.onNodeWithText("Ping ok", substring = true).assertIsDisplayed()
     }
 
     @Test

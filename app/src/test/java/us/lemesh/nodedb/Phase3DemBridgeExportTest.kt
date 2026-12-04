@@ -108,8 +108,6 @@ class Phase3DemBridgeExportTest {
 
         val baseRaw = 200 + 32768
         val baseRgb = Color.rgb((baseRaw shr 8) and 0xFF, baseRaw and 0xFF, 0)
-        val ridgeRaw = 460 + 32768
-        val ridgeRgb = Color.rgb((ridgeRaw shr 8) and 0xFF, ridgeRaw and 0xFF, 0)
 
         for (ty in minTy..maxTy) {
             for (tx in minTx..maxTx) {
@@ -121,9 +119,15 @@ class Phase3DemBridgeExportTest {
                     for (px in 0 until 256) {
                         val worldX = tx + (px + 0.5) / 256.0
                         val lon = (worldX / nDouble) * 360.0 - 180.0
-                        // Blocking ridge wall across direct path (around lon -80.08, lat 42.08..42.12)
-                        val isRidge = lon in -80.095..-80.065 && lat in 42.080..42.120
-                        pixels[py * 256 + px] = if (isRidge) ridgeRgb else baseRgb
+                        // Peaked blocking ridge across direct path (crest 460m at lon -80.080, tapering to 200m at +-0.030 deg)
+                        pixels[py * 256 + px] = if (lon in -80.110..-80.050 && lat in 42.080..42.120) {
+                            val ridgeT = (1.0 - abs(lon - (-80.080)) / 0.030).coerceIn(0.0, 1.0)
+                            val elev = (200 + 260 * ridgeT).toInt()
+                            val raw = elev + 32768
+                            Color.rgb((raw shr 8) and 0xFF, raw and 0xFF, 0)
+                        } else {
+                            baseRgb
+                        }
                     }
                 }
                 tiles[TerrariumTileGrid.tileKey(tx, ty)] = pixels

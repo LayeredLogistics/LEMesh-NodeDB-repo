@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -333,7 +335,10 @@ fun NodeEditorBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = TacticalSurface,
-        contentColor = TextPrimary
+        contentColor = TextPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         Column(
             modifier = Modifier
@@ -517,7 +522,7 @@ fun NodeEditorBottomSheet(
                         Text(
                             text = NodeColorPalette.colorName(draft.customColorArgb) ?: "Auto (By Link Type)",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = draft.customColorArgb?.let { Color(it) } ?: TextSecondary
                         )
                     }
@@ -775,7 +780,7 @@ fun NodeEditorBottomSheet(
                                             Text(
                                                 text = preset,
                                                 fontFamily = JetBrainsMonoFontFamily,
-                                                fontSize = 11.sp
+                                                fontSize = 12.sp
                                             )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
@@ -811,7 +816,7 @@ fun NodeEditorBottomSheet(
                                             Text(
                                                 text = role,
                                                 fontFamily = JetBrainsMonoFontFamily,
-                                                fontSize = 11.sp
+                                                fontSize = 12.sp
                                             )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(

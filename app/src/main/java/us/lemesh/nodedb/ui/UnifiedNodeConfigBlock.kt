@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,9 +14,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -41,7 +45,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -190,6 +196,14 @@ internal fun UnifiedNodeConfigBlock(
 
     var showSaveDialog by remember { mutableStateOf(false) }
     var templateNameDraft by remember { mutableStateOf("") }
+    val presetStripState = rememberLazyListState()
+    var lastTemplateCount by remember { mutableIntStateOf(templates.size) }
+    LaunchedEffect(templates.size) {
+        if (templates.size > lastTemplateCount) {
+            presetStripState.scrollToItem(0)
+        }
+        lastTemplateCount = templates.size
+    }
     var powerSolarExpanded by rememberSaveable(mode) {
         mutableStateOf(mode == UnifiedConfigBlockMode.FULL_BENCH)
     }
@@ -267,7 +281,7 @@ internal fun UnifiedNodeConfigBlock(
                     Text(
                         text = matchedPreset?.label ?: normalized.hwModel,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = HorizonColors.Cyan,
                         maxLines = 1,
@@ -277,7 +291,7 @@ internal fun UnifiedNodeConfigBlock(
                         Text(
                             text = "OLED",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = HorizonColors.Amber
                         )
                     }
@@ -285,7 +299,7 @@ internal fun UnifiedNodeConfigBlock(
                         Text(
                             text = "GPS",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = HorizonColors.Amber
                         )
                     }
@@ -350,6 +364,7 @@ internal fun UnifiedNodeConfigBlock(
 
         // Band 2: Saved Templates + Board Presets + Peripherals
         LazyRow(
+            state = presetStripState,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("unified_preset_strip"),
@@ -364,66 +379,70 @@ internal fun UnifiedNodeConfigBlock(
                     kotlin.math.abs(normalized.cableLossDb - template.cableLossDb) < 0.2 &&
                     normalized.hasScreen == template.hasScreen &&
                     normalized.hasGps == template.hasGps
-                FilterChip(
-                    selected = isTemplateSelected,
-                    enabled = enabled,
-                    onClick = {
-                        val tplPreset = BoardPowerPreset.fromHwModel(template.hwModel)
-                        onValuesChange(
-                            normalized.copy(
-                                hwModel = template.hwModel,
-                                mastHeightFeet = template.mastHeightFeet,
-                                txPowerDbm = template.txPowerDbm,
-                                antennaGainDbi = template.antennaGainDbi,
-                                cableLossDb = template.cableLossDb,
-                                hasScreen = template.hasScreen,
-                                hasGps = template.hasGps,
-                                avgCurrentDrawMa = template.avgCurrentDrawMa,
-                                batteryCapacityMah = template.batteryCapacityMah,
-                                solarPanelWatts = template.solarPanelWatts,
-                                batteryChemistry = tplPreset?.defaultChemistry?.id ?: normalized.batteryChemistry,
-                                batteryNominalVoltage = tplPreset?.defaultNominalVoltage ?: normalized.batteryNominalVoltage
-                            ).normalized()
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = template.name,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    trailingIcon = if (enabled) {
-                        {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Delete ${template.name}",
-                                tint = palette.textMuted,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable { onDeleteTemplate(template.id) }
-                                    .testTag("delete_template_${template.id}")
+                Surface(
+                    color = if (isTemplateSelected) HorizonColors.Cyan.copy(alpha = 0.20f) else palette.level1CardSurface,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isTemplateSelected) HorizonColors.Cyan else HorizonColors.Cyan.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .testTag("template_chip_${template.id}")
+                                .heightIn(min = 48.dp)
+                                .clickable(enabled = enabled) {
+                                    val tplPreset = BoardPowerPreset.fromHwModel(template.hwModel)
+                                    onValuesChange(
+                                        normalized.copy(
+                                            hwModel = template.hwModel,
+                                            mastHeightFeet = template.mastHeightFeet,
+                                            txPowerDbm = template.txPowerDbm,
+                                            antennaGainDbi = template.antennaGainDbi,
+                                            cableLossDb = template.cableLossDb,
+                                            hasScreen = template.hasScreen,
+                                            hasGps = template.hasGps,
+                                            avgCurrentDrawMa = template.avgCurrentDrawMa,
+                                            batteryCapacityMah = template.batteryCapacityMah,
+                                            solarPanelWatts = template.solarPanelWatts,
+                                            batteryChemistry = tplPreset?.defaultChemistry?.id ?: normalized.batteryChemistry,
+                                            batteryNominalVoltage = tplPreset?.defaultNominalVoltage ?: normalized.batteryNominalVoltage
+                                        ).normalized()
+                                    )
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = template.name,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = if (isTemplateSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = HorizonColors.Cyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    } else null,
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = palette.level1CardSurface,
-                        labelColor = HorizonColors.Cyan,
-                        selectedContainerColor = HorizonColors.Cyan.copy(alpha = 0.20f),
-                        selectedLabelColor = HorizonColors.Cyan
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = enabled,
-                        selected = isTemplateSelected,
-                        borderColor = HorizonColors.Cyan.copy(alpha = 0.45f),
-                        selectedBorderColor = HorizonColors.Cyan
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("template_chip_${template.id}")
-                )
+                        if (enabled) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clickable { onDeleteTemplate(template.id) }
+                                    .testTag("delete_template_${template.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Delete ${template.name}",
+                                    tint = palette.textMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             items(UNIFIED_BOARD_PRESETS, key = { "board_${it.id}" }) { preset ->
@@ -451,7 +470,7 @@ internal fun UnifiedNodeConfigBlock(
                         Text(
                             text = preset.label,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1
                         )
                     },
@@ -503,7 +522,7 @@ internal fun UnifiedNodeConfigBlock(
                         Text(
                             text = stringResource(R.string.unified_config_peripheral_screen),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
@@ -554,7 +573,7 @@ internal fun UnifiedNodeConfigBlock(
                         Text(
                             text = stringResource(R.string.unified_config_peripheral_gps),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
@@ -755,7 +774,7 @@ internal fun UnifiedNodeConfigBlock(
                                     normalized.panelTiltDegrees
                                 ),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = palette.textSecondary,
                                 maxLines = 1,
@@ -819,7 +838,7 @@ internal fun UnifiedNodeConfigBlock(
                                             Text(
                                                 text = chem.shortLabel,
                                                 fontFamily = JetBrainsMonoFontFamily,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 maxLines = 1
                                             )
                                         },
@@ -896,52 +915,63 @@ internal fun UnifiedNodeConfigBlock(
             }
         }
 
-        // Band 5: Live 4-KPI Readout Strip (EIRP | RF Out | Draw | Autonomy)
+        // Band 5: Live 4-KPI Readout Strip (2x2 Rule-of-3 compliant grid)
         Surface(
             color = palette.level1CardSurface,
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, palette.cardBorder),
+            border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                UnifiedKpiReadoutItem(
-                    label = "EIRP",
-                    value = String.format(Locale.US, "%.1f dBm", eirpDbm),
-                    valueColor = HorizonColors.Cyan,
-                    modifier = Modifier
-                        .weight(1.05f)
-                        .testTag("unified_config_eirp_readout")
-                )
-                UnifiedKpiReadoutItem(
-                    label = stringResource(R.string.unified_config_rf_output_label),
-                    value = rfOutputCompact,
-                    valueColor = HorizonColors.Emerald,
-                    modifier = Modifier
-                        .weight(0.95f)
-                        .testTag("unified_config_rf_output_readout")
-                )
-                UnifiedKpiReadoutItem(
-                    label = "Draw",
-                    value = String.format(Locale.US, "%.0f mA", normalized.avgCurrentDrawMa),
-                    valueColor = HorizonColors.Amber,
-                    modifier = Modifier
-                        .weight(0.9f)
-                        .testTag("unified_config_draw_readout")
-                )
-                UnifiedKpiReadoutItem(
-                    label = "Autonomy",
-                    value = String.format(Locale.US, "%.1fd", autonomyEval.zeroSunSurvivalDays),
-                    valueColor = autonomyColor,
-                    modifier = Modifier
-                        .weight(0.9f)
-                        .testTag("unified_config_autonomy_readout")
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    UnifiedKpiReadoutItem(
+                        label = "EIRP",
+                        value = String.format(Locale.US, "%.1f dBm", eirpDbm),
+                        valueColor = HorizonColors.Cyan,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("unified_config_eirp_readout")
+                    )
+                    UnifiedKpiReadoutItem(
+                        label = stringResource(R.string.unified_config_rf_output_label),
+                        value = rfOutputCompact,
+                        valueColor = HorizonColors.Emerald,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("unified_config_rf_output_readout")
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    UnifiedKpiReadoutItem(
+                        label = "Draw",
+                        value = String.format(Locale.US, "%.0f mA", normalized.avgCurrentDrawMa),
+                        valueColor = HorizonColors.Amber,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("unified_config_draw_readout")
+                    )
+                    UnifiedKpiReadoutItem(
+                        label = "Autonomy",
+                        value = String.format(Locale.US, "%.1fd", autonomyEval.zeroSunSurvivalDays),
+                        valueColor = autonomyColor,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("unified_config_autonomy_readout")
+                    )
+                }
             }
         }
     }
@@ -949,10 +979,14 @@ internal fun UnifiedNodeConfigBlock(
     if (showSaveDialog) {
         AlertDialog(
             onDismissRequest = { showSaveDialog = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
             containerColor = palette.level3FloatingHud,
             titleContentColor = palette.textPrimary,
             textContentColor = palette.textSecondary,
-            modifier = Modifier.testTag("save_node_template_dialog"),
+            modifier = Modifier
+                .widthIn(min = 280.dp, max = 380.dp)
+                .padding(horizontal = 16.dp)
+                .testTag("save_node_template_dialog"),
             title = {
                 Text(
                     text = stringResource(R.string.unified_config_save_template_title),
@@ -961,7 +995,10 @@ internal fun UnifiedNodeConfigBlock(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(
                         value = templateNameDraft,
                         onValueChange = { templateNameDraft = it },
@@ -972,6 +1009,12 @@ internal fun UnifiedNodeConfigBlock(
                             )
                         },
                         singleLine = true,
+                        maxLines = 1,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            color = palette.textPrimary
+                        ),
+                        shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = HorizonColors.Cyan,
                             unfocusedBorderColor = palette.cardBorder,
@@ -993,7 +1036,7 @@ internal fun UnifiedNodeConfigBlock(
                             normalized.avgCurrentDrawMa
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = palette.textSecondary
                     )
@@ -1058,7 +1101,7 @@ private fun UnifiedKpiReadoutItem(
         Text(
             text = label.uppercase(Locale.US),
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = palette.textMuted,
             maxLines = 1
         )
@@ -1066,11 +1109,11 @@ private fun UnifiedKpiReadoutItem(
             text = formatMetricAnnotatedString(
                 text = value,
                 unitColor = palette.textUnitSuffix,
-                unitFontSize = 11.sp
+                unitFontSize = 12.sp
             ),
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.5.sp,
+            fontSize = 13.sp,
             style = MaterialTheme.typography.labelMedium.tnum(),
             color = valueColor,
             maxLines = 1,

@@ -4,6 +4,9 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -41,6 +44,9 @@ class MeshAppRuntime private constructor(appContext: Context) {
         ActiveStudySessionRepository(context = context, scope = runtimeScope)
 
     val surveyTrailRecorder: SurveyTrailRecorder = SurveyTrailRecorder()
+
+    private val _savedTracerouteRecords = MutableSharedFlow<TracerouteRecordEntity>(extraBufferCapacity = 16)
+    val savedTracerouteRecords: SharedFlow<TracerouteRecordEntity> = _savedTracerouteRecords.asSharedFlow()
 
     val bleRepository: MeshtasticBleRepository = MeshtasticBleRepository(context = context)
 
@@ -127,13 +133,13 @@ class MeshAppRuntime private constructor(appContext: Context) {
                     val matched = nodePersistenceRepository.getAllNodesOnce().firstOrNull {
                         (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
                     }
-                    rfPlannerDatabase.tracerouteRecordDao().insertRecord(
-                        TracerouteRecordEntity.fromDecodedTraceroute(
-                            trace = trace,
-                            targetNodeName = matched?.displayLongName ?: "",
-                            targetShortName = matched?.displayShortName ?: ""
-                        )
+                    val record = TracerouteRecordEntity.fromDecodedTraceroute(
+                        trace = trace,
+                        targetNodeName = matched?.displayLongName ?: "",
+                        targetShortName = matched?.displayShortName ?: ""
                     )
+                    val insertedId = rfPlannerDatabase.tracerouteRecordDao().insertRecord(record)
+                    _savedTracerouteRecords.tryEmit(record.copy(id = insertedId))
                 }
             }
         }
@@ -146,17 +152,17 @@ class MeshAppRuntime private constructor(appContext: Context) {
                     val matched = nodePersistenceRepository.getAllNodesOnce().firstOrNull {
                         (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
                     }
-                    rfPlannerDatabase.tracerouteRecordDao().insertRecord(
-                        TracerouteRecordEntity.fromTimedOutTraceroute(
-                            requesterNodeNum = timeout.requesterNodeNum,
-                            targetNodeNum = timeout.targetNodeNum,
-                            targetNodeName = matched?.displayLongName ?: "",
-                            targetShortName = matched?.displayShortName ?: "",
-                            timestampMs = timeout.timestampMs,
-                            roundTripMs = timeout.elapsedMs,
-                            packetId = timeout.packetId
-                        )
+                    val record = TracerouteRecordEntity.fromTimedOutTraceroute(
+                        requesterNodeNum = timeout.requesterNodeNum,
+                        targetNodeNum = timeout.targetNodeNum,
+                        targetNodeName = matched?.displayLongName ?: "",
+                        targetShortName = matched?.displayShortName ?: "",
+                        timestampMs = timeout.timestampMs,
+                        roundTripMs = timeout.elapsedMs,
+                        packetId = timeout.packetId
                     )
+                    val insertedId = rfPlannerDatabase.tracerouteRecordDao().insertRecord(record)
+                    _savedTracerouteRecords.tryEmit(record.copy(id = insertedId))
                 }
             }
         }

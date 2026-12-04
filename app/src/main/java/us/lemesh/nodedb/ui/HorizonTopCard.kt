@@ -154,48 +154,60 @@ internal fun UnifiedHorizonTopCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = HorizonDimens.TopHudHeight)
-                    .padding(start = 6.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                    .height(HorizonDimens.TopHudHeight)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("horizon_brand_pill"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.lemesh_brand_emblem),
                         contentDescription = stringResource(R.string.lemesh_brand_emblem_cd),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
                             .border(1.dp, HorizonColors.Emerald.copy(alpha = 0.65f), CircleShape)
                             .testTag("toolbar_lemesh_emblem")
                     )
-                    Text(
-                        text = stringResource(R.string.app_full_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!wideInlineSummary.isNullOrBlank()) {
+
+                    if (onOpenLiveSync != null) {
+                        CompactLiveSyncBadge(
+                            liveSyncStatus = liveSyncStatus,
+                            liveSyncTransport = liveSyncTransport,
+                            bleSyncState = bleSyncState,
+                            onOpenLiveSync = onOpenLiveSync,
+                            onRetryBleNow = onRetryBleNow
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.app_full_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (isWideLayout && !wideInlineSummary.isNullOrBlank()) {
                         Text(
                             text = "•",
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = TextMuted
                         )
                         Text(
                             text = wideInlineSummary,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = wideInlineSummaryColor,
                             maxLines = 1,
@@ -218,34 +230,38 @@ internal fun UnifiedHorizonTopCard(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (isWideLayout && wideRightAction != null) {
                         wideRightAction()
                     }
 
-                    if (showOfflineInHeader) {
-                        if (onOpenOfflineMaps != null || onOpenLiveSync != null) {
-                            MergedHorizonStatusPill(
-                                isOfflineOnlyMode = isOfflineOnlyMode,
-                                isOfflineDownloading = isOfflineDownloading,
-                                onOpenOfflineMaps = onOpenOfflineMaps,
-                                liveSyncStatus = liveSyncStatus,
-                                liveSyncTransport = liveSyncTransport,
-                                bleSyncState = bleSyncState,
-                                onOpenLiveSync = onOpenLiveSync,
-                                onRetryBleNow = onRetryBleNow
-                            )
-                        }
-                    } else if (onOpenLiveSync != null) {
-                        CompactLiveSyncBadge(
-                            liveSyncStatus = liveSyncStatus,
-                            liveSyncTransport = liveSyncTransport,
-                            bleSyncState = bleSyncState,
-                            onOpenLiveSync = onOpenLiveSync,
-                            onRetryBleNow = onRetryBleNow
-                        )
-                    }
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedExpanded = expanded
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedToggle = onToggleExpanded
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedOffline = showOfflineInHeader
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedOfflineMode = isOfflineOnlyMode
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedOfflineDl = isOfflineDownloading
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedOpenOffline = onOpenOfflineMaps
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedLayersCount = savedLayersActiveCount
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedLayersTag = layersTestTag
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedLayersTint = layersIconTintActive
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedOpenLayers = onOpenLayers
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedBaseLayer = baseLayer
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedQuickToggle = onToggleQuickBaseLayer
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedSubBar = persistentSubBar
 
                     if (onOpenNodeDirectory != null) {
                         NodeDirectoryToolbarPill(
@@ -261,20 +277,6 @@ internal fun UnifiedHorizonTopCard(
                         )
                     }
 
-                    @Suppress("UNUSED_VARIABLE")
-                    val unusedBaseLayer = baseLayer
-                    @Suppress("UNUSED_VARIABLE")
-                    val unusedQuickToggle = onToggleQuickBaseLayer
-
-                    if (showOfflineInHeader && onOpenLayers != null) {
-                        HeaderSavedLayersButton(
-                            savedLayersActiveCount = savedLayersActiveCount,
-                            layersTestTag = layersTestTag,
-                            layersIconTintActive = layersIconTintActive,
-                            onOpenLayers = onOpenLayers
-                        )
-                    }
-
                     if (onToggleContextMenu != null) {
                         TopBarContextMenuTrigger(
                             isExpanded = isContextMenuExpanded,
@@ -282,47 +284,6 @@ internal fun UnifiedHorizonTopCard(
                             onToggleExpanded = onToggleContextMenu
                         )
                     }
-
-                    IconButton(
-                        onClick = onToggleExpanded,
-                        modifier = Modifier
-                            .widthIn(min = 34.dp)
-                            .heightIn(min = 48.dp)
-                            .testTag("top_card_collapse_toggle")
-                    ) {
-                        Icon(
-                            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = stringResource(
-                                if (expanded) R.string.action_collapse_top_bar else R.string.action_expand_top_bar
-                            ),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            if (persistentSubBar != null) {
-                HorizontalDivider(
-                    thickness = HorizonDimens.BorderWidth,
-                    color = HorizonColors.BorderHairline
-                )
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    persistentSubBar()
-                }
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(
-                        thickness = HorizonDimens.BorderWidth,
-                        color = HorizonColors.BorderHairline
-                    )
-                    content()
                 }
             }
         }
@@ -345,26 +306,28 @@ internal fun NodeDirectoryToolbarPill(
             color = if (totalNodeCount > 0) HorizonColors.Emerald.copy(alpha = 0.55f) else HorizonColors.borderCard
         ),
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
             .semantics { contentDescription = cd }
             .testTag("node_directory_toolbar_pill")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Hub,
                 contentDescription = null,
                 tint = HorizonColors.Emerald,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(15.dp)
             )
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = totalNodeCount.toString(),
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (totalNodeCount > 0) HorizonColors.Emerald else HorizonColors.textSub,
                 maxLines = 1
@@ -391,24 +354,26 @@ internal fun TopBarContextMenuTrigger(
             color = if (active) HorizonColors.Emerald.copy(alpha = 0.7f) else HorizonColors.borderCard
         ),
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
             .testTag("context_menu_trigger")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Tune,
                 contentDescription = stringResource(R.string.context_menu_trigger_cd),
                 tint = if (active) HorizonColors.Emerald else HorizonColors.textMain,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(15.dp)
             )
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = stringResource(R.string.context_menu_trigger_label),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isExpanded) HorizonColors.Emerald else HorizonColors.textMain,
                 maxLines = 1
@@ -435,7 +400,8 @@ internal fun MeshCommsToolbarButton(
             color = if (hasUnread) badgeColor.copy(alpha = 0.7f) else HorizonColors.borderCard
         ),
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
             .semantics {
                 contentDescription = if (hasUnread) {
                     "Mesh Comms, ${unreadBadge.totalUnread} unread"
@@ -446,29 +412,30 @@ internal fun MeshCommsToolbarButton(
             .testTag("comms_toolbar_button")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Forum,
                 contentDescription = stringResource(R.string.comms_toolbar_cd),
                 tint = buttonTint,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(16.dp)
             )
             if (hasUnread) {
+                Spacer(modifier = Modifier.width(4.dp))
                 Box(
                     modifier = Modifier
+                        .testTag("comms_unread_badge")
                         .clip(CircleShape)
                         .background(badgeColor)
                         .padding(horizontal = 5.dp, vertical = 1.dp)
-                        .testTag("comms_unread_badge")
                 ) {
                     Text(
                         text = if (unreadBadge.totalUnread > 99) "99+" else unreadBadge.totalUnread.toString(),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = TacticalCanvas,
                         maxLines = 1
@@ -496,21 +463,23 @@ internal fun HeaderSavedLayersButton(
             if (savedLayersActiveCount > 0) HorizonColors.Emerald.copy(alpha = 0.7f) else HorizonColors.borderCard
         ),
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
             .testTag(layersTestTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = Icons.Default.Layers,
                 contentDescription = stringResource(R.string.saved_layers_title),
                 tint = if (layersIconTintActive) HorizonColors.Emerald else HorizonColors.textSub,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(16.dp)
             )
             if (savedLayersActiveCount > 0) {
+                Spacer(modifier = Modifier.width(4.dp))
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -521,7 +490,7 @@ internal fun HeaderSavedLayersButton(
                         text = savedLayersActiveCount.toString(),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = TacticalCanvas
                     )
@@ -560,11 +529,11 @@ internal fun HeaderOfflineDemButton(
             }
         ),
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 48.dp)
             .testTag("offline_maps_toolbar_button")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -572,12 +541,12 @@ internal fun HeaderOfflineDemButton(
                 imageVector = if (isOfflineOnlyMode) Icons.Default.CloudOff else Icons.Default.CloudDownload,
                 contentDescription = stringResource(R.string.action_offline_maps),
                 tint = offlineTint,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(16.dp)
             )
             Text(
                 text = "DEM",
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isOfflineOnlyMode || isOfflineDownloading) offlineTint else HorizonColors.textSub,
                 maxLines = 1
@@ -636,13 +605,13 @@ private fun CompactLiveSyncBadge(
             "BLE: $shortTag"
         }
         bleIsSyncing -> stringResource(R.string.ble_status_syncing)
-        bleIsReconnecting -> "BLE: Reconnecting #${bleSyncState.reconnectAttempt.coerceAtLeast(1)}"
+        bleIsReconnecting -> "BLE: Retry #${bleSyncState.reconnectAttempt.coerceAtLeast(1)}"
         liveSyncStatus == LiveSyncStatus.CONNECTED -> {
             if (liveSyncTransport == LiveSyncTransport.MQTT) "MQTT"
             else stringResource(R.string.live_sync_status_connected)
         }
         liveSyncStatus == LiveSyncStatus.RECONNECTING -> stringResource(R.string.live_sync_status_reconnecting)
-        else -> stringResource(R.string.live_sync_status_offline)
+        else -> "BLE: Offline"
     }
     val isSyncHighlighted = bleHighlightActive || liveSyncStatus != LiveSyncStatus.OFFLINE
     val borderAccent = when {
@@ -650,36 +619,36 @@ private fun CompactLiveSyncBadge(
         bleIsSyncing -> HorizonColors.Cyan.copy(alpha = 0.7f)
         bleIsReconnecting -> reconnectingPulseColor.copy(alpha = 0.85f)
         liveSyncStatus == LiveSyncStatus.RECONNECTING -> HorizonColors.Amber.copy(alpha = 0.7f)
-        else -> HorizonColors.BorderHairline
+        else -> HorizonColors.borderCard
     }
     val pillClick = if (bleIsReconnecting) (onRetryBleNow ?: onOpenLiveSync) else onOpenLiveSync
 
     Surface(
         onClick = pillClick,
-        color = if (!isSyncHighlighted) HorizonColors.SurfaceElevated else syncAccent.copy(alpha = if (bleIsReconnecting) 0.24f else 0.16f),
+        color = if (!isSyncHighlighted) HorizonColors.surfaceWell else syncAccent.copy(alpha = if (bleIsReconnecting) 0.24f else 0.16f),
         shape = HorizonShapes.ControlShape,
-        border = BorderStroke(1.dp, borderAccent),
+        border = BorderStroke(HorizonColors.borderWidthCard, borderAccent),
         modifier = Modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 48.dp)
             .semantics { contentDescription = "Radio and telemetry sync: $syncLabel" }
             .testTag("live_sync_toolbar_badge")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (bleHighlightActive) {
                 Icon(
                     imageVector = if (bleIsConnected) Icons.Default.BluetoothConnected else Icons.Default.BluetoothSearching,
                     contentDescription = null,
                     tint = syncAccent,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(14.dp)
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(syncAccent)
                 )
@@ -687,7 +656,7 @@ private fun CompactLiveSyncBadge(
             Text(
                 text = syncLabel,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = if (!isSyncHighlighted) HorizonColors.textMain else syncAccent,
@@ -859,7 +828,7 @@ internal fun MergedHorizonStatusPill(
                     Text(
                         text = syncLabel,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = if (!isSyncHighlighted) HorizonColors.textMain else syncAccent,
@@ -975,18 +944,18 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
         if (showFiltersButton) {
             Surface(
                 onClick = onOpenFilters,
-                color = if (activeFilterCount > 0) HorizonColors.Cyan.copy(alpha = 0.16f) else HorizonColors.SurfaceElevated,
+                color = if (activeFilterCount > 0) HorizonColors.Cyan.copy(alpha = 0.16f) else HorizonColors.surfaceWell,
                 shape = HorizonShapes.ControlShape,
                 border = BorderStroke(
                     1.dp,
-                    if (activeFilterCount > 0) HorizonColors.Cyan.copy(alpha = 0.7f) else HorizonColors.BorderHairline
+                    if (activeFilterCount > 0) HorizonColors.Cyan.copy(alpha = 0.7f) else HorizonColors.borderCard
                 ),
                 modifier = Modifier
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("map_filters_button")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -994,7 +963,7 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
                         imageVector = Icons.Default.Tune,
                         contentDescription = stringResource(R.string.map_filters_tools_title),
                         tint = if (activeFilterCount > 0) HorizonColors.Cyan else TextPrimary,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = stringResource(R.string.map_filters_short),
@@ -1012,7 +981,7 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
                                 text = activeFilterCount.toString(),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = TacticalCanvas
                             )
@@ -1104,6 +1073,7 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable(onClick = onResetFilters)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .testTag("filtered_subset_reset_row"),
@@ -1113,7 +1083,7 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
             Text(
                 text = "$filteredCount/$plottedGpsCount GPS visible",
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = HorizonColors.Cyan

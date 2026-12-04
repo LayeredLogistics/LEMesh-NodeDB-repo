@@ -129,7 +129,7 @@ internal fun OfflineMapsDialog(
                         text = if (uiState.isOfflineOnlyMode) "OFFLINE-ONLY" else "ONLINE",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = if (uiState.isOfflineOnlyMode) NodeSelfAmber else NodeDirectGreen,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -225,7 +225,7 @@ internal fun OfflineMapsDialog(
                                 unitColor = palette.textUnitSuffix
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = NodeMultiHopSky,
                             modifier = Modifier
@@ -296,7 +296,7 @@ internal fun OfflineMapsDialog(
                                     text = "${activeDownload.downloadedTiles} / ${activeDownload.totalTiles} tiles",
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = NodeDirectGreen
                                 )
                             }
@@ -487,7 +487,7 @@ private fun OfflinePackCard(
                         unitColor = palette.textUnitSuffix
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = palette.textSecondary
                 )
             }

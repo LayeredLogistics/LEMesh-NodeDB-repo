@@ -43,7 +43,8 @@ data class TelemetrySampleEntity(
     val windDirection: Int? = null,
     val windSpeed: Float? = null,
     val rxSnr: Float? = null,
-    val rxRssi: Int? = null
+    val rxRssi: Int? = null,
+    val noiseFloorDbm: Float? = null
 )
 
 @Entity(
@@ -114,7 +115,8 @@ data class TelemetryAggregateStats(
     val maxEnvVoltage: Double? = null,
     val avgEnvCurrent: Double? = null,
     val minEnvCurrent: Double? = null,
-    val maxEnvCurrent: Double? = null
+    val maxEnvCurrent: Double? = null,
+    val avgNoiseFloorDbm: Double? = null
 )
 
 data class MetricSummary(
@@ -164,7 +166,8 @@ data class NodeMultiSampleAverages(
     val avgAirUtilTxPct: Float? = null,
     val avgSnr: Double? = null,
     val avgEnvVoltage: Double? = null,
-    val avgEnvCurrentMa: Double? = null
+    val avgEnvCurrentMa: Double? = null,
+    val avgNoiseFloorDbm: Double? = null
 )
 
 data class NodeWeatherOverviewRow(
@@ -282,7 +285,8 @@ interface TelemetryHistoryDao {
             MAX(envVoltage) AS maxEnvVoltage,
             AVG(envCurrent) AS avgEnvCurrent,
             MIN(envCurrent) AS minEnvCurrent,
-            MAX(envCurrent) AS maxEnvCurrent
+            MAX(envCurrent) AS maxEnvCurrent,
+            AVG(noiseFloorDbm) AS avgNoiseFloorDbm
         FROM telemetry_samples
         WHERE nodeNum = :nodeNum AND timestampMs >= :sinceMs
         """
@@ -325,7 +329,8 @@ interface TelemetryHistoryDao {
             MAX(envVoltage) AS maxEnvVoltage,
             AVG(envCurrent) AS avgEnvCurrent,
             MIN(envCurrent) AS minEnvCurrent,
-            MAX(envCurrent) AS maxEnvCurrent
+            MAX(envCurrent) AS maxEnvCurrent,
+            AVG(noiseFloorDbm) AS avgNoiseFloorDbm
         FROM telemetry_samples
         WHERE nodeNum = :nodeNum AND timestampMs >= :sinceMs
         """
@@ -356,7 +361,8 @@ interface TelemetryHistoryDao {
             AVG(airUtilTx) AS avgAirUtilTxPct,
             AVG(rxSnr) AS avgSnr,
             AVG(envVoltage) AS avgEnvVoltage,
-            AVG(envCurrent) AS avgEnvCurrentMa
+            AVG(envCurrent) AS avgEnvCurrentMa,
+            AVG(noiseFloorDbm) AS avgNoiseFloorDbm
         FROM telemetry_samples
         WHERE timestampMs >= :sinceMs
         GROUP BY nodeNum
@@ -378,7 +384,8 @@ interface TelemetryHistoryDao {
             AVG(airUtilTx) AS avgAirUtilTxPct,
             AVG(rxSnr) AS avgSnr,
             AVG(envVoltage) AS avgEnvVoltage,
-            AVG(envCurrent) AS avgEnvCurrentMa
+            AVG(envCurrent) AS avgEnvCurrentMa,
+            AVG(noiseFloorDbm) AS avgNoiseFloorDbm
         FROM telemetry_samples
         WHERE nodeNum = :nodeNum AND timestampMs >= :sinceMs
         GROUP BY nodeNum
@@ -583,6 +590,7 @@ class TelemetryHistoryRepository(
                 val nodeNumInt = rawNodeNum.toInt()
                 val nowMs = nowProvider()
 
+                val hasNoiseFloor = upd.noiseFloorDbm?.takeIf { it != 0 } != null
                 val hasMetrics = upd.batteryLevel != null ||
                     upd.voltage != null ||
                     upd.channelUtilization != null ||
@@ -598,11 +606,12 @@ class TelemetryHistoryRepository(
                     upd.windDirection != null ||
                     upd.windSpeed != null ||
                     upd.snr != null ||
-                    upd.rssi != null
+                    upd.rssi != null ||
+                    hasNoiseFloor
 
                 if (hasMetrics) {
                     val lastTs = dao.getLatestTelemetryTimestamp(nodeNumInt)
-                    if (lastTs == null || (nowMs - lastTs) >= TELEMETRY_THROTTLE_MS) {
+                    if (hasNoiseFloor || lastTs == null || (nowMs - lastTs) >= TELEMETRY_THROTTLE_MS) {
                         dao.insertTelemetrySample(
                             TelemetrySampleEntity(
                                 nodeNum = nodeNumInt,
@@ -622,7 +631,8 @@ class TelemetryHistoryRepository(
                                 windDirection = upd.windDirection,
                                 windSpeed = upd.windSpeed?.toFloat(),
                                 rxSnr = upd.snr?.toFloat(),
-                                rxRssi = upd.rssi
+                                rxRssi = upd.rssi,
+                                noiseFloorDbm = upd.noiseFloorDbm?.takeIf { it != 0 }?.toFloat()
                             )
                         )
                     }

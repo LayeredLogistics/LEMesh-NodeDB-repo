@@ -107,7 +107,7 @@ fun TechPowerSubView(
                     .weight(0.95f)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 TechPowerSummaryCard(
                     config = config,
@@ -128,7 +128,7 @@ fun TechPowerSubView(
                     .weight(1.05f)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 CollapsibleParametersDrawer(
                     summaryText = summaryText,
@@ -158,7 +158,7 @@ fun TechPowerSubView(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty())
                 .testTag("tech_power_scroll"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             TechPowerSummaryCard(
                 config = config,
@@ -237,7 +237,7 @@ private fun TechPowerSummaryCard(
             .testTag("tech_solar_autonomy_card")
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Card Header + Optimal Tilt Pill + Status Badge
@@ -282,7 +282,7 @@ private fun TechPowerSummaryCard(
                         Text(
                             text = stringResource(R.string.tech_optimal_tilt_pill, result.optimalWinterTiltDeg),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = HorizonColors.Amber,
@@ -300,7 +300,7 @@ private fun TechPowerSummaryCard(
                         Text(
                             text = result.tier.label,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = tierColor,
                             maxLines = 1,
@@ -442,7 +442,7 @@ private fun TechPowerSummaryCard(
                             }
                             Text(
                                 text = freshnessLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp).tnum(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tnum(),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 color = palette.textSecondary,
                                 maxLines = 1,
@@ -453,7 +453,7 @@ private fun TechPowerSummaryCard(
                             text = formatMetricAnnotatedString(
                                 text = primaryReadings,
                                 unitColor = palette.textUnitSuffix,
-                                unitFontSize = 11.sp
+                                unitFontSize = 12.sp
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 14.sp,
@@ -469,8 +469,8 @@ private fun TechPowerSummaryCard(
                                 unitColor = palette.textUnitSuffix
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp).tnum(),
+                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tnum(),
                             color = palette.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -529,7 +529,7 @@ private fun TechSolarParametersForm(
                 ) {
                     Text(
                         text = chem.label,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = when {
                             !controlsEnabled -> palette.textMuted
@@ -541,7 +541,7 @@ private fun TechSolarParametersForm(
                     Text(
                         text = "${(chem.depthOfDischargeFraction * 100).roundToInt()}% / -${(chem.coldDerateFraction * 100).roundToInt()}%",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textSecondary,
                         maxLines = 1
                     )
@@ -705,7 +705,7 @@ private fun TechSolarParametersForm(
                     Text(
                         text = "${ctrl.label} (${ctrl.defaultEfficiencyPct}%)",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = when {
                             !controlsEnabled -> palette.textMuted
@@ -803,7 +803,7 @@ private fun SolarKpiTile(
             Text(
                 text = label,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.textSecondary,
                 maxLines = 1,
@@ -813,7 +813,7 @@ private fun SolarKpiTile(
                 text = formatMetricAnnotatedString(
                     text = value,
                     unitColor = palette.textUnitSuffix,
-                    unitFontSize = 11.sp
+                    unitFontSize = 12.sp
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 15.sp,
@@ -828,7 +828,7 @@ private fun SolarKpiTile(
                     unitColor = palette.textUnitSuffix
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = palette.textSecondary,
                 maxLines = 1,

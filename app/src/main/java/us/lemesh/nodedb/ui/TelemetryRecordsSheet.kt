@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -131,6 +132,7 @@ fun TelemetryRecordsSheet(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .displayCutoutPadding()
             .testTag("telemetry_records_modal")
     ) {
         TelemetryRecordsSheetContent(
@@ -211,7 +213,7 @@ internal fun TelemetryRecordsSheetContent(
                         Text(
                             text = nodeTitle,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -225,7 +227,7 @@ internal fun TelemetryRecordsSheetContent(
                         Text(
                             text = "${filteredSamples.size} / ${sortedSamples.size}",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = HorizonColors.Emerald,
@@ -269,7 +271,7 @@ internal fun TelemetryRecordsSheetContent(
                                 Text(
                                     text = "${cat.label} ($count)",
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     style = MaterialTheme.typography.labelSmall.tnum(),
                                     maxLines = 1
@@ -399,7 +401,7 @@ private fun TelemetryRecordRowCard(sample: TelemetrySampleEntity) {
                 Text(
                     text = timeText,
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textPrimary
@@ -419,7 +421,7 @@ private fun TelemetryRecordRowCard(sample: TelemetrySampleEntity) {
                             Text(
                                 text = cat.label.uppercase(Locale.US),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = catColor,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -440,7 +442,7 @@ private fun TelemetryRecordRowCard(sample: TelemetrySampleEntity) {
                     ) {
                         metricEntries.forEach { metric ->
                             Text(
-                                text = formatMetricAnnotatedString(metric, palette.textUnitSuffix, 11.sp),
+                                text = formatMetricAnnotatedString(metric, palette.textUnitSuffix, 12.sp),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -455,9 +457,9 @@ private fun TelemetryRecordRowCard(sample: TelemetrySampleEntity) {
 
             if (rfReceiptText != null) {
                 Text(
-                    text = formatMetricAnnotatedString(rfReceiptText, palette.textUnitSuffix, 11.sp),
+                    text = formatMetricAnnotatedString(rfReceiptText, palette.textUnitSuffix, 12.sp),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textSecondary
                 )

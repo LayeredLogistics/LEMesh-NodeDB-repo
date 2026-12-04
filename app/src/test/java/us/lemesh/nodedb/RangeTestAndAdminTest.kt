@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -270,7 +271,8 @@ class RangeTestAndAdminTest {
             .addMigrations(
                 RfPlannerDatabase.MIGRATION_8_9,
                 RfPlannerDatabase.MIGRATION_9_10,
-                RfPlannerDatabase.MIGRATION_10_11
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -557,20 +559,32 @@ class RangeTestAndAdminTest {
         var startedConfig: RangeTestConfig? = null
         var stopped = false
 
+        var showActiveBanner by mutableStateOf(false)
         composeRule.setContent {
             LEMeshTheme {
-                ConfirmRangeTestTxDialog(
-                    isBleConnected = true,
-                    onConfirmStart = { startedConfig = it },
-                    onDismiss = {}
-                )
+                if (!showActiveBanner) {
+                    ConfirmRangeTestTxDialog(
+                        isBleConnected = true,
+                        onConfirmStart = { startedConfig = it },
+                        onDismiss = {}
+                    )
+                } else {
+                    ActiveRangeTestBanner(
+                        state = RangeTestState(
+                            isActive = true,
+                            config = startedConfig!!,
+                            sentCount = 7
+                        ),
+                        onStop = { stopped = true }
+                    )
+                }
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("confirm_range_test_dialog").assertIsDisplayed()
-        composeRule.onNodeWithTag("range_test_hop_0").performClick()
-        composeRule.onNodeWithTag("range_test_interval_15s").performClick()
-        composeRule.onNodeWithTag("range_test_cap_25").performClick()
+        composeRule.onNodeWithTag("range_test_hop_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("range_test_interval_15s").performScrollTo().performClick()
+        composeRule.onNodeWithTag("range_test_cap_25").performScrollTo().performClick()
         composeRule.onNodeWithTag("range_test_confirm_start_button").assertIsEnabled().performClick()
         composeRule.waitForIdle()
 
@@ -579,18 +593,7 @@ class RangeTestAndAdminTest {
         assertEquals(15, startedConfig!!.intervalSec)
         assertEquals(25, startedConfig!!.packetCap)
 
-        composeRule.setContent {
-            LEMeshTheme {
-                ActiveRangeTestBanner(
-                    state = RangeTestState(
-                        isActive = true,
-                        config = startedConfig!!,
-                        sentCount = 7
-                    ),
-                    onStop = { stopped = true }
-                )
-            }
-        }
+        showActiveBanner = true
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("active_range_test_banner").assertIsDisplayed()
         composeRule.onNodeWithText("RANGE TX #7/25 (15s) • [STOP]", substring = true).assertIsDisplayed()
@@ -610,30 +613,96 @@ class RangeTestAndAdminTest {
             )
         )
 
-        // 1. NodeDirectoryCard keeps exact 5-button footer and opens ⋮ probe menu
+        var stage by mutableIntStateOf(1)
         var traced = false
         var polled: TelemetryPollType? = null
         var adminOpened = false
+        var pollPending by mutableStateOf(false)
+        var inspTraced = false
+        var inspAdmin = false
+        var compared = false
+        val trace = DecodedTraceroute(
+            packetId = 900,
+            timestampMs = 1_750_000_000_000L,
+            requesterNodeNum = 0x11111111,
+            responderNodeNum = 0x44444444,
+            forwardHops = listOf(TracerouteHopLeg(0x11111111, 0x44444444, 6.5f, false, 0)),
+            returnHops = emptyList(),
+            hasReturnPath = false
+        )
+        var measuredLink by mutableStateOf<MeasuredOverAirLink?>(
+            MeasuredOverAirLink(
+                fromLabel = "SELF",
+                toLabel = "APEX",
+                distanceKm = 4.8,
+                observedSnrDb = 6.5,
+                frequencyMhz = 906.875,
+                hopCount = 1
+            )
+        )
+        val benchCfg = LoraBenchConfig(distanceKm = 4.8f)
+
         composeRule.setContent {
             LEMeshTheme {
-                NodeDirectoryCard(
-                    node = targetNode,
-                    effectiveLastHeardMs = 1_750_000_000_000L,
-                    referenceOrigin = null,
-                    onToggleFavorite = { _, _ -> },
-                    onMapClick = {},
-                    onSetTxClick = {},
-                    onSetRxClick = {},
-                    onLockedActionTap = {},
-                    onDmClick = {},
-                    onStatsClick = {},
-                    nowMsOverride = 1_750_000_060_000L,
-                    onTracerouteClick = { traced = true },
-                    onPollTelemetryClick = { _, type -> polled = type },
-                    onRemoteAdminClick = { adminOpened = true }
-                )
+                when (stage) {
+                    1 -> NodeDirectoryCard(
+                        node = targetNode,
+                        effectiveLastHeardMs = 1_750_000_000_000L,
+                        referenceOrigin = null,
+                        onToggleFavorite = { _, _ -> },
+                        onMapClick = {},
+                        onSetTxClick = {},
+                        onSetRxClick = {},
+                        onLockedActionTap = {},
+                        onDmClick = {},
+                        onStatsClick = {},
+                        nowMsOverride = 1_750_000_060_000L,
+                        onTracerouteClick = { traced = true },
+                        onPollTelemetryClick = { _, type -> polled = type },
+                        onRemoteAdminClick = { adminOpened = true }
+                    )
+                    2 -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        NodeInspectorContent(
+                            node = targetNode,
+                            selfNode = selfNode,
+                            isBleConnected = true,
+                            onSendTraceroute = { inspTraced = true },
+                            telemetryPollState = TelemetryPollUiState(
+                                isPending = pollPending,
+                                targetNodeNum = targetNode.num,
+                                pollType = TelemetryPollType.POWER
+                            ),
+                            onPollTelemetryNow = { _, _ -> pollPending = true },
+                            onOpenRemoteAdmin = { inspAdmin = true }
+                        )
+                    }
+                    3 -> ActiveTracerouteBanner(
+                        traceroute = trace,
+                        recentTraceroutes = listOf(trace),
+                        allNodes = listOf(selfNode, targetNode),
+                        selfNode = selfNode,
+                        missingGpsRelayIds = emptyList(),
+                        pathFilter = TraceroutePathFilter.BOTH,
+                        onSelectPathFilter = {},
+                        onSelectTraceroute = {},
+                        onClear = {},
+                        onCompareInRfBench = { compared = true }
+                    )
+                    else -> TechLoraBenchSummaryCard(
+                        config = benchCfg,
+                        result = LoraBenchEngine.evaluate(benchCfg),
+                        viewshedState = ViewshedUiState(),
+                        bridgeState = BridgeUiState(),
+                        onConfigChange = {},
+                        onShowMessage = {},
+                        measuredOverAirLink = measuredLink,
+                        onClearMeasuredOverAirLink = { measuredLink = null }
+                    )
+                }
             }
         }
+
+        // 1. NodeDirectoryCard keeps exact 5-button footer and opens ⋮ probe menu
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("directory_card_map_!44444444").assertIsDisplayed()
         composeRule.onNodeWithTag("directory_card_set_tx_!44444444").assertIsDisplayed()
@@ -656,98 +725,28 @@ class RangeTestAndAdminTest {
         composeRule.onNodeWithText("Remote Admin").performClick()
         assertTrue(adminOpened)
 
-        // 2. NodeInspectorContent renders 3-button Active Probe Strip + pending badge + INA219 rails
-        var pollPending by mutableStateOf(false)
-        var inspTraced = false
-        var inspAdmin = false
-        composeRule.setContent {
-            LEMeshTheme {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    NodeInspectorContent(
-                        node = targetNode,
-                        selfNode = selfNode,
-                        isBleConnected = true,
-                        onSendTraceroute = { inspTraced = true },
-                        telemetryPollState = TelemetryPollUiState(
-                            isPending = pollPending,
-                            targetNodeNum = targetNode.num,
-                            pollType = TelemetryPollType.POWER
-                        ),
-                        onPollTelemetryNow = { _, _ -> pollPending = true },
-                        onOpenRemoteAdmin = { inspAdmin = true }
-                    )
-                }
-            }
-        }
+        // 2. NodeInspectorContent renders inline card probes + pending badge + INA219 rails on Tab 0, Admin on Tab 2
+        stage = 2
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_send_traceroute_button").performScrollTo().performClick()
         assertTrue(inspTraced)
-        composeRule.onNodeWithTag("inspector_remote_admin_button").performScrollTo().performClick()
-        assertTrue(inspAdmin)
-        composeRule.onNodeWithTag("inspector_poll_telemetry_button").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inspector_poll_type_power").performClick()
+        composeRule.onNodeWithTag("inspector_refresh_device_telemetry_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_poll_pending_badge").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("INA219 Power Rails").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("12.60V / 420mA").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inspector_remote_admin_button").performScrollTo().performClick()
+        assertTrue(inspAdmin)
 
         // 3. ActiveTracerouteBanner "Compare in RF Bench" -> TechLoraBenchSummaryCard "Measured Over-the-Air Link"
-        var compared = false
-        val trace = DecodedTraceroute(
-            packetId = 900,
-            timestampMs = 1_750_000_000_000L,
-            requesterNodeNum = 0x11111111,
-            responderNodeNum = 0x44444444,
-            forwardHops = listOf(TracerouteHopLeg(0x11111111, 0x44444444, 6.5f, false, 0)),
-            returnHops = emptyList(),
-            hasReturnPath = false
-        )
-        composeRule.setContent {
-            LEMeshTheme {
-                ActiveTracerouteBanner(
-                    traceroute = trace,
-                    recentTraceroutes = listOf(trace),
-                    allNodes = listOf(selfNode, targetNode),
-                    selfNode = selfNode,
-                    missingGpsRelayIds = emptyList(),
-                    pathFilter = TraceroutePathFilter.BOTH,
-                    onSelectPathFilter = {},
-                    onSelectTraceroute = {},
-                    onClear = {},
-                    onCompareInRfBench = { compared = true }
-                )
-            }
-        }
+        stage = 3
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("traceroute_compare_rf_bench").assertIsDisplayed().performClick()
         assertTrue(compared)
 
-        var measuredLink by mutableStateOf<MeasuredOverAirLink?>(
-            MeasuredOverAirLink(
-                fromLabel = "SELF",
-                toLabel = "APEX",
-                distanceKm = 4.8,
-                observedSnrDb = 6.5,
-                frequencyMhz = 906.875,
-                hopCount = 1
-            )
-        )
-        val benchCfg = LoraBenchConfig(distanceKm = 4.8f)
-        composeRule.setContent {
-            LEMeshTheme {
-                TechLoraBenchSummaryCard(
-                    config = benchCfg,
-                    result = LoraBenchEngine.evaluate(benchCfg),
-                    viewshedState = ViewshedUiState(),
-                    bridgeState = BridgeUiState(),
-                    onConfigChange = {},
-                    onShowMessage = {},
-                    measuredOverAirLink = measuredLink,
-                    onClearMeasuredOverAirLink = { measuredLink = null }
-                )
-            }
-        }
+        stage = 4
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tech_lora_measured_link_banner").assertIsDisplayed()
         composeRule.onNodeWithText("Measured Over-the-Air Link").assertIsDisplayed()

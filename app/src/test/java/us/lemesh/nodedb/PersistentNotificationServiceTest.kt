@@ -4,6 +4,10 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -13,8 +17,9 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okio.ByteString.Companion.toByteString
@@ -63,7 +68,7 @@ class PersistentNotificationServiceTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun notificationPrefsRepository_persistsConfigAcrossDataStoreInstances() = runBlocking {
+    fun notificationPrefsRepository_persistsConfigAcrossDataStoreInstances(): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefsFile = File(context.filesDir, "test_notif_prefs_${System.nanoTime()}.preferences_pb")
         prefsFile.delete()
@@ -92,7 +97,7 @@ class PersistentNotificationServiceTest {
                 showNoiseFloor = false
             )
         }
-        scope1.cancel()
+        scope1.coroutineContext[Job]?.cancelAndJoin()
 
         val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val ds2 = PreferenceDataStoreFactory.create(scope = scope2) { prefsFile }
@@ -105,7 +110,7 @@ class PersistentNotificationServiceTest {
         assertFalse(reloaded.showLastHeardNode)
         assertTrue(reloaded.showPacketRate)
         assertFalse(reloaded.showNoiseFloor)
-        scope2.cancel()
+        scope2.coroutineContext[Job]?.cancelAndJoin()
         prefsFile.delete()
     }
 
@@ -120,9 +125,11 @@ class PersistentNotificationServiceTest {
         repo.processIncomingFromRadioBytesForTest(myInfoFrame, nowMs = 1_000L)
         assertEquals(myNum.toLong() and 0xFFFFFFFFL, repo.uiState.value.myNodeNum)
 
-        val localTelemetryBytes = Telemetry.ADAPTER.encode(
+        val localDevTelemetryBytes = Telemetry.ADAPTER.encode(
+            Telemetry(device_metrics = ProtoDeviceMetrics(battery_level = 87, voltage = 4.14f))
+        )
+        val localEnvTelemetryBytes = Telemetry.ADAPTER.encode(
             Telemetry(
-                device_metrics = ProtoDeviceMetrics(battery_level = 87, voltage = 4.14f),
                 environment_metrics = ProtoEnvironmentMetrics(
                     temperature = 19.6f,
                     barometric_pressure = 1013.2f,
@@ -130,39 +137,43 @@ class PersistentNotificationServiceTest {
                 )
             )
         )
-        val localTelemetryFrame = FromRadio.ADAPTER.encode(
-            FromRadio(
-                packet = MeshPacket(
-                    from = myNum,
-                    decoded = Data(
-                        portnum = PortNum.TELEMETRY_APP,
-                        payload = localTelemetryBytes.toByteString()
+        listOf(localDevTelemetryBytes, localEnvTelemetryBytes).forEach { payloadBytes ->
+            val localTelemetryFrame = FromRadio.ADAPTER.encode(
+                FromRadio(
+                    packet = MeshPacket(
+                        from = myNum,
+                        decoded = Data(
+                            portnum = PortNum.TELEMETRY_APP,
+                            payload = payloadBytes.toByteString()
+                        )
                     )
                 )
             )
-        )
-        repo.processIncomingFromRadioBytesForTest(localTelemetryFrame, nowMs = 2_000L)
+            repo.processIncomingFromRadioBytesForTest(localTelemetryFrame, nowMs = 2_000L)
+        }
 
         // Remote node telemetry should NOT overwrite local radio telemetry
-        val remoteTelemetryBytes = Telemetry.ADAPTER.encode(
-            Telemetry(
-                device_metrics = ProtoDeviceMetrics(battery_level = 12, voltage = 3.22f),
-                environment_metrics = ProtoEnvironmentMetrics(temperature = -4.0f)
-            )
+        val remoteDevTelemetryBytes = Telemetry.ADAPTER.encode(
+            Telemetry(device_metrics = ProtoDeviceMetrics(battery_level = 12, voltage = 3.22f))
         )
-        val remoteTelemetryFrame = FromRadio.ADAPTER.encode(
-            FromRadio(
-                packet = MeshPacket(
-                    from = 0x55667788,
-                    decoded = Data(
-                        portnum = PortNum.TELEMETRY_APP,
-                        payload = remoteTelemetryBytes.toByteString()
-                    ),
-                    rx_snr = 7.5f
+        val remoteEnvTelemetryBytes = Telemetry.ADAPTER.encode(
+            Telemetry(environment_metrics = ProtoEnvironmentMetrics(temperature = -4.0f))
+        )
+        listOf(remoteDevTelemetryBytes, remoteEnvTelemetryBytes).forEach { payloadBytes ->
+            val remoteTelemetryFrame = FromRadio.ADAPTER.encode(
+                FromRadio(
+                    packet = MeshPacket(
+                        from = 0x55667788,
+                        decoded = Data(
+                            portnum = PortNum.TELEMETRY_APP,
+                            payload = payloadBytes.toByteString()
+                        ),
+                        rx_snr = 7.5f
+                    )
                 )
             )
-        )
-        repo.processIncomingFromRadioBytesForTest(remoteTelemetryFrame, nowMs = 3_000L)
+            repo.processIncomingFromRadioBytesForTest(remoteTelemetryFrame, nowMs = 3_000L)
+        }
 
         val state = repo.uiState.value
         assertEquals(87, state.localBatteryPercent)
@@ -375,18 +386,20 @@ class PersistentNotificationServiceTest {
         var config = PersistentNotificationConfig()
         composeRule.setContent {
             LEMeshTheme {
-                StatusBarNotificationSettingsCard(
-                    config = config,
-                    actions = NotificationSettingsActions(
-                        onSetEnabled = { config = config.copy(enabled = it) },
-                        onSetActiveWindowMinutes = { config = config.copy(activeWindowMinutes = it) },
-                        onSetShowLocalBattery = { config = config.copy(showLocalBattery = it) },
-                        onSetShowLocalEnvironment = { config = config.copy(showLocalEnvironment = it) },
-                        onSetShowPacketRate = { config = config.copy(showPacketRate = it) },
-                        onSetShowLastHeardNode = { config = config.copy(showLastHeardNode = it) },
-                        onSetShowNoiseFloor = { config = config.copy(showNoiseFloor = it) }
+                Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    StatusBarNotificationSettingsCard(
+                        config = config,
+                        actions = NotificationSettingsActions(
+                            onSetEnabled = { config = config.copy(enabled = it) },
+                            onSetActiveWindowMinutes = { config = config.copy(activeWindowMinutes = it) },
+                            onSetShowLocalBattery = { config = config.copy(showLocalBattery = it) },
+                            onSetShowLocalEnvironment = { config = config.copy(showLocalEnvironment = it) },
+                            onSetShowPacketRate = { config = config.copy(showPacketRate = it) },
+                            onSetShowLastHeardNode = { config = config.copy(showLastHeardNode = it) },
+                            onSetShowNoiseFloor = { config = config.copy(showNoiseFloor = it) }
+                        )
                     )
-                )
+                }
             }
         }
         composeRule.waitForIdle()

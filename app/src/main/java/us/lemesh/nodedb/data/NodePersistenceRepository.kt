@@ -150,7 +150,11 @@ class NodePersistenceRepository(
                         modemPreset = node.modemPreset ?: existing?.modemPreset,
                         isConfigLocked = node.isConfigLocked || (existing?.isConfigLocked == true),
                         lastChUtilTimestampMs = node.lastChUtilTimestampMs
-                            ?: existing?.lastChUtilTimestampMs?.takeIf { it > 0L }
+                            ?: existing?.lastChUtilTimestampMs?.takeIf { it > 0L },
+                        latestNoiseFloorDbm = node.latestNoiseFloorDbm ?: existing?.latestNoiseFloorDbm,
+                        avgNoiseFloorDbm = node.avgNoiseFloorDbm ?: existing?.avgNoiseFloorDbm,
+                        lastLocalStatsTimestampMs = node.lastLocalStatsTimestampMs
+                            ?: existing?.lastLocalStatsTimestampMs?.takeIf { it > 0L }
                     ),
                     overrideLocation = overrideLocation || (existing?.overrideLocation == true),
                     overrideTelemetry = overrideTelemetry || (existing?.overrideTelemetry == true),

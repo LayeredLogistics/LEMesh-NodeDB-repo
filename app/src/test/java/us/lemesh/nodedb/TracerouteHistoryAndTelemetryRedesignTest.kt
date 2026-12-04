@@ -3,6 +3,8 @@ package us.lemesh.nodedb
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -95,33 +97,179 @@ class TracerouteHistoryAndTelemetryRedesignTest {
                         )
                         """.trimIndent()
                     )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_traceroute_records_timestampMs ON traceroute_records (timestampMs)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_traceroute_records_responderNodeNum ON traceroute_records (responderNodeNum)")
                     db.execSQL(
                         """
                         CREATE TABLE IF NOT EXISTS radio_profiles (
                             id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                             name TEXT NOT NULL,
-                            regionCode INTEGER NOT NULL,
-                            modemPresetCode INTEGER NOT NULL,
-                            hopLimit INTEGER NOT NULL,
-                            txPowerDbm INTEGER NOT NULL,
-                            txEnabled INTEGER NOT NULL,
-                            channelsJson TEXT NOT NULL,
-                            createdAtMs INTEGER NOT NULL
+                            createdAtMs INTEGER NOT NULL,
+                            firmwareVersion TEXT,
+                            hwModel TEXT,
+                            role TEXT,
+                            modemPreset TEXT,
+                            hopLimit INTEGER,
+                            txPowerDbm INTEGER,
+                            region TEXT,
+                            telemetryDeviceIntervalSec INTEGER,
+                            telemetryEnvIntervalSec INTEGER,
+                            channelsJson TEXT NOT NULL DEFAULT '[]',
+                            configBlobBase64 TEXT NOT NULL DEFAULT '',
+                            moduleConfigBlobBase64 TEXT NOT NULL DEFAULT '',
+                            meshtasticUrl TEXT NOT NULL DEFAULT ''
                         )
                         """.trimIndent()
                     )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_radio_profiles_createdAtMs ON radio_profiles (createdAtMs)")
                     db.execSQL(
                         """
                         CREATE TABLE IF NOT EXISTS neighbor_edges (
                             fromNodeNum INTEGER NOT NULL,
                             toNodeNum INTEGER NOT NULL,
-                            snrDb REAL,
-                            lastHeardSec INTEGER NOT NULL,
-                            updatedAtMs INTEGER NOT NULL,
+                            snrDb REAL NOT NULL,
+                            lastObservedMs INTEGER NOT NULL,
                             PRIMARY KEY(fromNodeNum, toNodeNum)
                         )
                         """.trimIndent()
                     )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_neighbor_edges_fromNodeNum ON neighbor_edges (fromNodeNum)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_neighbor_edges_toNodeNum ON neighbor_edges (toNodeNum)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_neighbor_edges_lastObservedMs ON neighbor_edges (lastObservedMs)")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS planned_nodes (
+                            id TEXT NOT NULL PRIMARY KEY,
+                            nodeNum INTEGER,
+                            longName TEXT NOT NULL,
+                            shortName TEXT NOT NULL,
+                            role TEXT,
+                            hwModel TEXT,
+                            latitude REAL,
+                            longitude REAL,
+                            groundElevationMeters REAL,
+                            antennaHeightFeet REAL,
+                            txPowerDbm REAL,
+                            antennaGainDbi REAL,
+                            cableLossDb REAL,
+                            modemPreset TEXT,
+                            isVirtual INTEGER NOT NULL,
+                            lastHeardTimestampMs INTEGER,
+                            lastRxSnr REAL,
+                            lastRxRssi INTEGER,
+                            batteryLevel INTEGER,
+                            notes TEXT,
+                            altitude INTEGER,
+                            hopsAway INTEGER,
+                            viaMqtt INTEGER NOT NULL,
+                            isFavorite INTEGER NOT NULL DEFAULT 0,
+                            isSelf INTEGER NOT NULL,
+                            isEdited INTEGER NOT NULL,
+                            customColorArgb INTEGER,
+                            maskLocationOnExport INTEGER NOT NULL,
+                            overrideLocation INTEGER NOT NULL,
+                            overrideTelemetry INTEGER NOT NULL,
+                            overrideName INTEGER NOT NULL,
+                            voltage REAL,
+                            channelUtilization REAL,
+                            airUtilTx REAL,
+                            uptimeSeconds INTEGER,
+                            temperature REAL,
+                            relativeHumidity REAL,
+                            barometricPressure REAL,
+                            envVoltage REAL,
+                            envCurrent REAL,
+                            iaq INTEGER,
+                            lux REAL,
+                            windDirection INTEGER,
+                            windSpeed REAL,
+                            neighborLinksJson TEXT,
+                            rawJson TEXT NOT NULL,
+                            isConfigLocked INTEGER NOT NULL DEFAULT 0,
+                            batteryChemistry TEXT NOT NULL DEFAULT 'LI_ION',
+                            batteryNominalVoltage REAL NOT NULL DEFAULT 3.7,
+                            batteryCapacityMah INTEGER NOT NULL DEFAULT 9600,
+                            avgCurrentDrawMa REAL NOT NULL DEFAULT 14.0,
+                            solarPanelWatts REAL NOT NULL DEFAULT 6.0,
+                            panelTiltDegrees INTEGER NOT NULL DEFAULT 60,
+                            chargeControllerType TEXT NOT NULL DEFAULT 'MPPT',
+                            controllerEfficiencyPct INTEGER NOT NULL DEFAULT 92,
+                            winterHeaterWatts REAL NOT NULL DEFAULT 0.0,
+                            heaterDutyCyclePct INTEGER NOT NULL DEFAULT 35,
+                            winterDeratingPct INTEGER NOT NULL DEFAULT 45,
+                            lastChUtilTimestampMs INTEGER NOT NULL DEFAULT 0
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_planned_nodes_nodeNum ON planned_nodes (nodeNum)")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS telemetry_samples (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            nodeNum INTEGER NOT NULL,
+                            timestampMs INTEGER NOT NULL,
+                            batteryLevel INTEGER,
+                            voltage REAL,
+                            channelUtilization REAL,
+                            airUtilTx REAL,
+                            uptimeSeconds INTEGER,
+                            temperatureCelsius REAL,
+                            relativeHumidity REAL,
+                            barometricPressure REAL,
+                            envVoltage REAL,
+                            envCurrent REAL,
+                            iaq INTEGER,
+                            lux REAL,
+                            windDirection INTEGER,
+                            windSpeed REAL,
+                            rxSnr REAL,
+                            rxRssi INTEGER
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_telemetry_samples_nodeNum_timestampMs ON telemetry_samples (nodeNum, timestampMs)")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS gps_track_points (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            nodeNum INTEGER NOT NULL,
+                            timestampMs INTEGER NOT NULL,
+                            latitude REAL NOT NULL,
+                            longitude REAL NOT NULL,
+                            altitudeMeters INTEGER,
+                            rxSnr REAL,
+                            rxRssi INTEGER,
+                            fromNodeName TEXT,
+                            elapsedSinceLastPacketMs INTEGER,
+                            rangeTestPdrPct REAL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_gps_track_points_nodeNum_timestampMs ON gps_track_points (nodeNum, timestampMs)")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS mesh_messages (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            packetId INTEGER NOT NULL,
+                            conversationKey TEXT NOT NULL,
+                            channelIndex INTEGER NOT NULL,
+                            senderNodeNum INTEGER NOT NULL,
+                            recipientNodeNum INTEGER NOT NULL,
+                            isOutgoing INTEGER NOT NULL,
+                            body TEXT NOT NULL,
+                            timestampMs INTEGER NOT NULL,
+                            deliveryStatus TEXT NOT NULL,
+                            routingError TEXT,
+                            rxSnr REAL,
+                            rxRssi INTEGER,
+                            hopsUsed INTEGER,
+                            isRead INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_mesh_messages_packetId ON mesh_messages (packetId)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_mesh_messages_conversationKey ON mesh_messages (conversationKey)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_mesh_messages_timestampMs ON mesh_messages (timestampMs)")
                 }
 
                 override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
@@ -142,7 +290,8 @@ class TracerouteHistoryAndTelemetryRedesignTest {
         val db = Room.databaseBuilder(app, RfPlannerDatabase::class.java, dbName)
             .addMigrations(
                 RfPlannerDatabase.MIGRATION_9_10,
-                RfPlannerDatabase.MIGRATION_10_11
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -211,6 +360,7 @@ class TracerouteHistoryAndTelemetryRedesignTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h1000dp")
     fun tracerouteCooldown_enforces30SecondsAndDisablesInspectorDirectoryAndBanner() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val viewModel = NodeMapViewModel(app).apply {
@@ -221,16 +371,19 @@ class TracerouteHistoryAndTelemetryRedesignTest {
         assertEquals(30, viewModel.tracerouteCooldownRemainingSec.value)
 
         // Wait a few ticks and verify duplicate call during cooldown does NOT reset back to 30
-        Thread.sleep(160L)
+        val mainLooper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        repeat(8) {
+            mainLooper.idleFor(40L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
         val midValue = viewModel.tracerouteCooldownRemainingSec.value
         assertTrue("Expected cooldown to tick down, got $midValue", midValue in 1..28)
         viewModel.sendTraceroute(0x33333333)
         assertTrue(viewModel.tracerouteCooldownRemainingSec.value <= midValue)
 
         // Wait until cooldown hits 0
-        val deadline = System.currentTimeMillis() + 3_000L
-        while (viewModel.tracerouteCooldownRemainingSec.value > 0 && System.currentTimeMillis() < deadline) {
-            Thread.sleep(25L)
+        repeat(40) {
+            if (viewModel.tracerouteCooldownRemainingSec.value <= 0) return@repeat
+            mainLooper.idleFor(40L, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
         assertEquals(0, viewModel.tracerouteCooldownRemainingSec.value)
 
@@ -271,7 +424,9 @@ class TracerouteHistoryAndTelemetryRedesignTest {
         composeRule.setContent {
             HorizonTheme {
                 Box(modifier = Modifier.size(width = 411.dp, height = 1000.dp)) {
-                    androidx.compose.foundation.layout.Column {
+                    androidx.compose.foundation.layout.Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
                         ActiveTracerouteBanner(
                             traceroute = trace,
                             recentTraceroutes = listOf(trace),
@@ -325,6 +480,8 @@ class TracerouteHistoryAndTelemetryRedesignTest {
 
         composeRule.onNodeWithTag("inspector_send_traceroute_button").assertIsNotEnabled()
         composeRule.onNodeWithText("Trace (24s)").assertIsDisplayed()
+        composeRule.onNodeWithTag("inspector_tab_2").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_traceroute_history_button").performClick()
         assertEquals(2, historyClicked)
 
@@ -393,7 +550,7 @@ class TracerouteHistoryAndTelemetryRedesignTest {
         composeRule.onNodeWithText("• 1.9s RTT").assertIsDisplayed()
         composeRule.onNodeWithText("• 30.0s RTT").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("traceroute_history_show_on_map_11").assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("traceroute_history_show_on_map_11").performScrollTo().assertIsEnabled().performClick()
         assertEquals(11L, shownRecordId)
         composeRule.onNodeWithTag("traceroute_history_show_on_map_22").assertIsNotEnabled()
 
@@ -573,10 +730,10 @@ class TracerouteHistoryAndTelemetryRedesignTest {
         }
 
         // Top Comms pill is hidden in TELEMETRY mode, visible when switching back to MESH
-        composeRule.onNodeWithTag("toolbar_comms_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("comms_toolbar_button").assertDoesNotExist()
         activeMode.value = WorkspaceMode.MESH
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("toolbar_comms_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("comms_toolbar_button").assertIsDisplayed()
 
         // Decluttered Telemetry header + grouped Power & Environment cards ONLY (Airtime & RF hidden)
         composeRule.onNodeWithTag("telemetry_selected_node_bar").assertIsDisplayed()

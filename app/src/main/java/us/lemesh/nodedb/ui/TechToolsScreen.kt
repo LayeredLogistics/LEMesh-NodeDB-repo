@@ -7,11 +7,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -219,19 +225,28 @@ fun TechToolsScreen(
             .testTag("tech_tools_screen")
     ) {
         val isWide = maxWidth >= 600.dp
-        val horizontalPad = if (isWide) 14.dp else HorizonDimens.ScreenMargin
+        val horizontalPad = 16.dp
         var powerDrawerExpanded by rememberSaveable(isWide) { mutableStateOf(isWide) }
         var rfDrawerExpanded by rememberSaveable(isWide) { mutableStateOf(isWide) }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (isWide) {
+                        Modifier
+                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
+                            .navigationBarsPadding()
+                    } else {
+                        Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                    }
+                )
                 .padding(
-                    top = topContentPadding + 8.dp,
+                    top = topContentPadding + 10.dp,
                     start = horizontalPad,
                     end = horizontalPad
                 ),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Pinned Compact Target Header + On-Demand Spec Sheet trigger
             TechPinnedTargetHeader(
@@ -455,7 +470,7 @@ private fun TechRfBenchSubView(
                     .weight(0.95f)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 TechRegionalChannelAdvisorCard(
                     allNodes = allNodes,
@@ -488,7 +503,7 @@ private fun TechRfBenchSubView(
                     .weight(1.05f)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 CollapsibleParametersDrawer(
                     summaryText = rfSummaryText,
@@ -536,7 +551,7 @@ private fun TechRfBenchSubView(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty())
                 .testTag("tech_rf_bench_scroll"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             TechRegionalChannelAdvisorCard(
                 allNodes = allNodes,

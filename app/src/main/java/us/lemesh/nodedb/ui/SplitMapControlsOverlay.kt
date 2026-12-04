@@ -76,12 +76,12 @@ fun TopRightGisCluster(
     val palette = LocalTacticalPalette.current
     val layersCd = stringResource(R.string.map_control_layers_cd)
     val tileShape = RoundedCornerShape(10.dp)
-    val layersBorderColor = if (isLayersExpanded) SplitActiveCyan else SplitClusterBorder
-    val layersIconTint = if (isLayersExpanded || hasActiveOverlays) SplitActiveCyan else palette.textPrimary
+    val layersBorderColor = if (isLayersExpanded) HorizonColors.Cyan else palette.hudBorder
+    val layersIconTint = if (isLayersExpanded || hasActiveOverlays) HorizonColors.Cyan else palette.textPrimary
 
     Column(
         modifier = modifier.testTag("map_top_right_gis_cluster"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MapStylePreviewButton(
@@ -89,18 +89,18 @@ fun TopRightGisCluster(
             onClick = onStylePreviewClick,
             onLongClick = onStylePreviewLongClick,
             isGridExpanded = isStyleGridExpanded,
-            previewWidth = 44.dp,
-            previewHeight = 44.dp
+            previewWidth = 48.dp,
+            previewHeight = 48.dp
         )
 
         Surface(
-            color = palette.level3FloatingHud.copy(alpha = 0.97f),
+            color = palette.level3FloatingHud,
             shape = tileShape,
-            border = BorderStroke(1.5.dp, layersBorderColor),
+            border = BorderStroke(palette.hudBorderWidth, layersBorderColor),
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(tileShape)
                 .clickable(onClick = onOpenLayers)
                 .semantics { contentDescription = layersCd }
@@ -112,7 +112,7 @@ fun TopRightGisCluster(
                     contentDescription = layersCd,
                     tint = layersIconTint,
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(22.dp)
                         .align(Alignment.Center)
                 )
                 if (hasActiveOverlays) {
@@ -120,9 +120,9 @@ fun TopRightGisCluster(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(5.dp)
-                            .size(6.dp)
+                            .size(7.dp)
                             .clip(CircleShape)
-                            .background(SplitActiveCyan)
+                            .background(HorizonColors.Cyan)
                             .testTag("map_layers_active_dot")
                     )
                 }
@@ -132,10 +132,10 @@ fun TopRightGisCluster(
 }
 
 /**
- * Bottom-Right Thumb-Zone Camera Cluster (`40.dp` width):
- * 1) 3-State Camera Follow / Center-on-Me (`40.dp × 40.dp`)
- * 2) Auto-Hiding Compass (`°T`, `40.dp × 40.dp` when bearing != 0°)
- * 3) Toggleable Compact `+` / `Z#` / `−` Zoom Rocker (`40.dp × 36.dp` buttons)
+ * Bottom-Right Thumb-Zone Camera Cluster (`48.dp` width):
+ * 1) 3-State Camera Follow / Center-on-Me (`48.dp × 48.dp`)
+ * 2) Auto-Hiding Compass (`°T`, `48.dp × 48.dp` when bearing != 0°)
+ * 3) Toggleable Compact `+` / `Z#` / `−` Zoom Rocker (`48.dp × 48.dp` buttons)
  */
 @Composable
 fun BottomRightCameraCluster(
@@ -162,13 +162,13 @@ fun BottomRightCameraCluster(
     val isHighDetailLidarZoom = zoomLevelInt >= 15
 
     Surface(
-        color = palette.level3FloatingHud.copy(alpha = 0.97f),
+        color = palette.level3FloatingHud,
         shape = clusterShape,
-        border = BorderStroke(1.5.dp, SplitClusterBorder),
+        border = BorderStroke(palette.hudBorderWidth, palette.hudBorder),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = modifier
-            .width(40.dp)
+            .width(48.dp)
             .clip(clusterShape)
             .testTag("map_bottom_right_camera_cluster")
     ) {
@@ -176,25 +176,25 @@ fun BottomRightCameraCluster(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 1. 3-State Camera Follow / Center-on-Me (40.dp x 40.dp)
+            // 1. 3-State Camera Follow / Center-on-Me (48.dp x 48.dp)
             val centerCd = when (cameraFollowMode) {
                 CameraFollowMode.FREE_PAN -> stringResource(R.string.camera_follow_free_cd)
                 CameraFollowMode.FOLLOW_NORTH_UP -> stringResource(R.string.camera_follow_north_cd)
                 CameraFollowMode.DRIVE_COURSE_UP -> stringResource(R.string.camera_follow_course_cd)
             }
             val isFollowing = cameraFollowMode != CameraFollowMode.FREE_PAN
-            val centerBg = if (isFollowing) SplitActiveCyan.copy(alpha = 0.22f) else Color.Transparent
+            val centerBg = if (isFollowing) HorizonColors.Cyan.copy(alpha = 0.22f) else Color.Transparent
             val centerIcon = if (cameraFollowMode == CameraFollowMode.DRIVE_COURSE_UP) {
                 Icons.Rounded.Navigation
             } else {
                 Icons.Rounded.MyLocation
             }
-            val centerTint = if (isFollowing) SplitActiveCyan else palette.textPrimary
+            val centerTint = if (isFollowing) HorizonColors.Cyan else palette.textPrimary
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
+                    .height(48.dp)
                     .background(centerBg)
                     .clickable(onClick = onCenterGps)
                     .semantics { contentDescription = centerCd }
@@ -205,7 +205,7 @@ fun BottomRightCameraCluster(
                     imageVector = centerIcon,
                     contentDescription = centerCd,
                     tint = centerTint,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
@@ -221,7 +221,7 @@ fun BottomRightCameraCluster(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(40.dp)
+                            .height(48.dp)
                             .clickable(onClick = onResetNorth)
                             .semantics { contentDescription = compassCd }
                             .testTag("map_control_compass_reset"),
@@ -233,14 +233,14 @@ fun BottomRightCameraCluster(
                             contentDescription = compassCd,
                             tint = HorizonColors.Amber,
                             modifier = Modifier
-                                .size(14.dp)
+                                .size(16.dp)
                                 .graphicsLayer { rotationZ = animatedCompassRotation }
                         )
                         Text(
                             text = stringResource(R.string.map_control_compass_bearing_fmt, normalizedBearingDeg),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
-                            lineHeight = 11.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = HorizonColors.Amber,
@@ -265,7 +265,7 @@ fun BottomRightCameraCluster(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(36.dp)
+                            .height(48.dp)
                             .clickable(onClick = onZoomIn)
                             .semantics { contentDescription = zoomInCd }
                             .testTag("map_control_zoom_in"),
@@ -275,7 +275,7 @@ fun BottomRightCameraCluster(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = zoomInCd,
                             tint = palette.textPrimary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
@@ -285,15 +285,15 @@ fun BottomRightCameraCluster(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(palette.level2MetricWell)
-                            .padding(vertical = 3.dp)
+                            .padding(vertical = 4.dp)
                             .testTag("map_control_zoom_readout"),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Z$zoomLevelInt",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
-                            lineHeight = 12.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = if (isHighDetailLidarZoom) HorizonColors.Emerald else palette.textSecondary,
@@ -307,7 +307,7 @@ fun BottomRightCameraCluster(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(36.dp)
+                            .height(48.dp)
                             .clickable(onClick = onZoomOut)
                             .semantics { contentDescription = zoomOutCd }
                             .testTag("map_control_zoom_out"),
@@ -317,7 +317,7 @@ fun BottomRightCameraCluster(
                             imageVector = Icons.Rounded.Remove,
                             contentDescription = zoomOutCd,
                             tint = palette.textPrimary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -328,8 +328,9 @@ fun BottomRightCameraCluster(
 
 @Composable
 private fun SplitClusterDivider() {
+    val palette = LocalTacticalPalette.current
     HorizontalDivider(
         thickness = 1.dp,
-        color = SplitClusterBorder.copy(alpha = 0.85f)
+        color = palette.hudBorder.copy(alpha = 0.85f)
     )
 }

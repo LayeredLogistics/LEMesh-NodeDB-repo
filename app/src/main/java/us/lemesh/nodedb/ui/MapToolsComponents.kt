@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -160,7 +162,10 @@ fun MapToolsBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         Column(
             modifier = Modifier
@@ -557,7 +562,10 @@ fun NodeMapFiltersSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         Column(
             modifier = Modifier
@@ -794,7 +802,7 @@ fun NodeMapFiltersSheet(
                                     Text(
                                         text = role,
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp
+                                        fontSize = 12.sp
                                     )
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
@@ -922,7 +930,7 @@ private fun DatasetStatBadge(label: String, count: Int, dotColor: Color) {
             text = count.toString(),
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = palette.textPrimary
         )
     }
@@ -1047,7 +1055,7 @@ private fun ActionSheetRow(
                         text = badgeText,
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = accent
                     )
                 }

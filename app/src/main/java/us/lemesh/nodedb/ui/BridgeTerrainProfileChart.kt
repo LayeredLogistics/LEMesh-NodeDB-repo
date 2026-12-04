@@ -314,7 +314,7 @@ fun BridgeTerrainProfileChart(
                                 unitColor = palette.textUnitSuffix
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             fontWeight = FontWeight.SemiBold,
                             color = scrubColor,
@@ -358,7 +358,7 @@ fun BridgeTerrainProfileChart(
                                 unitColor = palette.textUnitSuffix
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             fontWeight = FontWeight.SemiBold,
                             color = obsColor,
@@ -419,12 +419,12 @@ private fun BridgeProfileCanvasBox(
     val palette = LocalTacticalPalette.current
     val axisTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = palette.textMuted
     )
     val peakNumberStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         color = TacticalCanvas
     )
@@ -850,7 +850,7 @@ private fun ProfileModeChip(
         Text(
             text = label,
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) accentColor else LocalTacticalPalette.current.textSecondary,
             maxLines = 1,

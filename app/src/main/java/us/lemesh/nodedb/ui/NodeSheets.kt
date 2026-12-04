@@ -1,6 +1,12 @@
 package us.lemesh.nodedb.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,13 +19,17 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,16 +61,21 @@ import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SolarPower
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,16 +102,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,7 +166,10 @@ fun NoGpsNodesBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         Column(
             modifier = Modifier
@@ -325,7 +347,7 @@ private fun NoGpsNodeRow(
                         }
                     },
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -380,6 +402,9 @@ fun NodeInspectorBottomSheet(
     onMessageNode: ((MeshNode) -> Unit)? = null,
     telemetryPollState: TelemetryPollUiState = TelemetryPollUiState(),
     onPollTelemetryNow: ((MeshNode, TelemetryPollType) -> Unit)? = null,
+    onProbeSignalNoiseFloor: ((MeshNode) -> Unit)? = null,
+    noiseFloorDbm: Int? = null,
+    isNoiseFloorEstimated: Boolean = false,
     onOpenRemoteAdmin: ((MeshNode) -> Unit)? = null,
     onShareOutreachCard: ((MeshNode) -> Unit)? = null,
     multiSampleAverages: NodeMultiSampleAverages? = null,
@@ -406,7 +431,10 @@ fun NodeInspectorBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         NodeInspectorContent(
             node = node,
@@ -430,6 +458,9 @@ fun NodeInspectorBottomSheet(
             onMessageNode = onMessageNode,
             telemetryPollState = telemetryPollState,
             onPollTelemetryNow = onPollTelemetryNow,
+            onProbeSignalNoiseFloor = onProbeSignalNoiseFloor,
+            noiseFloorDbm = noiseFloorDbm,
+            isNoiseFloorEstimated = isNoiseFloorEstimated,
             onOpenRemoteAdmin = onOpenRemoteAdmin,
             onShareOutreachCard = onShareOutreachCard,
             multiSampleAverages = multiSampleAverages,
@@ -484,6 +515,9 @@ fun NodeInspectorContent(
     onMessageNode: ((MeshNode) -> Unit)? = null,
     telemetryPollState: TelemetryPollUiState = TelemetryPollUiState(),
     onPollTelemetryNow: ((MeshNode, TelemetryPollType) -> Unit)? = null,
+    onProbeSignalNoiseFloor: ((MeshNode) -> Unit)? = null,
+    noiseFloorDbm: Int? = null,
+    isNoiseFloorEstimated: Boolean = false,
     onOpenRemoteAdmin: ((MeshNode) -> Unit)? = null,
     onShareOutreachCard: ((MeshNode) -> Unit)? = null,
     multiSampleAverages: NodeMultiSampleAverages? = null,
@@ -506,8 +540,8 @@ fun NodeInspectorContent(
 ) {
     val palette = LocalTacticalPalette.current
     val clipboardManager = LocalClipboardManager.current
+    var selectedTab by rememberSaveable(node.stableKey) { mutableStateOf(0) }
     var rawJsonExpanded by remember(node.id, node.num) { mutableStateOf(false) }
-    var rfConfigExpanded by remember(node.stableKey) { mutableStateOf(false) }
     var otaAdminExpanded by remember(node.stableKey) { mutableStateOf(false) }
     var confirmRebootPending by remember(node.stableKey) { mutableStateOf(false) }
     var copiedFeedback by remember(node.id, node.num) { mutableStateOf(false) }
@@ -545,11 +579,46 @@ fun NodeInspectorContent(
         } else null
     }
 
+    val hasMultiAvg = (multiSampleAverages?.sampleCount ?: 0) > 1
+    val dm = node.deviceMetrics
+    val pm = node.powerMetrics
+    val hasDeviceMetricFields = dm != null && (
+        dm.batteryLevel != null ||
+            dm.voltage != null ||
+            dm.channelUtilization != null ||
+            dm.airUtilTx != null
+        )
+    val hasDeviceTelemetry = hasDeviceMetricFields || pm?.hasAnyChannel == true
+    val em = node.environmentMetrics
+    val hasEnvironmentTelemetry = em != null && (
+        em.temperature != null ||
+            em.relativeHumidity != null ||
+            em.barometricPressure != null ||
+            em.lux != null ||
+            em.iaq != null ||
+            em.windSpeed != null ||
+            em.voltage != null ||
+            em.current != null
+        )
+    val resolvedNum = node.num ?: node.id.removePrefix("!").toLongOrNull(16)
+    val canProbeNode = isBleConnected && resolvedNum != null && resolvedNum > 0L
+    val isPollingDevice = telemetryPollState.isDevicePendingFor(resolvedNum)
+    val isPollingEnvironment = telemetryPollState.isEnvironmentPendingFor(resolvedNum)
+    val isProbingSignalNf = telemetryPollState.isNoiseFloorPendingFor(resolvedNum)
+    val deviceCooldownSec = telemetryPollState.deviceCooldownRemainingSec
+    val envCooldownSec = telemetryPollState.environmentCooldownRemainingSec
+    val noiseCooldownSec = telemetryPollState.noiseFloorCooldownRemainingSec
+    val isRefreshingAny = isPollingDevice || isPollingEnvironment || isProbingSignalNf
+    val refreshCooldownSec = maxOf(deviceCooldownSec, envCooldownSec, noiseCooldownSec)
+    val signalNfAction: ((MeshNode) -> Unit)? = onProbeSignalNoiseFloor ?: onPollTelemetryNow?.let { poll ->
+        { target -> poll(target, TelemetryPollType.LOCAL_STATS) }
+    }
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header
+        // Pinned Identity Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
@@ -597,7 +666,9 @@ fun NodeInspectorContent(
                     Text(
                         text = node.displayLongName,
                         style = MaterialTheme.typography.titleLarge,
-                        color = palette.textPrimary
+                        color = palette.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = node.id.ifBlank { "ID Unknown" },
@@ -607,34 +678,578 @@ fun NodeInspectorContent(
                     )
                 }
             }
-            if (onDismiss != null) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("close_inspector_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close inspector",
-                        tint = palette.textSecondary
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (onToggleNodeFavorite != null) {
+                    IconButton(
+                        onClick = { onToggleNodeFavorite(node, !node.isFavorite) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("inspector_favorite_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (node.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                            contentDescription = stringResource(
+                                if (node.isFavorite) R.string.favorite_remove_cd else R.string.favorite_add_cd
+                            ),
+                            tint = if (node.isFavorite) NodeSelfAmber else palette.textSecondary
+                        )
+                    }
+                }
+                if (onDismiss != null) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("close_inspector_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close inspector",
+                            tint = palette.textSecondary
+                        )
+                    }
                 }
             }
         }
 
-        if (onToggleNodeConfigLock != null || onToggleNodeFavorite != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        // 3-Tab Segmented Switcher (48.dp)
+        TacticalSegmentedBar(
+            options = listOf(
+                stringResource(R.string.node_inspector_tab_live),
+                stringResource(R.string.node_inspector_tab_rf_admin),
+                stringResource(R.string.node_inspector_tab_actions)
+            ),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it },
+            accentColor = accentColor,
+            testTagPrefix = "inspector_tab"
+        )
+
+        when (selectedTab) {
+            // ================================================================
+            // TAB 0: LIVE TELEMETRY & RF LINK METRICS
+            // ================================================================
+            0 -> {
+                val hasDeviceBody = hasDeviceTelemetry || isPollingDevice
+                // 1. Device Telemetry Card (collapsed 1-row header with Poll button when empty & not polling)
+                InspectorSectionCard(
+                    title = "Device Telemetry",
+                    icon = Icons.Default.BatteryChargingFull,
+                    accentColor = NodeDirectGreen,
+                    showBody = hasDeviceBody,
+                    modifier = Modifier.testTag("inspector_device_telemetry_card"),
+                    headerActions = if (onPollTelemetryNow != null) {
+                        {
+                            val devPollEnabled = canProbeNode && !isPollingDevice && deviceCooldownSec <= 0
+                            val devPollLabel = when {
+                                isPollingDevice -> stringResource(R.string.probe_polling_short)
+                                deviceCooldownSec > 0 -> stringResource(R.string.probe_poll_cooldown_fmt, deviceCooldownSec)
+                                else -> stringResource(R.string.probe_poll_short)
+                            }
+                            InspectorCardHeaderPillButton(
+                                label = devPollLabel,
+                                icon = Icons.Rounded.Sync,
+                                accentColor = NodeDirectGreen,
+                                enabled = devPollEnabled,
+                                isCooldown = deviceCooldownSec > 0 && !isPollingDevice,
+                                isSpinning = isPollingDevice,
+                                contentDescription = stringResource(R.string.probe_polling_device_cd),
+                                testTag = "inspector_refresh_device_telemetry_button",
+                                onClick = { onPollTelemetryNow(node, TelemetryPollType.DEVICE) }
+                            )
+                        }
+                    } else null
+                ) {
+                    if (hasDeviceMetricFields && dm != null) {
+                        TacticalMetricRow(spacing = 8.dp) {
+                            MetricTile(
+                                label = "Battery",
+                                value = dm.batteryLevel?.let { "$it%" } ?: "--",
+                                subValue = if (hasMultiAvg) {
+                                    multiSampleAverages?.avgBattery?.let { String.format(Locale.US, "Avg %.0f%%", it) }
+                                } else null,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                label = "Voltage",
+                                value = dm.voltage?.let { String.format(Locale.US, "%.2f V", it) } ?: "--",
+                                subValue = if (hasMultiAvg) {
+                                    multiSampleAverages?.avgVoltage?.let { String.format(Locale.US, "Avg %.2f V", it) }
+                                } else null,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TacticalMetricRow(spacing = 8.dp) {
+                            MetricTile(
+                                label = "ChUtil",
+                                value = dm.channelUtilization?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
+                                subValue = if (hasMultiAvg) {
+                                    multiSampleAverages?.avgChannelUtilPct?.let { String.format(Locale.US, "Avg %.1f%%", it) }
+                                } else null,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                label = "AirUtilTX",
+                                value = dm.airUtilTx?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
+                                subValue = if (hasMultiAvg) {
+                                    multiSampleAverages?.avgAirUtilTxPct?.let { String.format(Locale.US, "Avg %.1f%%", it) }
+                                } else null,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    if (pm != null && pm.hasAnyChannel) {
+                        if (hasDeviceMetricFields) Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "INA219 Power Rails",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontSize = 12.sp,
+                            color = HorizonColors.Cyan
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val channels = listOf(
+                            Triple(1, pm.ch1Voltage, pm.ch1CurrentMa),
+                            Triple(2, pm.ch2Voltage, pm.ch2CurrentMa),
+                            Triple(3, pm.ch3Voltage, pm.ch3CurrentMa),
+                            Triple(4, pm.ch4Voltage, pm.ch4CurrentMa),
+                            Triple(5, pm.ch5Voltage, pm.ch5CurrentMa),
+                            Triple(6, pm.ch6Voltage, pm.ch6CurrentMa),
+                            Triple(7, pm.ch7Voltage, pm.ch7CurrentMa),
+                            Triple(8, pm.ch8Voltage, pm.ch8CurrentMa)
+                        ).filter { (_, v, i) -> v != null || i != null }
+                        channels.chunked(2).forEach { pair ->
+                            TacticalMetricRow(
+                                spacing = 8.dp,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            ) {
+                                pair.forEach { (ch, v, i) ->
+                                    val txt = buildString {
+                                        v?.let { append(String.format(Locale.US, "%.2fV", it)) }
+                                        if (v != null && i != null) append(" / ")
+                                        i?.let { append(String.format(Locale.US, "%.0fmA", it)) }
+                                    }
+                                    MetricTile(
+                                        label = "INA219 Ch$ch",
+                                        value = txt.ifBlank { "N/A" },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                    if (isPollingDevice) {
+                        if (hasDeviceTelemetry) Spacer(modifier = Modifier.height(8.dp))
+                        InspectorPendingBanner(
+                            text = "${stringResource(R.string.probe_polling_sensors)} (${telemetryPollState.pollType.shortLabel})",
+                            accentColor = HorizonColors.Cyan,
+                            testTag = "inspector_poll_pending_badge"
+                        )
+                    }
+                }
+
+                // 2. Environment Telemetry Card (collapsed 1-row header with Poll button when empty & not polling)
+                val hasEnvBody = hasEnvironmentTelemetry || isPollingEnvironment
+                InspectorSectionCard(
+                    title = "Environment Telemetry",
+                    icon = Icons.Default.DeviceThermostat,
+                    accentColor = classification.color,
+                    showBody = hasEnvBody,
+                    modifier = Modifier.testTag("inspector_environment_telemetry_card"),
+                    headerActions = if (onPollTelemetryNow != null) {
+                        {
+                            val envPollEnabled = canProbeNode && !isPollingEnvironment && envCooldownSec <= 0
+                            val envPollLabel = when {
+                                isPollingEnvironment -> stringResource(R.string.probe_polling_short)
+                                envCooldownSec > 0 -> stringResource(R.string.probe_poll_cooldown_fmt, envCooldownSec)
+                                else -> stringResource(R.string.probe_poll_short)
+                            }
+                            InspectorCardHeaderPillButton(
+                                label = envPollLabel,
+                                icon = Icons.Rounded.Sync,
+                                accentColor = classification.color,
+                                enabled = envPollEnabled,
+                                isCooldown = envCooldownSec > 0 && !isPollingEnvironment,
+                                isSpinning = isPollingEnvironment,
+                                contentDescription = stringResource(R.string.probe_polling_env_cd),
+                                testTag = "inspector_refresh_env_telemetry_button",
+                                onClick = { onPollTelemetryNow(node, TelemetryPollType.ENVIRONMENT) }
+                            )
+                        }
+                    } else null
+                ) {
+                    if (hasEnvironmentTelemetry && em != null) {
+                        val tempValue = em.temperature?.let { c ->
+                            TemperatureUtils.formatFahrenheit(c)
+                        } ?: "--"
+                        TacticalMetricRow(spacing = 8.dp) {
+                            MetricTile(
+                                label = "Temperature",
+                                value = tempValue,
+                                subValue = if (hasMultiAvg) {
+                                    multiSampleAverages?.avgTempC?.let { "Avg ${TemperatureUtils.formatFahrenheit(it)}" }
+                                } else null,
+                                modifier = Modifier.weight(1.1f)
+                            )
+                            MetricTile(
+                                label = "Humidity",
+                                value = em.relativeHumidity?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
+                                subValue = if (hasMultiAvg) {
+                                    multiSampleAverages?.avgHumidity?.let { String.format(Locale.US, "Avg %.1f%%", it) }
+                                } else null,
+                                modifier = Modifier.weight(0.95f)
+                            )
+                            MetricTile(
+                                label = "Pressure",
+                                value = em.barometricPressure?.let { String.format(Locale.US, "%.1f hPa", it) } ?: "--",
+                                subValue = if (hasMultiAvg) {
+                                    multiSampleAverages?.avgPressure?.let { String.format(Locale.US, "Avg %.1f hPa", it) }
+                                } else null,
+                                modifier = Modifier.weight(1.05f)
+                            )
+                        }
+                        val hasExtendedEnv = em.lux != null || em.iaq != null || em.windSpeed != null || em.voltage != null || em.current != null
+                        if (hasExtendedEnv) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TacticalMetricRow(spacing = 8.dp) {
+                                MetricTile(
+                                    label = "Lux",
+                                    value = em.lux?.let { String.format(Locale.US, "%.0f lx", it) } ?: "--",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MetricTile(
+                                    label = "IAQ",
+                                    value = em.iaq?.toString() ?: "--",
+                                    modifier = Modifier.weight(0.85f)
+                                )
+                                MetricTile(
+                                    label = "Wind",
+                                    value = em.windSpeed?.let { ws ->
+                                        val dir = em.windDirection?.let { deg ->
+                                            " " + MeshGeoUtils.formatCardinalDirection(deg.toDouble())
+                                        }.orEmpty()
+                                        String.format(Locale.US, "%.1f m/s%s", ws, dir)
+                                    } ?: "--",
+                                    modifier = Modifier.weight(1.15f)
+                                )
+                            }
+                            if (em.voltage != null || em.current != null) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                TacticalMetricRow(spacing = 8.dp) {
+                                    MetricTile(
+                                        label = "Sensor Voltage",
+                                        value = em.voltage?.let { String.format(Locale.US, "%.2f V", it) } ?: "--",
+                                        subValue = if (hasMultiAvg) {
+                                            multiSampleAverages?.avgEnvVoltage?.let { String.format(Locale.US, "Avg %.2f V", it) }
+                                        } else null,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    MetricTile(
+                                        label = "Sensor Current",
+                                        value = em.current?.let { String.format(Locale.US, "%.1f mA", it) } ?: "--",
+                                        subValue = if (hasMultiAvg) {
+                                            multiSampleAverages?.avgEnvCurrentMa?.let { String.format(Locale.US, "Avg %.1f mA", it) }
+                                        } else null,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (isPollingEnvironment) {
+                        if (hasEnvironmentTelemetry && em != null) Spacer(modifier = Modifier.height(8.dp))
+                        InspectorPendingBanner(
+                            text = "${stringResource(R.string.probe_polling_sensors)} (${telemetryPollState.pollType.shortLabel})",
+                            accentColor = HorizonColors.Cyan,
+                            testTag = "inspector_poll_pending_badge"
+                        )
+                    }
+                }
+
+                // 3. RF Link Metrics Card (always last of the telemetry boxes)
+                val effectiveLatestNf: Float? = node.latestNoiseFloorDbm?.takeIf { it != 0f }
+                val effectiveAvgNf: Float? = if (effectiveLatestNf != null) {
+                    node.avgNoiseFloorDbm?.takeIf { it != 0f }
+                        ?: multiSampleAverages?.avgNoiseFloorDbm?.toFloat()?.takeIf { it != 0f }
+                } else null
+                val linkMarginDb: Int? = if (node.rssi != null && effectiveLatestNf != null) {
+                    node.rssi - effectiveLatestNf.roundToInt()
+                } else null
+
+                val showTracePill = !node.isSelf && onSendTraceroute != null
+                InspectorSectionCard(
+                    title = "RF Link Metrics",
+                    icon = Icons.Default.Radar,
+                    accentColor = NodeMultiHopSky,
+                    modifier = Modifier.testTag("inspector_rf_link_metrics_card"),
+                    headerActions = if (showTracePill || signalNfAction != null) {
+                        {
+                            if (showTracePill && onSendTraceroute != null) {
+                                val traceEnabled = canProbeNode && tracerouteCooldownSec <= 0
+                                val traceLabel = if (tracerouteCooldownSec > 0) {
+                                    stringResource(R.string.traceroute_trace_cooldown_fmt, tracerouteCooldownSec)
+                                } else {
+                                    stringResource(R.string.probe_trace_short)
+                                }
+                                InspectorCardHeaderPillButton(
+                                    label = traceLabel,
+                                    icon = Icons.Rounded.Timeline,
+                                    accentColor = HorizonColors.Emerald,
+                                    enabled = traceEnabled,
+                                    isCooldown = tracerouteCooldownSec > 0,
+                                    isSpinning = false,
+                                    contentDescription = stringResource(R.string.probe_traceroute),
+                                    testTag = "inspector_send_traceroute_button",
+                                    onClick = { onSendTraceroute(node) }
+                                )
+                            }
+                            if (signalNfAction != null) {
+                                val nfEnabled = canProbeNode && !isProbingSignalNf && noiseCooldownSec <= 0
+                                val nfLabel = when {
+                                    isProbingSignalNf -> stringResource(R.string.probe_polling_short)
+                                    noiseCooldownSec > 0 -> stringResource(R.string.probe_noise_cooldown_fmt, noiseCooldownSec)
+                                    else -> stringResource(R.string.probe_noise_short)
+                                }
+                                InspectorCardHeaderPillButton(
+                                    label = nfLabel,
+                                    icon = Icons.Default.Radar,
+                                    accentColor = NodeMultiHopSky,
+                                    enabled = nfEnabled,
+                                    isCooldown = noiseCooldownSec > 0 && !isProbingSignalNf,
+                                    isSpinning = isProbingSignalNf,
+                                    contentDescription = stringResource(R.string.probe_signal_nf_cd),
+                                    testTag = "inspector_refresh_signal_nf_button",
+                                    onClick = { signalNfAction(node) }
+                                )
+                            }
+                        }
+                    } else null
+                ) {
+                    TacticalMetricRow(spacing = 8.dp) {
+                        MetricTile(
+                            label = "Noise Floor",
+                            value = effectiveLatestNf?.let { "${it.toInt()} dBm" } ?: "--",
+                            subValue = if (effectiveLatestNf != null) {
+                                val avgVal = (effectiveAvgNf ?: effectiveLatestNf).roundToInt()
+                                String.format(Locale.US, "Avg %d dBm", avgVal)
+                            } else {
+                                stringResource(R.string.probe_noise_tap_to_poll)
+                            },
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .testTag("inspector_noise_floor_tile")
+                        )
+                        MetricTile(
+                            label = "SNR",
+                            value = node.snr?.let { String.format(Locale.US, "%.1f dB", it) } ?: "--",
+                            subValue = if (hasMultiAvg) {
+                                multiSampleAverages?.avgSnr?.let { String.format(Locale.US, "Avg %+.1f dB", it) }
+                            } else null,
+                            modifier = Modifier.weight(0.95f)
+                        )
+                        MetricTile(
+                            label = "RSSI",
+                            value = node.rssi?.let { "$it dBm" } ?: "--",
+                            subValue = linkMarginDb?.let { String.format(Locale.US, "Margin %+d dB", it) },
+                            modifier = Modifier.weight(0.95f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TacticalMetricRow(spacing = 8.dp) {
+                        MetricTile(
+                            label = "Hops Away",
+                            value = node.hopsAway?.toString() ?: "--",
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricTile(
+                            label = "Via MQTT",
+                            value = if (node.viaMqtt) "Yes" else "No",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TacticalCardFooter(
+                        text = "Last Heard: ${MeshGeoUtils.formatRelativeTime(node.lastHeard)} (${MeshGeoUtils.formatAbsoluteTime(node.lastHeard)})"
+                    )
+                    if (isTraceroutePending) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        InspectorPendingBanner(
+                            text = stringResource(R.string.traceroute_awaiting_reply),
+                            accentColor = NodeSelfAmber,
+                            testTag = "inspector_traceroute_pending_badge"
+                        )
+                    }
+                    if (isProbingSignalNf) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        InspectorPendingBanner(
+                            text = stringResource(R.string.probe_probing_signal_nf),
+                            accentColor = NodeMultiHopSky,
+                            testTag = "inspector_signal_nf_pending_badge"
+                        )
+                    }
+                }
+
+                // 4. Compact Node Info Card
+                TacticalStatusCard(
+                    statusBarColor = accentColor,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TacticalMetricRow(spacing = 8.dp) {
+                            MetricTile(
+                                label = "Hardware",
+                                value = node.hwModel ?: "N/A",
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                label = "Role",
+                                value = node.role ?: "N/A",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        if (distanceKm != null) {
+                            val miles = MeshGeoUtils.kmToMiles(distanceKm)
+                            HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.6f))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Straighten,
+                                    contentDescription = null,
+                                    tint = NodeDirectGreen,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Distance: ",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 12.sp,
+                                    color = palette.textSecondary
+                                )
+                                Text(
+                                    text = formatMetricAnnotatedString(
+                                        text = String.format(
+                                            Locale.US,
+                                            "%.2f mi (%.2f km)",
+                                            miles,
+                                            distanceKm
+                                        ),
+                                        unitColor = palette.textUnitSuffix
+                                    ),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodySmall.tnum(),
+                                    color = palette.textPrimary
+                                )
+                            }
+                        }
+
+                        if (node.hasValidGps) {
+                            HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.6f))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = NodeMultiHopSky,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = formatMetricAnnotatedString(
+                                        text = buildString {
+                                            append(String.format(Locale.US, "%.5f, %.5f", node.latitude, node.longitude))
+                                            if (node.altitude != null) {
+                                                append("  •  ${node.altitude} m")
+                                            }
+                                        },
+                                        unitColor = palette.textUnitSuffix
+                                    ),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall.tnum(),
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+
+                        if (onOpenTelemetryHistory != null) {
+                            OutlinedButton(
+                                onClick = { onOpenTelemetryHistory(node) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.75f)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = NodeMultiHopSky.copy(alpha = 0.10f),
+                                    contentColor = NodeMultiHopSky
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("inspector_telemetry_history_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Timeline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.inspector_telemetry_history),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 5. Operator Notes Card (when present)
+                node.notes?.takeIf { it.isNotBlank() }?.let { note ->
+                    TacticalStatusCard(
+                        statusBarColor = accentColor,
+                        borderColor = accentColor.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = "Operator Notes",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 12.sp,
+                                color = accentColor
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 13.sp,
+                                color = palette.textPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ================================================================
+            // TAB 1: RF & ADMIN
+            // ================================================================
+            1 -> {
                 if (onToggleNodeConfigLock != null) {
                     val lockColor = if (node.isConfigLocked) HorizonColors.Amber else palette.textSecondary
                     OutlinedButton(
                         onClick = { onToggleNodeConfigLock(node, !node.isConfigLocked) },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
+                        border = BorderStroke(
+                            palette.cardBorderWidth,
                             if (node.isConfigLocked) HorizonColors.Amber.copy(alpha = 0.8f) else palette.cardBorder
                         ),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -642,7 +1257,7 @@ fun NodeInspectorContent(
                             contentColor = lockColor
                         ),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .testTag("inspector_config_lock_toggle")
                     ) {
@@ -651,246 +1266,37 @@ fun NodeInspectorContent(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(
                                 if (node.isConfigLocked) R.string.inspector_unlock_site_config else R.string.inspector_lock_site_config
                             ),
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                if (onToggleNodeFavorite != null) {
-                    val favColor = if (node.isFavorite) NodeSelfAmber else palette.textSecondary
-                    OutlinedButton(
-                        onClick = { onToggleNodeFavorite(node, !node.isFavorite) },
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (node.isFavorite) NodeSelfAmber.copy(alpha = 0.85f) else palette.cardBorder
-                        ),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (node.isFavorite) NodeSelfAmber.copy(alpha = 0.14f) else palette.level1CardSurface,
-                            contentColor = favColor
-                        ),
-                        modifier = Modifier
-                            .then(if (onToggleNodeConfigLock == null) Modifier.fillMaxWidth() else Modifier)
-                            .heightIn(min = 48.dp)
-                            .testTag("inspector_favorite_toggle")
+
+                // Directly visible RF & Site Config Card (no nested collapsed accordion)
+                if (onUpdateNodeRfConfig != null) {
+                    TacticalStatusCard(
+                        statusBarColor = HorizonColors.Cyan,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = if (node.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                            contentDescription = stringResource(
-                                if (node.isFavorite) R.string.favorite_remove_cd else R.string.favorite_add_cd
-                            ),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(
-                                if (node.isFavorite) R.string.inspector_favorited_label else R.string.inspector_favorite_label
-                            ),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-
-        if (onEditNode != null) {
-            val editEnabled = !node.isConfigLocked
-            OutlinedButton(
-                onClick = { onEditNode(node) },
-                enabled = editEnabled,
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (editEnabled) accentColor.copy(alpha = 0.75f) else palette.cardBorder
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = accentColor.copy(alpha = 0.10f),
-                    contentColor = accentColor,
-                    disabledContainerColor = palette.level1CardSurface,
-                    disabledContentColor = palette.textMuted
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("inspector_edit_node_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.node_inspector_edit),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        // Compact Solar Autonomy Summary Pill + Edit in Tech action
-        val solarAutonomy = remember(
-            node.batteryChemistry,
-            node.batteryNominalVoltage,
-            node.batteryCapacityMah,
-            node.avgCurrentDrawMa,
-            node.solarPanelWatts,
-            node.panelTiltDegrees,
-            node.chargeControllerType,
-            node.controllerEfficiencyPct,
-            node.winterHeaterWatts,
-            node.heaterDutyCyclePct,
-            node.winterDeratingPct,
-            node.latitude
-        ) {
-            SolarAutonomyEngine.evaluate(
-                rawConfig = SolarHardwareConfig.fromMeshNode(node),
-                latitudeDeg = node.latitude ?: SolarAutonomyEngine.DEFAULT_SANDBOX_LATITUDE
-            )
-        }
-        val autonomyTierColor = when (solarAutonomy.tier) {
-            AutonomyTier.WINTER_PROOF -> HorizonColors.Emerald
-            AutonomyTier.MARGINAL -> HorizonColors.Amber
-            AutonomyTier.DEFICIT -> HorizonColors.Crimson
-        }
-        Surface(
-            color = palette.level1CardSurface,
-            shape = RoundedCornerShape(10.dp),
-            border = androidx.compose.foundation.BorderStroke(palette.cardBorderWidth, autonomyTierColor.copy(alpha = 0.5f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("inspector_solar_autonomy_pill")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SolarPower,
-                        contentDescription = null,
-                        tint = autonomyTierColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = formatMetricAnnotatedString(
-                            text = String.format(
-                                Locale.US,
-                                "%s • %.1fd",
-                                solarAutonomy.tier.label,
-                                solarAutonomy.zeroSunSurvivalDays
-                            ),
-                            unitColor = palette.textUnitSuffix
-                        ),
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = autonomyTierColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (onEditInTech != null) {
-                    OutlinedButton(
-                        onClick = { onEditInTech(node) },
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.7f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("inspector_edit_in_tech_button")
-                    ) {
-                        Text(
-                            text = stringResource(R.string.inspector_edit_in_tech),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-
-        // Streamlined RF & Site Config Accordion (Mast, TX Power + Wattage, Gain, Loss, Presets & Peripherals)
-        if (onUpdateNodeRfConfig != null) {
-            Surface(
-                color = palette.level1CardSurface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { rfConfigExpanded = !rfConfigExpanded }
-                            .padding(horizontal = 12.dp, vertical = 12.dp)
-                            .testTag("inspector_rf_config_accordion"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = null,
-                                tint = HorizonColors.Cyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.inspector_rf_config_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = palette.textPrimary
-                                )
-                                Text(
-                                    text = String.format(
-                                        Locale.US,
-                                        "%d ft • %d dBm • %.1f dBi",
-                                        localRfValues.mastHeightFeet.roundToInt(),
-                                        localRfValues.txPowerDbm.roundToInt(),
-                                        localRfValues.antennaGainDbi
-                                    ),
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
-                                    style = MaterialTheme.typography.labelSmall.tnum(),
-                                    color = palette.textSecondary
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = if (rfConfigExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (rfConfigExpanded) "Collapse RF & Site Config" else "Expand RF & Site Config",
-                            tint = palette.textSecondary
-                        )
-                    }
-
-                    AnimatedVisibility(visible = rfConfigExpanded) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                                .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            TacticalCardHeader(
+                                icon = Icons.Rounded.Tune,
+                                iconTint = HorizonColors.Cyan,
+                                title = stringResource(R.string.inspector_rf_config_title)
+                            )
+
                             if (node.isConfigLocked) {
                                 Surface(
                                     color = HorizonColors.Amber.copy(alpha = 0.14f),
@@ -921,6 +1327,7 @@ fun NodeInspectorContent(
                                             Text(
                                                 text = stringResource(R.string.inspector_unlock_to_edit_banner),
                                                 style = MaterialTheme.typography.bodySmall,
+                                                fontSize = 12.sp,
                                                 color = HorizonColors.Amber
                                             )
                                         }
@@ -932,13 +1339,13 @@ fun NodeInspectorContent(
                                                 border = BorderStroke(1.dp, HorizonColors.Amber),
                                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Amber),
                                                 modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
+                                                    .heightIn(min = 48.dp)
                                                     .testTag("inspector_unlock_inline_button")
                                             ) {
                                                 Text(
                                                     text = stringResource(R.string.inspector_unlock_inline),
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.sp
+                                                    fontSize = 12.sp
                                                 )
                                             }
                                         }
@@ -978,48 +1385,363 @@ fun NodeInspectorContent(
                         }
                     }
                 }
-            }
-        }
 
-        // Inline OTA Radio Admin Accordion for non-manual remote nodes
-        if (!node.isManual && !node.isSelf && (onUpdateRemoteAdminDraft != null || onApplyRemoteAdminConfig != null || onOpenRemoteAdminProfilesQr != null)) {
-            val resolvedNum = node.num ?: node.id.removePrefix("!").toLongOrNull(16)
-            val isTargetSynced = resolvedNum != null && remoteAdminState.targetNodeNum == resolvedNum
-            val authBadgeColor = when {
-                !isBleConnected -> palette.textMuted
-                !isTargetSynced -> HorizonColors.Cyan
-                remoteAdminState.authMode == RemoteAdminAuthMode.PKI_DM -> HorizonColors.Emerald
-                remoteAdminState.authMode == RemoteAdminAuthMode.ADMIN_CHANNEL -> HorizonColors.Cyan
-                else -> HorizonColors.Crimson
-            }
-            val authBadgeText = when {
-                !isBleConnected -> "BLE Offline"
-                !isTargetSynced -> "Tap to Sync"
-                remoteAdminState.authMode == RemoteAdminAuthMode.PKI_DM -> "PKI DM"
-                remoteAdminState.authMode == RemoteAdminAuthMode.ADMIN_CHANNEL -> "Admin Ch #${remoteAdminState.adminChannelIndex ?: 0}"
-                else -> "Unavailable"
-            }
+                // Inline OTA Radio Admin for non-manual remote nodes
+                if (!node.isManual && !node.isSelf && (onUpdateRemoteAdminDraft != null || onApplyRemoteAdminConfig != null || onOpenRemoteAdminProfilesQr != null)) {
+                    val isTargetSynced = resolvedNum != null && remoteAdminState.targetNodeNum == resolvedNum
+                    val authBadgeColor = when {
+                        !isBleConnected -> palette.textMuted
+                        !isTargetSynced -> HorizonColors.Cyan
+                        remoteAdminState.authMode == RemoteAdminAuthMode.PKI_DM -> HorizonColors.Emerald
+                        remoteAdminState.authMode == RemoteAdminAuthMode.ADMIN_CHANNEL -> HorizonColors.Cyan
+                        else -> HorizonColors.Crimson
+                    }
+                    val authBadgeText = when {
+                        !isBleConnected -> "BLE Offline"
+                        !isTargetSynced -> "Tap to Sync"
+                        remoteAdminState.authMode == RemoteAdminAuthMode.PKI_DM -> "PKI DM"
+                        remoteAdminState.authMode == RemoteAdminAuthMode.ADMIN_CHANNEL -> "Admin Ch #${remoteAdminState.adminChannelIndex ?: 0}"
+                        else -> "Unavailable"
+                    }
 
-            Surface(
-                color = palette.level1CardSurface,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                    TacticalStatusCard(
+                        statusBarColor = HorizonColors.Amber,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        val nextExpanded = !otaAdminExpanded
+                                        otaAdminExpanded = nextExpanded
+                                        confirmRebootPending = false
+                                        if (nextExpanded && isBleConnected && !isTargetSynced) {
+                                            onRequestRemoteAdminSync?.invoke(node)
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .testTag("inspector_ota_admin_accordion"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AdminPanelSettings,
+                                        contentDescription = null,
+                                        tint = HorizonColors.Amber,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.inspector_ota_admin_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = palette.textPrimary
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    StatusBadge(text = authBadgeText, color = authBadgeColor)
+                                    Icon(
+                                        imageVector = if (otaAdminExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = if (otaAdminExpanded) "Collapse OTA Admin" else "Expand OTA Admin",
+                                        tint = palette.textSecondary
+                                    )
+                                }
+                            }
+
+                            AnimatedVisibility(visible = otaAdminExpanded) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    if (remoteAdminState.isFetching && isTargetSynced) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                            Text(
+                                                text = remoteAdminState.statusMessage ?: "Reading OTA config…",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 12.sp,
+                                                color = HorizonColors.Cyan
+                                            )
+                                        }
+                                    } else if (isTargetSynced) {
+                                        remoteAdminState.statusMessage?.let { msg ->
+                                            Text(
+                                                text = msg,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 12.sp,
+                                                color = HorizonColors.Emerald
+                                            )
+                                        }
+                                        remoteAdminState.errorMessage?.let { err ->
+                                            Text(
+                                                text = err,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 12.sp,
+                                                color = HorizonColors.Crimson
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = "Device Role",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontSize = 12.sp,
+                                        color = palette.textSecondary
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        listOf(
+                                            Config.DeviceConfig.Role.CLIENT,
+                                            Config.DeviceConfig.Role.CLIENT_MUTE,
+                                            Config.DeviceConfig.Role.CLIENT_BASE,
+                                            Config.DeviceConfig.Role.ROUTER
+                                        ).forEach { roleOption ->
+                                            FilterChip(
+                                                selected = remoteAdminState.role == roleOption,
+                                                enabled = onUpdateRemoteAdminDraft != null,
+                                                onClick = {
+                                                    onUpdateRemoteAdminDraft?.invoke(roleOption, null, null, null, null)
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = roleOption.name,
+                                                        fontFamily = JetBrainsMonoFontFamily,
+                                                        fontSize = 12.sp
+                                                    )
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = HorizonColors.Cyan.copy(alpha = 0.2f),
+                                                    selectedLabelColor = HorizonColors.Cyan
+                                                ),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("inspector_ota_role_${roleOption.name.lowercase(Locale.US)}")
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                val nextHop = (remoteAdminState.hopLimit - 1).coerceIn(1, 7)
+                                                onUpdateRemoteAdminDraft?.invoke(null, nextHop, null, null, null)
+                                            },
+                                            enabled = onUpdateRemoteAdminDraft != null && remoteAdminState.hopLimit > 1,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("inspector_ota_hop_minus")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Remove,
+                                                contentDescription = stringResource(R.string.hop_limit_decrease_cd),
+                                                tint = HorizonColors.Cyan
+                                            )
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            HybridNumericSliderRow(
+                                                label = "Hop Limit (1..7)",
+                                                value = remoteAdminState.hopLimit.toFloat().coerceIn(
+                                                    HardwarePowerDefaults.MIN_HOP_LIMIT,
+                                                    HardwarePowerDefaults.MAX_HOP_LIMIT
+                                                ),
+                                                valueRange = HardwarePowerDefaults.MIN_HOP_LIMIT..HardwarePowerDefaults.MAX_HOP_LIMIT,
+                                                step = HardwarePowerDefaults.HOP_LIMIT_STEP,
+                                                unitSuffix = "hops",
+                                                isDecimal = false,
+                                                accentColor = HorizonColors.Cyan,
+                                                sliderTestTag = "inspector_ota_hop_slider",
+                                                inputTestTag = "inspector_ota_hop_input",
+                                                enabled = onUpdateRemoteAdminDraft != null,
+                                                tickValues = HardwarePowerDefaults.HOP_LIMIT_NOTCHES,
+                                                inputWidth = 76.dp,
+                                                onDragStateChange = { dragging ->
+                                                    onSliderDragChange("inspector_ota_hop", dragging)
+                                                },
+                                                onValueChange = { nextHop ->
+                                                    onUpdateRemoteAdminDraft?.invoke(null, nextHop.roundToInt().coerceIn(1, 7), null, null, null)
+                                                }
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                val nextHop = (remoteAdminState.hopLimit + 1).coerceIn(1, 7)
+                                                onUpdateRemoteAdminDraft?.invoke(null, nextHop, null, null, null)
+                                            },
+                                            enabled = onUpdateRemoteAdminDraft != null && remoteAdminState.hopLimit < 7,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("inspector_ota_hop_plus")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Add,
+                                                contentDescription = stringResource(R.string.hop_limit_increase_cd),
+                                                tint = HorizonColors.Cyan
+                                            )
+                                        }
+                                    }
+
+                                    val otaActionEnabled = isBleConnected &&
+                                        isTargetSynced &&
+                                        remoteAdminState.authMode != RemoteAdminAuthMode.UNAVAILABLE &&
+                                        !remoteAdminState.isApplying
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                onApplyRemoteAdminConfig?.invoke(node.publicKeyBase64)
+                                            },
+                                            enabled = otaActionEnabled && onApplyRemoteAdminConfig != null,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = HorizonColors.Emerald,
+                                                contentColor = palette.level0Backdrop
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("inspector_apply_ota_button")
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.inspector_ota_apply),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+
+                                        if (confirmRebootPending) {
+                                            Button(
+                                                onClick = {
+                                                    confirmRebootPending = false
+                                                    onRebootRemoteAdminNode?.invoke(node.publicKeyBase64, 5)
+                                                },
+                                                enabled = otaActionEnabled && onRebootRemoteAdminNode != null,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = HorizonColors.Crimson,
+                                                    contentColor = palette.textPrimary
+                                                ),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("inspector_confirm_reboot_button")
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.inspector_ota_reboot_confirm),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = { confirmRebootPending = false },
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.action_cancel),
+                                                    fontSize = 12.sp,
+                                                    color = palette.textSecondary
+                                                )
+                                            }
+                                        } else {
+                                            OutlinedButton(
+                                                onClick = { confirmRebootPending = true },
+                                                enabled = otaActionEnabled && onRebootRemoteAdminNode != null,
+                                                border = BorderStroke(1.dp, HorizonColors.Crimson.copy(alpha = 0.65f)),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Crimson),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("inspector_reboot_node_button")
+                                            ) {
+                                                Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = stringResource(R.string.inspector_ota_reboot),
+                                                    fontSize = 12.sp
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (onOpenRemoteAdminProfilesQr != null) {
+                                        OutlinedButton(
+                                            onClick = onOpenRemoteAdminProfilesQr,
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.65f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("inspector_open_profiles_qr_button")
+                                        ) {
+                                            Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "${stringResource(R.string.inspector_ota_profiles_qr)} \u203A",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Solar Autonomy Summary Pill + Edit in Tech
+                val solarAutonomy = remember(
+                    node.batteryChemistry,
+                    node.batteryNominalVoltage,
+                    node.batteryCapacityMah,
+                    node.avgCurrentDrawMa,
+                    node.solarPanelWatts,
+                    node.panelTiltDegrees,
+                    node.chargeControllerType,
+                    node.controllerEfficiencyPct,
+                    node.winterHeaterWatts,
+                    node.heaterDutyCyclePct,
+                    node.winterDeratingPct,
+                    node.latitude
+                ) {
+                    SolarAutonomyEngine.evaluate(
+                        rawConfig = SolarHardwareConfig.fromMeshNode(node),
+                        latitudeDeg = node.latitude ?: SolarAutonomyEngine.DEFAULT_SANDBOX_LATITUDE
+                    )
+                }
+                val autonomyTierColor = when (solarAutonomy.tier) {
+                    AutonomyTier.WINTER_PROOF -> HorizonColors.Emerald
+                    AutonomyTier.MARGINAL -> HorizonColors.Amber
+                    AutonomyTier.DEFICIT -> HorizonColors.Crimson
+                }
+                TacticalStatusCard(
+                    statusBarColor = autonomyTierColor,
+                    borderColor = autonomyTierColor.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("inspector_solar_autonomy_pill")
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                val nextExpanded = !otaAdminExpanded
-                                otaAdminExpanded = nextExpanded
-                                confirmRebootPending = false
-                                if (nextExpanded && isBleConnected && !isTargetSynced) {
-                                    onRequestRemoteAdminSync?.invoke(node)
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 12.dp)
-                            .testTag("inspector_ota_admin_accordion"),
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -1029,1251 +1751,722 @@ fun NodeInspectorContent(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.AdminPanelSettings,
+                                imageVector = Icons.Rounded.SolarPower,
                                 contentDescription = null,
-                                tint = HorizonColors.Amber,
+                                tint = autonomyTierColor,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = stringResource(R.string.inspector_ota_admin_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = palette.textPrimary
+                                text = formatMetricAnnotatedString(
+                                    text = String.format(
+                                        Locale.US,
+                                        "%s • %.1fd",
+                                        solarAutonomy.tier.label,
+                                        solarAutonomy.zeroSunSurvivalDays
+                                    ),
+                                    unitColor = palette.textUnitSuffix
+                                ),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = autonomyTierColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            StatusBadge(text = authBadgeText, color = authBadgeColor)
-                            Icon(
-                                imageVector = if (otaAdminExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (otaAdminExpanded) "Collapse OTA Admin" else "Expand OTA Admin",
-                                tint = palette.textSecondary
-                            )
+                        if (onEditInTech != null) {
+                            OutlinedButton(
+                                onClick = { onEditInTech(node) },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.7f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("inspector_edit_in_tech_button")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.inspector_edit_in_tech),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
+                }
 
-                    AnimatedVisibility(visible = otaAdminExpanded) {
-                        Column(
+                // View Raw JSON Expandable Card
+                TacticalStatusCard(
+                    statusBarColor = NodeMultiHopSky,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .heightIn(min = 48.dp)
+                                .clickable { rawJsonExpanded = !rawJsonExpanded }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .testTag("view_raw_json_toggle"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            if (remoteAdminState.isFetching && isTargetSynced) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                                    Text(
-                                        text = remoteAdminState.statusMessage ?: "Reading OTA config…",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = HorizonColors.Cyan
-                                    )
-                                }
-                            } else if (isTargetSynced) {
-                                remoteAdminState.statusMessage?.let { msg ->
-                                    Text(text = msg, style = MaterialTheme.typography.labelSmall, color = HorizonColors.Emerald)
-                                }
-                                remoteAdminState.errorMessage?.let { err ->
-                                    Text(text = err, style = MaterialTheme.typography.labelSmall, color = HorizonColors.Crimson)
-                                }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Code,
+                                    contentDescription = null,
+                                    tint = NodeMultiHopSky,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.raw_json_toggle),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.textPrimary
+                                )
                             }
-
-                            Text(
-                                text = "Device Role",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.textSecondary
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(
-                                    Config.DeviceConfig.Role.CLIENT,
-                                    Config.DeviceConfig.Role.CLIENT_MUTE,
-                                    Config.DeviceConfig.Role.CLIENT_BASE,
-                                    Config.DeviceConfig.Role.ROUTER
-                                ).forEach { roleOption ->
-                                    FilterChip(
-                                        selected = remoteAdminState.role == roleOption,
-                                        enabled = onUpdateRemoteAdminDraft != null,
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (rawJsonExpanded) {
+                                    IconButton(
                                         onClick = {
-                                            onUpdateRemoteAdminDraft?.invoke(roleOption, null, null, null, null)
+                                            clipboardManager.setText(AnnotatedString(node.rawJson))
+                                            copiedFeedback = true
                                         },
-                                        label = {
-                                            Text(
-                                                text = roleOption.name,
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                fontSize = 11.sp
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = HorizonColors.Cyan.copy(alpha = 0.2f),
-                                            selectedLabelColor = HorizonColors.Cyan
-                                        ),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("inspector_ota_role_${roleOption.name.lowercase(Locale.US)}")
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        val nextHop = (remoteAdminState.hopLimit - 1).coerceIn(1, 7)
-                                        onUpdateRemoteAdminDraft?.invoke(null, nextHop, null, null, null)
-                                    },
-                                    enabled = onUpdateRemoteAdminDraft != null && remoteAdminState.hopLimit > 1,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("inspector_ota_hop_minus")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Remove,
-                                        contentDescription = stringResource(R.string.hop_limit_decrease_cd),
-                                        tint = HorizonColors.Cyan
-                                    )
-                                }
-                                Box(modifier = Modifier.weight(1f)) {
-                                    HybridNumericSliderRow(
-                                        label = "Hop Limit (1..7)",
-                                        value = remoteAdminState.hopLimit.toFloat().coerceIn(
-                                            HardwarePowerDefaults.MIN_HOP_LIMIT,
-                                            HardwarePowerDefaults.MAX_HOP_LIMIT
-                                        ),
-                                        valueRange = HardwarePowerDefaults.MIN_HOP_LIMIT..HardwarePowerDefaults.MAX_HOP_LIMIT,
-                                        step = HardwarePowerDefaults.HOP_LIMIT_STEP,
-                                        unitSuffix = "hops",
-                                        isDecimal = false,
-                                        accentColor = HorizonColors.Cyan,
-                                        sliderTestTag = "inspector_ota_hop_slider",
-                                        inputTestTag = "inspector_ota_hop_input",
-                                        enabled = onUpdateRemoteAdminDraft != null,
-                                        tickValues = HardwarePowerDefaults.HOP_LIMIT_NOTCHES,
-                                        inputWidth = 76.dp,
-                                        onDragStateChange = { dragging ->
-                                            onSliderDragChange("inspector_ota_hop", dragging)
-                                        },
-                                        onValueChange = { nextHop ->
-                                            onUpdateRemoteAdminDraft?.invoke(null, nextHop.roundToInt().coerceIn(1, 7), null, null, null)
-                                        }
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        val nextHop = (remoteAdminState.hopLimit + 1).coerceIn(1, 7)
-                                        onUpdateRemoteAdminDraft?.invoke(null, nextHop, null, null, null)
-                                    },
-                                    enabled = onUpdateRemoteAdminDraft != null && remoteAdminState.hopLimit < 7,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("inspector_ota_hop_plus")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = stringResource(R.string.hop_limit_increase_cd),
-                                        tint = HorizonColors.Cyan
-                                    )
-                                }
-                            }
-
-                            val otaActionEnabled = isBleConnected &&
-                                isTargetSynced &&
-                                remoteAdminState.authMode != RemoteAdminAuthMode.UNAVAILABLE &&
-                                !remoteAdminState.isApplying
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Button(
-                                    onClick = {
-                                        onApplyRemoteAdminConfig?.invoke(node.publicKeyBase64)
-                                    },
-                                    enabled = otaActionEnabled && onApplyRemoteAdminConfig != null,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = HorizonColors.Emerald,
-                                        contentColor = palette.level0Backdrop
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("inspector_apply_ota_button")
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.inspector_ota_apply),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-
-                                if (confirmRebootPending) {
-                                    Button(
-                                        onClick = {
-                                            confirmRebootPending = false
-                                            onRebootRemoteAdminNode?.invoke(node.publicKeyBase64, 5)
-                                        },
-                                        enabled = otaActionEnabled && onRebootRemoteAdminNode != null,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = HorizonColors.Crimson,
-                                            contentColor = palette.textPrimary
-                                        ),
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("inspector_confirm_reboot_button")
+                                        modifier = Modifier.size(48.dp)
                                     ) {
-                                        Text(
-                                            text = stringResource(R.string.inspector_ota_reboot_confirm),
-                                            fontWeight = FontWeight.Bold
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = stringResource(R.string.copy_json),
+                                            tint = if (copiedFeedback) NodeDirectGreen else palette.textSecondary,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
-                                    TextButton(
-                                        onClick = { confirmRebootPending = false },
-                                        modifier = Modifier.minimumInteractiveComponentSize()
-                                    ) {
-                                        Text(stringResource(R.string.action_cancel), color = palette.textSecondary)
-                                    }
-                                } else {
-                                    OutlinedButton(
-                                        onClick = { confirmRebootPending = true },
-                                        enabled = otaActionEnabled && onRebootRemoteAdminNode != null,
-                                        border = BorderStroke(1.dp, HorizonColors.Crimson.copy(alpha = 0.65f)),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Crimson),
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("inspector_reboot_node_button")
-                                    ) {
-                                        Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(stringResource(R.string.inspector_ota_reboot))
-                                    }
                                 }
-                            }
-
-                            if (onOpenRemoteAdminProfilesQr != null) {
-                                OutlinedButton(
-                                    onClick = onOpenRemoteAdminProfilesQr,
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.65f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("inspector_open_profiles_qr_button")
-                                ) {
-                                    Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "${stringResource(R.string.inspector_ota_profiles_qr)} \u203A",
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (rawJsonExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = palette.textSecondary
+                                )
                             }
                         }
-                    }
-                }
-            }
-        }
 
-        if (onOpenTelemetryHistory != null) {
-            OutlinedButton(
-                onClick = { onOpenTelemetryHistory(node) },
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.75f)),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = NodeMultiHopSky.copy(alpha = 0.10f),
-                    contentColor = NodeMultiHopSky
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("inspector_telemetry_history_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Timeline,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.inspector_telemetry_history),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        if (onShareOutreachCard != null) {
-            OutlinedButton(
-                onClick = { onShareOutreachCard(node) },
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, HorizonColors.Emerald.copy(alpha = 0.78f)),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = HorizonColors.Emerald.copy(alpha = 0.10f),
-                    contentColor = HorizonColors.Emerald
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("inspector_share_card_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Share,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.inspector_share_card),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        if (!node.isSelf && onMessageNode != null) {
-            val resolvedNum = node.num ?: node.id.removePrefix("!").toLongOrNull(16)
-            if (resolvedNum != null && resolvedNum > 0L) {
-                OutlinedButton(
-                    onClick = { onMessageNode(node) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.8f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = HorizonColors.Amber.copy(alpha = 0.12f),
-                        contentColor = HorizonColors.Amber
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("inspector_send_dm_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Forum,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.comms_send_dm),
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        if (!node.isSelf && (onSendTraceroute != null || onPollTelemetryNow != null || onOpenRemoteAdmin != null)) {
-            val resolvedNum = node.num ?: node.id.removePrefix("!").toLongOrNull(16)
-            val canProbe = isBleConnected && resolvedNum != null && resolvedNum > 0L
-            val isPollingThisNode = telemetryPollState.isPending &&
-                resolvedNum != null &&
-                telemetryPollState.targetNodeNum == resolvedNum
-            var pollDropdownExpanded by remember { mutableStateOf(false) }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (onSendTraceroute != null) {
-                        val traceEnabled = canProbe && tracerouteCooldownSec <= 0
-                        OutlinedButton(
-                            onClick = { onSendTraceroute(node) },
-                            enabled = traceEnabled,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (traceEnabled) NodeDirectGreen.copy(alpha = 0.8f) else palette.cardBorder
-                            ),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = NodeDirectGreen.copy(alpha = 0.12f),
-                                contentColor = NodeDirectGreen,
-                                disabledContainerColor = palette.level1CardSurface,
-                                disabledContentColor = palette.textMuted
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .alpha(if (tracerouteCooldownSec > 0) 0.45f else 1f)
-                                .testTag("inspector_send_traceroute_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Timeline,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (tracerouteCooldownSec > 0) {
-                                    stringResource(R.string.traceroute_trace_cooldown_fmt, tracerouteCooldownSec)
-                                } else {
-                                    stringResource(R.string.probe_traceroute)
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.labelMedium.tnum(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    if (onPollTelemetryNow != null) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            OutlinedButton(
-                                onClick = { pollDropdownExpanded = true },
-                                enabled = canProbe,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp,
-                                    if (canProbe) HorizonColors.Cyan.copy(alpha = 0.8f) else palette.cardBorder
-                                ),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = HorizonColors.Cyan.copy(alpha = 0.12f),
-                                    contentColor = HorizonColors.Cyan,
-                                    disabledContainerColor = palette.level1CardSurface,
-                                    disabledContentColor = palette.textMuted
-                                ),
+                        AnimatedVisibility(visible = rawJsonExpanded) {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("inspector_poll_telemetry_button")
+                                    .background(palette.level0Backdrop)
+                                    .border(1.dp, palette.wellBorder, RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
+                                    .padding(14.dp)
+                                    .horizontalScroll(rememberScrollState())
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Sensors,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = stringResource(R.string.probe_poll_now),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = node.rawJson,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    color = palette.textSecondary,
+                                    modifier = Modifier.testTag("raw_json_content")
                                 )
                             }
-                            DropdownMenu(
-                                expanded = pollDropdownExpanded,
-                                onDismissRequest = { pollDropdownExpanded = false },
-                                modifier = Modifier.background(palette.level3FloatingHud)
-                            ) {
-                                TelemetryPollType.entries.forEach { pollType ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = pollType.label,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = palette.textPrimary
-                                            )
-                                        },
-                                        onClick = {
-                                            pollDropdownExpanded = false
-                                            onPollTelemetryNow(node, pollType)
-                                        },
-                                        modifier = Modifier.testTag("inspector_poll_type_${pollType.name.lowercase()}")
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (onOpenRemoteAdmin != null) {
-                        OutlinedButton(
-                            onClick = { onOpenRemoteAdmin(node) },
-                            enabled = canProbe,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (canProbe) HorizonColors.Amber.copy(alpha = 0.8f) else palette.cardBorder
-                            ),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = HorizonColors.Amber.copy(alpha = 0.12f),
-                                contentColor = HorizonColors.Amber,
-                                disabledContainerColor = palette.level1CardSurface,
-                                disabledContentColor = palette.textMuted
-                            ),
-                            modifier = Modifier
-                                .weight(0.85f)
-                                .heightIn(min = 48.dp)
-                                .testTag("inspector_remote_admin_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AdminPanelSettings,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.probe_admin),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
                 }
-
-                if (isTraceroutePending) {
-                    Surface(
-                        color = NodeSelfAmber.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(8.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("inspector_traceroute_pending_badge")
-                    ) {
-                        Text(
-                            text = stringResource(R.string.traceroute_awaiting_reply),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = NodeSelfAmber,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-
-                if (isPollingThisNode) {
-                    Surface(
-                        color = HorizonColors.Cyan.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(8.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("inspector_poll_pending_badge")
-                    ) {
-                        Text(
-                            text = "${stringResource(R.string.probe_polling_sensors)} (${telemetryPollState.pollType.shortLabel})",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = HorizonColors.Cyan,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-                if (onOpenTracerouteHistory != null) {
-                    OutlinedButton(
-                        onClick = onOpenTracerouteHistory,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.65f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = palette.level1CardSurface,
-                            contentColor = HorizonColors.Cyan
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("inspector_traceroute_history_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.traceroute_history_button_fmt, tracerouteHistoryCount),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.labelMedium.tnum()
-                        )
-                    }
-                }
             }
-        }
 
-        node.notes?.takeIf { it.isNotBlank() }?.let { note ->
-            TacticalStatusCard(
-                statusBarColor = accentColor,
-                borderColor = accentColor.copy(alpha = 0.45f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = "Operator Notes",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accentColor
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textPrimary
-                    )
-                }
-            }
-        }
-
-        // Identity & Distance Row
-        TacticalStatusCard(
-            statusBarColor = accentColor,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    MetricTile(
-                        label = "Hardware",
-                        value = node.hwModel ?: "N/A",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricTile(
-                        label = "Role",
-                        value = node.role ?: "N/A",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                if (distanceKm != null) {
-                    val miles = MeshGeoUtils.kmToMiles(distanceKm)
-                    HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.6f))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Straighten,
-                            contentDescription = null,
-                            tint = NodeDirectGreen,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Distance from Self: ",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                        Text(
-                            text = formatMetricAnnotatedString(
-                                text = String.format(
-                                    Locale.US,
-                                    "%.2f mi (%.2f km)",
-                                    miles,
-                                    distanceKm
-                                ),
-                                unitColor = palette.textUnitSuffix
-                            ),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            style = MaterialTheme.typography.bodySmall.tnum(),
-                            color = palette.textPrimary
-                        )
-                    }
-                }
-
+            // ================================================================
+            // TAB 2: ACTIONS (2-Column Grid of >=48.dp Tactical Buttons)
+            // ================================================================
+            else -> {
                 if (node.hasValidGps) {
-                    HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.6f))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = null,
-                            tint = NodeMultiHopSky,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = formatMetricAnnotatedString(
-                                text = buildString {
-                                    append(String.format(Locale.US, "%.5f, %.5f", node.latitude, node.longitude))
-                                    if (node.altitude != null) {
-                                        append("  •  ${node.altitude} m")
-                                    }
-                                },
-                                unitColor = palette.textUnitSuffix
-                            ),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
-                            style = MaterialTheme.typography.bodySmall.tnum(),
-                            color = palette.textSecondary
-                        )
-                    }
-                }
-            }
-        }
-
-        if (node.hasValidGps) {
-            InspectorSectionCard(
-                title = stringResource(R.string.rf_assign_sites_title),
-                icon = Icons.Default.CellTower,
-                accentColor = NodeSelfAmber
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    InspectorSectionCard(
+                        title = stringResource(R.string.rf_assign_sites_title),
+                        icon = Icons.Default.CellTower,
+                        accentColor = NodeSelfAmber
                     ) {
-                        Button(
-                            onClick = { onAssignViewshedTx(node) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NodeSelfAmber,
-                                contentColor = palette.level0Backdrop
-                            ),
-                            modifier = Modifier
-                                .weight(1.35f)
-                                .heightIn(min = 48.dp)
-                                .testTag("inspector_viewshed_tx_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CellTower,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.inspector_viewshed_from_node),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Button(
-                            onClick = { onAssignViewshedRx(node) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NodeMultiHopSky,
-                                contentColor = palette.level0Backdrop
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("inspector_viewshed_rx_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Radar,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.rf_viewshed_rx),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { onAssignBridgeTx(node) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.7f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = NodeSelfAmber
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("inspector_bridge_tx_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Hub,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.inspector_set_bridge_a),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { onAssignBridgeRx(node) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = NodeMultiHopSky
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("inspector_bridge_rx_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Hub,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.inspector_set_bridge_b),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    if (onAssignLidarStreet != null) {
-                        OutlinedButton(
-                            onClick = { onAssignLidarStreet(node) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = NodeDirectGreen.copy(alpha = 0.12f),
-                                contentColor = NodeDirectGreen
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("inspector_lidar_street_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Terrain,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.inspector_lidar_street),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    if (onAlignAntenna != null && node.hasValidGps) {
-                        OutlinedButton(
-                            onClick = { onAlignAntenna(node) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = NodeDirectGreen
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("inspector_align_antenna_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Explore,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Align Antenna to ${node.displayShortName}",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    if (!node.isSelf && selfNode?.hasValidGps == true && onInspectFresnelSightline != null) {
-                        OutlinedButton(
-                            onClick = { onInspectFresnelSightline(node) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = NodeDirectGreen
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("inspector_fresnel_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Terrain,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.fresnel_inspect_from_self),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // RF Metrics Section
-            val hasMultiAvg = (multiSampleAverages?.sampleCount ?: 0) > 1
-            InspectorSectionCard(
-                title = "RF Link Metrics",
-                icon = Icons.Default.Radar,
-                accentColor = NodeMultiHopSky
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    MetricTile(
-                        label = "Hops Away",
-                        value = node.hopsAway?.toString() ?: "--",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricTile(
-                        label = "Via MQTT",
-                        value = if (node.viaMqtt) "Yes" else "No",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricTile(
-                        label = "SNR",
-                        value = node.snr?.let { String.format(Locale.US, "%.1f dB", it) } ?: "--",
-                        subValue = if (hasMultiAvg) {
-                            multiSampleAverages?.avgSnr?.let { String.format(Locale.US, "Avg %+.1f dB", it) }
-                        } else null,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MetricTile(
-                        label = "RSSI",
-                        value = node.rssi?.let { "$it dBm" } ?: "--",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Last Heard: ${MeshGeoUtils.formatRelativeTime(node.lastHeard)} (${MeshGeoUtils.formatAbsoluteTime(node.lastHeard)})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
-                )
-            }
-
-            // Device Metrics Section
-            InspectorSectionCard(
-                title = "Device Telemetry",
-                icon = Icons.Default.BatteryChargingFull,
-                accentColor = NodeDirectGreen
-            ) {
-                val dm = node.deviceMetrics
-                val pm = node.powerMetrics
-                if (dm == null && pm?.hasAnyChannel != true) {
-                    Text(
-                        text = "No deviceMetrics recorded in NodeDB.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textMuted
-                    )
-                }
-                if (dm != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MetricTile(
-                            label = "Battery",
-                            value = dm.batteryLevel?.let { "$it%" } ?: "--",
-                            subValue = if (hasMultiAvg) {
-                                multiSampleAverages?.avgBattery?.let { String.format(Locale.US, "Avg %.0f%%", it) }
-                            } else null,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "Voltage",
-                            value = dm.voltage?.let { String.format(Locale.US, "%.2f V", it) } ?: "--",
-                            subValue = if (hasMultiAvg) {
-                                multiSampleAverages?.avgVoltage?.let { String.format(Locale.US, "Avg %.2f V", it) }
-                            } else null,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "ChUtil",
-                            value = dm.channelUtilization?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
-                            subValue = if (hasMultiAvg) {
-                                multiSampleAverages?.avgChannelUtilPct?.let { String.format(Locale.US, "Avg %.1f%%", it) }
-                            } else null,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "AirUtilTX",
-                            value = dm.airUtilTx?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
-                            subValue = if (hasMultiAvg) {
-                                multiSampleAverages?.avgAirUtilTxPct?.let { String.format(Locale.US, "Avg %.1f%%", it) }
-                            } else null,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                if (pm != null && pm.hasAnyChannel) {
-                    if (dm != null) Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "INA219 Power Rails",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = HorizonColors.Cyan
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val channels = listOf(
-                        Triple(1, pm.ch1Voltage, pm.ch1CurrentMa),
-                        Triple(2, pm.ch2Voltage, pm.ch2CurrentMa),
-                        Triple(3, pm.ch3Voltage, pm.ch3CurrentMa),
-                        Triple(4, pm.ch4Voltage, pm.ch4CurrentMa),
-                        Triple(5, pm.ch5Voltage, pm.ch5CurrentMa),
-                        Triple(6, pm.ch6Voltage, pm.ch6CurrentMa),
-                        Triple(7, pm.ch7Voltage, pm.ch7CurrentMa),
-                        Triple(8, pm.ch8Voltage, pm.ch8CurrentMa)
-                    ).filter { (_, v, i) -> v != null || i != null }
-                    channels.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            pair.forEach { (ch, v, i) ->
-                                val txt = buildString {
-                                    v?.let { append(String.format(Locale.US, "%.2fV", it)) }
-                                    if (v != null && i != null) append(" / ")
-                                    i?.let { append(String.format(Locale.US, "%.0fmA", it)) }
-                                }
-                                MetricTile(
-                                    label = "INA219 Ch$ch",
-                                    value = txt.ifBlank { "N/A" },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (pair.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Environment Telemetry Section
-            InspectorSectionCard(
-                title = "Environment Telemetry",
-                icon = Icons.Default.DeviceThermostat,
-                accentColor = classification.color
-            ) {
-                val em = node.environmentMetrics
-                if (em == null) {
-                    Text(
-                        text = "No environmentMetrics recorded in NodeDB.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textMuted
-                    )
-                } else {
-                    val tempValue = em.temperature?.let { c ->
-                        TemperatureUtils.formatFahrenheit(c)
-                    } ?: "--"
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MetricTile(
-                            label = "Temperature",
-                            value = tempValue,
-                            subValue = if (hasMultiAvg) {
-                                multiSampleAverages?.avgTempC?.let { "Avg ${TemperatureUtils.formatFahrenheit(it)}" }
-                            } else null,
-                            modifier = Modifier.weight(1.2f)
-                        )
-                        MetricTile(
-                            label = "Humidity",
-                            value = em.relativeHumidity?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
-                            subValue = if (hasMultiAvg) {
-                                multiSampleAverages?.avgHumidity?.let { String.format(Locale.US, "Avg %.1f%%", it) }
-                            } else null,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "Pressure",
-                            value = em.barometricPressure?.let { String.format(Locale.US, "%.1f hPa", it) } ?: "--",
-                            subValue = if (hasMultiAvg) {
-                                multiSampleAverages?.avgPressure?.let { String.format(Locale.US, "Avg %.1f hPa", it) }
-                            } else null,
-                            modifier = Modifier.weight(1.1f)
-                        )
-                    }
-                    val hasExtendedEnv = em.lux != null || em.iaq != null || em.windSpeed != null || em.voltage != null || em.current != null
-                    if (hasExtendedEnv) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            MetricTile(
-                                label = "Lux",
-                                value = em.lux?.let { String.format(Locale.US, "%.0f lx", it) } ?: "--",
-                                modifier = Modifier.weight(1f)
-                            )
-                            MetricTile(
-                                label = "IAQ",
-                                value = em.iaq?.toString() ?: "--",
-                                modifier = Modifier.weight(0.8f)
-                            )
-                            MetricTile(
-                                label = "Wind",
-                                value = em.windSpeed?.let { ws ->
-                                    val dir = em.windDirection?.let { deg ->
-                                        " " + MeshGeoUtils.formatCardinalDirection(deg.toDouble())
-                                    }.orEmpty()
-                                    String.format(Locale.US, "%.1f m/s%s", ws, dir)
-                                } ?: "--",
-                                modifier = Modifier.weight(1.2f)
-                            )
-                        }
-                        if (em.voltage != null || em.current != null) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                MetricTile(
-                                    label = "Sensor Voltage",
-                                    value = em.voltage?.let { String.format(Locale.US, "%.2f V", it) } ?: "--",
-                                    subValue = if (hasMultiAvg) {
-                                        multiSampleAverages?.avgEnvVoltage?.let { String.format(Locale.US, "Avg %.2f V", it) }
-                                    } else null,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                MetricTile(
-                                    label = "Sensor Current",
-                                    value = em.current?.let { String.format(Locale.US, "%.1f mA", it) } ?: "--",
-                                    subValue = if (hasMultiAvg) {
-                                        multiSampleAverages?.avgEnvCurrentMa?.let { String.format(Locale.US, "Avg %.1f mA", it) }
-                                    } else null,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Button(
+                                    onClick = { onAssignViewshedTx(node) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NodeSelfAmber,
+                                        contentColor = palette.level0Backdrop
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("inspector_viewshed_tx_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CellTower,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.node_inspector_action_set_tx),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Button(
+                                    onClick = { onAssignViewshedRx(node) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NodeMultiHopSky,
+                                        contentColor = palette.level0Backdrop
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("inspector_viewshed_rx_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Radar,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.node_inspector_action_set_rx),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onAssignBridgeTx(node) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.7f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeSelfAmber),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("inspector_bridge_tx_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Hub,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.inspector_set_bridge_a),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { onAssignBridgeRx(node) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeMultiHopSky),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("inspector_bridge_rx_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Hub,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.inspector_set_bridge_b),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            if (onAssignLidarStreet != null || onAlignAntenna != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    if (onAssignLidarStreet != null) {
+                                        OutlinedButton(
+                                            onClick = { onAssignLidarStreet(node) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                            border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = NodeDirectGreen.copy(alpha = 0.12f),
+                                                contentColor = NodeDirectGreen
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("inspector_lidar_street_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Terrain,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = stringResource(R.string.nav_lidar_street),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    if (onAlignAntenna != null) {
+                                        OutlinedButton(
+                                            onClick = { onAlignAntenna(node) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                            border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeDirectGreen),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("inspector_align_antenna_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Explore,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "${stringResource(R.string.align_antenna_action)} ${node.displayShortName}",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // View Raw JSON Expandable Card
-            Surface(
-                color = palette.level1CardSurface,
-                shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(palette.cardBorderWidth, palette.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { rawJsonExpanded = !rawJsonExpanded }
-                            .padding(horizontal = 12.dp, vertical = 12.dp)
-                            .testTag("view_raw_json_toggle"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Code,
-                                contentDescription = null,
-                                tint = NodeMultiHopSky,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.raw_json_toggle),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = palette.textPrimary
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (rawJsonExpanded) {
-                                IconButton(
-                                    onClick = {
-                                        clipboardManager.setText(AnnotatedString(node.rawJson))
-                                        copiedFeedback = true
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCopy,
-                                        contentDescription = stringResource(R.string.copy_json),
-                                        tint = if (copiedFeedback) NodeDirectGreen else palette.textSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                // Mesh Probes, Comms & Site Actions (2-Column 48.dp Grid)
+                val showSendDm = !node.isSelf && onMessageNode != null && resolvedNum != null && resolvedNum > 0L
+                val showHistory = !node.isSelf && onOpenTracerouteHistory != null
+                val showAdmin = !node.isSelf && onOpenRemoteAdmin != null
+                val showFresnel = node.hasValidGps && !node.isSelf && selfNode?.hasValidGps == true && onInspectFresnelSightline != null
+
+                InspectorSectionCard(
+                    title = stringResource(R.string.node_inspector_tab_actions),
+                    icon = Icons.Rounded.Sensors,
+                    accentColor = HorizonColors.Cyan
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (showSendDm) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("inspector_lower_action_row"),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (onMessageNode != null) {
+                                    OutlinedButton(
+                                        onClick = { onMessageNode(node) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.8f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = HorizonColors.Amber.copy(alpha = 0.12f),
+                                            contentColor = HorizonColors.Amber
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("inspector_send_dm_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Forum,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.comms_send_dm),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
-                            Icon(
-                                imageVector = if (rawJsonExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = null,
-                                tint = palette.textSecondary
-                            )
                         }
-                    }
 
-                    AnimatedVisibility(visible = rawJsonExpanded) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(palette.level0Backdrop)
-                                .border(1.dp, palette.wellBorder, RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
-                                .padding(12.dp)
-                                .horizontalScroll(rememberScrollState())
-                        ) {
-                            Text(
-                                text = node.rawJson,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
-                                lineHeight = 16.sp,
-                                color = palette.textSecondary,
-                                modifier = Modifier.testTag("raw_json_content")
-                            )
+                        if (showHistory || onShareOutreachCard != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (showHistory && onOpenTracerouteHistory != null) {
+                                    OutlinedButton(
+                                        onClick = onOpenTracerouteHistory,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.65f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = palette.level2MetricWell,
+                                            contentColor = HorizonColors.Cyan
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("inspector_traceroute_history_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.History,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.traceroute_history_button_fmt, tracerouteHistoryCount),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.labelMedium.tnum(),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                if (onShareOutreachCard != null) {
+                                    OutlinedButton(
+                                        onClick = { onShareOutreachCard(node) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        border = BorderStroke(1.dp, HorizonColors.Emerald.copy(alpha = 0.78f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = HorizonColors.Emerald.copy(alpha = 0.10f),
+                                            contentColor = HorizonColors.Emerald
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("inspector_share_card_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Share,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.inspector_share_card),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showFresnel || onEditNode != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (showFresnel && onInspectFresnelSightline != null) {
+                                    OutlinedButton(
+                                        onClick = { onInspectFresnelSightline(node) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeDirectGreen),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("inspector_fresnel_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Terrain,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.fresnel_inspect_from_self),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                if (onEditNode != null) {
+                                    val editEnabled = !node.isConfigLocked
+                                    OutlinedButton(
+                                        onClick = { onEditNode(node) },
+                                        enabled = editEnabled,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (editEnabled) accentColor.copy(alpha = 0.75f) else palette.cardBorder
+                                        ),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = accentColor.copy(alpha = 0.10f),
+                                            contentColor = accentColor,
+                                            disabledContainerColor = palette.level2MetricWell,
+                                            disabledContentColor = palette.textMuted
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("inspector_edit_node_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.node_inspector_edit),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showAdmin || onOpenTelemetryHistory != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (showAdmin && onOpenRemoteAdmin != null) {
+                                    OutlinedButton(
+                                        onClick = { onOpenRemoteAdmin(node) },
+                                        enabled = canProbeNode,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (canProbeNode) HorizonColors.Amber.copy(alpha = 0.8f) else palette.cardBorder
+                                        ),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = HorizonColors.Amber.copy(alpha = 0.12f),
+                                            contentColor = HorizonColors.Amber,
+                                            disabledContainerColor = palette.level2MetricWell,
+                                            disabledContentColor = palette.textMuted
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("inspector_remote_admin_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AdminPanelSettings,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.probe_admin),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                if (onOpenTelemetryHistory != null) {
+                                    OutlinedButton(
+                                        onClick = { onOpenTelemetryHistory(node) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.75f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = NodeMultiHopSky.copy(alpha = 0.10f),
+                                            contentColor = NodeMultiHopSky
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("inspector_telemetry_history_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Timeline,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.inspector_telemetry_history),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun InspectorPendingBanner(
+    text: String,
+    accentColor: Color,
+    testTag: String
+) {
+    Surface(
+        color = accentColor.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.6f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag)
+    ) {
+        Text(
+            text = text,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = accentColor,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun InspectorCardHeaderPillButton(
+    label: String,
+    icon: ImageVector,
+    accentColor: Color,
+    enabled: Boolean,
+    isCooldown: Boolean,
+    isSpinning: Boolean,
+    contentDescription: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val palette = LocalTacticalPalette.current
+    val spinAngle = if (isSpinning) {
+        val transition = rememberInfiniteTransition(label = "card_header_spin_$testTag")
+        val angle by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "card_header_angle_$testTag"
+        )
+        angle
+    } else 0f
+
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+        border = BorderStroke(
+            1.dp,
+            if (enabled || isSpinning) accentColor.copy(alpha = 0.8f) else palette.wellBorder
+        ),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = palette.level2MetricWell,
+            contentColor = accentColor,
+            disabledContainerColor = palette.level2MetricWell.copy(alpha = 0.7f),
+            disabledContentColor = if (isSpinning) accentColor else palette.textMuted
+        ),
+        modifier = Modifier
+            .height(30.dp)
+            .alpha(if (isCooldown) 0.6f else 1f)
+            .semantics { this.contentDescription = contentDescription }
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier
+                .size(14.dp)
+                .graphicsLayer { rotationZ = spinAngle }
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelSmall.tnum(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
 
 @Composable
 private fun InspectorSectionCard(
     title: String,
     icon: ImageVector,
     accentColor: Color,
+    modifier: Modifier = Modifier,
+    showBody: Boolean = true,
+    headerActions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val palette = LocalTacticalPalette.current
     TacticalStatusCard(
         statusBarColor = accentColor,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = palette.textPrimary
-                )
+        Column(modifier = Modifier.padding(14.dp)) {
+            TacticalCardHeader(
+                icon = icon,
+                iconTint = accentColor,
+                title = title,
+                trailingAction = if (headerActions != null) {
+                    {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            content = headerActions
+                        )
+                    }
+                } else null
+            )
+            if (showBody) {
+                Spacer(modifier = Modifier.height(10.dp))
+                content()
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            content()
         }
     }
 }
@@ -2286,48 +2479,40 @@ private fun MetricTile(
     subValue: String? = null
 ) {
     val palette = LocalTacticalPalette.current
-    MetricWell(
-        modifier = modifier
-    ) {
+    MetricWell(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
+                fontSize = 12.sp,
                 color = palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = formatMetricAnnotatedString(
-                    text = value,
-                    unitColor = palette.textUnitSuffix,
-                    unitFontSize = 11.sp
-                ),
-                fontFamily = JetBrainsMonoFontFamily,
+            MetricFormattedText(
+                text = value,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                style = MaterialTheme.typography.labelMedium.tnum(),
+                fontSize = 13.sp,
+                unitFontSize = 12.sp,
                 color = palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subValue.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = formatMetricAnnotatedString(
-                        text = subValue,
-                        unitColor = palette.textUnitSuffix
-                    ),
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
-                    style = MaterialTheme.typography.labelSmall.tnum(),
+                MetricFormattedText(
+                    text = subValue,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 12.sp,
+                    unitFontSize = 12.sp,
                     color = palette.textSecondary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -2359,7 +2544,7 @@ fun StatusBadge(
             text = text,
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = color
         )
     }

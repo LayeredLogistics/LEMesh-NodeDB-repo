@@ -3,6 +3,7 @@ package us.lemesh.nodedb
 import android.app.Application
 import android.content.Context
 import android.graphics.Color
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -33,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -177,6 +179,15 @@ class FresnelSightlineTest {
             Result.success(buildFlatGrid(nLat, sLat, wLon, eLon, zoom, elevationMeters = 200))
         }
 
+        val initWait1 = System.currentTimeMillis()
+        while (!vmTerrarium.uiState.value.isInitialCacheRestored && System.currentTimeMillis() - initWait1 < 2_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            delay(15L)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        delay(25L)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
         val stateField = NodeMapViewModel::class.java.getDeclaredField("_uiState")
         stateField.isAccessible = true
         @Suppress("UNCHECKED_CAST")
@@ -189,7 +200,12 @@ class FresnelSightlineTest {
         )
 
         vmTerrarium.refreshSightlineFresnelCalculations()
-        delay(250L)
+        val waitStart1 = System.currentTimeMillis()
+        while (vmTerrarium.uiState.value.sightlineFresnelResults.isEmpty() && System.currentTimeMillis() - waitStart1 < 3_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            delay(20L)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         val directNode = parsed.nodes.first { it.id == "!00000065" }
         val mqttNode = parsed.nodes.first { it.id == "!00000066" }
@@ -226,6 +242,15 @@ class FresnelSightlineTest {
             fallbackOpenMeteoCalls++
             Result.success(List(coords.size) { 215.0 })
         }
+        val initWait2 = System.currentTimeMillis()
+        while (!vmFallback.uiState.value.isInitialCacheRestored && System.currentTimeMillis() - initWait2 < 2_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            delay(15L)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        delay(25L)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
         @Suppress("UNCHECKED_CAST")
         val fallbackFlow = stateField.get(vmFallback) as kotlinx.coroutines.flow.MutableStateFlow<NodeMapUiState>
         fallbackFlow.value = fallbackFlow.value.copy(
@@ -236,7 +261,12 @@ class FresnelSightlineTest {
         )
 
         vmFallback.refreshSightlineFresnelCalculations()
-        delay(250L)
+        val waitStart2 = System.currentTimeMillis()
+        while (vmFallback.uiState.value.sightlineFresnelResults.isEmpty() && System.currentTimeMillis() - waitStart2 < 3_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            delay(20L)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         val fallbackRes = vmFallback.uiState.value.sightlineFresnelResults[directKey]
         assertNotNull(fallbackRes)

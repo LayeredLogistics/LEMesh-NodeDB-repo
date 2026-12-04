@@ -94,11 +94,42 @@ data class TelemetryPollUiState(
     val isPending: Boolean = false,
     val targetNodeNum: Long? = null,
     val pollType: TelemetryPollType = TelemetryPollType.DEVICE,
+    val isSignalNfProbe: Boolean = false,
+    val isPollingDevice: Boolean = false,
+    val isPollingEnvironment: Boolean = false,
+    val isPollingNoiseFloor: Boolean = false,
+    val deviceTargetNodeNum: Long? = null,
+    val environmentTargetNodeNum: Long? = null,
+    val noiseFloorTargetNodeNum: Long? = null,
+    val deviceCooldownRemainingSec: Int = 0,
+    val environmentCooldownRemainingSec: Int = 0,
+    val noiseFloorCooldownRemainingSec: Int = 0,
     val activePacketId: Long? = null,
     val startedAtMs: Long? = null,
     val lastCompletedAtMs: Long? = null,
     val statusNote: String? = null
-)
+) {
+    fun isDevicePendingFor(nodeNum: Long?): Boolean =
+        nodeNum != null && (
+            (isPollingDevice && (deviceTargetNodeNum == null || deviceTargetNodeNum == nodeNum)) ||
+                (isPending && !isSignalNfProbe && targetNodeNum == nodeNum &&
+                    (pollType == TelemetryPollType.DEVICE || pollType == TelemetryPollType.POWER))
+            )
+
+    fun isEnvironmentPendingFor(nodeNum: Long?): Boolean =
+        nodeNum != null && (
+            (isPollingEnvironment && (environmentTargetNodeNum == null || environmentTargetNodeNum == nodeNum)) ||
+                (isPending && !isSignalNfProbe && targetNodeNum == nodeNum &&
+                    pollType == TelemetryPollType.ENVIRONMENT)
+            )
+
+    fun isNoiseFloorPendingFor(nodeNum: Long?): Boolean =
+        nodeNum != null && (
+            (isPollingNoiseFloor && (noiseFloorTargetNodeNum == null || noiseFloorTargetNodeNum == nodeNum)) ||
+                (isPending && targetNodeNum == nodeNum &&
+                    (isSignalNfProbe || pollType == TelemetryPollType.LOCAL_STATS))
+            )
+}
 
 data class RadioProfileSnapshot(
     val firmwareVersion: String? = null,

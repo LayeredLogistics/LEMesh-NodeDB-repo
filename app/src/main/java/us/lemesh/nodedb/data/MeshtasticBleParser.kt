@@ -213,10 +213,11 @@ object MeshtasticBleParser {
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         type: TelemetryPollType = TelemetryPollType.DEVICE
     ): ByteArray {
-        val telemetryPayload = when (type) {
-            TelemetryPollType.DEVICE -> Telemetry(device_metrics = ProtoDeviceMetrics())
-            TelemetryPollType.ENVIRONMENT -> Telemetry(environment_metrics = ProtoEnvironmentMetrics())
-            TelemetryPollType.POWER -> Telemetry(power_metrics = PowerMetrics())
+        val payloadBytes = when (type) {
+            TelemetryPollType.DEVICE -> Telemetry.ADAPTER.encode(Telemetry(device_metrics = ProtoDeviceMetrics()))
+            TelemetryPollType.ENVIRONMENT -> Telemetry.ADAPTER.encode(Telemetry(environment_metrics = ProtoEnvironmentMetrics()))
+            TelemetryPollType.POWER -> Telemetry.ADAPTER.encode(Telemetry(power_metrics = PowerMetrics()))
+            TelemetryPollType.LOCAL_STATS -> byteArrayOf(0x32, 0x00)
         }
         val safePacketId = if (packetId > 0) packetId else (packetId and 0x7FFFFFFF).coerceAtLeast(1)
         val packet = MeshPacket(
@@ -227,7 +228,7 @@ object MeshtasticBleParser {
             want_ack = true,
             decoded = Data(
                 portnum = PortNum.TELEMETRY_APP,
-                payload = Telemetry.ADAPTER.encode(telemetryPayload).toByteString(),
+                payload = payloadBytes.toByteString(),
                 want_response = true
             )
         )
@@ -935,8 +936,16 @@ object MeshtasticBleParser {
         myNodeNum: Long?,
         nowEpochSeconds: Long
     ): List<LiveTelemetryUpdate> {
-        val fromNum = unsignedNodeNum(packet.from)
-        if (fromNum == 0L) return emptyList()
+        val rawFromNum = unsignedNodeNum(packet.from)
+        val fromNum = when {
+            rawFromNum > 0L -> rawFromNum
+            myNodeNum != null &&
+                myNodeNum > 0L &&
+                packet.rx_rssi == 0 &&
+                packet.rx_snr == 0f &&
+                !packet.via_mqtt -> myNodeNum
+            else -> return emptyList()
+        }
         val fromId = formatNodeId(fromNum)
         val isSelf = myNodeNum != null && myNodeNum == fromNum
 
@@ -1305,7 +1314,7 @@ object MeshtasticBleParser {
         traceroute.forwardHops.forEach { leg ->
             val fromLabel = formatTracerouteNodeLabel(leg.fromNodeNum, nodeNameResolver)
             val toLabel = formatTracerouteNodeLabel(leg.toNodeNum, nodeNameResolver)
-            val snrStr = leg.snrDb?.let { String.format(Locale.US, "%+.2f dB", it) } ?: "unknown SNR"
+            val snrStr = leg.snrDb?.let { String.format(Locale.US, "%+.2f dB", it) } ?: "? dB"
             add("    Fwd #${leg.hopIndex + 1}: $fromLabel -> $toLabel ($snrStr)")
         }
         if (traceroute.hasReturnPath) {
@@ -1313,7 +1322,7 @@ object MeshtasticBleParser {
             traceroute.returnHops.forEach { leg ->
                 val fromLabel = formatTracerouteNodeLabel(leg.fromNodeNum, nodeNameResolver)
                 val toLabel = formatTracerouteNodeLabel(leg.toNodeNum, nodeNameResolver)
-                val snrStr = leg.snrDb?.let { String.format(Locale.US, "%+.2f dB", it) } ?: "unknown SNR"
+                val snrStr = leg.snrDb?.let { String.format(Locale.US, "%+.2f dB", it) } ?: "? dB"
                 add("    Ret #${leg.hopIndex + 1}: $fromLabel -> $toLabel ($snrStr)")
             }
         }

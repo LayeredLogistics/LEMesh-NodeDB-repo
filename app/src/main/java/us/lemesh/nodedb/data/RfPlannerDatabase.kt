@@ -84,7 +84,10 @@ data class PlannedNodeEntity(
     val winterHeaterWatts: Float = 0.0f,
     val heaterDutyCyclePct: Int = 35,
     val winterDeratingPct: Int = 45,
-    val lastChUtilTimestampMs: Long = 0L
+    val lastChUtilTimestampMs: Long = 0L,
+    val latestNoiseFloorDbm: Float? = null,
+    val avgNoiseFloorDbm: Float? = null,
+    val lastLocalStatsTimestampMs: Long = 0L
 ) {
     fun toMeshNode(): MeshNode {
         val deviceMetrics = if (
@@ -176,7 +179,10 @@ data class PlannedNodeEntity(
             heaterDutyCyclePct = heaterDutyCyclePct,
             winterDeratingPct = winterDeratingPct,
             lastChUtilTimestampMs = lastChUtilTimestampMs.takeIf { it > 0L }
-                ?: if (channelUtilization != null || airUtilTx != null) normalizeTimestampMs(lastHeardTimestampMs) else null
+                ?: if (channelUtilization != null || airUtilTx != null) normalizeTimestampMs(lastHeardTimestampMs) else null,
+            latestNoiseFloorDbm = latestNoiseFloorDbm,
+            avgNoiseFloorDbm = avgNoiseFloorDbm,
+            lastLocalStatsTimestampMs = lastLocalStatsTimestampMs.takeIf { it > 0L }
         )
     }
 
@@ -318,7 +324,10 @@ data class PlannedNodeEntity(
                         normalizeTimestampMs(node.lastHeard) ?: 0L
                     } else {
                         0L
-                    }
+                    },
+                latestNoiseFloorDbm = node.latestNoiseFloorDbm,
+                avgNoiseFloorDbm = node.avgNoiseFloorDbm,
+                lastLocalStatsTimestampMs = node.lastLocalStatsTimestampMs?.takeIf { it > 0L } ?: 0L
             )
         }
     }
@@ -482,6 +491,12 @@ interface PlannedNodeDao {
         } else {
             0L
         }
+        val incomingNoiseFloorDbm = update.noiseFloorDbm?.takeIf { it != 0 }?.toFloat()
+        val localStatsTimestampMs = if (incomingNoiseFloorDbm != null) {
+            incomingLastHeardMs ?: System.currentTimeMillis()
+        } else {
+            0L
+        }
 
         if (existing == null) {
             val suffix = canonicalKey.removePrefix("!").takeLast(4).uppercase(Locale.US)
@@ -532,7 +547,10 @@ interface PlannedNodeDao {
                 windSpeed = update.windSpeed,
                 neighborLinksJson = update.neighborLinks?.let { PlannedNodeEntity.encodeNeighborLinksJson(it) },
                 rawJson = update.rawJson ?: "{}",
-                lastChUtilTimestampMs = chUtilTimestampMs
+                lastChUtilTimestampMs = chUtilTimestampMs,
+                latestNoiseFloorDbm = incomingNoiseFloorDbm,
+                avgNoiseFloorDbm = incomingNoiseFloorDbm,
+                lastLocalStatsTimestampMs = localStatsTimestampMs
             )
             upsertEntity(created)
             return
@@ -646,7 +664,14 @@ interface PlannedNodeDao {
             winterHeaterWatts = existing.winterHeaterWatts,
             heaterDutyCyclePct = existing.heaterDutyCyclePct,
             winterDeratingPct = existing.winterDeratingPct,
-            lastChUtilTimestampMs = maxOf(existing.lastChUtilTimestampMs, chUtilTimestampMs)
+            lastChUtilTimestampMs = maxOf(existing.lastChUtilTimestampMs, chUtilTimestampMs),
+            latestNoiseFloorDbm = incomingNoiseFloorDbm ?: existing.latestNoiseFloorDbm,
+            avgNoiseFloorDbm = when {
+                incomingNoiseFloorDbm == null -> existing.avgNoiseFloorDbm
+                existing.avgNoiseFloorDbm == null -> incomingNoiseFloorDbm
+                else -> (existing.avgNoiseFloorDbm * 0.7f) + (incomingNoiseFloorDbm * 0.3f)
+            },
+            lastLocalStatsTimestampMs = maxOf(existing.lastLocalStatsTimestampMs, localStatsTimestampMs)
         )
         upsertEntity(updated)
     }
@@ -668,7 +693,7 @@ interface PlannedNodeDao {
         RadioProfileEntity::class,
         NodeTemplateEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class RfPlannerDatabase : RoomDatabase() {
@@ -1050,30 +1075,93 @@ abstract class RfPlannerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12: Migration = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val plannedColumns = HashSet<String>()
+                db.query("PRAGMA table_info(planned_nodes)").use { cursor ->
+                    val nameIdx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIdx >= 0) {
+                            plannedColumns += cursor.getString(nameIdx)
+                        }
+                    }
+                }
+                if (plannedColumns.isNotEmpty()) {
+                    if ("latestNoiseFloorDbm" !in plannedColumns) {
+                        db.execSQL("ALTER TABLE planned_nodes ADD COLUMN latestNoiseFloorDbm REAL")
+                    }
+                    if ("avgNoiseFloorDbm" !in plannedColumns) {
+                        db.execSQL("ALTER TABLE planned_nodes ADD COLUMN avgNoiseFloorDbm REAL")
+                    }
+                    if ("lastLocalStatsTimestampMs" !in plannedColumns) {
+                        db.execSQL(
+                            "ALTER TABLE planned_nodes ADD COLUMN lastLocalStatsTimestampMs INTEGER NOT NULL DEFAULT 0"
+                        )
+                    }
+                }
+
+                val sampleColumns = HashSet<String>()
+                db.query("PRAGMA table_info(telemetry_samples)").use { cursor ->
+                    val nameIdx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIdx >= 0) {
+                            sampleColumns += cursor.getString(nameIdx)
+                        }
+                    }
+                }
+                if (sampleColumns.isNotEmpty() && "noiseFloorDbm" !in sampleColumns) {
+                    db.execSQL("ALTER TABLE telemetry_samples ADD COLUMN noiseFloorDbm REAL")
+                }
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> by lazy {
+            arrayOf(
+                MIGRATION_1_2,
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5,
+                MIGRATION_5_6,
+                MIGRATION_6_7,
+                MIGRATION_7_8,
+                MIGRATION_8_9,
+                MIGRATION_9_10,
+                MIGRATION_10_11,
+                MIGRATION_11_12
+            )
+        }
+
         @Volatile
         private var instance: RfPlannerDatabase? = null
+        @Volatile
+        private var instanceAppContext: Context? = null
 
         fun getInstance(context: Context): RfPlannerDatabase {
-            return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    RfPlannerDatabase::class.java,
-                    DATABASE_NAME
-                )
-                    .addMigrations(
-                        MIGRATION_1_2,
-                        MIGRATION_2_3,
-                        MIGRATION_3_4,
-                        MIGRATION_4_5,
-                        MIGRATION_5_6,
-                        MIGRATION_6_7,
-                        MIGRATION_7_8,
-                        MIGRATION_8_9,
-                        MIGRATION_9_10,
-                        MIGRATION_10_11
+            val appCtx = context.applicationContext
+            val current = instance
+            if (current != null && instanceAppContext === appCtx) {
+                return current
+            }
+            return synchronized(this) {
+                val synced = instance
+                if (synced != null && instanceAppContext === appCtx) {
+                    synced
+                } else {
+                    if (synced != null && instanceAppContext !== appCtx) {
+                        runCatching { synced.close() }
+                    }
+                    Room.databaseBuilder(
+                        appCtx,
+                        RfPlannerDatabase::class.java,
+                        DATABASE_NAME
                     )
-                    .build()
-                    .also { instance = it }
+                        .addMigrations(*ALL_MIGRATIONS)
+                        .build()
+                        .also {
+                            instance = it
+                            instanceAppContext = appCtx
+                        }
+                }
             }
         }
     }

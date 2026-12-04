@@ -216,7 +216,7 @@ fun AntennaAlignmentHudOverlay(
                             text = target?.let { "${it.label} • ${it.subtitle}" }
                                 ?: stringResource(R.string.align_hud_no_target),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = if (target != null) aimAccent else palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -254,7 +254,7 @@ fun AntennaAlignmentHudOverlay(
                                 Text(
                                     text = candidate.label,
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1
                                 )
                             },
@@ -305,7 +305,7 @@ fun AntennaAlignmentHudOverlay(
                         Text(
                             text = "TRUE",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textMuted
                         )
                     }
@@ -416,7 +416,7 @@ fun AntennaAlignmentHudOverlay(
                             if (sensorAccuracyLow) append(" • Low mag accuracy (calibrate)")
                         },
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = if (sensorAccuracyLow) NodeSelfAmber else palette.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -441,7 +441,7 @@ private fun AlignmentMetricTile(
         ) {
             Text(
                 text = label,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -450,7 +450,7 @@ private fun AlignmentMetricTile(
                 text = formatMetricAnnotatedString(
                     text = value,
                     unitColor = palette.textUnitSuffix,
-                    unitFontSize = 11.sp
+                    unitFontSize = 12.sp
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,

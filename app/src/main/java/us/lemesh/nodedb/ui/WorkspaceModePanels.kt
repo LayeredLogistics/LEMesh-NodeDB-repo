@@ -12,13 +12,18 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -180,7 +185,8 @@ internal fun MeshModeSidePanel(
             modifier = modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty())
-                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+            .statusBarsPadding()
                 .padding(16.dp)
                 .testTag("mesh_side_inspector")
         )
@@ -191,6 +197,7 @@ internal fun MeshModeSidePanel(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
             .statusBarsPadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -405,6 +412,7 @@ internal fun ViewshedModeSidePanel(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState, enabled = draggingSliders.isEmpty())
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
             .statusBarsPadding()
             .padding(14.dp)
             .testTag("viewshed_side_panel"),
@@ -523,6 +531,7 @@ internal fun BridgeModeSidePanel(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
             .statusBarsPadding()
             .padding(14.dp)
             .testTag("bridge_side_panel"),
@@ -664,7 +673,7 @@ private fun SideStatPill(label: String, count: Int, color: Color) {
         Text(
             text = "$label $count",
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextPrimary
         )
     }
@@ -702,7 +711,7 @@ private fun SideActionButton(
                 text = badge,
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = accent
             )
         }

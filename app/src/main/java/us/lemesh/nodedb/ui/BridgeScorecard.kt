@@ -182,7 +182,7 @@ fun BridgeScorecardSection(
                 unitColor = palette.textUnitSuffix
             ),
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             style = MaterialTheme.typography.labelSmall.tnum(),
             color = palette.textMuted
         )
@@ -243,7 +243,7 @@ fun BridgeScorecardSection(
                     Text(
                         text = stringResource(R.string.bridge_tx_rx_locked_pill),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = HorizonColors.Amber
                     )
@@ -349,7 +349,7 @@ fun BridgeScorecardSection(
                                         text = "#${fix.rank}",
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = if (isSelected) TacticalCanvas else fixColor
                                     )
                                 }
@@ -369,7 +369,7 @@ fun BridgeScorecardSection(
                                     ),
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     style = MaterialTheme.typography.labelSmall.tnum(),
                                     color = fixColor
                                 )
@@ -377,7 +377,7 @@ fun BridgeScorecardSection(
                             Text(
                                 text = "${fix.deltaDescription} • ${fix.projectedStatus.label}",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = palette.textSecondary,
                                 maxLines = 2,
@@ -526,7 +526,7 @@ internal fun BridgeCandidateCard(
                             text = if (candidate.rank == 1) "#1 BEST" else "#${candidate.rank}",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = TacticalCanvas
                         )
                     }
@@ -540,7 +540,7 @@ internal fun BridgeCandidateCard(
                         Text(
                             text = "• Overlap",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textSecondary
                         )
                     }
@@ -572,7 +572,7 @@ internal fun BridgeCandidateCard(
                     unitColor = palette.textUnitSuffix
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = palette.textPrimary,
                 maxLines = 1,
@@ -623,7 +623,7 @@ internal fun BridgeCandidateCard(
                     unitColor = palette.textUnitSuffix
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = palette.textSecondary,
                 maxLines = 1,
@@ -738,7 +738,7 @@ private fun CandidateMarginColumn(
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             color = palette.textSecondary,
             maxLines = 1,
@@ -788,7 +788,7 @@ private fun BidirectionalHopSummaryBlock(
                         unitColor = palette.textUnitSuffix
                     ),
                     style = MaterialTheme.typography.bodySmall.tnum(),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = palette.textSecondary
                 )
                 Text(
@@ -798,7 +798,7 @@ private fun BidirectionalHopSummaryBlock(
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = forwardColor
                 )
@@ -811,7 +811,7 @@ private fun BidirectionalHopSummaryBlock(
                 Text(
                     text = reverseLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = palette.textMuted
                 )
                 Text(
@@ -821,7 +821,7 @@ private fun BidirectionalHopSummaryBlock(
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = reverseColor
                 )
@@ -871,9 +871,9 @@ fun DualViewshedLegend(sensitivityDbm: Double) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = NodeDirectGreen)
-            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = Color(0xFFFACC15))
-            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = Color(0xFFEF4444))
+            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = NodeDirectGreen)
+            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = Color(0xFFFACC15))
+            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = Color(0xFFEF4444))
         }
     }
 }
@@ -891,7 +891,7 @@ private fun LegendDot(color: Color, label: String) {
         Text(
             text = label,
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = LocalTacticalPalette.current.textSecondary
         )
     }
@@ -936,7 +936,7 @@ private fun BridgeStatBox(
                 Text(
                     text = formatMetricAnnotatedString(subValue, unitColor = palette.textUnitSuffix),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textSecondary,
                     maxLines = 1,

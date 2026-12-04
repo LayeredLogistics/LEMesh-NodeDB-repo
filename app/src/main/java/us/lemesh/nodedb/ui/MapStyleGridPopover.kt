@@ -83,7 +83,7 @@ fun MapStyleGridPopover(
                 Text(
                     text = stringResource(R.string.map_style_popover_title),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.textSecondary,
                     maxLines = 1
@@ -91,7 +91,7 @@ fun MapStyleGridPopover(
                 Text(
                     text = stringResource(R.string.map_style_flip_hint, previousStyle.badgeCode),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = GridActiveCyan,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -169,7 +169,7 @@ private fun MapStyleSwatchTile(
             ) {
                 Text(
                     text = style.label,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = GridLabelWhite,
                     maxLines = 1,
@@ -228,7 +228,7 @@ private fun TacticalMonoFeaturedTile(
             ) {
                 Text(
                     text = style.label,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = GridLabelWhite,
                     maxLines = 1,
@@ -242,7 +242,7 @@ private fun TacticalMonoFeaturedTile(
                     Text(
                         text = stringResource(R.string.tactical_mono_rf_overlay_badge),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = GridActiveCyan,
                         maxLines = 1,

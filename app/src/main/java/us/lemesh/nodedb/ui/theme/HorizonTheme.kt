@@ -63,12 +63,13 @@ object HorizonShapes {
 }
 
 object HorizonDimens {
-    val ScreenMargin = 12.dp
-    val HudGap = 8.dp
-    val BorderWidth = 1.dp
+    val ScreenMargin = 16.dp
+    val HudGap = 12.dp
+    val CardPadding = 14.dp
+    val BorderWidth = 1.5.dp
     val TickerHeight = 26.dp
-    val TopHudHeight = 48.dp
-    val TopSubBarHeight = 44.dp
+    val TopHudHeight = 52.dp
+    val TopSubBarHeight = 48.dp
     val NavRailWidth = 64.dp
     val BottomNavHeight = 56.dp
 }

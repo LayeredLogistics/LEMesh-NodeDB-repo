@@ -142,7 +142,8 @@ internal fun BleRadioSyncSection(
     bleAlertPrefs: BleAlertPreferences = BleAlertPreferences(),
     bleAlertActions: BleAlertSettingsActions = BleAlertSettingsActions(),
     favoriteWatchdogConfig: FavoriteWatchdogConfig = FavoriteWatchdogConfig(),
-    favoriteWatchdogActions: FavoriteWatchdogActions = FavoriteWatchdogActions()
+    favoriteWatchdogActions: FavoriteWatchdogActions = FavoriteWatchdogActions(),
+    onOpenPacketFirehose: (() -> Unit)? = null
 ) {
     BleConnectionAndAlertsContent(
         bleState = bleState,
@@ -155,7 +156,8 @@ internal fun BleRadioSyncSection(
         bleAlertPrefs = bleAlertPrefs,
         bleAlertActions = bleAlertActions,
         favoriteWatchdogConfig = favoriteWatchdogConfig,
-        favoriteWatchdogActions = favoriteWatchdogActions
+        favoriteWatchdogActions = favoriteWatchdogActions,
+        onOpenPacketFirehose = onOpenPacketFirehose
     )
 }
 
@@ -238,7 +240,7 @@ internal fun BleDisconnectAlertsCard(
                                 Text(
                                     text = "MUTED",
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = us.lemesh.nodedb.ui.theme.HorizonColors.Crimson,
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -249,7 +251,7 @@ internal fun BleDisconnectAlertsCard(
                     Text(
                         text = stringResource(R.string.ble_disconnect_alerts_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -276,7 +278,7 @@ internal fun BleDisconnectAlertsCard(
                         label = {
                             Text(
                                 text = stringResource(labelRes),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1
                             )
@@ -432,7 +434,7 @@ internal fun StatusBarNotificationSettingsCard(
                         Text(
                             text = stringResource(R.string.notif_settings_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -463,7 +465,7 @@ internal fun StatusBarNotificationSettingsCard(
                     Text(
                         text = stringResource(R.string.notif_settings_window_label),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textSecondary
                     )
@@ -486,7 +488,7 @@ internal fun StatusBarNotificationSettingsCard(
                                         text = chipLabel,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         maxLines = 1
                                     )
                                 },
@@ -506,7 +508,7 @@ internal fun StatusBarNotificationSettingsCard(
                     Text(
                         text = stringResource(R.string.notif_settings_lines_label),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textSecondary
                     )
@@ -564,7 +566,7 @@ internal fun StatusBarNotificationSettingsCard(
                                     "Survey Trail: ${surveyTrailState.points.size} pts saved"
                                 },
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = if (surveyTrailState.isRecording) NodeDirectGreen else palette.textSecondary,
                                 modifier = Modifier.weight(1f)
                             )
@@ -574,7 +576,7 @@ internal fun StatusBarNotificationSettingsCard(
                                 label = {
                                     Text(
                                         text = if (surveyTrailState.isRecording) "Stop" else "Resume",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 },
@@ -610,7 +612,7 @@ private fun NotifMetricToggleChip(
         label = {
             Text(
                 text = label,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1
             )
@@ -650,7 +652,7 @@ private fun BleTelemetryCounterCell(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -703,7 +705,7 @@ private fun BleDiscoveredRadioRow(
                     Text(
                         text = "${device.address} • ${device.rssiDbm} dBm",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

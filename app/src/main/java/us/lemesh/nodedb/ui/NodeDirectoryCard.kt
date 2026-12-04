@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -418,7 +420,7 @@ fun NodeDirectoryCard(
                     Text(
                         text = node.displayShortName.take(4),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = cardAccent,
                         maxLines = 1,
@@ -457,7 +459,7 @@ fun NodeDirectoryCard(
                         Text(
                             text = node.id.ifBlank { peerNumericId?.let { String.format(Locale.US, "!%08x", it.toInt()) } ?: "—" },
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = palette.textSecondary,
                             maxLines = 1
@@ -582,7 +584,7 @@ fun NodeDirectoryCard(
                         Text(
                             text = lastHeardText,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = freshnessColor,
@@ -591,9 +593,9 @@ fun NodeDirectoryCard(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = formatMetricAnnotatedString(distanceBearingText, palette.textUnitSuffix, 11.sp),
+                            text = formatMetricAnnotatedString(distanceBearingText, palette.textUnitSuffix, 12.sp),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = HorizonColors.Cyan,
@@ -622,18 +624,18 @@ fun NodeDirectoryCard(
                             else -> HorizonColors.Crimson
                         }
                         Text(
-                            text = formatMetricAnnotatedString(snrText, palette.textUnitSuffix, 11.sp),
+                            text = formatMetricAnnotatedString(snrText, palette.textUnitSuffix, 12.sp),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = snrColor,
                             maxLines = 1
                         )
                         Text(
-                            text = formatMetricAnnotatedString(rssiText, palette.textUnitSuffix, 11.sp),
+                            text = formatMetricAnnotatedString(rssiText, palette.textUnitSuffix, 12.sp),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = palette.textSecondary,
                             maxLines = 1
@@ -642,7 +644,7 @@ fun NodeDirectoryCard(
                         Text(
                             text = hopsText,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = if (node.hopsAway == 0 && !node.viaMqtt) HorizonColors.Emerald else palette.textPrimary,
@@ -700,9 +702,9 @@ fun NodeDirectoryCard(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = formatMetricAnnotatedString("$battText • $voltText", palette.textUnitSuffix, 11.sp),
+                                text = formatMetricAnnotatedString("$battText • $voltText", palette.textUnitSuffix, 12.sp),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = battColor,
@@ -710,27 +712,27 @@ fun NodeDirectoryCard(
                             )
                         }
                         Text(
-                            text = formatMetricAnnotatedString(chUtilText, palette.textUnitSuffix, 11.sp),
+                            text = formatMetricAnnotatedString(chUtilText, palette.textUnitSuffix, 12.sp),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = chUtilColor,
                             maxLines = 1
                         )
                         Text(
-                            text = formatMetricAnnotatedString(airUtilText, palette.textUnitSuffix, 11.sp),
+                            text = formatMetricAnnotatedString(airUtilText, palette.textUnitSuffix, 12.sp),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = airUtilColor,
                             maxLines = 1
                         )
                         Text(
-                            text = formatMetricAnnotatedString(uptimeText, palette.textUnitSuffix, 11.sp),
+                            text = formatMetricAnnotatedString(uptimeText, palette.textUnitSuffix, 12.sp),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             color = palette.textSecondary,
                             maxLines = 1
@@ -748,9 +750,9 @@ fun NodeDirectoryCard(
                         }
                         if (devAvgParts.isNotEmpty()) {
                             Text(
-                                text = formatMetricAnnotatedString("Avg ${devAvgParts.joinToString(" • ")}", palette.textUnitSuffix, 11.sp),
+                                text = formatMetricAnnotatedString("Avg ${devAvgParts.joinToString(" • ")}", palette.textUnitSuffix, 12.sp),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = palette.textSecondary,
                                 maxLines = 1,
@@ -786,10 +788,10 @@ fun NodeDirectoryCard(
                                         text = formatMetricAnnotatedString(
                                             TemperatureUtils.formatFahrenheit(env.temperature),
                                             palette.textUnitSuffix,
-                                            11.sp
+                                            12.sp
                                         ),
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         style = MaterialTheme.typography.labelSmall.tnum(),
                                         color = palette.textPrimary,
@@ -802,10 +804,10 @@ fun NodeDirectoryCard(
                                     text = formatMetricAnnotatedString(
                                         String.format(Locale.US, "RH %.0f%%", env.relativeHumidity),
                                         palette.textUnitSuffix,
-                                        11.sp
+                                        12.sp
                                     ),
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     style = MaterialTheme.typography.labelSmall.tnum(),
                                     color = palette.textSecondary,
                                     maxLines = 1
@@ -816,10 +818,10 @@ fun NodeDirectoryCard(
                                     text = formatMetricAnnotatedString(
                                         String.format(Locale.US, "%.0f hPa", env.barometricPressure),
                                         palette.textUnitSuffix,
-                                        11.sp
+                                        12.sp
                                     ),
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     style = MaterialTheme.typography.labelSmall.tnum(),
                                     color = palette.textSecondary,
                                     maxLines = 1
@@ -831,9 +833,9 @@ fun NodeDirectoryCard(
                                     env.current?.let { add(String.format(Locale.US, "%.0f mA", it)) }
                                 }.joinToString(" • ")
                                 Text(
-                                    text = formatMetricAnnotatedString(pwrParts, palette.textUnitSuffix, 11.sp),
+                                    text = formatMetricAnnotatedString(pwrParts, palette.textUnitSuffix, 12.sp),
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     style = MaterialTheme.typography.labelSmall.tnum(),
                                     color = HorizonColors.Amber,
                                     maxLines = 1
@@ -870,10 +872,10 @@ fun NodeDirectoryCard(
                                                     solarAutonomy.zeroSunSurvivalDays
                                                 ),
                                                 palette.textUnitSuffix,
-                                                11.sp
+                                                12.sp
                                             ),
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.labelSmall.tnum(),
                                             color = tierColor,
@@ -893,9 +895,9 @@ fun NodeDirectoryCard(
                             }
                             if (envAvgParts.isNotEmpty()) {
                                 Text(
-                                    text = formatMetricAnnotatedString("Avg ${envAvgParts.joinToString(" • ")}", palette.textUnitSuffix, 11.sp),
+                                    text = formatMetricAnnotatedString("Avg ${envAvgParts.joinToString(" • ")}", palette.textUnitSuffix, 12.sp),
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     style = MaterialTheme.typography.labelSmall.tnum(),
                                     color = palette.textSecondary,
                                     maxLines = 1,
@@ -936,16 +938,16 @@ fun NodeDirectoryCard(
                     Text(
                         text = coordText,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = if (node.hasValidGps) palette.textSecondary else palette.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = formatMetricAnnotatedString(elevSummary, palette.textUnitSuffix, 11.sp),
+                        text = formatMetricAnnotatedString(elevSummary, palette.textUnitSuffix, 12.sp),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = palette.textMuted,
                         maxLines = 1,
@@ -975,12 +977,7 @@ fun NodeDirectoryCard(
                     modifier = Modifier.weight(1f)
                 )
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            enabled = txRxLocked,
-                            onClick = { onLockedActionTap(node) }
-                        )
+                    modifier = Modifier.weight(1f)
                 ) {
                     DirectoryActionButton(
                         label = stringResource(R.string.directory_action_set_tx),
@@ -991,14 +988,18 @@ fun NodeDirectoryCard(
                         testTag = "directory_card_set_tx_${node.stableKey}",
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (txRxLocked) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .pointerInput(node.stableKey, txRxLocked) {
+                                    detectTapGestures { onLockedActionTap(node) }
+                                }
+                        )
+                    }
                 }
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            enabled = txRxLocked,
-                            onClick = { onLockedActionTap(node) }
-                        )
+                    modifier = Modifier.weight(1f)
                 ) {
                     DirectoryActionButton(
                         label = stringResource(R.string.directory_action_set_rx),
@@ -1009,6 +1010,15 @@ fun NodeDirectoryCard(
                         testTag = "directory_card_set_rx_${node.stableKey}",
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (txRxLocked) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .pointerInput(node.stableKey, txRxLocked) {
+                                    detectTapGestures { onLockedActionTap(node) }
+                                }
+                        )
+                    }
                 }
                 DirectoryActionButton(
                     label = stringResource(R.string.directory_action_dm),
@@ -1048,7 +1058,7 @@ private fun DirectoryMetaTag(
         Text(
             text = text,
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = textColor,
             maxLines = 1,
@@ -1106,7 +1116,7 @@ private fun DirectoryActionButton(
         Text(
             text = label,
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Clip

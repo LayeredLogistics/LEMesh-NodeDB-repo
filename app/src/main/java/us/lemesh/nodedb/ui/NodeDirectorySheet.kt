@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -54,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -270,6 +272,7 @@ fun NodeDirectorySheet(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .displayCutoutPadding()
             .testTag("node_directory_modal")
     ) {
         NodeDirectorySheetContent(
@@ -396,6 +399,11 @@ fun NodeDirectorySheetContent(
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
 
+    LaunchedEffect(searchQuery, selectedFacetNames, sortOptionName, pinFavoritesFirst) {
+        listState.scrollToItem(0)
+        gridState.scrollToItem(0)
+    }
+
     val showLockedFeedback: (MeshNode) -> Unit = { node ->
         coroutineScope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -490,7 +498,7 @@ fun NodeDirectorySheetContent(
                                     allNodes.size
                                 ),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 color = HorizonColors.Cyan,
@@ -514,7 +522,7 @@ fun NodeDirectorySheetContent(
                                 Text(
                                     text = stringResource(R.string.directory_pin_top),
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (pinFavoritesFirst) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
                                 )
@@ -642,7 +650,7 @@ fun NodeDirectorySheetContent(
                                 Text(
                                     text = sortOption.shortLabel,
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.textPrimary,
                                     maxLines = 1
@@ -685,68 +693,13 @@ fun NodeDirectorySheetContent(
                         }
                     }
 
-                    // Row 3: Combinable Filter Chips
+                    // Row 3: Active Reset shortcut + Combinable Filter Chips
                     val hasAnyActiveFilter = searchQuery.isNotBlank() || selectedFacets.isNotEmpty()
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        DirectoryFilterFacet.entries.forEach { facet ->
-                            val selected = facet in selectedFacets
-                            val chipLabel = if (facet == DirectoryFilterFacet.FAVORITES) {
-                                "★ Favorites ($favoriteCount)"
-                            } else {
-                                facet.label
-                            }
-                            val accent = when (facet) {
-                                DirectoryFilterFacet.FAVORITES -> NodeSelfAmber
-                                DirectoryFilterFacet.ONLINE_LT_1H -> HorizonColors.Emerald
-                                DirectoryFilterFacet.OVERDUE_GT_1H -> HorizonColors.Amber
-                                DirectoryFilterFacet.WEATHER_SENSORS -> HorizonColors.Cyan
-                                DirectoryFilterFacet.ROUTERS -> HorizonColors.Emerald
-                                DirectoryFilterFacet.DIRECT_0_HOPS -> HorizonColors.Emerald
-                                DirectoryFilterFacet.LOW_BATTERY -> HorizonColors.Crimson
-                                DirectoryFilterFacet.LOCKED_SITES -> HorizonColors.Amber
-                            }
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    selectedFacetNames = if (selected) {
-                                        selectedFacetNames - facet.name
-                                    } else {
-                                        selectedFacetNames + facet.name
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = chipLabel,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        style = MaterialTheme.typography.labelSmall.tnum(),
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = accent.copy(alpha = 0.20f),
-                                    selectedLabelColor = accent,
-                                    containerColor = palette.level2MetricWell,
-                                    labelColor = palette.textSecondary
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = selected,
-                                    borderColor = palette.wellBorder,
-                                    selectedBorderColor = accent.copy(alpha = 0.8f)
-                                ),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("directory_filter_chip_${facet.name.lowercase()}")
-                            )
-                        }
                         if (hasAnyActiveFilter) {
                             OutlinedButton(
                                 onClick = {
@@ -757,7 +710,7 @@ fun NodeDirectorySheetContent(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.7f)),
                                 modifier = Modifier
-                                    .heightIn(min = 36.dp)
+                                    .minimumInteractiveComponentSize()
                                     .testTag("node_directory_reset_filters")
                             ) {
                                 Icon(
@@ -770,10 +723,71 @@ fun NodeDirectorySheetContent(
                                 Text(
                                     text = stringResource(R.string.directory_reset_filters),
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = HorizonColors.Amber,
                                     maxLines = 1
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DirectoryFilterFacet.entries.forEach { facet ->
+                                val selected = facet in selectedFacets
+                                val chipLabel = if (facet == DirectoryFilterFacet.FAVORITES) {
+                                    "★ Favorites ($favoriteCount)"
+                                } else {
+                                    facet.label
+                                }
+                                val accent = when (facet) {
+                                    DirectoryFilterFacet.FAVORITES -> NodeSelfAmber
+                                    DirectoryFilterFacet.ONLINE_LT_1H -> HorizonColors.Emerald
+                                    DirectoryFilterFacet.OVERDUE_GT_1H -> HorizonColors.Amber
+                                    DirectoryFilterFacet.WEATHER_SENSORS -> HorizonColors.Cyan
+                                    DirectoryFilterFacet.ROUTERS -> HorizonColors.Emerald
+                                    DirectoryFilterFacet.DIRECT_0_HOPS -> HorizonColors.Emerald
+                                    DirectoryFilterFacet.LOW_BATTERY -> HorizonColors.Crimson
+                                    DirectoryFilterFacet.LOCKED_SITES -> HorizonColors.Amber
+                                }
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        selectedFacetNames = if (selected) {
+                                            selectedFacetNames - facet.name
+                                        } else {
+                                            selectedFacetNames + facet.name
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = chipLabel,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            style = MaterialTheme.typography.labelSmall.tnum(),
+                                            maxLines = 1
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = accent.copy(alpha = 0.20f),
+                                        selectedLabelColor = accent,
+                                        containerColor = palette.level2MetricWell,
+                                        labelColor = palette.textSecondary
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = palette.wellBorder,
+                                        selectedBorderColor = accent.copy(alpha = 0.8f)
+                                    ),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("directory_filter_chip_${facet.name.lowercase()}")
                                 )
                             }
                         }

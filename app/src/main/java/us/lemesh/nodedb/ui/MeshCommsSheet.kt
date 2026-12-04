@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -139,7 +141,10 @@ internal fun MeshCommsSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         MeshCommsSheetContent(
             allNodes = allNodes,
@@ -311,7 +316,7 @@ internal fun MeshCommsSheetContent(
                         Text(
                             text = radioBadgeLabel,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = if (isBleConnected) HorizonColors.Emerald else HorizonColors.Amber,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -428,7 +433,7 @@ internal fun MeshCommsSheetContent(
                                             Text(
                                                 text = "#${ch.index} ${ch.name}",
                                                 fontFamily = JetBrainsMonoFontFamily,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                             )
                                             if (unread > 0) {
@@ -492,7 +497,7 @@ internal fun MeshCommsSheetContent(
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 text = stringResource(R.string.comms_new_dm),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -517,7 +522,7 @@ internal fun MeshCommsSheetContent(
                                     Text(
                                         text = "$label$heardLabel",
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     )
                                     val unread = summary?.unreadCount ?: 0
@@ -657,7 +662,7 @@ internal fun MeshCommsSheetContent(
                             Text(
                                 text = stringResource(R.string.comms_gps_toggle),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         },
@@ -708,7 +713,7 @@ internal fun MeshCommsSheetContent(
                             unitColor = palette.textUnitSuffix
                         ),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = palette.cyan,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -720,7 +725,7 @@ internal fun MeshCommsSheetContent(
                     Text(
                         text = stringResource(R.string.comms_ble_offline_hint),
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = HorizonColors.Amber,
                         modifier = Modifier
                             .padding(horizontal = 14.dp, vertical = 2.dp)
@@ -919,7 +924,7 @@ private fun CommsMessageBubble(
                         Text(
                             text = senderLabel,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (message.isOutgoing) HorizonColors.Emerald else palette.cyan,
                             maxLines = 1,
@@ -930,7 +935,7 @@ private fun CommsMessageBubble(
                             text = timeFormatted,
                             style = MaterialTheme.typography.labelSmall.tnum(),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textMuted
                         )
                     }
@@ -965,7 +970,7 @@ private fun CommsMessageBubble(
                                     ),
                                     style = MaterialTheme.typography.labelSmall.tnum(),
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = palette.textSecondary,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
@@ -1021,7 +1026,7 @@ private fun CommsMessageBubble(
                                         ),
                                         style = MaterialTheme.typography.labelSmall.tnum(),
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = statusColor
                                     )
@@ -1047,7 +1052,7 @@ private fun CommsMessageBubble(
                                     Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = stringResource(R.string.comms_retry),
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1076,7 +1081,7 @@ private fun UnreadCountPill(
             text = if (count > 99) "99+" else count.toString(),
             style = MaterialTheme.typography.labelSmall.tnum(),
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = palette.level0Backdrop
         )
@@ -1135,7 +1140,7 @@ private fun DmRecipientPickerDialog(
                             Text(
                                 text = stringResource(R.string.comms_picker_favorites),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = HorizonColors.Amber,
                                 modifier = Modifier.padding(vertical = 4.dp)
@@ -1150,7 +1155,7 @@ private fun DmRecipientPickerDialog(
                             Text(
                                 text = stringResource(R.string.comms_picker_recent),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.textSecondary,
                                 modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
@@ -1217,7 +1222,7 @@ private fun DmRecipientRow(
                 Text(
                     text = "${MeshtasticBleParser.formatNodeId(nodeNum)} • ${MeshGeoUtils.formatRelativeTime(node.lastHeard)}",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = palette.textSecondary,
                     maxLines = 1
                 )

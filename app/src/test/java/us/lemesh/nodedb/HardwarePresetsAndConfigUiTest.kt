@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -169,6 +170,136 @@ class HardwarePresetsAndConfigUiTest {
                 )
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_planned_nodes_nodeNum ON planned_nodes (nodeNum)")
                 db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS telemetry_samples (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        nodeNum INTEGER NOT NULL,
+                        timestampMs INTEGER NOT NULL,
+                        batteryLevel INTEGER,
+                        voltage REAL,
+                        channelUtilization REAL,
+                        airUtilTx REAL,
+                        uptimeSeconds INTEGER,
+                        temperatureCelsius REAL,
+                        relativeHumidity REAL,
+                        barometricPressure REAL,
+                        envVoltage REAL,
+                        envCurrent REAL,
+                        iaq INTEGER,
+                        lux REAL,
+                        windDirection INTEGER,
+                        windSpeed REAL,
+                        rxSnr REAL,
+                        rxRssi INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_telemetry_samples_nodeNum_timestampMs ON telemetry_samples (nodeNum, timestampMs)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS gps_track_points (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        nodeNum INTEGER NOT NULL,
+                        timestampMs INTEGER NOT NULL,
+                        latitude REAL NOT NULL,
+                        longitude REAL NOT NULL,
+                        altitudeMeters INTEGER,
+                        rxSnr REAL,
+                        rxRssi INTEGER,
+                        fromNodeName TEXT,
+                        elapsedSinceLastPacketMs INTEGER,
+                        rangeTestPdrPct REAL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_gps_track_points_nodeNum_timestampMs ON gps_track_points (nodeNum, timestampMs)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS mesh_messages (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        packetId INTEGER NOT NULL,
+                        conversationKey TEXT NOT NULL,
+                        channelIndex INTEGER NOT NULL,
+                        senderNodeNum INTEGER NOT NULL,
+                        recipientNodeNum INTEGER NOT NULL,
+                        isOutgoing INTEGER NOT NULL,
+                        body TEXT NOT NULL,
+                        timestampMs INTEGER NOT NULL,
+                        deliveryStatus TEXT NOT NULL,
+                        routingError TEXT,
+                        rxSnr REAL,
+                        rxRssi INTEGER,
+                        hopsUsed INTEGER,
+                        isRead INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_mesh_messages_packetId ON mesh_messages (packetId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_mesh_messages_conversationKey ON mesh_messages (conversationKey)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_mesh_messages_timestampMs ON mesh_messages (timestampMs)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS neighbor_edges (
+                        fromNodeNum INTEGER NOT NULL,
+                        toNodeNum INTEGER NOT NULL,
+                        snrDb REAL NOT NULL,
+                        lastObservedMs INTEGER NOT NULL,
+                        PRIMARY KEY(fromNodeNum, toNodeNum)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_neighbor_edges_fromNodeNum ON neighbor_edges (fromNodeNum)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_neighbor_edges_toNodeNum ON neighbor_edges (toNodeNum)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_neighbor_edges_lastObservedMs ON neighbor_edges (lastObservedMs)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS traceroute_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        packetId INTEGER NOT NULL,
+                        timestampMs INTEGER NOT NULL,
+                        requesterNodeNum INTEGER NOT NULL,
+                        responderNodeNum INTEGER NOT NULL,
+                        hasReturnPath INTEGER NOT NULL,
+                        hopsJson TEXT NOT NULL,
+                        sourceNodeNum INTEGER NOT NULL DEFAULT 0,
+                        targetNodeNum INTEGER NOT NULL DEFAULT 0,
+                        targetNodeName TEXT NOT NULL DEFAULT '',
+                        targetShortName TEXT NOT NULL DEFAULT '',
+                        forwardHopNodeNumsJson TEXT NOT NULL DEFAULT '[]',
+                        forwardHopSnrsJson TEXT NOT NULL DEFAULT '[]',
+                        returnHopNodeNumsJson TEXT NOT NULL DEFAULT '[]',
+                        returnHopSnrsJson TEXT NOT NULL DEFAULT '[]',
+                        roundTripMs INTEGER,
+                        isComplete INTEGER NOT NULL DEFAULT 1
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_traceroute_records_timestampMs ON traceroute_records (timestampMs)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_traceroute_records_responderNodeNum ON traceroute_records (responderNodeNum)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS radio_profiles (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        createdAtMs INTEGER NOT NULL,
+                        firmwareVersion TEXT,
+                        hwModel TEXT,
+                        role TEXT,
+                        modemPreset TEXT,
+                        hopLimit INTEGER,
+                        txPowerDbm INTEGER,
+                        region TEXT,
+                        telemetryDeviceIntervalSec INTEGER,
+                        telemetryEnvIntervalSec INTEGER,
+                        channelsJson TEXT NOT NULL DEFAULT '[]',
+                        configBlobBase64 TEXT NOT NULL DEFAULT '',
+                        moduleConfigBlobBase64 TEXT NOT NULL DEFAULT '',
+                        meshtasticUrl TEXT NOT NULL DEFAULT ''
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_radio_profiles_createdAtMs ON radio_profiles (createdAtMs)")
+                db.execSQL(
                     "INSERT INTO planned_nodes (id, nodeNum, longName, shortName, isVirtual, viaMqtt, isFavorite, isSelf, isEdited, maskLocationOnExport, overrideLocation, overrideTelemetry, overrideName, rawJson, isConfigLocked) VALUES ('!00000101', 257, 'Presque Isle', 'PRSQ', 0, 0, 1, 0, 0, 0, 0, 0, 0, '{}', 1)"
                 )
             }
@@ -185,7 +316,10 @@ class HardwarePresetsAndConfigUiTest {
         helper.close()
 
         val db = Room.databaseBuilder(app, RfPlannerDatabase::class.java, dbName)
-            .addMigrations(RfPlannerDatabase.MIGRATION_10_11)
+            .addMigrations(
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -310,26 +444,26 @@ class HardwarePresetsAndConfigUiTest {
         composeRule.onNodeWithTag("unified_config_autonomy_readout").assertIsDisplayed()
 
         // Default RAK4631 = 10 mA
-        composeRule.onNodeWithText("10 mA", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("10 mA").performScrollTo().assertIsDisplayed()
 
         // Select RAK 1W board preset -> TX becomes 30 dBm (1.0 W), draw 22 mA
-        composeRule.onNodeWithTag("board_preset_rak_1w").performClick()
+        composeRule.onNodeWithTag("board_preset_rak_1w").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(30.0, values.txPowerDbm, 1e-4)
         assertEquals(22f, values.avgCurrentDrawMa, 1e-4f)
-        composeRule.onNodeWithText("1.0 W", substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText("1.0 W", substring = true).onLast().performScrollTo().assertIsDisplayed()
 
         // Toggle + Screen (+12 mA) & + GPS (+22 mA) -> 22 + 12 + 22 = 56 mA
-        composeRule.onNodeWithTag("toggle_peripheral_screen").performClick()
-        composeRule.onNodeWithTag("toggle_peripheral_gps").performClick()
+        composeRule.onNodeWithTag("toggle_peripheral_screen").performScrollTo().performClick()
+        composeRule.onNodeWithTag("toggle_peripheral_gps").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(values.hasScreen)
         assertTrue(values.hasGps)
         assertEquals(56f, values.avgCurrentDrawMa, 1e-4f)
-        composeRule.onNodeWithText("56 mA", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("56 mA").performScrollTo().assertIsDisplayed()
 
         // Save custom template via BookmarkAdd dialog
-        composeRule.onNodeWithTag("save_node_template_button").performClick()
+        composeRule.onNodeWithTag("save_node_template_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("save_node_template_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("save_node_template_name_input").performTextReplacement("Storm Tower")
@@ -341,17 +475,17 @@ class HardwarePresetsAndConfigUiTest {
         composeRule.onNodeWithTag("template_chip_$savedId").assertIsDisplayed()
 
         // Switch away to Heltec V3 (22 dBm), then re-apply saved template
-        composeRule.onNodeWithTag("board_preset_heltec_v3").performClick()
+        composeRule.onNodeWithTag("board_preset_heltec_v3").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(22.0, values.txPowerDbm, 1e-4)
 
-        composeRule.onNodeWithTag("template_chip_$savedId").performClick()
+        composeRule.onNodeWithTag("template_chip_$savedId").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(30.0, values.txPowerDbm, 1e-4)
         assertEquals(56f, values.avgCurrentDrawMa, 1e-4f)
 
         // Delete template via trailing icon
-        composeRule.onNodeWithTag("delete_template_$savedId").performClick()
+        composeRule.onNodeWithTag("delete_template_$savedId").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(templates.isEmpty())
     }
@@ -402,12 +536,12 @@ class HardwarePresetsAndConfigUiTest {
         composeRule.onNodeWithTag("unified_preset_strip").assertIsDisplayed()
         composeRule.onNodeWithTag("editor_antenna_height_ft_input").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("editor_notes_input").performScrollTo().assertIsDisplayed()
-        assertTrue(composeRule.onAllNodesWithText("Signal & Metrics").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("editor_snr_input").assertDoesNotExist()
 
-        // Expand advanced metadata reveals Signal & Metrics / elevation controls
+        // Expand advanced metadata reveals SNR/RSSI/elevation controls
         composeRule.onNodeWithTag("editor_advanced_metadata_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Signal & Metrics", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_snr_input").performScrollTo().assertIsDisplayed()
 
         // Quick Drop fills defaults and invokes onSave immediately
         composeRule.onNodeWithTag("quick_drop_node_button").performScrollTo().performClick()
@@ -501,8 +635,8 @@ class HardwarePresetsAndConfigUiTest {
         // Does NOT auto-sync remote admin while accordion is closed
         assertEquals(null, syncedNode)
 
-        // Expand RF & Site Config accordion while locked -> shows inline lock banner + Unlock button
-        composeRule.onNodeWithTag("inspector_rf_config_accordion").performScrollTo().performClick()
+        // Switch to RF & Admin tab while locked -> shows inline lock banner + Unlock button
+        composeRule.onNodeWithTag("inspector_tab_1").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_rf_locked_banner").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("inspector_apply_ota_button").let { /* ota still collapsed */ }

@@ -284,7 +284,8 @@ class TechToolsSolarAndMigrationTest {
                 RfPlannerDatabase.MIGRATION_7_8,
                 RfPlannerDatabase.MIGRATION_8_9,
                 RfPlannerDatabase.MIGRATION_9_10,
-                RfPlannerDatabase.MIGRATION_10_11
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -344,7 +345,8 @@ class TechToolsSolarAndMigrationTest {
                 RfPlannerDatabase.MIGRATION_7_8,
                 RfPlannerDatabase.MIGRATION_8_9,
                 RfPlannerDatabase.MIGRATION_9_10,
-                RfPlannerDatabase.MIGRATION_10_11
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -681,7 +683,9 @@ class TechToolsSolarAndMigrationTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("tech_locked_notice_banner").assertIsDisplayed()
-        composeRule.onNodeWithTag("tech_power_drawer_site_locked_pill").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("tech_power_drawer_site_locked_pill", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
         composeRule.onNodeWithTag("tech_input_panel_watts").performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("tech_snap_optimal_tilt_button").performScrollTo().assertIsNotEnabled()
     }
@@ -924,9 +928,11 @@ class TechToolsSolarAndMigrationTest {
         composeRule.waitForIdle()
         assertEquals(WorkspaceMode.TECH, activeMode)
 
-        // Top BLE ticker + command bar remain visible; map placement strip, map control pill & bottom dock are hidden
-        composeRule.onNodeWithTag("live_node_ticker_bar").assertIsDisplayed()
+        // Top command bar remains visible; map placement strip, map control pill, drawer & bottom dock are hidden
+        composeRule.onNodeWithTag("unified_horizon_top_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("live_sync_toolbar_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("tech_target_node_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("tactical_bottom_drawer").assertDoesNotExist()
         composeRule.onNodeWithTag("persistent_tx_rx_placement_strip").assertDoesNotExist()
         composeRule.onNodeWithTag("map_control_pill").assertDoesNotExist()
         composeRule.onNodeWithTag("unified_bottom_dock").assertDoesNotExist()
@@ -959,6 +965,8 @@ class TechToolsSolarAndMigrationTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inspector_tab_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_solar_autonomy_pill").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("WINTER-PROOF", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("inspector_edit_in_tech_button").performScrollTo().performClick()

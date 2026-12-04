@@ -12,15 +12,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -150,7 +154,7 @@ fun PropagationFadeMarginStrip(
                     "0 dB clear"
                 },
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = when (selectedPreset) {
                     FadeMarginPreset.WINTER_CLEAR -> NodeDirectGreen
@@ -177,7 +181,7 @@ fun PropagationFadeMarginStrip(
                         Text(
                             text = preset.shortLabel,
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -247,7 +251,7 @@ fun RfBaseLayerSelectorChipRow(
                 text = "Set CARTO_API_KEY in AI Studio Secrets for CARTO basemap tiles.",
                 style = MaterialTheme.typography.labelSmall,
                 color = NodeSelfAmber,
-                fontSize = 11.sp
+                fontSize = 12.sp
             )
         }
     }
@@ -358,11 +362,11 @@ fun PinPlacementControlCluster(
             ),
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .testTag("${testTagPrefix}_place_tx_button")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -370,13 +374,13 @@ fun PinPlacementControlCluster(
                     imageVector = if (hasTxSet && isTxLocked) Icons.Rounded.Lock else Icons.Default.LocationOn,
                     contentDescription = null,
                     tint = if (isTxArmed) TacticalCanvas else amberAccent,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = txButtonLabel,
                     fontFamily = if (hasTxSet) JetBrainsMonoFontFamily else null,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     fontWeight = FontWeight.SemiBold,
                     color = if (isTxArmed) TacticalCanvas else if (hasTxSet) palette.textPrimary else amberAccent,
@@ -398,7 +402,7 @@ fun PinPlacementControlCluster(
                     color = if (hasAnyPin) palette.hudBorder else palette.hudBorder.copy(alpha = 0.4f)
                 ),
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .testTag("${testTagPrefix}_swap_tx_rx_button")
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -406,7 +410,7 @@ fun PinPlacementControlCluster(
                         imageVector = Icons.Rounded.SwapHoriz,
                         contentDescription = "Swap TX and RX endpoints",
                         tint = if (hasAnyPin) palette.textPrimary else palette.textSecondary.copy(alpha = 0.45f),
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -428,7 +432,7 @@ fun PinPlacementControlCluster(
                 color = if (hasAnyPin) AlertErrorRed.copy(alpha = 0.7f) else palette.hudBorder.copy(alpha = 0.4f)
             ),
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .testTag("${testTagPrefix}_clear_pins_button")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -436,7 +440,7 @@ fun PinPlacementControlCluster(
                     imageVector = Icons.Rounded.RestartAlt,
                     contentDescription = stringResource(R.string.study_reset_pins_cd),
                     tint = if (hasAnyPin) AlertErrorRed else palette.textSecondary.copy(alpha = 0.45f),
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -452,11 +456,11 @@ fun PinPlacementControlCluster(
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("${testTagPrefix}_place_rx_button")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -464,13 +468,13 @@ fun PinPlacementControlCluster(
                         imageVector = if (hasRxSet && isRxLocked) Icons.Rounded.Lock else Icons.Default.LocationOn,
                         contentDescription = null,
                         tint = if (isRxArmed) TacticalCanvas else cyanAccent,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = rxButtonLabel,
                         fontFamily = if (hasRxSet) JetBrainsMonoFontFamily else null,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         fontWeight = FontWeight.SemiBold,
                         color = if (isRxArmed) TacticalCanvas else if (hasRxSet) palette.textPrimary else cyanAccent,
@@ -484,6 +488,7 @@ fun PinPlacementControlCluster(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SyncedStudyHeaderBadgeStrip(
     hasTxSet: Boolean,
@@ -498,10 +503,10 @@ internal fun SyncedStudyHeaderBadgeStrip(
     if (!hasAnyEndpoint) return
     val palette = LocalTacticalPalette.current
 
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Surface(
             color = palette.level2MetricWell,
@@ -524,7 +529,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                 )
                 Text(
                     text = stringResource(R.string.study_synced_tx_rx_badge),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = NodeMultiHopSky,
@@ -539,22 +544,20 @@ internal fun SyncedStudyHeaderBadgeStrip(
                 shape = RoundedCornerShape(8.dp),
                 border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.65f)),
                 modifier = Modifier
-                    .heightIn(min = 34.dp)
+                    .heightIn(min = 36.dp)
                     .testTag("viewshed_stale_sync_badge")
             ) {
                 Text(
                     text = stringResource(R.string.study_viewshed_stale_badge),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = NodeSelfAmber,
                     maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                 )
             }
         }
-
-        Spacer(modifier = Modifier.weight(1f))
 
         if (hasTxSet && onEditTx != null) {
             Surface(
@@ -579,7 +582,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                     )
                     Text(
                         text = stringResource(R.string.study_edit_tx),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = NodeSelfAmber,
@@ -612,7 +615,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                     )
                     Text(
                         text = stringResource(R.string.study_edit_rx),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = NodeMultiHopSky,
@@ -648,7 +651,10 @@ internal fun StudyEndpointConfigSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level1CardSurface,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         Column(
             modifier = Modifier
@@ -684,7 +690,7 @@ internal fun StudyEndpointConfigSheet(
                     Text(
                         text = coords,
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = palette.textSecondary,
                         maxLines = 1,
@@ -908,10 +914,10 @@ fun RfEndpointCard(
                     text = formatMetricAnnotatedString(
                         text = String.format(Locale.US, "%.5f, %.5f • Ground %s", lat, lon, elevString),
                         unitColor = palette.textUnitSuffix,
-                        unitFontSize = 11.sp
+                        unitFontSize = 12.sp
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = palette.textSecondary
                 )
@@ -919,7 +925,7 @@ fun RfEndpointCard(
                 Text(
                     text = "Not Placed — Tap Place $role",
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = palette.textMuted
                 )
             }
@@ -952,7 +958,7 @@ fun RfEndpointCard(
                                 text = node.displayShortName,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = accentColor
                             )
                             Text(
@@ -1019,7 +1025,7 @@ fun RfRadioParamsSection(
                         Text(
                             text = "${rKm}km",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
@@ -1095,10 +1101,10 @@ fun RfRadioParamsSection(
                                     )
                                 },
                                 unitColor = palette.textUnitSuffix,
-                                unitFontSize = 11.sp
+                                unitFontSize = 12.sp
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1340,7 +1346,7 @@ fun RfLabeledSlider(
                 text = valueText,
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextPrimary
             )
         }
@@ -1428,7 +1434,10 @@ fun RfNodeSiteActionSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         Column(
             modifier = Modifier

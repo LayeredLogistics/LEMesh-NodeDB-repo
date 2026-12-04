@@ -373,7 +373,8 @@ class SiteLockAndMultiFixBridgeTest {
                 RfPlannerDatabase.MIGRATION_7_8,
                 RfPlannerDatabase.MIGRATION_8_9,
                 RfPlannerDatabase.MIGRATION_9_10,
-                RfPlannerDatabase.MIGRATION_10_11
+                RfPlannerDatabase.MIGRATION_10_11,
+                RfPlannerDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -657,10 +658,16 @@ class SiteLockAndMultiFixBridgeTest {
 
         // NodeInspectorContent locked badge + disabled Edit Node button -> unlock enables Edit
         composeRule.onNodeWithTag("inspector_locked_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_edit_node_button").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("inspector_tab_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_config_lock_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_locked_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_edit_node_button").performScrollTo().assertIsEnabled()
 
         // Unlocking SiteRadioAndMastCard removes badge and re-enables mast slider/input

@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -220,7 +222,10 @@ internal fun RemoteAdminSheet(
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
         contentColor = palette.textPrimary,
-        modifier = Modifier.testTag("remote_admin_sheet")
+        modifier = Modifier
+            .statusBarsPadding()
+            .displayCutoutPadding()
+            .testTag("remote_admin_sheet")
     ) {
         Column(
             modifier = Modifier
@@ -327,7 +332,7 @@ internal fun RemoteAdminSheet(
                                     Text(
                                         text = authBadgeLabel,
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = authBadgeColor,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -341,7 +346,7 @@ internal fun RemoteAdminSheet(
                                     remoteAdminState.hasPkc?.let { if (it) "PKC Ready" else "No PKC" }
                                 ).joinToString(" • ").ifBlank { "Awaiting node metadata" },
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = TextSecondary
                             )
                             if (remoteAdminState.isFetching) {
@@ -384,7 +389,7 @@ internal fun RemoteAdminSheet(
                                     onUpdateRemoteDraft(roleOption, null, null, null, null)
                                 },
                                 label = {
-                                    Text(roleOption.name, fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp)
+                                    Text(roleOption.name, fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp)
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = HorizonColors.Cyan.copy(alpha = 0.2f),
@@ -587,7 +592,7 @@ internal fun RemoteAdminSheet(
                                     Text(
                                         text = currentShareUrl,
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = palette.textSecondary,
                                         maxLines = 3,
                                         overflow = TextOverflow.Ellipsis
@@ -603,7 +608,7 @@ internal fun RemoteAdminSheet(
                                         ) {
                                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Copy", fontSize = 11.sp)
+                                            Text("Copy", fontSize = 12.sp)
                                         }
                                         OutlinedButton(
                                             onClick = {
@@ -618,7 +623,7 @@ internal fun RemoteAdminSheet(
                                         ) {
                                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Share", fontSize = 11.sp)
+                                            Text("Share", fontSize = 12.sp)
                                         }
                                     }
                                 }
@@ -684,7 +689,7 @@ internal fun RemoteAdminSheet(
                         ) {
                             Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Preview Diff", fontSize = 11.sp, maxLines = 1)
+                            Text("Preview Diff", fontSize = 12.sp, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = {
@@ -699,7 +704,7 @@ internal fun RemoteAdminSheet(
                         ) {
                             Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("QR Photo", fontSize = 11.sp, maxLines = 1)
+                            Text("QR Photo", fontSize = 12.sp, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = {
@@ -720,7 +725,7 @@ internal fun RemoteAdminSheet(
                         ) {
                             Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Camera", fontSize = 11.sp, maxLines = 1)
+                            Text("Camera", fontSize = 12.sp, maxLines = 1)
                         }
                     }
 
@@ -760,7 +765,7 @@ internal fun RemoteAdminSheet(
                                             text = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                                                 .format(Date(profile.createdAtMs)),
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             color = palette.textSecondary
                                         )
                                     }
@@ -772,7 +777,7 @@ internal fun RemoteAdminSheet(
                                             profile.txPowerDbm?.let { "${it}dBm" }
                                         ).joinToString(" • ").ifBlank { "Captured profile" },
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = palette.textSecondary
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -784,7 +789,7 @@ internal fun RemoteAdminSheet(
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                             modifier = Modifier.minimumInteractiveComponentSize()
                                         ) {
-                                            Text("Clone to Radio", fontSize = 11.sp)
+                                            Text("Clone to Radio", fontSize = 12.sp)
                                         }
                                         IconButton(
                                             onClick = { onDeleteProfile(profile.id) },
@@ -904,7 +909,7 @@ private fun ProfileDiffConfirmationDialog(
                             Text(
                                 text = "${item.currentValue} -> ${item.targetValue}",
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = if (item.isChanged) HorizonColors.Amber else TextPrimary
                             )
                         }
