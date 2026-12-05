@@ -70,7 +70,7 @@ object HorizonDimens {
     val TickerHeight = 26.dp
     val TopHudHeight = 52.dp
     val TopSubBarHeight = 48.dp
-    val NavRailWidth = 64.dp
+    val NavRailWidth = 76.dp
     val BottomNavHeight = 56.dp
 }
 

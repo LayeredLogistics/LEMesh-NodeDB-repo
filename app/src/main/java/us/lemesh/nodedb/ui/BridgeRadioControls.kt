@@ -123,9 +123,10 @@ fun SiteRadioAndMastCard(
     onPlaceClick: (() -> Unit)? = null,
     isPlacementArmed: Boolean = false,
     onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> },
+    initialExpanded: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    var rfExpanded by rememberSaveable(tagPrefix) { mutableStateOf(false) }
+    var rfExpanded by rememberSaveable(tagPrefix, initialExpanded) { mutableStateOf(initialExpanded) }
     var pickerExpanded by rememberSaveable(tagPrefix) { mutableStateOf(false) }
 
     val titleText = if (label.isBlank() || label == "Unset") {
@@ -528,10 +529,11 @@ fun BridgeRelayRadioCard(
     onRelayAntennaGainChange: (Float) -> Unit,
     onRelaySensitivityChange: (Float) -> Unit,
     onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> },
+    initialExpanded: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
-    var rfExpanded by rememberSaveable(tagPrefix) { mutableStateOf(false) }
+    var rfExpanded by rememberSaveable(tagPrefix, initialExpanded) { mutableStateOf(initialExpanded) }
 
     Surface(
         color = palette.level1CardSurface,

@@ -330,7 +330,8 @@ internal fun NodeDirectoryToolbarPill(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (totalNodeCount > 0) HorizonColors.Emerald else HorizonColors.textSub,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -376,7 +377,8 @@ internal fun TopBarContextMenuTrigger(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isExpanded) HorizonColors.Emerald else HorizonColors.textMain,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -438,7 +440,8 @@ internal fun MeshCommsToolbarButton(
                         fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         color = TacticalCanvas,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -661,6 +664,7 @@ private fun CompactLiveSyncBadge(
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = if (!isSyncHighlighted) HorizonColors.textMain else syncAccent,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }

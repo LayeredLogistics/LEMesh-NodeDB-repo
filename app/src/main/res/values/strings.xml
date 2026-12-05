@@ -632,4 +632,13 @@
     <string name="telemetry_connect_ble_to_poll">Connect BLE radio to poll live sensors or probe Noise Floor</string>
     <string name="telemetry_kpi_noise_floor_label">Noise Floor</string>
     <string name="telemetry_kpi_link_margin_fmt">Margin %+d dB</string>
+    <string name="mesh_dock_trace_gps_title">Active Trace &amp; GPS</string>
+    <string name="mesh_dock_trace_standby">Trace Standby</string>
+    <string name="mesh_dock_gps_trail_pts_fmt">%1$d pts • %2$.2f km</string>
+    <string name="mesh_dock_action_full_map">Full Map</string>
+    <string name="mesh_dock_action_set_tx">Set TX</string>
+    <string name="mesh_dock_action_set_rx">Set RX</string>
+    <string name="mesh_dock_action_inspect">Inspect</string>
+    <string name="mesh_dock_nodes_header_fmt">Live Nodes (%1$d)</string>
+    <string name="mesh_dock_empty_nodes">No nodes match current search or filter criteria.</string>
 </resources>

@@ -13,8 +13,8 @@ android {
     applicationId = "com.lemesh.nodedbmap"
     minSdk = 26
     targetSdk = 36
-    versionCode = 62
-    versionName = "62.0"
+    versionCode = 63
+    versionName = "63.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -67,6 +67,12 @@ android {
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+kotlin {
+  compilerOptions {
+    freeCompilerArgs.add("-Xbackend-threads=4")
   }
 }
 

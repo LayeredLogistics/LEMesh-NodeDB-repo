@@ -76,7 +76,7 @@ fun TopRightGisCluster(
     val palette = LocalTacticalPalette.current
     val layersCd = stringResource(R.string.map_control_layers_cd)
     val tileShape = RoundedCornerShape(10.dp)
-    val layersBorderColor = if (isLayersExpanded) HorizonColors.Cyan else palette.hudBorder
+    val layersBorderColor = if (isLayersExpanded) HorizonColors.Cyan else palette.cardBorder
     val layersIconTint = if (isLayersExpanded || hasActiveOverlays) HorizonColors.Cyan else palette.textPrimary
 
     Column(
@@ -94,9 +94,9 @@ fun TopRightGisCluster(
         )
 
         Surface(
-            color = palette.level3FloatingHud,
+            color = palette.level1CardSurface,
             shape = tileShape,
-            border = BorderStroke(palette.hudBorderWidth, layersBorderColor),
+            border = BorderStroke(palette.cardBorderWidth, layersBorderColor),
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
             modifier = Modifier
@@ -162,9 +162,9 @@ fun BottomRightCameraCluster(
     val isHighDetailLidarZoom = zoomLevelInt >= 15
 
     Surface(
-        color = palette.level3FloatingHud,
+        color = palette.level1CardSurface,
         shape = clusterShape,
-        border = BorderStroke(palette.hudBorderWidth, palette.hudBorder),
+        border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = modifier
@@ -331,6 +331,6 @@ private fun SplitClusterDivider() {
     val palette = LocalTacticalPalette.current
     HorizontalDivider(
         thickness = 1.dp,
-        color = palette.hudBorder.copy(alpha = 0.85f)
+        color = palette.cardBorder.copy(alpha = 0.85f)
     )
 }

@@ -676,7 +676,8 @@ internal fun ViewshedControlsContent(
     onPlaceTxClick: (() -> Unit)? = null,
     onPlaceRxClick: (() -> Unit)? = null,
     onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> },
-    connectedRfProfile: us.lemesh.nodedb.data.ConnectedRadioRfProfile = us.lemesh.nodedb.data.ConnectedRadioRfProfile.DEFAULT
+    connectedRfProfile: us.lemesh.nodedb.data.ConnectedRadioRfProfile = us.lemesh.nodedb.data.ConnectedRadioRfProfile.DEFAULT,
+    expandRadioCardsByDefault: Boolean = false
 ) {
     SiteRadioAndMastCard(
         role = "TX",
@@ -706,7 +707,8 @@ internal fun ViewshedControlsContent(
         onToggleRibbonPreview = onToggleRibbonPreview,
         onPlaceClick = onPlaceTxClick,
         isPlacementArmed = uiState.placementMode == PinPlacementMode.PLACE_TX,
-        onSliderDragChange = onSliderDragChange
+        onSliderDragChange = onSliderDragChange,
+        initialExpanded = expandRadioCardsByDefault
     )
 
     SiteRadioAndMastCard(
@@ -737,7 +739,8 @@ internal fun ViewshedControlsContent(
         onToggleRibbonPreview = onToggleRibbonPreview,
         onPlaceClick = onPlaceRxClick,
         isPlacementArmed = uiState.placementMode == PinPlacementMode.PLACE_RX,
-        onSliderDragChange = onSliderDragChange
+        onSliderDragChange = onSliderDragChange,
+        initialExpanded = expandRadioCardsByDefault
     )
 
     RfRadioParamsSection(
@@ -761,7 +764,8 @@ internal fun ViewshedControlsContent(
         onDismissError = onDismissError,
         showPerNodeRadioSliders = false,
         onSliderDragChange = onSliderDragChange,
-        connectedRfProfile = connectedRfProfile
+        connectedRfProfile = connectedRfProfile,
+        initialAdvancedExpanded = expandRadioCardsByDefault
     )
 
     if (onSelectFadeMarginPreset != null) {

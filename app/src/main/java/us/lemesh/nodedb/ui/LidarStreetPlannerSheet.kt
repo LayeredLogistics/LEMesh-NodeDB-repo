@@ -509,7 +509,8 @@ internal fun LidarStreetControlsContent(
     onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null,
     onPlaceTxClick: (() -> Unit)? = null,
     connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT,
-    onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> }
+    onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> },
+    expandRadioAccordionByDefault: Boolean = false
 ) {
     val currentResult = uiState.currentResult
     if (currentResult != null) {
@@ -626,7 +627,8 @@ internal fun LidarStreetControlsContent(
         onCableLossChange = onCableLossChange,
         onOpacityChange = onOpacityChange,
         connectedRfProfile = connectedRfProfile,
-        onSliderDragChange = onSliderDragChange
+        onSliderDragChange = onSliderDragChange,
+        initialExpanded = expandRadioAccordionByDefault
     )
 
     if (onSelectFadeMarginPreset != null) {
@@ -1211,9 +1213,10 @@ private fun LidarRadioAccordion(
     onCableLossChange: (Float) -> Unit,
     onOpacityChange: (Float) -> Unit,
     connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT,
-    onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> }
+    onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> },
+    initialExpanded: Boolean = false
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable(initialExpanded) { mutableStateOf(initialExpanded) }
 
     val palette = LocalTacticalPalette.current
 

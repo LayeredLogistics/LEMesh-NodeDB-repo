@@ -1079,9 +1079,12 @@ fun RfRadioParamsSection(
     onDismissError: () -> Unit,
     showPerNodeRadioSliders: Boolean = true,
     onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> },
-    connectedRfProfile: us.lemesh.nodedb.data.ConnectedRadioRfProfile = us.lemesh.nodedb.data.ConnectedRadioRfProfile.DEFAULT
+    connectedRfProfile: us.lemesh.nodedb.data.ConnectedRadioRfProfile = us.lemesh.nodedb.data.ConnectedRadioRfProfile.DEFAULT,
+    initialAdvancedExpanded: Boolean = false
 ) {
-    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
+    var advancedExpanded by rememberSaveable(radiusTagPrefix, initialAdvancedExpanded) {
+        mutableStateOf(initialAdvancedExpanded)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(

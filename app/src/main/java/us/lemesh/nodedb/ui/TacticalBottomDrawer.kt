@@ -68,6 +68,7 @@ fun TacticalBottomDrawer(
     availableHeight: Dp,
     isWideScreen: Boolean,
     modifier: Modifier = Modifier,
+    wideRailWidth: Dp = 360.dp,
     onVisibleHeightChanged: (Dp) -> Unit = {},
     dragEnabled: Boolean = true,
     peekHeader: @Composable () -> Unit,
@@ -85,14 +86,14 @@ fun TacticalBottomDrawer(
             tonalElevation = 6.dp,
             shadowElevation = 10.dp,
             modifier = modifier
-                .width(360.dp)
+                .width(wideRailWidth)
                 .fillMaxHeight()
                 .testTag("tactical_wide_side_rail")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 peekHeader()

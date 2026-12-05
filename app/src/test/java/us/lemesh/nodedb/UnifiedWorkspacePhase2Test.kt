@@ -10,11 +10,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
@@ -695,16 +697,22 @@ class UnifiedWorkspacePhase2Test {
         composeRule.onNodeWithTag("viewshed_clear_pins_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_layers_button").performScrollTo().assertIsDisplayed()
 
-        // On >= 600dp screens, NavigationRail sits left of the workbench rail and Menu trigger stays inside top HUD.
+        // On >= 600dp screens, full-width top bar sits above both NavigationRail and workbench rail,
+        // and TX/RX radio cards default expanded inside Viewshed.
+        val navRailContainerBounds = composeRule.onNodeWithTag("workspace_nav_rail").fetchSemanticsNode().boundsInRoot
         val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card").fetchSemanticsNode().boundsInRoot
         val wideRailBounds = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot
         val menuTriggerBounds = composeRule.onNodeWithTag("context_menu_trigger").fetchSemanticsNode().boundsInRoot
         val navRailBounds = composeRule.onNodeWithTag("nav_tab_map").fetchSemanticsNode().boundsInRoot
+        val minRailWidthPx = with(composeRule.density) { 72.dp.toPx() }
 
+        assertTrue(navRailContainerBounds.width >= minRailWidthPx - 1f)
+        assertTrue(topCardBounds.bottom <= navRailBounds.top + 1f)
+        assertTrue(topCardBounds.bottom <= wideRailBounds.top + 1f)
         assertTrue(navRailBounds.right <= wideRailBounds.left + 1f)
-        assertTrue(wideRailBounds.right <= topCardBounds.left + 20f)
         assertTrue(menuTriggerBounds.top >= topCardBounds.top - 1f)
         assertTrue(menuTriggerBounds.bottom <= topCardBounds.bottom + 1f)
+        composeRule.onNodeWithTag("viewshed_tx_mast_slider").performScrollTo().assertExists()
     }
 
     @Test
@@ -746,15 +754,17 @@ class UnifiedWorkspacePhase2Test {
         composeRule.waitForIdle()
         assertEquals(ViewshedRangePreset.LIDAR_2KM, selectedPreset)
 
-        // Expanding the top-bar pop-down menu renders full-width below the top bar without shrinking NavigationRail.
+        // Expanding the top-bar menu anchors it cleanly in the right map pane below the full-width top bar without shrinking the dock rail.
         val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card").fetchSemanticsNode().boundsInRoot
-        val railWidthBefore = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot.width
+        val wideRailBounds = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot
+        val railWidthBefore = wideRailBounds.width
         composeRule.onNodeWithTag("context_menu_trigger").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("context_menu_card").assertIsDisplayed()
         val menuCardBounds = composeRule.onNodeWithTag("context_menu_card").fetchSemanticsNode().boundsInRoot
         assertTrue(menuCardBounds.top >= topCardBounds.bottom - 1f)
-        assertEquals(topCardBounds.width, menuCardBounds.width, 4f)
+        assertTrue(menuCardBounds.left >= wideRailBounds.right - 1f)
+        assertTrue(menuCardBounds.width <= topCardBounds.width + 1f)
         val railWidthAfter = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot.width
         assertEquals(railWidthBefore, railWidthAfter, 2f)
     }
@@ -931,5 +941,146 @@ class UnifiedWorkspacePhase2Test {
         composeRule.onNodeWithTag("viewshed_rx_gain_slider").assertExists()
         composeRule.onNodeWithTag("viewshed_rx_power_slider").assertExists()
         composeRule.onNodeWithTag("viewshed_rx_sensitivity_slider").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h800dp")
+    fun `unfolded mesh dock populates trace gps summary card live node actions and right pane clusters`() {
+        val selfNode = sampleNode(
+            num = 601L,
+            id = "!00000259",
+            longName = "Base Alpha",
+            shortName = "ALFA",
+            hwModel = "STATION_G2",
+            role = "ROUTER",
+            lat = 42.1400,
+            lon = -80.0800,
+            isSelf = true
+        )
+        val remoteNode = sampleNode(
+            num = 602L,
+            id = "!0000025a",
+            longName = "Hill Relay",
+            shortName = "HILL",
+            hwModel = "RAK4631",
+            role = "ROUTER",
+            lat = 42.1600,
+            lon = -80.0500
+        )
+
+        var txAssignedKey: String? = null
+        var rxAssignedKey: String? = null
+        var inspectedKey: String? = null
+
+        composeRule.setContent {
+            LEMeshTheme {
+                Box(modifier = Modifier.size(840.dp, 800.dp)) {
+                    MeshRfWorkspaceScreen(
+                        activeMode = WorkspaceMode.MESH,
+                        viewportState = MapViewportState(),
+                        meshState = NodeMapUiState(
+                            allNodes = listOf(selfNode, remoteNode),
+                            totalCount = 2,
+                            plottedGpsCount = 2,
+                            selfNode = selfNode
+                        ),
+                        viewshedState = ViewshedUiState(),
+                        bridgeState = BridgeUiState(),
+                        meshActions = MeshModeActions(
+                            onAssignViewshedFromNode = { txAssignedKey = it.stableKey },
+                            onAssignViewshedRx = { rxAssignedKey = it.stableKey },
+                            onMapNodeClick = { inspectedKey = it.stableKey },
+                            onSelectNode = { if (it != null) inspectedKey = it.stableKey }
+                        )
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Full-width top chrome items are all visible and unsqueezed.
+        composeRule.onNodeWithTag("top_ble_firehose_ticker").assertIsDisplayed()
+        composeRule.onNodeWithTag("live_sync_toolbar_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_toolbar_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("comms_toolbar_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("context_menu_trigger").assertIsDisplayed()
+
+        // Left dock populates Trace/GPS summary card and filtered node list below quick actions.
+        composeRule.onNodeWithTag("mesh_drawer_scroll_list")
+            .performScrollToNode(hasTestTag("mesh_dock_trace_gps_card"))
+        composeRule.onNodeWithTag("mesh_dock_trace_gps_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("mesh_drawer_scroll_list")
+            .performScrollToNode(hasTestTag("mesh_dock_nodes_header"))
+        composeRule.onNodeWithTag("mesh_dock_nodes_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("mesh_drawer_scroll_list")
+            .performScrollToNode(hasTestTag("mesh_dock_node_card_!0000025a"))
+        composeRule.onNodeWithTag("mesh_dock_node_card_!0000025a").assertIsDisplayed()
+
+        val minTouchPx = with(composeRule.density) { 48.dp.toPx() }
+        val setTxBounds = composeRule.onNodeWithTag("mesh_dock_set_tx_!0000025a")
+            .performScrollTo()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue("Expected Set TX touch target >= 48dp, got ${setTxBounds.height}", setTxBounds.height >= minTouchPx - 1f)
+
+        composeRule.onNodeWithTag("mesh_dock_set_tx_!0000025a").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(remoteNode.stableKey, txAssignedKey)
+
+        composeRule.onNodeWithTag("mesh_dock_set_rx_!0000025a").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(remoteNode.stableKey, rxAssignedKey)
+
+        composeRule.onNodeWithTag("mesh_dock_inspect_!0000025a").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(remoteNode.stableKey, inspectedKey)
+
+        // Right map clusters remain strictly inside the map pane to the right of the dock rail.
+        val wideRailBounds = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot
+        val topRightClusterBounds = composeRule.onNodeWithTag("map_top_right_gis_cluster").fetchSemanticsNode().boundsInRoot
+        val bottomRightClusterBounds = composeRule.onNodeWithTag("map_bottom_right_camera_cluster").fetchSemanticsNode().boundsInRoot
+        assertTrue(topRightClusterBounds.left >= wideRailBounds.right - 1f)
+        assertTrue(bottomRightClusterBounds.left >= wideRailBounds.right - 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w680dp-h620dp")
+    fun `unfolded narrow 680dp screen uses adaptive 320dp rail and expands bridge radio cards`() {
+        composeRule.setContent {
+            LEMeshTheme {
+                Box(modifier = Modifier.size(680.dp, 620.dp)) {
+                    MeshRfWorkspaceScreen(
+                        activeMode = WorkspaceMode.BRIDGE,
+                        viewportState = MapViewportState(),
+                        meshState = NodeMapUiState(totalCount = 3),
+                        viewshedState = ViewshedUiState(),
+                        bridgeState = BridgeUiState(
+                            txLat = 42.1400,
+                            txLon = -80.0800,
+                            rxLat = 42.1900,
+                            rxLon = -79.9800,
+                            txLabel = "Site A",
+                            rxLabel = "Site B"
+                        )
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val wideRailBounds = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot
+        val minRailPx = with(composeRule.density) { 318.dp.toPx() }
+        val maxRailPx = with(composeRule.density) { 324.dp.toPx() }
+        assertTrue(
+            "Expected adaptive 320dp dock on 680dp screen, got ${wideRailBounds.width}",
+            wideRailBounds.width in minRailPx..maxRailPx
+        )
+
+        val rightClusterBounds = composeRule.onNodeWithTag("map_top_right_gis_cluster").fetchSemanticsNode().boundsInRoot
+        assertTrue(rightClusterBounds.left >= wideRailBounds.right - 1f)
+
+        composeRule.onNodeWithTag("bridge_tx_mast_slider").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("bridge_rx_mast_slider").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("bridge_relay_mast_slider").performScrollTo().assertExists()
     }
 }

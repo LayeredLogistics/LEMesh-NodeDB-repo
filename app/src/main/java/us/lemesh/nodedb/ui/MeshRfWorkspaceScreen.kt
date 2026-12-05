@@ -39,8 +39,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1435,6 +1437,7 @@ fun MeshRfWorkspaceScreen(
             .background(HorizonColors.Canvas)
     ) {
         val isWideScreen = maxWidth >= 600.dp
+        val adaptiveWideRailWidth = (maxWidth * 0.42f).coerceIn(320.dp, 360.dp)
         val rootMaxHeight = maxHeight
 
         val hasMeshActiveBanners = activeMode == WorkspaceMode.MESH && (
@@ -1443,6 +1446,289 @@ fun MeshRfWorkspaceScreen(
                 liveFresnelRibbonData != null ||
                 surveyTrailState.isRecording
             )
+
+        val renderActiveTracerouteExport: () -> Unit = {
+            activeTraceroute?.let { trace ->
+                val matching = tracerouteHistoryRecords.firstOrNull {
+                    it.packetId == trace.packetId &&
+                        it.timestampMs == trace.timestampMs
+                }
+                if (matching != null) {
+                    exportingTracerouteRecord = matching
+                } else {
+                    val targetNum = trace.responderNodeNum
+                    val uTarget = us.lemesh.nodedb.data.MeshtasticBleParser.unsignedNodeNum(targetNum)
+                    val hexTarget = us.lemesh.nodedb.data.MeshtasticBleParser.formatNodeId(uTarget)
+                    val matchedNode = displayAllNodes.firstOrNull {
+                        (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
+                    }
+                    exportingTracerouteRecord = TracerouteRecordEntity.fromDecodedTraceroute(
+                        trace = trace,
+                        targetNodeName = matchedNode?.displayLongName ?: "",
+                        targetShortName = matchedNode?.displayShortName ?: ""
+                    )
+                }
+            }
+        }
+
+        val renderWorkspaceTopOverlay: @Composable (Boolean, Boolean, Modifier) -> Unit = { renderHeader, renderFloating, overlayModifier ->
+            WorkspaceTopFloatingOverlay(
+                activeMode = activeMode,
+                meshState = meshState,
+                viewshedState = viewshedState,
+                bridgeState = bridgeState,
+                lidarState = lidarState,
+                viewshedRangePreset = viewshedRangePreset,
+                onSelectViewshedRangePreset = onSelectViewshedRangePreset,
+                activeFilterCount = activeFilterCount,
+                layersBadgeCount = layersBadgeCount,
+                hasFilteredSubset = hasFilteredSubset,
+                selectedBridgeObstruction = selectedBridgeObstruction,
+                activeBridgeCandidateRank = activeBridgeCandidateRank,
+                onSearchQueryChange = meshActions.onSearchQueryChange,
+                onOpenFilters = { showFiltersSheet = true },
+                onOpenLayers = { showSavedLayersSheet = true },
+                onLoadJsonClick = meshActions.onLoadJsonClick,
+                onToggleAddNodeMode = meshActions.onToggleAddNodeMode,
+                onResetAllFilters = meshActions.onResetAllFilters,
+                onCancelAggregateCompute = meshActions.onCancelAggregateCoverageCompute,
+                onDismissMeshError = meshActions.onDismissError,
+                onDismissAggregateError = meshActions.onDismissAggregateCoverageError,
+                onToggleViewshedPlacementMode = viewshedActions.onTogglePlacementMode,
+                onDisarmViewshedPlacementMode = viewshedActions.onDisarmPlacementMode,
+                onSwapViewshedTxRx = viewshedActions.onSwapTxRx,
+                onClearViewshedPins = viewshedActions.onClearAllAndStartFresh,
+                onDismissViewshedError = viewshedActions.onDismissError,
+                onToggleBridgePlacementMode = bridgeActions.onTogglePlacementMode,
+                onDisarmBridgePlacementMode = bridgeActions.onDisarmPlacementMode,
+                onSwapBridgeTxRx = bridgeActions.onSwapTxRx,
+                onClearBridgePins = bridgeActions.onResetAll,
+                onDismissBridgeError = bridgeActions.onDismissError,
+                onDismissBridgeObstructionCallout = { bridgeActions.onSelectObstruction(null) },
+                onToggleLidarPlacementMode = lidarActions.onTogglePlacementMode,
+                onDisarmLidarPlacementMode = lidarActions.onDisarmPlacementMode,
+                onClearLidarPins = lidarActions.onResetPins,
+                onDismissLidarError = lidarActions.onDismissError,
+                offlineDemState = offlineDemState,
+                onOpenOfflineMaps = { showOfflineMapsDialog = true },
+                liveSyncStatus = liveSyncState.status,
+                liveSyncTransport = liveSyncState.config.transport,
+                bleSyncState = bleSyncState,
+                onOpenLiveSync = { showLiveSyncSheet = true },
+                onRetryBleNow = bleSyncActions.onRetryNow,
+                totalNodeCount = meshState.totalCount,
+                isContextMenuExpanded = isContextMenuExpanded,
+                hasSelectedContext = hasSelectedContext,
+                onToggleContextMenu = { isContextMenuExpanded = !isContextMenuExpanded },
+                commsUnreadBadge = commsUnreadBadge,
+                onOpenComms = {
+                    commsInitialTab = if (commsUnreadBadge.hasUnreadDm) CommsThreadTab.DIRECT else CommsThreadTab.CHANNELS
+                    commsInitialChannelIndex = 0
+                    commsInitialDmPeerNodeNum = commsSummaries.firstOrNull { it.isDm && it.unreadCount > 0 }?.peerNodeNum
+                    showMeshCommsSheet = true
+                },
+                onOpenNodeDirectory = {
+                    directorySelectionForTelemetry = false
+                    showNodeDirectorySheet = true
+                },
+                activeStudySession = activeStudySession,
+                onEditStudyTx = { editingStudyEndpointRole = "TX" },
+                onEditStudyRx = { editingStudyEndpointRole = "RX" },
+                contextMenuContent = {
+                    ContextMenuPopupCard(
+                        totalNodeCount = meshState.totalCount,
+                        hasSelectedContext = hasSelectedContext,
+                        selectedNodeLabel = selectedContextNode?.displayShortName,
+                        isSelectedLinkMarginalOrFailed = isSelectedLinkMarginalOrFailed,
+                        highContrastCabMode = highContrastCabMode,
+                        onToggleHighContrastCabMode = onToggleHighContrastCabMode,
+                        autoShowTraceroutePopup = autoShowTraceroutePopup,
+                        onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
+                        vibrateOnTraceroute = vibrateOnTraceroute,
+                        onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
+                        tracerouteHistoryCount = tracerouteHistoryRecords.size,
+                        packetFirehoseCount = packetFirehose.size,
+                        onOpenTracerouteHistory = {
+                            isContextMenuExpanded = false
+                            showTracerouteHistorySheet = true
+                        },
+                        onOpenPacketFirehose = {
+                            isContextMenuExpanded = false
+                            showPacketFirehoseSheet = true
+                        },
+                        onOpenRadioProfilesQr = {
+                            isContextMenuExpanded = false
+                            openRemoteAdminSheetForNode(null)
+                        },
+                        onInspectSelected = {
+                            isContextMenuExpanded = false
+                            val target = selectedContextNode
+                            if (target != null) {
+                                openInspectorForNode(target)
+                            } else if (activeMode == WorkspaceMode.BRIDGE || activeMode == WorkspaceMode.VIEWSHED) {
+                                drawerDetent = TacticalDrawerDetent.HALF
+                            } else if (meshState.isLosMode && !meshState.isLosDrawerExpanded) {
+                                meshActions.onToggleLosDrawerExpanded()
+                            }
+                        },
+                        onRunViewshed = {
+                            isContextMenuExpanded = false
+                            val target = selectedContextNode
+                            if (target != null && target.hasValidGps) {
+                                if (viewshedRangePreset.isLidar) {
+                                    meshActions.onAssignLidarFromNode(target)
+                                } else {
+                                    meshActions.onAssignViewshedFromNode(target)
+                                }
+                                onSwitchMode(WorkspaceMode.VIEWSHED)
+                            } else {
+                                onSwitchMode(WorkspaceMode.VIEWSHED)
+                                if (viewshedRangePreset.isLidar) {
+                                    lidarActions.onCalculateViewshed()
+                                } else {
+                                    viewshedActions.onCalculateCoverage()
+                                }
+                            }
+                        },
+                        onOpenFieldCheckHud = {
+                            isContextMenuExpanded = false
+                            val target = selectedContextNode
+                            if (target != null && target.hasValidGps) {
+                                openAlignForNode(target)
+                            } else {
+                                if (alignmentTarget == null) {
+                                    alignmentTarget = availableAlignmentTargets.firstOrNull()
+                                }
+                                showAlignmentHud = true
+                            }
+                        },
+                        onFindBridge = {
+                            isContextMenuExpanded = false
+                            val losA = meshState.losPointA?.node
+                            val losB = meshState.losPointB?.node
+                            val measA = meshState.measureAnchorA
+                            val measB = meshState.measureAnchorB
+                            val self = meshState.selfNode
+                            val target = selectedContextNode
+                            when {
+                                losA != null && losB != null -> {
+                                    meshActions.onAssignBridgeA(losA)
+                                    meshActions.onAssignBridgeB(losB)
+                                    onSwitchMode(WorkspaceMode.BRIDGE)
+                                }
+                                measA != null && measB != null -> {
+                                    meshActions.onAssignBridgeA(measA)
+                                    meshActions.onAssignBridgeB(measB)
+                                    onSwitchMode(WorkspaceMode.BRIDGE)
+                                }
+                                activeMode == WorkspaceMode.VIEWSHED && viewshedState.areBothEndpointsSet -> {
+                                    viewshedActions.onSendToBridge()
+                                }
+                                self != null && target != null && !target.isSelf && self.hasValidGps && target.hasValidGps -> {
+                                    meshActions.onAssignBridgeA(self)
+                                    meshActions.onAssignBridgeB(target)
+                                    onSwitchMode(WorkspaceMode.BRIDGE)
+                                }
+                                else -> {
+                                    target?.takeIf { it.hasValidGps }?.let { meshActions.onAssignBridgeA(it) }
+                                    onSwitchMode(WorkspaceMode.BRIDGE)
+                                }
+                            }
+                        },
+                        onOpenNodesAndSync = {
+                            isContextMenuExpanded = false
+                            showLiveSyncSheet = true
+                        },
+                        onOpenNodeDirectory = {
+                            isContextMenuExpanded = false
+                            directorySelectionForTelemetry = false
+                            showNodeDirectorySheet = true
+                        },
+                        onOpenTelemetryTracks = {
+                            isContextMenuExpanded = false
+                            val preferredNode = selectedContextNode
+                                ?: meshState.selfNode
+                                ?: meshState.allNodes.firstOrNull { it.num != null }
+                            telemetryStatsNodeNum = (preferredNode?.num
+                                ?: preferredNode?.id?.removePrefix("!")?.toLongOrNull(16))?.toInt()
+                            onSwitchMode(WorkspaceMode.TELEMETRY)
+                        },
+                        onAddVirtualNode = {
+                            isContextMenuExpanded = false
+                            if (activeMode != WorkspaceMode.MESH) {
+                                onSwitchMode(WorkspaceMode.MESH)
+                            }
+                            if (!meshState.isAddNodeMode) {
+                                meshActions.onToggleAddNodeMode()
+                            }
+                        },
+                        onPlaceTxRxSite = {
+                            isContextMenuExpanded = false
+                            if (activeMode != WorkspaceMode.VIEWSHED) {
+                                onSwitchMode(WorkspaceMode.VIEWSHED)
+                            }
+                            if (viewshedRangePreset.isLidar) {
+                                if (lidarState.placementMode != PinPlacementMode.PLACE_TX) {
+                                    lidarActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
+                                }
+                            } else {
+                                if (viewshedState.placementMode != PinPlacementMode.PLACE_TX) {
+                                    viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
+                                }
+                            }
+                        },
+                        onOpenBridgeFinder = {
+                            isContextMenuExpanded = false
+                            onSwitchMode(WorkspaceMode.BRIDGE)
+                        },
+                        onExportPlan = {
+                            isContextMenuExpanded = false
+                            showExportDialog = true
+                        },
+                        onOpenOutreachCard = {
+                            isContextMenuExpanded = false
+                            outreachTargetNode = selectedContextNode
+                            showOutreachExportSheet = true
+                        },
+                        onOpenOutreachSettings = {
+                            isContextMenuExpanded = false
+                            showOutreachSettingsSheet = true
+                        },
+                        onOpenMapTools = {
+                            isContextMenuExpanded = false
+                            showMapToolsSheet = true
+                        }
+                    )
+                },
+                isWideScreen = isWideScreen,
+                initialTopCardExpanded = initialTopCardExpanded,
+                packetFirehose = packetFirehose,
+                lastPacketTimestampMs = lastPacketTimestampMs,
+                onOpenPacketFirehose = {
+                    isContextMenuExpanded = false
+                    showPacketFirehoseSheet = true
+                },
+                tracerouteHudStripContent = if (activeMode == WorkspaceMode.MESH && activeTraceroute != null) {
+                    {
+                        ActiveTracerouteHudStrip(
+                            traceroute = activeTraceroute,
+                            allNodes = displayAllNodes,
+                            selfNode = meshState.selfNode,
+                            pathFilter = traceroutePathFilter,
+                            onSelectPathFilter = { traceroutePathFilter = it },
+                            onClear = onClearActiveTraceroute,
+                            onExportCard = renderActiveTracerouteExport,
+                            onOpenHistory = { showTracerouteHistorySheet = true },
+                            fallbackOriginGps = effectiveFallbackOriginGps,
+                            connectedRadioNodeNum = bleSyncState.myNodeNum
+                        )
+                    }
+                } else null,
+                renderHeaderChrome = renderHeader,
+                renderFloatingContent = renderFloating,
+                modifier = overlayModifier
+            )
+        }
 
         val mainContentArea: @Composable (Modifier) -> Unit = { areaModifier ->
             BoxWithConstraints(modifier = areaModifier) {
@@ -1641,7 +1927,7 @@ fun MeshRfWorkspaceScreen(
                             showNodeDirectorySheet = true
                         },
                         applySystemBarPadding = isWideScreen,
-                        applyTopSystemBarPadding = true,
+                        applyTopSystemBarPadding = !isWideScreen,
                         applyLeftDisplayCutoutPadding = !isWideScreen,
                         enableBackHandler = false,
                         onExportCsv = {
@@ -2004,6 +2290,7 @@ fun MeshRfWorkspaceScreen(
                             },
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
+                                .then(if (isWideScreen) Modifier.navigationBarsPadding() else Modifier)
                                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
                                 .padding(end = 12.dp, bottom = animatedControlsBottomPadding)
                                 .zIndex(15f)
@@ -2074,7 +2361,7 @@ fun MeshRfWorkspaceScreen(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
                                     .then(
-                                        if (isWideScreen) Modifier
+                                        if (isWideScreen) Modifier.navigationBarsPadding()
                                         else Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
                                     )
                                     .padding(
@@ -2094,7 +2381,7 @@ fun MeshRfWorkspaceScreen(
                                     .align(Alignment.BottomStart)
                                     .widthIn(max = 360.dp)
                                     .then(
-                                        if (isWideScreen) Modifier
+                                        if (isWideScreen) Modifier.navigationBarsPadding()
                                         else Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
                                     )
                                     .padding(
@@ -2121,279 +2408,10 @@ fun MeshRfWorkspaceScreen(
                         )
                     }
 
-                    WorkspaceTopFloatingOverlay(
-                        activeMode = activeMode,
-                        meshState = meshState,
-                        viewshedState = viewshedState,
-                        bridgeState = bridgeState,
-                        lidarState = lidarState,
-                        viewshedRangePreset = viewshedRangePreset,
-                        onSelectViewshedRangePreset = onSelectViewshedRangePreset,
-                        activeFilterCount = activeFilterCount,
-                        layersBadgeCount = layersBadgeCount,
-                        hasFilteredSubset = hasFilteredSubset,
-                        selectedBridgeObstruction = selectedBridgeObstruction,
-                        activeBridgeCandidateRank = activeBridgeCandidateRank,
-                        onSearchQueryChange = meshActions.onSearchQueryChange,
-                        onOpenFilters = { showFiltersSheet = true },
-                        onOpenLayers = { showSavedLayersSheet = true },
-                        onLoadJsonClick = meshActions.onLoadJsonClick,
-                        onToggleAddNodeMode = meshActions.onToggleAddNodeMode,
-                        onResetAllFilters = meshActions.onResetAllFilters,
-                        onCancelAggregateCompute = meshActions.onCancelAggregateCoverageCompute,
-                        onDismissMeshError = meshActions.onDismissError,
-                        onDismissAggregateError = meshActions.onDismissAggregateCoverageError,
-                        onToggleViewshedPlacementMode = viewshedActions.onTogglePlacementMode,
-                        onDisarmViewshedPlacementMode = viewshedActions.onDisarmPlacementMode,
-                        onSwapViewshedTxRx = viewshedActions.onSwapTxRx,
-                        onClearViewshedPins = viewshedActions.onClearAllAndStartFresh,
-                        onDismissViewshedError = viewshedActions.onDismissError,
-                        onToggleBridgePlacementMode = bridgeActions.onTogglePlacementMode,
-                        onDisarmBridgePlacementMode = bridgeActions.onDisarmPlacementMode,
-                        onSwapBridgeTxRx = bridgeActions.onSwapTxRx,
-                        onClearBridgePins = bridgeActions.onResetAll,
-                        onDismissBridgeError = bridgeActions.onDismissError,
-                        onDismissBridgeObstructionCallout = { bridgeActions.onSelectObstruction(null) },
-                        onToggleLidarPlacementMode = lidarActions.onTogglePlacementMode,
-                        onDisarmLidarPlacementMode = lidarActions.onDisarmPlacementMode,
-                        onClearLidarPins = lidarActions.onResetPins,
-                        onDismissLidarError = lidarActions.onDismissError,
-                        offlineDemState = offlineDemState,
-                        onOpenOfflineMaps = { showOfflineMapsDialog = true },
-                        liveSyncStatus = liveSyncState.status,
-                        liveSyncTransport = liveSyncState.config.transport,
-                        bleSyncState = bleSyncState,
-                        onOpenLiveSync = { showLiveSyncSheet = true },
-                        onRetryBleNow = bleSyncActions.onRetryNow,
-                        totalNodeCount = meshState.totalCount,
-                        isContextMenuExpanded = isContextMenuExpanded,
-                        hasSelectedContext = hasSelectedContext,
-                        onToggleContextMenu = { isContextMenuExpanded = !isContextMenuExpanded },
-                        commsUnreadBadge = commsUnreadBadge,
-                        onOpenComms = {
-                            commsInitialTab = if (commsUnreadBadge.hasUnreadDm) CommsThreadTab.DIRECT else CommsThreadTab.CHANNELS
-                            commsInitialChannelIndex = 0
-                            commsInitialDmPeerNodeNum = commsSummaries.firstOrNull { it.isDm && it.unreadCount > 0 }?.peerNodeNum
-                            showMeshCommsSheet = true
-                        },
-                        onOpenNodeDirectory = {
-                            directorySelectionForTelemetry = false
-                            showNodeDirectorySheet = true
-                        },
-                        activeStudySession = activeStudySession,
-                        onEditStudyTx = { editingStudyEndpointRole = "TX" },
-                        onEditStudyRx = { editingStudyEndpointRole = "RX" },
-                        contextMenuContent = {
-                            ContextMenuPopupCard(
-                                totalNodeCount = meshState.totalCount,
-                                hasSelectedContext = hasSelectedContext,
-                                selectedNodeLabel = selectedContextNode?.displayShortName,
-                                isSelectedLinkMarginalOrFailed = isSelectedLinkMarginalOrFailed,
-                                highContrastCabMode = highContrastCabMode,
-                                onToggleHighContrastCabMode = onToggleHighContrastCabMode,
-                                autoShowTraceroutePopup = autoShowTraceroutePopup,
-                                onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
-                                vibrateOnTraceroute = vibrateOnTraceroute,
-                                onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
-                                tracerouteHistoryCount = tracerouteHistoryRecords.size,
-                                packetFirehoseCount = packetFirehose.size,
-                                onOpenTracerouteHistory = {
-                                    isContextMenuExpanded = false
-                                    showTracerouteHistorySheet = true
-                                },
-                                onOpenPacketFirehose = {
-                                    isContextMenuExpanded = false
-                                    showPacketFirehoseSheet = true
-                                },
-                                onOpenRadioProfilesQr = {
-                                    isContextMenuExpanded = false
-                                    openRemoteAdminSheetForNode(null)
-                                },
-                                onInspectSelected = {
-                                    isContextMenuExpanded = false
-                                    val target = selectedContextNode
-                                    if (target != null) {
-                                        openInspectorForNode(target)
-                                    } else if (activeMode == WorkspaceMode.BRIDGE || activeMode == WorkspaceMode.VIEWSHED) {
-                                        drawerDetent = TacticalDrawerDetent.HALF
-                                    } else if (meshState.isLosMode && !meshState.isLosDrawerExpanded) {
-                                        meshActions.onToggleLosDrawerExpanded()
-                                    }
-                                },
-                                onRunViewshed = {
-                                    isContextMenuExpanded = false
-                                    val target = selectedContextNode
-                                    if (target != null && target.hasValidGps) {
-                                        if (viewshedRangePreset.isLidar) {
-                                            meshActions.onAssignLidarFromNode(target)
-                                        } else {
-                                            meshActions.onAssignViewshedFromNode(target)
-                                        }
-                                        onSwitchMode(WorkspaceMode.VIEWSHED)
-                                    } else {
-                                        onSwitchMode(WorkspaceMode.VIEWSHED)
-                                        if (viewshedRangePreset.isLidar) {
-                                            lidarActions.onCalculateViewshed()
-                                        } else {
-                                            viewshedActions.onCalculateCoverage()
-                                        }
-                                    }
-                                },
-                                onOpenFieldCheckHud = {
-                                    isContextMenuExpanded = false
-                                    val target = selectedContextNode
-                                    if (target != null && target.hasValidGps) {
-                                        openAlignForNode(target)
-                                    } else {
-                                        if (alignmentTarget == null) {
-                                            alignmentTarget = availableAlignmentTargets.firstOrNull()
-                                        }
-                                        showAlignmentHud = true
-                                    }
-                                },
-                                onFindBridge = {
-                                    isContextMenuExpanded = false
-                                    val losA = meshState.losPointA?.node
-                                    val losB = meshState.losPointB?.node
-                                    val measA = meshState.measureAnchorA
-                                    val measB = meshState.measureAnchorB
-                                    val self = meshState.selfNode
-                                    val target = selectedContextNode
-                                    when {
-                                        losA != null && losB != null -> {
-                                            meshActions.onAssignBridgeA(losA)
-                                            meshActions.onAssignBridgeB(losB)
-                                            onSwitchMode(WorkspaceMode.BRIDGE)
-                                        }
-                                        measA != null && measB != null -> {
-                                            meshActions.onAssignBridgeA(measA)
-                                            meshActions.onAssignBridgeB(measB)
-                                            onSwitchMode(WorkspaceMode.BRIDGE)
-                                        }
-                                        activeMode == WorkspaceMode.VIEWSHED && viewshedState.areBothEndpointsSet -> {
-                                            viewshedActions.onSendToBridge()
-                                        }
-                                        self != null && target != null && !target.isSelf && self.hasValidGps && target.hasValidGps -> {
-                                            meshActions.onAssignBridgeA(self)
-                                            meshActions.onAssignBridgeB(target)
-                                            onSwitchMode(WorkspaceMode.BRIDGE)
-                                        }
-                                        else -> {
-                                            target?.takeIf { it.hasValidGps }?.let { meshActions.onAssignBridgeA(it) }
-                                            onSwitchMode(WorkspaceMode.BRIDGE)
-                                        }
-                                    }
-                                },
-                                onOpenNodesAndSync = {
-                                    isContextMenuExpanded = false
-                                    showLiveSyncSheet = true
-                                },
-                                onOpenNodeDirectory = {
-                                    isContextMenuExpanded = false
-                                    directorySelectionForTelemetry = false
-                                    showNodeDirectorySheet = true
-                                },
-                                onOpenTelemetryTracks = {
-                                    isContextMenuExpanded = false
-                                    val preferredNode = selectedContextNode
-                                        ?: meshState.selfNode
-                                        ?: meshState.allNodes.firstOrNull { it.num != null }
-                                    telemetryStatsNodeNum = (preferredNode?.num
-                                        ?: preferredNode?.id?.removePrefix("!")?.toLongOrNull(16))?.toInt()
-                                    onSwitchMode(WorkspaceMode.TELEMETRY)
-                                },
-                                onAddVirtualNode = {
-                                    isContextMenuExpanded = false
-                                    if (activeMode != WorkspaceMode.MESH) {
-                                        onSwitchMode(WorkspaceMode.MESH)
-                                    }
-                                    if (!meshState.isAddNodeMode) {
-                                        meshActions.onToggleAddNodeMode()
-                                    }
-                                },
-                                onPlaceTxRxSite = {
-                                    isContextMenuExpanded = false
-                                    if (activeMode != WorkspaceMode.VIEWSHED) {
-                                        onSwitchMode(WorkspaceMode.VIEWSHED)
-                                    }
-                                    if (viewshedRangePreset.isLidar) {
-                                        if (lidarState.placementMode != PinPlacementMode.PLACE_TX) {
-                                            lidarActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
-                                        }
-                                    } else {
-                                        if (viewshedState.placementMode != PinPlacementMode.PLACE_TX) {
-                                            viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
-                                        }
-                                    }
-                                },
-                                onOpenBridgeFinder = {
-                                    isContextMenuExpanded = false
-                                    onSwitchMode(WorkspaceMode.BRIDGE)
-                                },
-                                onExportPlan = {
-                                    isContextMenuExpanded = false
-                                    showExportDialog = true
-                                },
-                                onOpenOutreachCard = {
-                                    isContextMenuExpanded = false
-                                    outreachTargetNode = selectedContextNode
-                                    showOutreachExportSheet = true
-                                },
-                                onOpenOutreachSettings = {
-                                    isContextMenuExpanded = false
-                                    showOutreachSettingsSheet = true
-                                },
-                                onOpenMapTools = {
-                                    isContextMenuExpanded = false
-                                    showMapToolsSheet = true
-                                }
-                            )
-                        },
-                        isWideScreen = isWideScreen,
-                        initialTopCardExpanded = initialTopCardExpanded,
-                        packetFirehose = packetFirehose,
-                        lastPacketTimestampMs = lastPacketTimestampMs,
-                        onOpenPacketFirehose = {
-                            isContextMenuExpanded = false
-                            showPacketFirehoseSheet = true
-                        },
-                        tracerouteHudStripContent = if (activeMode == WorkspaceMode.MESH && activeTraceroute != null) {
-                            {
-                                ActiveTracerouteHudStrip(
-                                    traceroute = activeTraceroute,
-                                    allNodes = displayAllNodes,
-                                    selfNode = meshState.selfNode,
-                                    pathFilter = traceroutePathFilter,
-                                    onSelectPathFilter = { traceroutePathFilter = it },
-                                    onClear = onClearActiveTraceroute,
-                                    onExportCard = {
-                                        val matching = tracerouteHistoryRecords.firstOrNull {
-                                            it.packetId == activeTraceroute.packetId &&
-                                                it.timestampMs == activeTraceroute.timestampMs
-                                        }
-                                        if (matching != null) {
-                                            exportingTracerouteRecord = matching
-                                        } else {
-                                            val targetNum = activeTraceroute.responderNodeNum
-                                            val uTarget = us.lemesh.nodedb.data.MeshtasticBleParser.unsignedNodeNum(targetNum)
-                                            val hexTarget = us.lemesh.nodedb.data.MeshtasticBleParser.formatNodeId(uTarget)
-                                            val matchedNode = displayAllNodes.firstOrNull {
-                                                (uTarget > 0L && it.num == uTarget) || it.id.equals(hexTarget, ignoreCase = true)
-                                            }
-                                            exportingTracerouteRecord = TracerouteRecordEntity.fromDecodedTraceroute(
-                                                trace = activeTraceroute,
-                                                targetNodeName = matchedNode?.displayLongName ?: "",
-                                                targetShortName = matchedNode?.displayShortName ?: ""
-                                            )
-                                        }
-                                    },
-                                    onOpenHistory = { showTracerouteHistorySheet = true },
-                                    fallbackOriginGps = effectiveFallbackOriginGps,
-                                    connectedRadioNodeNum = bleSyncState.myNodeNum
-                                )
-                            }
-                        } else null,
-                        modifier = Modifier
+                    renderWorkspaceTopOverlay(
+                        !isWideScreen,
+                        true,
+                        Modifier
                             .align(Alignment.TopCenter)
                             .zIndex(20f)
                             .onSizeChanged { topHudHeightPx = it.height }
@@ -3196,70 +3214,102 @@ fun MeshRfWorkspaceScreen(
         }
 
         if (isWideScreen) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                WorkspaceNavigationRail(
-                    activeMode = activeMode,
-                    onSelectMode = { target ->
-                        inspectedRfNode = null
-                        onSwitchMode(target)
-                    },
-                    modifier = Modifier.zIndex(20f)
+            Column(modifier = Modifier.fillMaxSize()) {
+                renderWorkspaceTopOverlay(
+                    true,
+                    false,
+                    Modifier
+                        .fillMaxWidth()
+                        .zIndex(22f)
                 )
-                VerticalDivider(
-                    thickness = HorizonDimens.BorderWidth,
-                    color = HorizonColors.BorderHairline,
-                    modifier = Modifier.zIndex(20f)
-                )
-                if (activeMode in setOf(WorkspaceMode.MESH, WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)) {
-                    TacticalWorkspaceDrawerHost(
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    WorkspaceNavigationRail(
                         activeMode = activeMode,
-                        detent = TacticalDrawerDetent.FULL,
-                        onDetentChange = { drawerDetent = it },
-                        availableHeight = rootMaxHeight,
-                        isWideScreen = true,
-                        onVisibleHeightChanged = {},
-                        meshState = meshState,
-                        viewshedState = viewshedState,
-                        bridgeState = bridgeState,
-                        lidarState = lidarState,
-                        viewshedRangePreset = viewshedRangePreset,
-                        onSelectViewshedRangePreset = onSelectViewshedRangePreset,
-                        activeFilterCount = activeFilterCount,
-                        layersBadgeCount = layersBadgeCount,
-                        hasFilteredSubset = hasFilteredSubset,
-                        plottedGpsNodes = plottedGpsNodes,
-                        offlineDemState = offlineDemState,
-                        connectedRadioRfProfile = connectedRadioRfProfile,
-                        activeStudySession = activeStudySession,
-                        activeMapView = activeMapView,
-                        meshActions = meshActions,
-                        viewshedActions = viewshedActions,
-                        bridgeActions = bridgeActions,
-                        lidarActions = lidarActions,
-                        onOpenFilters = { showFiltersSheet = true },
-                        onOpenLayers = { showSavedLayersSheet = true },
-                        onOpenOfflineMaps = { showOfflineMapsDialog = true },
-                        onOpenSaveLayerDialog = { showSaveLayerDialog = true },
-                        onOpenBridgeExport = { showBridgeExportSheet = true },
-                        onEditStudyTx = { editingStudyEndpointRole = "TX" },
-                        onEditStudyRx = { editingStudyEndpointRole = "RX" },
-                        onSelectFadeMarginPreset = onSelectFadeMarginPreset,
-                        onAlignCandidate = openAlignForCandidate,
-                        onOpenInspector = openInspectorForNode,
-                        modifier = Modifier
-                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .zIndex(18f)
+                        onSelectMode = { target ->
+                            inspectedRfNode = null
+                            onSwitchMode(target)
+                        },
+                        modifier = Modifier.zIndex(20f)
+                    )
+                    VerticalDivider(
+                        thickness = HorizonDimens.BorderWidth,
+                        color = HorizonColors.BorderHairline,
+                        modifier = Modifier.zIndex(20f)
+                    )
+                    if (activeMode in setOf(WorkspaceMode.MESH, WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)) {
+                        TacticalWorkspaceDrawerHost(
+                            activeMode = activeMode,
+                            detent = TacticalDrawerDetent.FULL,
+                            onDetentChange = { drawerDetent = it },
+                            availableHeight = rootMaxHeight,
+                            isWideScreen = true,
+                            wideRailWidth = adaptiveWideRailWidth,
+                            onVisibleHeightChanged = {},
+                            meshState = meshState,
+                            viewshedState = viewshedState,
+                            bridgeState = bridgeState,
+                            lidarState = lidarState,
+                            viewshedRangePreset = viewshedRangePreset,
+                            onSelectViewshedRangePreset = onSelectViewshedRangePreset,
+                            activeFilterCount = activeFilterCount,
+                            layersBadgeCount = layersBadgeCount,
+                            hasFilteredSubset = hasFilteredSubset,
+                            plottedGpsNodes = plottedGpsNodes,
+                            displayAllNodes = displayAllNodes,
+                            displayFilteredNodes = displayFilteredNodes,
+                            bleSyncState = bleSyncState,
+                            bleLiveNodeLastHeardMs = bleLiveNodeLastHeardMs,
+                            liveTravelTelemetry = liveTravelTelemetry,
+                            surveyTrailState = surveyTrailState,
+                            rangeTestState = rangeTestState,
+                            activeTraceroute = activeTraceroute,
+                            tracerouteHistoryCount = tracerouteHistoryRecords.size,
+                            offlineDemState = offlineDemState,
+                            connectedRadioRfProfile = connectedRadioRfProfile,
+                            activeStudySession = activeStudySession,
+                            activeMapView = activeMapView,
+                            meshActions = meshActions,
+                            viewshedActions = viewshedActions,
+                            bridgeActions = bridgeActions,
+                            lidarActions = lidarActions,
+                            onOpenFilters = { showFiltersSheet = true },
+                            onOpenLayers = { showSavedLayersSheet = true },
+                            onOpenOfflineMaps = { showOfflineMapsDialog = true },
+                            onOpenSaveLayerDialog = { showSaveLayerDialog = true },
+                            onOpenBridgeExport = { showBridgeExportSheet = true },
+                            onEditStudyTx = { editingStudyEndpointRole = "TX" },
+                            onEditStudyRx = { editingStudyEndpointRole = "RX" },
+                            onSelectFadeMarginPreset = onSelectFadeMarginPreset,
+                            onAlignCandidate = openAlignForCandidate,
+                            onOpenInspector = openInspectorForNode,
+                            onClearActiveTraceroute = onClearActiveTraceroute,
+                            onFitTracerouteOnMap = { fitTracerouteRequestId++ },
+                            onExportActiveTraceroute = renderActiveTracerouteExport,
+                            onOpenTracerouteHistory = { showTracerouteHistorySheet = true },
+                            onClearDriveTestTrail = {
+                                selectedDriveTestPoint = null
+                                onClearDriveTestTrail()
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(trailClearedMessage)
+                                }
+                            },
+                            modifier = Modifier
+                                .navigationBarsPadding()
+                                .zIndex(18f)
+                        )
+                    }
+                    mainContentArea(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clipToBounds()
+                            .zIndex(0f)
                     )
                 }
-                mainContentArea(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clipToBounds()
-                        .zIndex(0f)
-                )
             }
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -4000,11 +4050,10 @@ private fun WorkspaceNavigationRail(
             windowInsets = WindowInsets(0, 0, 0, 0),
             modifier = Modifier
                 .fillMaxHeight()
-                .statusBarsPadding()
                 .navigationBarsPadding()
                 .windowInsetsPadding(
                     WindowInsets.displayCutout.only(
-                        WindowInsetsSides.Top + WindowInsetsSides.Start + WindowInsetsSides.Bottom
+                        WindowInsetsSides.Start + WindowInsetsSides.Bottom
                     )
                 )
                 .width(HorizonDimens.NavRailWidth)
@@ -4017,112 +4066,130 @@ private fun WorkspaceNavigationRail(
                 unselectedIconColor = TextSecondary,
                 unselectedTextColor = TextSecondary
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            NavigationRailItem(
-                selected = activeMode == WorkspaceMode.MESH,
-                onClick = { onSelectMode(WorkspaceMode.MESH) },
-                icon = {
-                    Icon(
-                        imageVector = if (activeMode == WorkspaceMode.MESH) Icons.Filled.Map else Icons.Outlined.Map,
-                        contentDescription = stringResource(R.string.nav_mesh_map)
-                    )
-                },
-                label = {
-                    Text(
-                        text = "Map",
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = railColors,
-                modifier = Modifier.testTag("nav_tab_map")
-            )
-            NavigationRailItem(
-                selected = activeMode == WorkspaceMode.VIEWSHED,
-                onClick = { onSelectMode(WorkspaceMode.VIEWSHED) },
-                icon = {
-                    Icon(
-                        imageVector = if (activeMode == WorkspaceMode.VIEWSHED) Icons.Filled.CellTower else Icons.Outlined.CellTower,
-                        contentDescription = stringResource(R.string.nav_viewshed)
-                    )
-                },
-                label = {
-                    Text(
-                        text = stringResource(R.string.nav_viewshed),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = railColors,
-                modifier = Modifier.testTag("nav_tab_viewshed")
-            )
-            NavigationRailItem(
-                selected = activeMode == WorkspaceMode.BRIDGE,
-                onClick = { onSelectMode(WorkspaceMode.BRIDGE) },
-                icon = {
-                    Icon(
-                        imageVector = if (activeMode == WorkspaceMode.BRIDGE) Icons.Filled.Hub else Icons.Outlined.Hub,
-                        contentDescription = stringResource(R.string.nav_bridge_finder)
-                    )
-                },
-                label = {
-                    Text(
-                        text = "Bridge",
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = railColors,
-                modifier = Modifier.testTag("nav_tab_bridge")
-            )
-            NavigationRailItem(
-                selected = activeMode == WorkspaceMode.TELEMETRY,
-                onClick = { onSelectMode(WorkspaceMode.TELEMETRY) },
-                icon = {
-                    Icon(
-                        imageVector = if (activeMode == WorkspaceMode.TELEMETRY) Icons.Rounded.Thermostat else Icons.Outlined.Thermostat,
-                        contentDescription = stringResource(R.string.nav_telemetry)
-                    )
-                },
-                label = {
-                    Text(
-                        text = stringResource(R.string.nav_telemetry),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = railColors,
-                modifier = Modifier.testTag("nav_tab_telemetry")
-            )
-            NavigationRailItem(
-                selected = activeMode == WorkspaceMode.TECH,
-                onClick = { onSelectMode(WorkspaceMode.TECH) },
-                icon = {
-                    Icon(
-                        imageVector = if (activeMode == WorkspaceMode.TECH) Icons.Rounded.Engineering else Icons.Outlined.Engineering,
-                        contentDescription = stringResource(R.string.nav_tech)
-                    )
-                },
-                label = {
-                    Text(
-                        text = stringResource(R.string.nav_tech),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = railColors,
-                modifier = Modifier.testTag("nav_tab_tech")
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                NavigationRailItem(
+                    selected = activeMode == WorkspaceMode.MESH,
+                    onClick = { onSelectMode(WorkspaceMode.MESH) },
+                    icon = {
+                        Icon(
+                            imageVector = if (activeMode == WorkspaceMode.MESH) Icons.Filled.Map else Icons.Outlined.Map,
+                            contentDescription = stringResource(R.string.nav_mesh_map)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = "Map",
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = railColors,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("nav_tab_map")
+                )
+                NavigationRailItem(
+                    selected = activeMode == WorkspaceMode.VIEWSHED,
+                    onClick = { onSelectMode(WorkspaceMode.VIEWSHED) },
+                    icon = {
+                        Icon(
+                            imageVector = if (activeMode == WorkspaceMode.VIEWSHED) Icons.Filled.CellTower else Icons.Outlined.CellTower,
+                            contentDescription = stringResource(R.string.nav_viewshed)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.nav_viewshed),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = railColors,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("nav_tab_viewshed")
+                )
+                NavigationRailItem(
+                    selected = activeMode == WorkspaceMode.BRIDGE,
+                    onClick = { onSelectMode(WorkspaceMode.BRIDGE) },
+                    icon = {
+                        Icon(
+                            imageVector = if (activeMode == WorkspaceMode.BRIDGE) Icons.Filled.Hub else Icons.Outlined.Hub,
+                            contentDescription = stringResource(R.string.nav_bridge_finder)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = "Bridge",
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = railColors,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("nav_tab_bridge")
+                )
+                NavigationRailItem(
+                    selected = activeMode == WorkspaceMode.TELEMETRY,
+                    onClick = { onSelectMode(WorkspaceMode.TELEMETRY) },
+                    icon = {
+                        Icon(
+                            imageVector = if (activeMode == WorkspaceMode.TELEMETRY) Icons.Rounded.Thermostat else Icons.Outlined.Thermostat,
+                            contentDescription = stringResource(R.string.nav_telemetry)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.nav_telemetry),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = railColors,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("nav_tab_telemetry")
+                )
+                NavigationRailItem(
+                    selected = activeMode == WorkspaceMode.TECH,
+                    onClick = { onSelectMode(WorkspaceMode.TECH) },
+                    icon = {
+                        Icon(
+                            imageVector = if (activeMode == WorkspaceMode.TECH) Icons.Rounded.Engineering else Icons.Outlined.Engineering,
+                            contentDescription = stringResource(R.string.nav_tech)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.nav_tech),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = railColors,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("nav_tab_tech")
+                )
+            }
         }
     }
 }
@@ -4904,6 +4971,7 @@ private fun TacticalWorkspaceDrawerHost(
     onDetentChange: (TacticalDrawerDetent) -> Unit,
     availableHeight: Dp,
     isWideScreen: Boolean,
+    wideRailWidth: Dp = 360.dp,
     onVisibleHeightChanged: (Dp) -> Unit,
     meshState: NodeMapUiState,
     viewshedState: ViewshedUiState,
@@ -4915,6 +4983,15 @@ private fun TacticalWorkspaceDrawerHost(
     layersBadgeCount: Int,
     hasFilteredSubset: Boolean,
     plottedGpsNodes: List<MeshNode>,
+    displayAllNodes: List<MeshNode> = meshState.allNodes,
+    displayFilteredNodes: List<MeshNode> = meshState.filteredMapNodes,
+    bleSyncState: BleSyncUiState = BleSyncUiState(),
+    bleLiveNodeLastHeardMs: Map<Int, Long> = emptyMap(),
+    liveTravelTelemetry: LiveTravelTelemetry = LiveTravelTelemetry(),
+    surveyTrailState: SurveyTrailState = SurveyTrailState(),
+    rangeTestState: RangeTestState = RangeTestState(),
+    activeTraceroute: DecodedTraceroute? = null,
+    tracerouteHistoryCount: Int = 0,
     offlineDemState: OfflineDemUiState,
     connectedRadioRfProfile: ConnectedRadioRfProfile,
     activeStudySession: ActiveStudySessionState,
@@ -4933,6 +5010,11 @@ private fun TacticalWorkspaceDrawerHost(
     onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)?,
     onAlignCandidate: (RelayCandidate) -> Unit,
     onOpenInspector: (MeshNode) -> Unit,
+    onClearActiveTraceroute: () -> Unit = {},
+    onFitTracerouteOnMap: () -> Unit = {},
+    onExportActiveTraceroute: () -> Unit = {},
+    onOpenTracerouteHistory: () -> Unit = {},
+    onClearDriveTestTrail: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -4952,6 +5034,7 @@ private fun TacticalWorkspaceDrawerHost(
         onDetentChange = onDetentChange,
         availableHeight = availableHeight,
         isWideScreen = isWideScreen,
+        wideRailWidth = wideRailWidth,
         onVisibleHeightChanged = onVisibleHeightChanged,
         modifier = modifier,
         peekHeader = {
@@ -5087,541 +5170,705 @@ private fun TacticalWorkspaceDrawerHost(
             var draggingSliders by remember { mutableStateOf(emptySet<String>()) }
             when (activeMode) {
                 WorkspaceMode.MESH -> {
-                    val meshScrollState = rememberScrollState()
-                    Column(
+                    val meshListState = rememberLazyListState()
+                    val nowMs = remember(bleLiveNodeLastHeardMs, displayFilteredNodes) {
+                        System.currentTimeMillis()
+                    }
+                    val referenceOrigin = remember(
+                        displayAllNodes,
+                        meshState.selfNode,
+                        bleSyncState,
+                        liveTravelTelemetry,
+                        viewshedState,
+                        bridgeState
+                    ) {
+                        resolveDirectoryReferenceOrigin(
+                            allNodes = displayAllNodes,
+                            selfNode = meshState.selfNode,
+                            bleSyncState = bleSyncState,
+                            liveTravelTelemetry = liveTravelTelemetry,
+                            viewshedState = viewshedState,
+                            bridgeState = bridgeState
+                        )
+                    }
+                    val dockNodes = remember(
+                        displayFilteredNodes,
+                        meshState.selectedNode,
+                        bleLiveNodeLastHeardMs
+                    ) {
+                        displayFilteredNodes.sortedWith(
+                            compareByDescending<MeshNode> { it.isSelf }
+                                .thenByDescending { meshState.selectedNode?.stableKey == it.stableKey }
+                                .thenByDescending { it.hasValidGps }
+                                .thenByDescending { resolveEffectiveLastHeardMs(it, bleLiveNodeLastHeardMs) }
+                                .thenBy { it.displayLongName.lowercase() }
+                        )
+                    }
+                    LazyColumn(
+                        state = meshListState,
+                        userScrollEnabled = draggingSliders.isEmpty(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = true)
-                            .verticalScroll(meshScrollState, enabled = draggingSliders.isEmpty()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .testTag("mesh_drawer_scroll_list")
                     ) {
-                        when {
-                            meshState.isAddNodeMode -> AddNodeModeBanner(
-                                isPickingForExistingDraft = meshState.editingDraft?.isPickingCoordinateOnMap == true,
-                                onUseMapCenter = {
-                                    val center = activeMapView?.mapCenter
-                                    meshActions.onOpenNewNodeEditor(center?.latitude, center?.longitude)
-                                },
-                                onOpenManualForm = { meshActions.onOpenNewNodeEditor(null, null) },
-                                onDone = meshActions.onToggleAddNodeMode,
-                                modifier = Modifier.fillMaxWidth(),
-                                showCardChrome = false
-                            )
-                            meshState.isLosMode -> LosProfileDrawer(
-                                pointA = meshState.losPointA,
-                                pointB = meshState.losPointB,
-                                selfNode = meshState.selfNode,
-                                txHeightText = meshState.losTxHeightText,
-                                rxHeightText = meshState.losRxHeightText,
-                                frequencyText = meshState.losFrequencyText,
-                                result = meshState.losResult,
-                                isLoading = meshState.isLosLoading,
-                                errorMessage = meshState.losErrorMessage,
-                                isExpanded = meshState.isLosDrawerExpanded,
-                                onToggleExpanded = meshActions.onToggleLosDrawerExpanded,
-                                onTxHeightChange = meshActions.onLosTxHeightChange,
-                                onRxHeightChange = meshActions.onLosRxHeightChange,
-                                onFrequencyChange = meshActions.onLosFrequencyChange,
-                                onUseSelfAsPointA = meshActions.onUseSelfAsLosPointA,
-                                onSwapEndpoints = meshActions.onSwapLosEndpoints,
-                                onClearEndpoints = meshActions.onClearLosEndpoints,
-                                onRetryElevation = meshActions.onRetryLosElevation,
-                                onUseFlatFallback = meshActions.onUseFlatTerrainFallback,
-                                onDone = meshActions.onToggleLosMode,
-                                modifier = Modifier.fillMaxWidth(),
-                                txPowerText = meshState.losTxPowerText,
-                                txGainText = meshState.losTxGainText,
-                                rxGainText = meshState.losRxGainText,
-                                sensitivityText = meshState.losSensitivityText,
-                                onTxPowerChange = meshActions.onLosTxPowerChange,
-                                onTxGainChange = meshActions.onLosTxGainChange,
-                                onRxGainChange = meshActions.onLosRxGainChange,
-                                onSensitivityChange = meshActions.onLosSensitivityChange,
-                                onApplyMastFix = meshActions.onApplyLosMastFix,
-                                isOfflineTileMissing = meshState.isLosOfflineTileMissing,
-                                onOpenOfflineMaps = onOpenOfflineMaps,
-                                observedDiagnostic = meshState.losObservedDiagnostic,
-                                fadeMarginPreset = meshState.fadeMarginPreset,
-                                onSelectFadeMarginPreset = onSelectFadeMarginPreset,
-                                showCardChrome = false,
-                                connectedRfProfile = connectedRadioRfProfile
-                            )
-                            meshState.isMeasureMode -> RfLinkRulerBar(
-                                anchorA = meshState.measureAnchorA,
-                                anchorB = meshState.measureAnchorB,
-                                selfNode = meshState.selfNode,
-                                onUseSelfAsAnchorA = meshActions.onUseSelfAsAnchorA,
-                                onInspectAnchorB = onOpenInspector,
-                                onAnalyzeLos = {
-                                    val a = meshState.measureAnchorA
-                                    val b = meshState.measureAnchorB
-                                    if (a != null && b != null) meshActions.onAnalyzeLosBetweenNodes(a, b)
-                                },
-                                onOpenDirectLinksSheet = meshActions.onOpenDirectLinksSheet,
-                                onClear = meshActions.onClearMeasureAnchors,
-                                onDone = meshActions.onToggleMeasureMode,
-                                modifier = Modifier.fillMaxWidth(),
-                                showCardChrome = false
-                            )
+                        if (meshState.isAddNodeMode || meshState.isLosMode || meshState.isMeasureMode) {
+                            item(key = "mesh_active_tool_banner") {
+                                when {
+                                    meshState.isAddNodeMode -> AddNodeModeBanner(
+                                        isPickingForExistingDraft = meshState.editingDraft?.isPickingCoordinateOnMap == true,
+                                        onUseMapCenter = {
+                                            val center = activeMapView?.mapCenter
+                                            meshActions.onOpenNewNodeEditor(center?.latitude, center?.longitude)
+                                        },
+                                        onOpenManualForm = { meshActions.onOpenNewNodeEditor(null, null) },
+                                        onDone = meshActions.onToggleAddNodeMode,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        showCardChrome = false
+                                    )
+                                    meshState.isLosMode -> LosProfileDrawer(
+                                        pointA = meshState.losPointA,
+                                        pointB = meshState.losPointB,
+                                        selfNode = meshState.selfNode,
+                                        txHeightText = meshState.losTxHeightText,
+                                        rxHeightText = meshState.losRxHeightText,
+                                        frequencyText = meshState.losFrequencyText,
+                                        result = meshState.losResult,
+                                        isLoading = meshState.isLosLoading,
+                                        errorMessage = meshState.losErrorMessage,
+                                        isExpanded = meshState.isLosDrawerExpanded,
+                                        onToggleExpanded = meshActions.onToggleLosDrawerExpanded,
+                                        onTxHeightChange = meshActions.onLosTxHeightChange,
+                                        onRxHeightChange = meshActions.onLosRxHeightChange,
+                                        onFrequencyChange = meshActions.onLosFrequencyChange,
+                                        onUseSelfAsPointA = meshActions.onUseSelfAsLosPointA,
+                                        onSwapEndpoints = meshActions.onSwapLosEndpoints,
+                                        onClearEndpoints = meshActions.onClearLosEndpoints,
+                                        onRetryElevation = meshActions.onRetryLosElevation,
+                                        onUseFlatFallback = meshActions.onUseFlatTerrainFallback,
+                                        onDone = meshActions.onToggleLosMode,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        txPowerText = meshState.losTxPowerText,
+                                        txGainText = meshState.losTxGainText,
+                                        rxGainText = meshState.losRxGainText,
+                                        sensitivityText = meshState.losSensitivityText,
+                                        onTxPowerChange = meshActions.onLosTxPowerChange,
+                                        onTxGainChange = meshActions.onLosTxGainChange,
+                                        onRxGainChange = meshActions.onLosRxGainChange,
+                                        onSensitivityChange = meshActions.onLosSensitivityChange,
+                                        onApplyMastFix = meshActions.onApplyLosMastFix,
+                                        isOfflineTileMissing = meshState.isLosOfflineTileMissing,
+                                        onOpenOfflineMaps = onOpenOfflineMaps,
+                                        observedDiagnostic = meshState.losObservedDiagnostic,
+                                        fadeMarginPreset = meshState.fadeMarginPreset,
+                                        onSelectFadeMarginPreset = onSelectFadeMarginPreset,
+                                        showCardChrome = false,
+                                        connectedRfProfile = connectedRadioRfProfile
+                                    )
+                                    meshState.isMeasureMode -> RfLinkRulerBar(
+                                        anchorA = meshState.measureAnchorA,
+                                        anchorB = meshState.measureAnchorB,
+                                        selfNode = meshState.selfNode,
+                                        onUseSelfAsAnchorA = meshActions.onUseSelfAsAnchorA,
+                                        onInspectAnchorB = onOpenInspector,
+                                        onAnalyzeLos = {
+                                            val a = meshState.measureAnchorA
+                                            val b = meshState.measureAnchorB
+                                            if (a != null && b != null) meshActions.onAnalyzeLosBetweenNodes(a, b)
+                                        },
+                                        onOpenDirectLinksSheet = meshActions.onOpenDirectLinksSheet,
+                                        onClear = meshActions.onClearMeasureAnchors,
+                                        onDone = meshActions.onToggleMeasureMode,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        showCardChrome = false
+                                    )
+                                }
+                            }
                         }
 
-                        TacticalStatusCard(
-                            statusBarColor = HorizonColors.Emerald,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                UnifiedMeshTopCardBody(
-                                    searchQuery = meshState.searchQuery,
-                                    activeFilterCount = activeFilterCount,
-                                    onSearchQueryChange = meshActions.onSearchQueryChange,
-                                    onOpenFilters = onOpenFilters,
-                                    showStandbyActions = !meshState.hasDatasetOrCustomNodes,
-                                    showAddNodeButton = true,
-                                    onLoadJsonClick = meshActions.onLoadJsonClick,
-                                    onToggleAddNodeMode = meshActions.onToggleAddNodeMode,
-                                    hasFilteredSubset = hasFilteredSubset,
-                                    filteredCount = meshState.filteredMapNodes.size,
-                                    plottedGpsCount = meshState.plottedGpsCount,
-                                    onResetFilters = meshActions.onResetAllFilters,
-                                    savedLayersActiveCount = layersBadgeCount,
-                                    onOpenLayers = onOpenLayers,
-                                    isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
-                                    isOfflineDownloading = offlineDemState.activeDownload != null,
-                                    onOpenOfflineMaps = onOpenOfflineMaps
+                        item(key = "mesh_search_status_card") {
+                            TacticalStatusCard(
+                                statusBarColor = HorizonColors.Emerald,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    UnifiedMeshTopCardBody(
+                                        searchQuery = meshState.searchQuery,
+                                        activeFilterCount = activeFilterCount,
+                                        onSearchQueryChange = meshActions.onSearchQueryChange,
+                                        onOpenFilters = onOpenFilters,
+                                        showStandbyActions = !meshState.hasDatasetOrCustomNodes,
+                                        showAddNodeButton = true,
+                                        onLoadJsonClick = meshActions.onLoadJsonClick,
+                                        onToggleAddNodeMode = meshActions.onToggleAddNodeMode,
+                                        hasFilteredSubset = hasFilteredSubset,
+                                        filteredCount = meshState.filteredMapNodes.size,
+                                        plottedGpsCount = meshState.plottedGpsCount,
+                                        onResetFilters = meshActions.onResetAllFilters,
+                                        savedLayersActiveCount = layersBadgeCount,
+                                        onOpenLayers = onOpenLayers,
+                                        isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
+                                        isOfflineDownloading = offlineDemState.activeDownload != null,
+                                        onOpenOfflineMaps = onOpenOfflineMaps
+                                    )
+                                }
+                            }
+                        }
+
+                        item(key = "mesh_quick_actions_row_1") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DrawerQuickActionButton(
+                                    icon = Icons.Default.Terrain,
+                                    label = "LoS",
+                                    active = meshState.isLosMode,
+                                    accentColor = HorizonColors.Cyan,
+                                    onClick = meshActions.onToggleLosMode,
+                                    testTag = "mesh_drawer_los_button",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DrawerQuickActionButton(
+                                    icon = Icons.Default.Straighten,
+                                    label = "Ruler",
+                                    active = meshState.isMeasureMode,
+                                    accentColor = HorizonColors.Amber,
+                                    onClick = meshActions.onToggleMeasureMode,
+                                    testTag = "mesh_drawer_measure_button",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DrawerQuickActionButton(
+                                    icon = Icons.Default.AddLocationAlt,
+                                    label = "Add",
+                                    active = meshState.isAddNodeMode,
+                                    accentColor = HorizonColors.Emerald,
+                                    onClick = meshActions.onToggleAddNodeMode,
+                                    testTag = "mesh_drawer_add_node_button",
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            DrawerQuickActionButton(
-                                icon = Icons.Default.Terrain,
-                                label = "LoS",
-                                active = meshState.isLosMode,
-                                accentColor = HorizonColors.Cyan,
-                                onClick = meshActions.onToggleLosMode,
-                                testTag = "mesh_drawer_los_button",
-                                modifier = Modifier.weight(1f)
-                            )
-                            DrawerQuickActionButton(
-                                icon = Icons.Default.Straighten,
-                                label = "Ruler",
-                                active = meshState.isMeasureMode,
-                                accentColor = HorizonColors.Amber,
-                                onClick = meshActions.onToggleMeasureMode,
-                                testTag = "mesh_drawer_measure_button",
-                                modifier = Modifier.weight(1f)
-                            )
-                            DrawerQuickActionButton(
-                                icon = Icons.Default.AddLocationAlt,
-                                label = "Add",
-                                active = meshState.isAddNodeMode,
-                                accentColor = HorizonColors.Emerald,
-                                onClick = meshActions.onToggleAddNodeMode,
-                                testTag = "mesh_drawer_add_node_button",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            DrawerQuickActionButton(
-                                icon = Icons.Default.Hub,
-                                label = "Links (${meshState.directRfLinksWithGps.size})",
-                                active = false,
-                                accentColor = HorizonColors.Emerald,
-                                onClick = meshActions.onOpenDirectLinksSheet,
-                                testTag = "mesh_drawer_direct_links_button",
-                                modifier = Modifier.weight(1f)
-                            )
-                            DrawerQuickActionButton(
-                                icon = Icons.Default.GpsOff,
-                                label = "No-GPS (${meshState.noGpsCount})",
-                                active = false,
-                                accentColor = HorizonColors.Amber,
-                                onClick = meshActions.onOpenNoGpsSheet,
-                                testTag = "mesh_drawer_no_gps_button",
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (meshState.plottedGpsCount > 0) {
+                        item(key = "mesh_quick_actions_row_2") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 DrawerQuickActionButton(
-                                    icon = Icons.Default.FitScreen,
-                                    label = "Fit",
+                                    icon = Icons.Default.Hub,
+                                    label = "Links (${meshState.directRfLinksWithGps.size})",
                                     active = false,
-                                    accentColor = HorizonColors.Cyan,
-                                    onClick = meshActions.onFitBounds,
-                                    testTag = "mesh_drawer_fit_bounds_button",
+                                    accentColor = HorizonColors.Emerald,
+                                    onClick = meshActions.onOpenDirectLinksSheet,
+                                    testTag = "mesh_drawer_direct_links_button",
                                     modifier = Modifier.weight(1f)
                                 )
+                                DrawerQuickActionButton(
+                                    icon = Icons.Default.GpsOff,
+                                    label = "No-GPS (${meshState.noGpsCount})",
+                                    active = false,
+                                    accentColor = HorizonColors.Amber,
+                                    onClick = meshActions.onOpenNoGpsSheet,
+                                    testTag = "mesh_drawer_no_gps_button",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (meshState.plottedGpsCount > 0) {
+                                    DrawerQuickActionButton(
+                                        icon = Icons.Default.FitScreen,
+                                        label = "Fit",
+                                        active = false,
+                                        accentColor = HorizonColors.Cyan,
+                                        onClick = meshActions.onFitBounds,
+                                        testTag = "mesh_drawer_fit_bounds_button",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (isWideScreen) {
+                            item(key = "mesh_trace_and_breadcrumb_summary") {
+                                MeshTraceAndBreadcrumbSummaryCard(
+                                    activeTraceroute = activeTraceroute,
+                                    tracerouteHistoryCount = tracerouteHistoryCount,
+                                    allNodes = displayAllNodes,
+                                    selfNode = meshState.selfNode,
+                                    surveyTrailState = surveyTrailState,
+                                    rangeTestState = rangeTestState,
+                                    onFitTracerouteOnMap = onFitTracerouteOnMap,
+                                    onExportTracerouteCard = onExportActiveTraceroute,
+                                    onClearActiveTraceroute = onClearActiveTraceroute,
+                                    onOpenTracerouteHistory = onOpenTracerouteHistory,
+                                    onClearDriveTestTrail = onClearDriveTestTrail
+                                )
+                            }
+
+                            item(key = "mesh_live_nodes_header") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp)
+                                        .testTag("mesh_dock_nodes_header"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.mesh_dock_nodes_header_fmt, dockNodes.size),
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelMedium.tnum(),
+                                        color = palette.textSecondary
+                                    )
+                                    Text(
+                                        text = if (hasFilteredSubset) "Filtered" else "Monotonic",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 12.sp,
+                                        color = HorizonColors.Cyan
+                                    )
+                                }
+                            }
+
+                            if (dockNodes.isEmpty()) {
+                                item(key = "mesh_dock_empty_hint") {
+                                    Surface(
+                                        color = palette.level1CardSurface,
+                                        shape = HorizonShapes.CardShape,
+                                        border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("mesh_dock_empty_nodes")
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.mesh_dock_empty_nodes),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textSecondary,
+                                            modifier = Modifier.padding(12.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(
+                                    items = dockNodes,
+                                    key = { it.stableKey }
+                                ) { node ->
+                                    val isNodeViewshedTx = viewshedState.sourceNode?.stableKey == node.stableKey
+                                    val isNodeViewshedRx = viewshedState.rxNode?.stableKey == node.stableKey
+                                    UnfoldedMeshDockNodeCard(
+                                        node = node,
+                                        referenceOrigin = referenceOrigin,
+                                        effectiveLastHeardMs = resolveEffectiveLastHeardMs(node, bleLiveNodeLastHeardMs),
+                                        nowMs = nowMs,
+                                        isSelected = meshState.selectedNode?.stableKey == node.stableKey,
+                                        isViewshedTx = isNodeViewshedTx,
+                                        isViewshedRx = isNodeViewshedRx,
+                                        onSetTx = {
+                                            meshActions.onAssignViewshedFromNode(node)
+                                            meshActions.onAssignBridgeA(node)
+                                        },
+                                        onSetRx = {
+                                            meshActions.onAssignViewshedRx(node)
+                                            meshActions.onAssignBridgeB(node)
+                                        },
+                                        onInspect = { onOpenInspector(node) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
                 WorkspaceMode.VIEWSHED -> {
+                    val viewshedListState = rememberLazyListState()
                     val drawerScrollState = rememberScrollState()
                     var rxLinkCardOffsetY by remember { mutableIntStateOf(0) }
-                    Column(
+                    LazyColumn(
+                        state = viewshedListState,
+                        userScrollEnabled = draggingSliders.isEmpty(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = true)
-                            .verticalScroll(drawerScrollState, enabled = draggingSliders.isEmpty()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .testTag("viewshed_drawer_scroll_list")
                     ) {
-                        ViewshedRangePresetStrip(
-                            selectedPreset = viewshedRangePreset,
-                            onSelectPreset = onSelectViewshedRangePreset
-                        )
-                        if (viewshedRangePreset.isLidar) {
-                            PinPlacementControlCluster(
-                                placementMode = lidarState.placementMode,
-                                hasTxSet = lidarState.hasTxSet,
-                                hasRxSet = false,
-                                testTagPrefix = "lidar",
-                                showRxControls = false,
-                                txSiteConfig = lidarState.txSiteConfig,
-                                syncTriggerKey = activeStudySession.updatedAtMs,
-                                onTogglePlaceTx = { lidarActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
-                                onClearPins = lidarActions.onResetPins
-                            )
-                            SyncedStudyHeaderBadgeStrip(
-                                hasTxSet = lidarState.hasTxSet,
-                                hasRxSet = false,
-                                showRxControls = false,
-                                isViewshedStale = false,
-                                syncTriggerKey = activeStudySession.updatedAtMs,
-                                txSiteConfig = lidarState.txSiteConfig,
-                                onEditTx = onEditStudyTx
-                            )
-                            Row(
+                        item(key = "viewshed_controls_content") {
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                HeaderSavedLayersButton(
-                                    savedLayersActiveCount = viewshedState.savedLayers.count { it.isEnabled },
-                                    layersTestTag = "viewshed_layers_button",
-                                    layersIconTintActive = true,
-                                    onOpenLayers = onOpenLayers
+                                ViewshedRangePresetStrip(
+                                    selectedPreset = viewshedRangePreset,
+                                    onSelectPreset = onSelectViewshedRangePreset
                                 )
-                                HeaderOfflineDemButton(
-                                    isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
-                                    isOfflineDownloading = offlineDemState.activeDownload != null,
-                                    onOpenOfflineMaps = onOpenOfflineMaps
-                                )
-                            }
-                            LidarStreetControlsContent(
-                                uiState = lidarState,
-                                plottedNodes = plottedGpsNodes,
-                                onSelectTxNode = lidarActions.onSelectTxNode,
-                                onTxHeightSliderChange = lidarActions.onTxHeightSliderChange,
-                                onTxHeightTextChange = lidarActions.onTxHeightTextChange,
-                                onRxHeightSliderChange = lidarActions.onRxHeightSliderChange,
-                                onRxHeightTextChange = lidarActions.onRxHeightTextChange,
-                                onRadiusSliderChange = lidarActions.onRadiusSliderChange,
-                                onRadiusTextChange = lidarActions.onRadiusTextChange,
-                                onFrequencyChange = lidarActions.onFrequencyChange,
-                                onTxPowerChange = lidarActions.onTxPowerChange,
-                                onAntennaGainChange = lidarActions.onAntennaGainChange,
-                                onCableLossChange = lidarActions.onCableLossChange,
-                                onOpacityChange = lidarActions.onOpacityChange,
-                                onCalculateViewshed = lidarActions.onCalculateViewshed,
-                                onImportLocalLidar = lidarActions.onImportLocalLidar,
-                                onExportGeoTiff = lidarActions.onExportGeoTiff,
-                                onClearImportedLidar = lidarActions.onClearImportedLidar,
-                                onDismissExportStatus = lidarActions.onDismissExportStatus,
-                                onDismissError = lidarActions.onDismissError,
-                                onSelectFadeMarginPreset = onSelectFadeMarginPreset,
-                                onPlaceTxClick = { lidarActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
-                                connectedRfProfile = connectedRadioRfProfile,
-                                onSliderDragChange = { key, isDragging ->
-                                    draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
-                                }
-                            )
-                        } else {
-                            PinPlacementControlCluster(
-                                placementMode = viewshedState.placementMode,
-                                hasTxSet = viewshedState.hasTxSet,
-                                hasRxSet = viewshedState.hasRxSet,
-                                testTagPrefix = "viewshed",
-                                txSiteConfig = viewshedState.txSiteConfig,
-                                rxSiteConfig = viewshedState.rxSiteConfig,
-                                isTxLocked = viewshedState.txConfigLocked,
-                                isRxLocked = viewshedState.rxConfigLocked,
-                                syncTriggerKey = activeStudySession.updatedAtMs,
-                                onTogglePlaceTx = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
-                                onTogglePlaceRx = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
-                                onSwapTxRx = viewshedActions.onSwapTxRx,
-                                onClearPins = viewshedActions.onClearAllAndStartFresh
-                            )
-                            SyncedStudyHeaderBadgeStrip(
-                                hasTxSet = viewshedState.hasTxSet,
-                                hasRxSet = viewshedState.hasRxSet,
-                                showRxControls = true,
-                                isViewshedStale = viewshedState.isCoverageStale,
-                                syncTriggerKey = activeStudySession.updatedAtMs,
-                                txSiteConfig = viewshedState.txSiteConfig,
-                                rxSiteConfig = viewshedState.rxSiteConfig,
-                                onEditTx = onEditStudyTx,
-                                onEditRx = onEditStudyRx
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                HeaderSavedLayersButton(
-                                    savedLayersActiveCount = viewshedState.savedLayers.count { it.isEnabled },
-                                    layersTestTag = "viewshed_layers_button",
-                                    layersIconTintActive = true,
-                                    onOpenLayers = onOpenLayers
-                                )
-                                HeaderOfflineDemButton(
-                                    isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
-                                    isOfflineDownloading = offlineDemState.activeDownload != null,
-                                    onOpenOfflineMaps = onOpenOfflineMaps
-                                )
-                            }
-                            ViewshedControlsContent(
-                                uiState = viewshedState,
-                                plottedNodes = plottedGpsNodes,
-                                onSelectTxNode = viewshedActions.onSelectExistingNode,
-                                onSelectRxNode = viewshedActions.onSelectRxNode,
-                                onAntennaHeightChange = viewshedActions.onAntennaHeightChange,
-                                onRxAntennaHeightChange = viewshedActions.onRxAntennaHeightChange,
-                                onRadiusKmChange = viewshedActions.onRadiusKmChange,
-                                onFrequencyChange = viewshedActions.onFrequencyChange,
-                                onTxPowerChange = viewshedActions.onTxPowerChange,
-                                onAntennaGainChange = viewshedActions.onAntennaGainChange,
-                                onSensitivityChange = viewshedActions.onSensitivityChange,
-                                onRxPowerChange = viewshedActions.onRxPowerChange,
-                                onRxAntennaGainChange = viewshedActions.onRxAntennaGainChange,
-                                onRxSensitivityChange = viewshedActions.onRxSensitivityChange,
-                                onOpacityChange = viewshedActions.onOpacityChange,
-                                onCalculateCoverage = viewshedActions.onCalculateCoverage,
-                                onOpenSaveLayerDialog = onOpenSaveLayerDialog,
-                                onTogglePinSnapshot = viewshedActions.onTogglePinSnapshot,
-                                onToggleShowSnapshotOnMap = viewshedActions.onToggleShowSnapshotOnMap,
-                                onSendToBridge = viewshedActions.onSendToBridge,
-                                onDismissError = viewshedActions.onDismissError,
-                                onSelectFadeMarginPreset = onSelectFadeMarginPreset,
-                                onToggleTxConfigLock = viewshedActions.onToggleTxConfigLock,
-                                onToggleRxConfigLock = viewshedActions.onToggleRxConfigLock,
-                                onToggleTxFollowMe = viewshedActions.onToggleTxFollowMe,
-                                onToggleRxFollowMe = viewshedActions.onToggleRxFollowMe,
-                                onToggleRibbonPreview = viewshedActions.onToggleRibbonPreview,
-                                onPlaceTxClick = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
-                                onPlaceRxClick = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
-                                connectedRfProfile = connectedRadioRfProfile,
-                                onSliderDragChange = { key, isDragging ->
-                                    draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
-                                }
-                            )
-                            if (viewshedState.areBothEndpointsSet) {
-                                RxLinkCheckCard(
-                                    rxLink = viewshedState.rxLinkResult,
-                                    rxLabel = viewshedState.rxLabel,
-                                    isRxLinkLoading = viewshedState.isRxLinkLoading,
-                                    isRefreshingCoverage = viewshedState.isCalculating,
-                                    txHeightMeters = viewshedState.antennaHeightMeters,
-                                    rxHeightMeters = viewshedState.rxAntennaHeightMeters,
-                                    onAcceptMastFix = { option ->
-                                        viewshedActions.onApplyMastFix(
-                                            option.targetTxHeightMeters.toFloat(),
-                                            option.targetRxHeightMeters.toFloat()
+                                if (viewshedRangePreset.isLidar) {
+                                    PinPlacementControlCluster(
+                                        placementMode = lidarState.placementMode,
+                                        hasTxSet = lidarState.hasTxSet,
+                                        hasRxSet = false,
+                                        testTagPrefix = "lidar",
+                                        showRxControls = false,
+                                        txSiteConfig = lidarState.txSiteConfig,
+                                        syncTriggerKey = activeStudySession.updatedAtMs,
+                                        onTogglePlaceTx = { lidarActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
+                                        onClearPins = lidarActions.onResetPins
+                                    )
+                                    SyncedStudyHeaderBadgeStrip(
+                                        hasTxSet = lidarState.hasTxSet,
+                                        hasRxSet = false,
+                                        showRxControls = false,
+                                        isViewshedStale = false,
+                                        syncTriggerKey = activeStudySession.updatedAtMs,
+                                        txSiteConfig = lidarState.txSiteConfig,
+                                        onEditTx = onEditStudyTx
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        HeaderSavedLayersButton(
+                                            savedLayersActiveCount = viewshedState.savedLayers.count { it.isEnabled },
+                                            layersTestTag = "viewshed_layers_button",
+                                            layersIconTintActive = true,
+                                            onOpenLayers = onOpenLayers
                                         )
-                                    },
-                                    onSendToBridge = viewshedActions.onSendToBridge,
-                                    modifier = Modifier.onGloballyPositioned { coords ->
-                                        rxLinkCardOffsetY = coords.positionInParent().y.roundToInt()
+                                        HeaderOfflineDemButton(
+                                            isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
+                                            isOfflineDownloading = offlineDemState.activeDownload != null,
+                                            onOpenOfflineMaps = onOpenOfflineMaps
+                                        )
                                     }
-                                )
-                            }
-                            viewshedState.currentResult?.let { result ->
-                                ViewshedScorecardSection(
-                                    result = result,
-                                    pinnedSnapshot = viewshedState.pinnedSnapshot,
-                                    onInspectObstructedNode = { obstructed ->
-                                        viewshedActions.onInspectObstructedNode(obstructed.node)
-                                        coroutineScope.launch { drawerScrollState.animateScrollTo(rxLinkCardOffsetY) }
+                                    LidarStreetControlsContent(
+                                        uiState = lidarState,
+                                        plottedNodes = plottedGpsNodes,
+                                        onSelectTxNode = lidarActions.onSelectTxNode,
+                                        onTxHeightSliderChange = lidarActions.onTxHeightSliderChange,
+                                        onTxHeightTextChange = lidarActions.onTxHeightTextChange,
+                                        onRxHeightSliderChange = lidarActions.onRxHeightSliderChange,
+                                        onRxHeightTextChange = lidarActions.onRxHeightTextChange,
+                                        onRadiusSliderChange = lidarActions.onRadiusSliderChange,
+                                        onRadiusTextChange = lidarActions.onRadiusTextChange,
+                                        onFrequencyChange = lidarActions.onFrequencyChange,
+                                        onTxPowerChange = lidarActions.onTxPowerChange,
+                                        onAntennaGainChange = lidarActions.onAntennaGainChange,
+                                        onCableLossChange = lidarActions.onCableLossChange,
+                                        onOpacityChange = lidarActions.onOpacityChange,
+                                        onCalculateViewshed = lidarActions.onCalculateViewshed,
+                                        onImportLocalLidar = lidarActions.onImportLocalLidar,
+                                        onExportGeoTiff = lidarActions.onExportGeoTiff,
+                                        onClearImportedLidar = lidarActions.onClearImportedLidar,
+                                        onDismissExportStatus = lidarActions.onDismissExportStatus,
+                                        onDismissError = lidarActions.onDismissError,
+                                        onSelectFadeMarginPreset = onSelectFadeMarginPreset,
+                                        onPlaceTxClick = { lidarActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
+                                        connectedRfProfile = connectedRadioRfProfile,
+                                        onSliderDragChange = { key, isDragging ->
+                                            draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+                                        },
+                                        expandRadioAccordionByDefault = isWideScreen
+                                    )
+                                } else {
+                                    PinPlacementControlCluster(
+                                        placementMode = viewshedState.placementMode,
+                                        hasTxSet = viewshedState.hasTxSet,
+                                        hasRxSet = viewshedState.hasRxSet,
+                                        testTagPrefix = "viewshed",
+                                        txSiteConfig = viewshedState.txSiteConfig,
+                                        rxSiteConfig = viewshedState.rxSiteConfig,
+                                        isTxLocked = viewshedState.txConfigLocked,
+                                        isRxLocked = viewshedState.rxConfigLocked,
+                                        syncTriggerKey = activeStudySession.updatedAtMs,
+                                        onTogglePlaceTx = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
+                                        onTogglePlaceRx = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
+                                        onSwapTxRx = viewshedActions.onSwapTxRx,
+                                        onClearPins = viewshedActions.onClearAllAndStartFresh
+                                    )
+                                    SyncedStudyHeaderBadgeStrip(
+                                        hasTxSet = viewshedState.hasTxSet,
+                                        hasRxSet = viewshedState.hasRxSet,
+                                        showRxControls = true,
+                                        isViewshedStale = viewshedState.isCoverageStale,
+                                        syncTriggerKey = activeStudySession.updatedAtMs,
+                                        txSiteConfig = viewshedState.txSiteConfig,
+                                        rxSiteConfig = viewshedState.rxSiteConfig,
+                                        onEditTx = onEditStudyTx,
+                                        onEditRx = onEditStudyRx
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        HeaderSavedLayersButton(
+                                            savedLayersActiveCount = viewshedState.savedLayers.count { it.isEnabled },
+                                            layersTestTag = "viewshed_layers_button",
+                                            layersIconTintActive = true,
+                                            onOpenLayers = onOpenLayers
+                                        )
+                                        HeaderOfflineDemButton(
+                                            isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
+                                            isOfflineDownloading = offlineDemState.activeDownload != null,
+                                            onOpenOfflineMaps = onOpenOfflineMaps
+                                        )
                                     }
-                                )
+                                    ViewshedControlsContent(
+                                        uiState = viewshedState,
+                                        plottedNodes = plottedGpsNodes,
+                                        onSelectTxNode = viewshedActions.onSelectExistingNode,
+                                        onSelectRxNode = viewshedActions.onSelectRxNode,
+                                        onAntennaHeightChange = viewshedActions.onAntennaHeightChange,
+                                        onRxAntennaHeightChange = viewshedActions.onRxAntennaHeightChange,
+                                        onRadiusKmChange = viewshedActions.onRadiusKmChange,
+                                        onFrequencyChange = viewshedActions.onFrequencyChange,
+                                        onTxPowerChange = viewshedActions.onTxPowerChange,
+                                        onAntennaGainChange = viewshedActions.onAntennaGainChange,
+                                        onSensitivityChange = viewshedActions.onSensitivityChange,
+                                        onRxPowerChange = viewshedActions.onRxPowerChange,
+                                        onRxAntennaGainChange = viewshedActions.onRxAntennaGainChange,
+                                        onRxSensitivityChange = viewshedActions.onRxSensitivityChange,
+                                        onOpacityChange = viewshedActions.onOpacityChange,
+                                        onCalculateCoverage = viewshedActions.onCalculateCoverage,
+                                        onOpenSaveLayerDialog = onOpenSaveLayerDialog,
+                                        onTogglePinSnapshot = viewshedActions.onTogglePinSnapshot,
+                                        onToggleShowSnapshotOnMap = viewshedActions.onToggleShowSnapshotOnMap,
+                                        onSendToBridge = viewshedActions.onSendToBridge,
+                                        onDismissError = viewshedActions.onDismissError,
+                                        onSelectFadeMarginPreset = onSelectFadeMarginPreset,
+                                        onToggleTxConfigLock = viewshedActions.onToggleTxConfigLock,
+                                        onToggleRxConfigLock = viewshedActions.onToggleRxConfigLock,
+                                        onToggleTxFollowMe = viewshedActions.onToggleTxFollowMe,
+                                        onToggleRxFollowMe = viewshedActions.onToggleRxFollowMe,
+                                        onToggleRibbonPreview = viewshedActions.onToggleRibbonPreview,
+                                        onPlaceTxClick = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
+                                        onPlaceRxClick = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
+                                        connectedRfProfile = connectedRadioRfProfile,
+                                        onSliderDragChange = { key, isDragging ->
+                                            draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+                                        },
+                                        expandRadioCardsByDefault = isWideScreen
+                                    )
+                                    if (viewshedState.areBothEndpointsSet) {
+                                        RxLinkCheckCard(
+                                            rxLink = viewshedState.rxLinkResult,
+                                            rxLabel = viewshedState.rxLabel,
+                                            isRxLinkLoading = viewshedState.isRxLinkLoading,
+                                            isRefreshingCoverage = viewshedState.isCalculating,
+                                            txHeightMeters = viewshedState.antennaHeightMeters,
+                                            rxHeightMeters = viewshedState.rxAntennaHeightMeters,
+                                            onAcceptMastFix = { option ->
+                                                viewshedActions.onApplyMastFix(
+                                                    option.targetTxHeightMeters.toFloat(),
+                                                    option.targetRxHeightMeters.toFloat()
+                                                )
+                                            },
+                                            onSendToBridge = viewshedActions.onSendToBridge,
+                                            modifier = Modifier.onGloballyPositioned { coords ->
+                                                rxLinkCardOffsetY = coords.positionInParent().y.roundToInt()
+                                            }
+                                        )
+                                    }
+                                    viewshedState.currentResult?.let { result ->
+                                        ViewshedScorecardSection(
+                                            result = result,
+                                            pinnedSnapshot = viewshedState.pinnedSnapshot,
+                                            onInspectObstructedNode = { obstructed ->
+                                                viewshedActions.onInspectObstructedNode(obstructed.node)
+                                                coroutineScope.launch {
+                                                    drawerScrollState.animateScrollTo(rxLinkCardOffsetY)
+                                                    viewshedListState.animateScrollToItem(0)
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
                 WorkspaceMode.BRIDGE -> {
+                    val bridgeListState = rememberLazyListState()
                     BridgeViewSwitcher(
                         activeTab = bridgeState.activeDrawerTab,
                         directVerdict = resolveDirectVerdict(bridgeState),
                         candidateCount = bridgeState.currentResult?.topCandidates?.size ?: 0,
                         onSelectTab = bridgeActions.onSelectDrawerTab
                     )
-                    Column(
+                    LazyColumn(
+                        state = bridgeListState,
+                        userScrollEnabled = draggingSliders.isEmpty(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = true)
-                            .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .testTag("bridge_drawer_scroll_list")
                     ) {
-                        PinPlacementControlCluster(
-                            placementMode = bridgeState.placementMode,
-                            hasTxSet = bridgeState.hasTxSet,
-                            hasRxSet = bridgeState.hasRxSet,
-                            testTagPrefix = "bridge",
-                            txSiteConfig = bridgeState.txSiteConfig,
-                            rxSiteConfig = bridgeState.rxSiteConfig,
-                            isTxLocked = bridgeState.txConfigLocked,
-                            isRxLocked = bridgeState.rxConfigLocked,
-                            syncTriggerKey = activeStudySession.updatedAtMs,
-                            onTogglePlaceTx = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
-                            onTogglePlaceRx = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
-                            onSwapTxRx = bridgeActions.onSwapTxRx,
-                            onClearPins = bridgeActions.onResetAll
-                        )
-                        SyncedStudyHeaderBadgeStrip(
-                            hasTxSet = bridgeState.hasTxSet,
-                            hasRxSet = bridgeState.hasRxSet,
-                            showRxControls = true,
-                            isViewshedStale = false,
-                            syncTriggerKey = activeStudySession.updatedAtMs,
-                            txSiteConfig = bridgeState.txSiteConfig,
-                            rxSiteConfig = bridgeState.rxSiteConfig,
-                            onEditTx = onEditStudyTx,
-                            onEditRx = onEditStudyRx
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            HeaderSavedLayersButton(
-                                savedLayersActiveCount = viewshedState.savedLayers.count { it.isEnabled },
-                                layersTestTag = "chip_saved_layers",
-                                layersIconTintActive = viewshedState.savedLayers.any { it.isEnabled },
-                                onOpenLayers = onOpenLayers
-                            )
-                            HeaderOfflineDemButton(
-                                isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
-                                isOfflineDownloading = offlineDemState.activeDownload != null,
-                                onOpenOfflineMaps = onOpenOfflineMaps
-                            )
-                        }
-                        when (bridgeState.activeDrawerTab) {
-                            BridgeDrawerTab.RESULTS -> {
-                                BridgeControlsContent(
-                                    uiState = bridgeState,
-                                    plottedNodes = plottedGpsNodes,
-                                    onSelectTxNode = bridgeActions.onSelectTxNode,
-                                    onSelectRxNode = bridgeActions.onSelectRxNode,
-                                    onTxHeightChange = bridgeActions.onTxHeightChange,
-                                    onRxHeightChange = bridgeActions.onRxHeightChange,
-                                    onRelayHeightChange = bridgeActions.onRelayHeightChange,
-                                    onRadiusKmChange = bridgeActions.onRadiusKmChange,
-                                    onFrequencyChange = bridgeActions.onFrequencyChange,
-                                    onTxPowerChange = bridgeActions.onTxPowerChange,
-                                    onTxAntennaGainChange = bridgeActions.onTxAntennaGainChange,
-                                    onTxSensitivityChange = bridgeActions.onTxSensitivityChange,
-                                    onRxPowerChange = bridgeActions.onRxPowerChange,
-                                    onRxAntennaGainChange = bridgeActions.onRxAntennaGainChange,
-                                    onRxSensitivityChange = bridgeActions.onRxSensitivityChange,
-                                    onRelayPowerChange = bridgeActions.onRelayPowerChange,
-                                    onRelayAntennaGainChange = bridgeActions.onRelayAntennaGainChange,
-                                    onRelaySensitivityChange = bridgeActions.onRelaySensitivityChange,
-                                    onOpacityChange = bridgeActions.onOpacityChange,
-                                    onCalculateBridge = bridgeActions.onCalculateBridge,
-                                    onDismissError = bridgeActions.onDismissError,
-                                    onSelectFadeMarginPreset = onSelectFadeMarginPreset,
-                                    onToggleTxConfigLock = bridgeActions.onToggleTxConfigLock,
-                                    onToggleRxConfigLock = bridgeActions.onToggleRxConfigLock,
-                                    onToggleTxFollowMe = bridgeActions.onToggleTxFollowMe,
-                                    onToggleRxFollowMe = bridgeActions.onToggleRxFollowMe,
-                                    onToggleRibbonPreview = bridgeActions.onToggleRibbonPreview,
-                                    onPlaceTxClick = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
-                                    onPlaceRxClick = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
-                                    connectedRfProfile = connectedRadioRfProfile,
-                                    onSliderDragChange = { key, isDragging ->
-                                        draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
-                                    }
+                        item(key = "bridge_controls_and_results") {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                PinPlacementControlCluster(
+                                    placementMode = bridgeState.placementMode,
+                                    hasTxSet = bridgeState.hasTxSet,
+                                    hasRxSet = bridgeState.hasRxSet,
+                                    testTagPrefix = "bridge",
+                                    txSiteConfig = bridgeState.txSiteConfig,
+                                    rxSiteConfig = bridgeState.rxSiteConfig,
+                                    isTxLocked = bridgeState.txConfigLocked,
+                                    isRxLocked = bridgeState.rxConfigLocked,
+                                    syncTriggerKey = activeStudySession.updatedAtMs,
+                                    onTogglePlaceTx = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
+                                    onTogglePlaceRx = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
+                                    onSwapTxRx = bridgeActions.onSwapTxRx,
+                                    onClearPins = bridgeActions.onResetAll
                                 )
-                                if (bridgeState.currentResult != null) {
-                                    BridgeScorecardSection(
-                                        result = bridgeState.currentResult,
-                                        selectedCandidateIndex = bridgeState.selectedCandidateIndex,
-                                        onSelectCandidate = bridgeActions.onSelectCandidate,
-                                        isViewshedStale = bridgeState.isViewshedStale,
-                                        onAlignCandidate = onAlignCandidate,
-                                        onFocusCandidate = { idx, cand ->
-                                            bridgeActions.onSelectCandidate(idx)
-                                            activeMapView?.controller?.animateTo(
-                                                GeoPoint(cand.latitude, cand.longitude),
-                                                13.5,
-                                                450L
-                                            )
-                                        },
-                                        onSaveCandidateAsNode = { cand ->
-                                            meshActions.onOpenNewNodeEditorForCandidate(
-                                                cand,
-                                                bridgeState.relayAntennaHeightMeters
-                                            )
-                                        },
-                                        txConfigLocked = bridgeState.txConfigLocked,
-                                        rxConfigLocked = bridgeState.rxConfigLocked,
-                                        suggestedFixes = bridgeState.suggestedFixes,
-                                        selectedFixIds = bridgeState.selectedFixIds,
-                                        onToggleFixSelection = bridgeActions.onToggleFixSelection,
-                                        onApplySingleFix = bridgeActions.onApplySingleFix,
-                                        onApplySelectedFixes = bridgeActions.onApplySelectedFixes
+                                SyncedStudyHeaderBadgeStrip(
+                                    hasTxSet = bridgeState.hasTxSet,
+                                    hasRxSet = bridgeState.hasRxSet,
+                                    showRxControls = true,
+                                    isViewshedStale = false,
+                                    syncTriggerKey = activeStudySession.updatedAtMs,
+                                    txSiteConfig = bridgeState.txSiteConfig,
+                                    rxSiteConfig = bridgeState.rxSiteConfig,
+                                    onEditTx = onEditStudyTx,
+                                    onEditRx = onEditStudyRx
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    HeaderSavedLayersButton(
+                                        savedLayersActiveCount = viewshedState.savedLayers.count { it.isEnabled },
+                                        layersTestTag = "chip_saved_layers",
+                                        layersIconTintActive = viewshedState.savedLayers.any { it.isEnabled },
+                                        onOpenLayers = onOpenLayers
                                     )
-                                } else {
-                                    BridgeEmptyPrompt()
+                                    HeaderOfflineDemButton(
+                                        isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
+                                        isOfflineDownloading = offlineDemState.activeDownload != null,
+                                        onOpenOfflineMaps = onOpenOfflineMaps
+                                    )
                                 }
-                            }
-                            BridgeDrawerTab.OBSTRUCTIONS -> {
-                                val hasProfile = bridgeState.currentResult != null ||
-                                    bridgeState.liveDirectHop != null ||
-                                    bridgeState.isLiveProfileLoading ||
-                                    bridgeState.liveProfileError != null
-                                if (hasProfile) {
-                                    BridgeObstructionsSection(
-                                        result = bridgeState.currentResult,
-                                        selectedCandidateIndex = bridgeState.selectedCandidateIndex,
-                                        selectedObstructionId = bridgeState.selectedObstructionId,
-                                        txHeightMeters = bridgeState.txAntennaHeightMeters,
-                                        rxHeightMeters = bridgeState.rxAntennaHeightMeters,
-                                        relayHeightMeters = bridgeState.relayAntennaHeightMeters,
-                                        onTxHeightChange = bridgeActions.onTxHeightChange,
-                                        onRxHeightChange = bridgeActions.onRxHeightChange,
-                                        onRelayHeightChange = bridgeActions.onRelayHeightChange,
-                                        onSelectCandidate = bridgeActions.onSelectCandidate,
-                                        onSelectObstruction = bridgeActions.onSelectObstruction,
-                                        liveDirectHop = bridgeState.liveDirectHop,
-                                        isLiveProfileLoading = bridgeState.isLiveProfileLoading,
-                                        liveProfileError = bridgeState.liveProfileError,
-                                        profileMode = bridgeState.profileMode,
-                                        scrubbedProfileSample = bridgeState.scrubbedProfileSample,
-                                        onSelectProfileMode = bridgeActions.onSelectProfileMode,
-                                        onScrubProfileSample = bridgeActions.onScrubProfileSample,
-                                        onRetryLiveProfile = bridgeActions.onRetryLiveProfile,
-                                        relayPowerDbm = bridgeState.relayPowerDbm,
-                                        relayAntennaGainDbi = bridgeState.relayAntennaGainDbi,
-                                        relaySensitivityDbm = bridgeState.relaySensitivityDbm,
-                                        onRelayPowerChange = bridgeActions.onRelayPowerChange,
-                                        onRelayAntennaGainChange = bridgeActions.onRelayAntennaGainChange,
-                                        onRelaySensitivityChange = bridgeActions.onRelaySensitivityChange,
-                                        isLiveProfileOfflineMissing = bridgeState.isLiveProfileOfflineMissingError,
-                                        onOpenOfflineMaps = onOpenOfflineMaps,
-                                        onSliderDragChange = { key, isDragging ->
-                                            draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+                                when (bridgeState.activeDrawerTab) {
+                                    BridgeDrawerTab.RESULTS -> {
+                                        BridgeControlsContent(
+                                            uiState = bridgeState,
+                                            plottedNodes = plottedGpsNodes,
+                                            onSelectTxNode = bridgeActions.onSelectTxNode,
+                                            onSelectRxNode = bridgeActions.onSelectRxNode,
+                                            onTxHeightChange = bridgeActions.onTxHeightChange,
+                                            onRxHeightChange = bridgeActions.onRxHeightChange,
+                                            onRelayHeightChange = bridgeActions.onRelayHeightChange,
+                                            onRadiusKmChange = bridgeActions.onRadiusKmChange,
+                                            onFrequencyChange = bridgeActions.onFrequencyChange,
+                                            onTxPowerChange = bridgeActions.onTxPowerChange,
+                                            onTxAntennaGainChange = bridgeActions.onTxAntennaGainChange,
+                                            onTxSensitivityChange = bridgeActions.onTxSensitivityChange,
+                                            onRxPowerChange = bridgeActions.onRxPowerChange,
+                                            onRxAntennaGainChange = bridgeActions.onRxAntennaGainChange,
+                                            onRxSensitivityChange = bridgeActions.onRxSensitivityChange,
+                                            onRelayPowerChange = bridgeActions.onRelayPowerChange,
+                                            onRelayAntennaGainChange = bridgeActions.onRelayAntennaGainChange,
+                                            onRelaySensitivityChange = bridgeActions.onRelaySensitivityChange,
+                                            onOpacityChange = bridgeActions.onOpacityChange,
+                                            onCalculateBridge = bridgeActions.onCalculateBridge,
+                                            onDismissError = bridgeActions.onDismissError,
+                                            onSelectFadeMarginPreset = onSelectFadeMarginPreset,
+                                            onToggleTxConfigLock = bridgeActions.onToggleTxConfigLock,
+                                            onToggleRxConfigLock = bridgeActions.onToggleRxConfigLock,
+                                            onToggleTxFollowMe = bridgeActions.onToggleTxFollowMe,
+                                            onToggleRxFollowMe = bridgeActions.onToggleRxFollowMe,
+                                            onToggleRibbonPreview = bridgeActions.onToggleRibbonPreview,
+                                            onPlaceTxClick = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
+                                            onPlaceRxClick = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
+                                            connectedRfProfile = connectedRadioRfProfile,
+                                            onSliderDragChange = { key, isDragging ->
+                                                draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+                                            },
+                                            expandRadioCardsByDefault = isWideScreen
+                                        )
+                                        if (bridgeState.currentResult != null) {
+                                            BridgeScorecardSection(
+                                                result = bridgeState.currentResult,
+                                                selectedCandidateIndex = bridgeState.selectedCandidateIndex,
+                                                onSelectCandidate = bridgeActions.onSelectCandidate,
+                                                isViewshedStale = bridgeState.isViewshedStale,
+                                                onAlignCandidate = onAlignCandidate,
+                                                onFocusCandidate = { idx, cand ->
+                                                    bridgeActions.onSelectCandidate(idx)
+                                                    activeMapView?.controller?.animateTo(
+                                                        GeoPoint(cand.latitude, cand.longitude),
+                                                        13.5,
+                                                        450L
+                                                    )
+                                                },
+                                                onSaveCandidateAsNode = { cand ->
+                                                    meshActions.onOpenNewNodeEditorForCandidate(
+                                                        cand,
+                                                        bridgeState.relayAntennaHeightMeters
+                                                    )
+                                                },
+                                                txConfigLocked = bridgeState.txConfigLocked,
+                                                rxConfigLocked = bridgeState.rxConfigLocked,
+                                                suggestedFixes = bridgeState.suggestedFixes,
+                                                selectedFixIds = bridgeState.selectedFixIds,
+                                                onToggleFixSelection = bridgeActions.onToggleFixSelection,
+                                                onApplySingleFix = bridgeActions.onApplySingleFix,
+                                                onApplySelectedFixes = bridgeActions.onApplySelectedFixes
+                                            )
+                                        } else {
+                                            BridgeEmptyPrompt()
                                         }
-                                    )
-                                } else {
-                                    BridgeObstructionsEmptyPrompt(
-                                        onSwitchToResults = { bridgeActions.onSelectDrawerTab(BridgeDrawerTab.RESULTS) }
-                                    )
+                                    }
+                                    BridgeDrawerTab.OBSTRUCTIONS -> {
+                                        val hasProfile = bridgeState.currentResult != null ||
+                                            bridgeState.liveDirectHop != null ||
+                                            bridgeState.isLiveProfileLoading ||
+                                            bridgeState.liveProfileError != null
+                                        if (hasProfile) {
+                                            BridgeObstructionsSection(
+                                                result = bridgeState.currentResult,
+                                                selectedCandidateIndex = bridgeState.selectedCandidateIndex,
+                                                selectedObstructionId = bridgeState.selectedObstructionId,
+                                                txHeightMeters = bridgeState.txAntennaHeightMeters,
+                                                rxHeightMeters = bridgeState.rxAntennaHeightMeters,
+                                                relayHeightMeters = bridgeState.relayAntennaHeightMeters,
+                                                onTxHeightChange = bridgeActions.onTxHeightChange,
+                                                onRxHeightChange = bridgeActions.onRxHeightChange,
+                                                onRelayHeightChange = bridgeActions.onRelayHeightChange,
+                                                onSelectCandidate = bridgeActions.onSelectCandidate,
+                                                onSelectObstruction = bridgeActions.onSelectObstruction,
+                                                liveDirectHop = bridgeState.liveDirectHop,
+                                                isLiveProfileLoading = bridgeState.isLiveProfileLoading,
+                                                liveProfileError = bridgeState.liveProfileError,
+                                                profileMode = bridgeState.profileMode,
+                                                scrubbedProfileSample = bridgeState.scrubbedProfileSample,
+                                                onSelectProfileMode = bridgeActions.onSelectProfileMode,
+                                                onScrubProfileSample = bridgeActions.onScrubProfileSample,
+                                                onRetryLiveProfile = bridgeActions.onRetryLiveProfile,
+                                                relayPowerDbm = bridgeState.relayPowerDbm,
+                                                relayAntennaGainDbi = bridgeState.relayAntennaGainDbi,
+                                                relaySensitivityDbm = bridgeState.relaySensitivityDbm,
+                                                onRelayPowerChange = bridgeActions.onRelayPowerChange,
+                                                onRelayAntennaGainChange = bridgeActions.onRelayAntennaGainChange,
+                                                onRelaySensitivityChange = bridgeActions.onRelaySensitivityChange,
+                                                isLiveProfileOfflineMissing = bridgeState.isLiveProfileOfflineMissingError,
+                                                onOpenOfflineMaps = onOpenOfflineMaps,
+                                                onSliderDragChange = { key, isDragging ->
+                                                    draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
+                                                }
+                                            )
+                                        } else {
+                                            BridgeObstructionsEmptyPrompt(
+                                                onSwitchToResults = { bridgeActions.onSelectDrawerTab(BridgeDrawerTab.RESULTS) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
