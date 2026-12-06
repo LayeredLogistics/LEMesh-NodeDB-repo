@@ -102,19 +102,9 @@ import us.lemesh.nodedb.R
 import us.lemesh.nodedb.data.FadeMarginPreset
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.NodeTemplateEntity
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -149,7 +139,7 @@ fun PropagationFadeMarginStrip(
             Text(
                 text = stringResource(R.string.fade_margin_section_title),
                 style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary
+                color = HorizonColors.textSub
             )
             Text(
                 text = if (selectedPreset.fadeMarginDb > 0.0) {
@@ -161,9 +151,9 @@ fun PropagationFadeMarginStrip(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = when (selectedPreset) {
-                    FadeMarginPreset.WINTER_CLEAR -> NodeDirectGreen
-                    FadeMarginPreset.SUMMER_CANOPY -> NodeSelfAmber
-                    FadeMarginPreset.LAKE_EFFECT_SQUALL -> AlertErrorRed
+                    FadeMarginPreset.WINTER_CLEAR -> HorizonColors.snrStrong
+                    FadeMarginPreset.SUMMER_CANOPY -> HorizonColors.snrMarginal
+                    FadeMarginPreset.LAKE_EFFECT_SQUALL -> HorizonColors.snrWeak
                 }
             )
         }
@@ -173,9 +163,9 @@ fun PropagationFadeMarginStrip(
         ) {
             FadeMarginPreset.entries.forEach { preset ->
                 val accent = when (preset) {
-                    FadeMarginPreset.WINTER_CLEAR -> NodeDirectGreen
-                    FadeMarginPreset.SUMMER_CANOPY -> NodeSelfAmber
-                    FadeMarginPreset.LAKE_EFFECT_SQUALL -> AlertErrorRed
+                    FadeMarginPreset.WINTER_CLEAR -> HorizonColors.snrStrong
+                    FadeMarginPreset.SUMMER_CANOPY -> HorizonColors.snrMarginal
+                    FadeMarginPreset.LAKE_EFFECT_SQUALL -> HorizonColors.snrWeak
                 }
                 val isSelected = preset == selectedPreset
                 FilterChip(
@@ -192,15 +182,15 @@ fun PropagationFadeMarginStrip(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = TacticalSurfaceElevated,
-                        labelColor = TextSecondary,
+                        containerColor = HorizonColors.surfaceWell,
+                        labelColor = HorizonColors.textSub,
                         selectedContainerColor = accent.copy(alpha = 0.22f),
                         selectedLabelColor = accent
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = isSelected,
-                        borderColor = TacticalOutline,
+                        borderColor = HorizonColors.borderCard,
                         selectedBorderColor = accent.copy(alpha = 0.75f)
                     ),
                     modifier = Modifier
@@ -241,10 +231,10 @@ fun RfBaseLayerSelectorChipRow(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = TacticalSurfaceElevated,
-                        labelColor = TextSecondary,
-                        selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
-                        selectedLabelColor = NodeDirectGreen
+                        containerColor = HorizonColors.surfaceWell,
+                        labelColor = HorizonColors.textSub,
+                        selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.22f),
+                        selectedLabelColor = HorizonColors.snrStrong
                     ),
                     modifier = Modifier.testTag("${testTagPrefix}_base_layer_${layer.name.lowercase()}")
                 )
@@ -254,7 +244,7 @@ fun RfBaseLayerSelectorChipRow(
             Text(
                 text = "Set CARTO_API_KEY in AI Studio Secrets for CARTO basemap tiles.",
                 style = MaterialTheme.typography.labelSmall,
-                color = NodeSelfAmber,
+                color = HorizonColors.snrMarginal,
                 fontSize = 12.sp
             )
         }
@@ -285,8 +275,8 @@ fun PinPlacementControlCluster(
     val isTxArmed = placementMode == PinPlacementMode.PLACE_TX
     val isRxArmed = placementMode == PinPlacementMode.PLACE_RX
     val hasAnyPin = hasTxSet || (showRxControls && hasRxSet)
-    val amberAccent = NodeSelfAmber
-    val cyanAccent = NodeMultiHopSky
+    val amberAccent = HorizonColors.snrMarginal
+    val cyanAccent = HorizonColors.accent
     var showLockedResetDialog by remember { mutableStateOf(false) }
 
     val txFlashState = rememberLiveUpdateFlashState(
@@ -339,7 +329,7 @@ fun PinPlacementControlCluster(
                         onClearPins()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AlertErrorRed,
+                        containerColor = HorizonColors.snrWeak,
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -406,11 +396,11 @@ fun PinPlacementControlCluster(
                 Icon(
                     imageVector = if (hasTxSet && isTxLocked) Icons.Rounded.Lock else Icons.Default.LocationOn,
                     contentDescription = null,
-                    tint = if (isTxArmed) TacticalCanvas else amberAccent,
+                    tint = if (isTxArmed) HorizonColors.onAccent else amberAccent,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                val txBaseColor = if (isTxArmed) TacticalCanvas else if (hasTxSet) palette.textPrimary else amberAccent
+                val txBaseColor = if (isTxArmed) HorizonColors.onAccent else if (hasTxSet) palette.textPrimary else amberAccent
                 Text(
                     text = txButtonLabel,
                     fontFamily = if (hasTxSet) JetBrainsMonoFontFamily else null,
@@ -463,7 +453,7 @@ fun PinPlacementControlCluster(
             color = palette.level2MetricWell,
             border = BorderStroke(
                 width = 1.dp,
-                color = if (hasAnyPin) AlertErrorRed.copy(alpha = 0.7f) else palette.hudBorder.copy(alpha = 0.4f)
+                color = if (hasAnyPin) HorizonColors.snrWeak.copy(alpha = 0.7f) else palette.hudBorder.copy(alpha = 0.4f)
             ),
             modifier = Modifier
                 .size(48.dp)
@@ -473,7 +463,7 @@ fun PinPlacementControlCluster(
                 Icon(
                     imageVector = Icons.Rounded.RestartAlt,
                     contentDescription = stringResource(R.string.study_reset_pins_cd),
-                    tint = if (hasAnyPin) AlertErrorRed else palette.textSecondary.copy(alpha = 0.45f),
+                    tint = if (hasAnyPin) HorizonColors.snrWeak else palette.textSecondary.copy(alpha = 0.45f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -518,11 +508,11 @@ fun PinPlacementControlCluster(
                     Icon(
                         imageVector = if (hasRxSet && isRxLocked) Icons.Rounded.Lock else Icons.Default.LocationOn,
                         contentDescription = null,
-                        tint = if (isRxArmed) TacticalCanvas else cyanAccent,
+                        tint = if (isRxArmed) HorizonColors.onAccent else cyanAccent,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    val rxBaseColor = if (isRxArmed) TacticalCanvas else if (hasRxSet) palette.textPrimary else cyanAccent
+                    val rxBaseColor = if (isRxArmed) HorizonColors.onAccent else if (hasRxSet) palette.textPrimary else cyanAccent
                     Text(
                         text = rxButtonLabel,
                         fontFamily = if (hasRxSet) JetBrainsMonoFontFamily else null,
@@ -560,10 +550,10 @@ internal fun SyncedStudyHeaderBadgeStrip(
     val syncFlashState = rememberLiveUpdateFlashState(
         updateKey = Triple(syncTriggerKey, txSiteConfig, rxSiteConfig),
         identityKey = "synced_tx_rx_badge",
-        accentColor = NodeMultiHopSky
+        accentColor = HorizonColors.accent
     )
     val syncContainerColor = if (syncFlashState.isFlashing) {
-        NodeMultiHopSky.copy(alpha = 0.16f * syncFlashState.progress)
+        HorizonColors.accent.copy(alpha = 0.16f * syncFlashState.progress)
             .compositeOver(palette.level2MetricWell)
     } else {
         palette.level2MetricWell
@@ -579,7 +569,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
             shape = RoundedCornerShape(8.dp),
             border = BorderStroke(
                 width = syncFlashState.borderWidth(1.dp, 2.5.dp),
-                color = syncFlashState.borderColor(NodeMultiHopSky.copy(alpha = 0.75f))
+                color = syncFlashState.borderColor(HorizonColors.accent.copy(alpha = 0.75f))
             ),
             modifier = Modifier
                 .heightIn(min = 34.dp)
@@ -600,7 +590,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                 Icon(
                     imageVector = Icons.Rounded.Sync,
                     contentDescription = null,
-                    tint = lerp(NodeMultiHopSky, Color.White, 0.5f * syncFlashState.progress),
+                    tint = lerp(HorizonColors.accent, palette.textPrimary, 0.5f * syncFlashState.progress),
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
@@ -608,7 +598,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                     fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (syncFlashState.isFlashing) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    color = lerp(NodeMultiHopSky, Color.White, 0.65f * syncFlashState.progress),
+                    color = lerp(HorizonColors.accent, palette.textPrimary, 0.65f * syncFlashState.progress),
                     maxLines = 1
                 )
             }
@@ -616,9 +606,9 @@ internal fun SyncedStudyHeaderBadgeStrip(
 
         if (isViewshedStale) {
             Surface(
-                color = NodeSelfAmber.copy(alpha = 0.14f),
+                color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.65f)),
+                border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .heightIn(min = 36.dp)
                     .testTag("viewshed_stale_sync_badge")
@@ -628,7 +618,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                     fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = NodeSelfAmber,
+                    color = HorizonColors.snrMarginal,
                     maxLines = 1,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                 )
@@ -640,7 +630,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                 onClick = onEditTx,
                 color = palette.level2MetricWell,
                 shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.7f)),
+                border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.7f)),
                 modifier = Modifier
                     .heightIn(min = 38.dp)
                     .testTag("study_edit_tx_button")
@@ -653,7 +643,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = null,
-                        tint = NodeSelfAmber,
+                        tint = HorizonColors.snrMarginal,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
@@ -661,7 +651,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                         fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = NodeSelfAmber,
+                        color = HorizonColors.snrMarginal,
                         maxLines = 1
                     )
                 }
@@ -673,7 +663,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                 onClick = onEditRx,
                 color = palette.level2MetricWell,
                 shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
                 modifier = Modifier
                     .heightIn(min = 38.dp)
                     .testTag("study_edit_rx_button")
@@ -686,7 +676,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = null,
-                        tint = NodeMultiHopSky,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
@@ -694,7 +684,7 @@ internal fun SyncedStudyHeaderBadgeStrip(
                         fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = NodeMultiHopSky,
+                        color = HorizonColors.accent,
                         maxLines = 1
                     )
                 }
@@ -720,7 +710,7 @@ internal fun StudyEndpointConfigSheet(
     val scrollState = rememberScrollState()
     var isDraggingSlider by remember { mutableStateOf(false) }
     val isTx = roleLabel.equals("TX", ignoreCase = true)
-    val accent = if (isTx) NodeSelfAmber else NodeMultiHopSky
+    val accent = if (isTx) HorizonColors.snrMarginal else HorizonColors.accent
     val titleRes = if (isTx) R.string.study_endpoint_tx_title else R.string.study_endpoint_rx_title
 
     ModalBottomSheet(
@@ -828,7 +818,7 @@ fun ArmedPlacementPromptBanner(
 ) {
     if (placementMode == PinPlacementMode.NONE) return
     val isTx = placementMode == PinPlacementMode.PLACE_TX
-    val accent = if (isTx) NodeSelfAmber else NodeMultiHopSky
+    val accent = if (isTx) HorizonColors.snrMarginal else HorizonColors.accent
     val message = if (isTx) {
         stringResource(R.string.rf_armed_prompt_tx)
     } else {
@@ -836,7 +826,7 @@ fun ArmedPlacementPromptBanner(
     }
 
     Surface(
-        color = TacticalSurface.copy(alpha = 0.94f),
+        color = HorizonColors.hudScrim,
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.85f)),
         tonalElevation = 4.dp,
@@ -873,7 +863,7 @@ fun ArmedPlacementPromptBanner(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Cancel pin placement",
-                    tint = TextSecondary,
+                    tint = HorizonColors.textSub,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -932,7 +922,7 @@ fun RfEndpointCard(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = if (isPlacementArmed) accentColor else Color.Transparent,
-                            contentColor = if (isPlacementArmed) TacticalCanvas else accentColor
+                            contentColor = if (isPlacementArmed) HorizonColors.onAccent else accentColor
                         ),
                         border = BorderStroke(
                             1.dp,
@@ -949,7 +939,7 @@ fun RfEndpointCard(
                             text = "Place $role",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isPlacementArmed) TacticalCanvas else accentColor,
+                            color = if (isPlacementArmed) HorizonColors.onAccent else accentColor,
                             maxLines = 1
                         )
                     }
@@ -959,7 +949,7 @@ fun RfEndpointCard(
                         onClick = { pickerExpanded = !pickerExpanded },
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        border = BorderStroke(1.dp, if (pickerExpanded) accentColor else TacticalOutline),
+                        border = BorderStroke(1.dp, if (pickerExpanded) accentColor else palette.cardBorder),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag(pickNodeTestTag)
@@ -1012,8 +1002,8 @@ fun RfEndpointCard(
                         .fillMaxWidth()
                         .padding(top = 4.dp)
                         .heightIn(max = 180.dp)
-                        .background(TacticalSurface, RoundedCornerShape(8.dp))
-                        .border(1.dp, TacticalOutline, RoundedCornerShape(8.dp))
+                        .background(palette.level2MetricWell, RoundedCornerShape(8.dp))
+                        .border(1.dp, palette.wellBorder, RoundedCornerShape(8.dp))
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 2.dp)
                 ) {
@@ -1040,7 +1030,7 @@ fun RfEndpointCard(
                             Text(
                                 text = node.displayLongName,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextPrimary,
+                                color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -1090,7 +1080,7 @@ fun RfRadioParamsSection(
         Text(
             text = radiusLabel,
             style = MaterialTheme.typography.labelMedium,
-            color = TextSecondary
+            color = HorizonColors.textSub
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1108,8 +1098,8 @@ fun RfRadioParamsSection(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = TacticalSurfaceElevated,
-                        labelColor = TextSecondary,
+                        containerColor = HorizonColors.surfaceWell,
+                        labelColor = HorizonColors.textSub,
                         selectedContainerColor = selectedRadiusColor.copy(alpha = 0.22f),
                         selectedLabelColor = selectedRadiusColor
                     ),
@@ -1148,7 +1138,7 @@ fun RfRadioParamsSection(
                     Icon(
                         imageVector = Icons.Default.Tune,
                         contentDescription = null,
-                        tint = NodeMultiHopSky,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(16.dp)
                     )
                     Column {
@@ -1218,7 +1208,7 @@ fun RfRadioParamsSection(
                             valueRange = HardwarePowerDefaults.MIN_TX_POWER_DBM..HardwarePowerDefaults.MAX_TX_POWER_DBM,
                             step = HardwarePowerDefaults.TX_POWER_STEP_DBM,
                             tickValues = HardwarePowerDefaults.TX_POWER_NOTCHES_DBM,
-                            accentColor = NodeDirectGreen,
+                            accentColor = HorizonColors.snrStrong,
                             onDragStateChange = { onSliderDragChange("${radiusTagPrefix}tx_power", it) },
                             onValueChange = onTxPowerChange
                         )
@@ -1237,7 +1227,7 @@ fun RfRadioParamsSection(
                                     valueRange = 0f..15f,
                                     step = HardwarePowerDefaults.ANTENNA_GAIN_STEP_DBI,
                                     tickValues = HardwarePowerDefaults.ANTENNA_GAIN_NOTCHES_DBI,
-                                    accentColor = NodeDirectGreen,
+                                    accentColor = HorizonColors.snrStrong,
                                     onDragStateChange = { onSliderDragChange("${radiusTagPrefix}ant_gain", it) },
                                     onValueChange = onAntennaGainChange
                                 )
@@ -1250,7 +1240,7 @@ fun RfRadioParamsSection(
                                     valueRange = -140f..-100f,
                                     step = 1f,
                                     tickValues = listOf(-135f, -130f, -120f, -110f),
-                                    accentColor = NodeDirectGreen,
+                                    accentColor = HorizonColors.snrStrong,
                                     onDragStateChange = { onSliderDragChange("${radiusTagPrefix}rx_sens", it) },
                                     onValueChange = onSensitivityChange
                                 )
@@ -1265,7 +1255,7 @@ fun RfRadioParamsSection(
                         valueRange = 0.1f..0.95f,
                         step = 0.05f,
                         tickValues = listOf(0.25f, 0.5f, 0.75f),
-                        accentColor = NodeMultiHopSky,
+                        accentColor = HorizonColors.accent,
                         onDragStateChange = { onSliderDragChange("${radiusTagPrefix}opacity", it) },
                         onValueChange = onOpacityChange
                     )
@@ -1291,7 +1281,7 @@ fun RfFloatingErrorBanner(
     onActionClick: (() -> Unit)? = null
 ) {
     Surface(
-        color = AlertErrorRed.copy(alpha = 0.94f),
+        color = HorizonColors.snrWeak.copy(alpha = 0.94f),
         shape = RoundedCornerShape(10.dp),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -1306,15 +1296,15 @@ fun RfFloatingErrorBanner(
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextPrimary
+                    color = Color.White
                 )
                 if (actionLabel != null && onActionClick != null) {
                     TextButton(
                         onClick = onActionClick,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         colors = ButtonDefaults.textButtonColors(
-                            containerColor = TacticalCanvas.copy(alpha = 0.35f),
-                            contentColor = NodeSelfAmber
+                            containerColor = Color.Black.copy(alpha = 0.25f),
+                            contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
@@ -1333,7 +1323,7 @@ fun RfFloatingErrorBanner(
                 onClick = onDismiss,
                 modifier = Modifier.minimumInteractiveComponentSize()
             ) {
-                Icon(Icons.Default.Close, contentDescription = "Dismiss error", tint = TextPrimary)
+                Icon(Icons.Default.Close, contentDescription = "Dismiss error", tint = Color.White)
             }
         }
     }
@@ -1345,13 +1335,14 @@ fun RfLabeledSlider(
     valueText: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
-    accentColor: Color = NodeDirectGreen,
+    accentColor: Color = Color.Unspecified,
     sliderTestTag: String? = null,
     step: Float = 0f,
     tickValues: List<Float> = emptyList(),
     onDragStateChange: (Boolean) -> Unit = {},
     onValueChange: (Float) -> Unit
 ) {
+    val resolvedAccent = if (accentColor == Color.Unspecified) HorizonColors.snrStrong else accentColor
     val hapticFeedback = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     var isDragging by remember { mutableStateOf(false) }
@@ -1419,14 +1410,14 @@ fun RfLabeledSlider(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary
+                color = HorizonColors.textSub
             )
             Text(
                 text = valueText,
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
-                color = TextPrimary
+                color = HorizonColors.textMain
             )
         }
         Box(
@@ -1450,9 +1441,9 @@ fun RfLabeledSlider(
                 valueRange = valueRange,
                 interactionSource = interactionSource,
                 colors = SliderDefaults.colors(
-                    thumbColor = accentColor,
-                    activeTrackColor = accentColor,
-                    inactiveTrackColor = TacticalOutline
+                    thumbColor = resolvedAccent,
+                    activeTrackColor = resolvedAccent,
+                    inactiveTrackColor = HorizonColors.borderCard
                 ),
                 modifier = Modifier
                     .height(30.dp)
@@ -1469,7 +1460,7 @@ fun RfPlannerProgressOverlay(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = TacticalSurface.copy(alpha = 0.94f),
+        color = HorizonColors.hudScrim,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier.border(1.dp, borderColor, RoundedCornerShape(12.dp))
     ) {
@@ -1486,7 +1477,7 @@ fun RfPlannerProgressOverlay(
             Text(
                 text = note,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextPrimary
+                color = HorizonColors.textMain
             )
         }
     }
@@ -1559,17 +1550,17 @@ fun RfNodeSiteActionSheet(
                         ) {
                             StatusBadge(text = classification.label.uppercase(), color = classification.color)
                             if (isCurrentTx) {
-                                StatusBadge(text = "ACTIVE TX", color = NodeSelfAmber)
+                                StatusBadge(text = "ACTIVE TX", color = HorizonColors.snrMarginal)
                             }
                             if (isCurrentRx) {
-                                StatusBadge(text = "ACTIVE RX", color = NodeMultiHopSky)
+                                StatusBadge(text = "ACTIVE RX", color = HorizonColors.accent)
                             }
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = node.displayLongName,
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
+                            color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1577,7 +1568,7 @@ fun RfNodeSiteActionSheet(
                             text = node.id.ifBlank { "ID Unknown" },
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = TextSecondary
+                            color = palette.textSecondary
                         )
                     }
                 }
@@ -1590,17 +1581,17 @@ fun RfNodeSiteActionSheet(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close node selection",
-                        tint = TextSecondary
+                        tint = palette.textSecondary
                     )
                 }
             }
 
             Surface(
-                color = TacticalSurfaceElevated,
+                color = palette.level2MetricWell,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+                    .border(1.dp, palette.wellBorder, RoundedCornerShape(12.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -1611,7 +1602,7 @@ fun RfNodeSiteActionSheet(
                             Icon(
                                 imageVector = Icons.Default.LocationOn,
                                 contentDescription = null,
-                                tint = NodeMultiHopSky,
+                                tint = HorizonColors.accent,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -1624,7 +1615,7 @@ fun RfNodeSiteActionSheet(
                                 },
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
-                                color = TextPrimary
+                                color = palette.textPrimary
                             )
                         }
                     }
@@ -1635,7 +1626,7 @@ fun RfNodeSiteActionSheet(
                             node.snr?.let { append(String.format(Locale.US, "  •  SNR: %.1f dB", it)) }
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                 }
             }
@@ -1649,8 +1640,8 @@ fun RfNodeSiteActionSheet(
                     enabled = node.hasValidGps,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NodeSelfAmber,
-                        contentColor = TacticalCanvas
+                        containerColor = HorizonColors.snrMarginal,
+                        contentColor = HorizonColors.onAccent
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -1677,8 +1668,8 @@ fun RfNodeSiteActionSheet(
                         enabled = node.hasValidGps,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NodeMultiHopSky,
-                            contentColor = TacticalCanvas
+                            containerColor = HorizonColors.accent,
+                            contentColor = HorizonColors.onAccent
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -1705,7 +1696,7 @@ fun RfNodeSiteActionSheet(
                 OutlinedButton(
                     onClick = onAlignAntenna,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.7f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -1714,14 +1705,14 @@ fun RfNodeSiteActionSheet(
                     Icon(
                         imageVector = Icons.Default.Explore,
                         contentDescription = null,
-                        tint = NodeDirectGreen,
+                        tint = HorizonColors.snrStrong,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Align Directional Antenna to ${node.displayShortName}",
                         fontWeight = FontWeight.Bold,
-                        color = NodeDirectGreen,
+                        color = HorizonColors.snrStrong,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

@@ -64,6 +64,8 @@ import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleParser
 import us.lemesh.nodedb.data.TracerouteHopLeg
 import us.lemesh.nodedb.data.TracerouteRecordEntity
+import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonTheme
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -85,7 +87,14 @@ enum class TracerouteLinkGrade(
 ) {
     STRONG("STRONG", Color(0xFF00E676)),
     SOLID("SOLID", Color(0xFF00E5FF)),
-    MARGINAL("MARGINAL", Color(0xFFFFB300))
+    MARGINAL("MARGINAL", Color(0xFFFFB300));
+
+    @Composable
+    fun themeColor(): Color = when (this) {
+        STRONG -> HorizonColors.snrStrong
+        SOLID -> HorizonColors.accent
+        MARGINAL -> HorizonColors.snrMarginal
+    }
 }
 
 data class ResolvedTraceHop(
@@ -135,12 +144,27 @@ internal fun computeTracerouteLinkGrade(
     }
 }
 
-internal fun tracerouteSnrSemanticColor(snrDb: Float?): Color = when {
-    snrDb == null || !snrDb.isFinite() -> Color(0xFF00E5FF)
-    snrDb > 2.0f -> Color(0xFF00E676)
-    snrDb >= -8.0f -> Color(0xFFFFB300)
-    else -> Color(0xFFFF3D5A)
+internal fun tracerouteSnrSemanticColor(
+    snrDb: Float?,
+    neutralColor: Color = Color(0xFF00E5FF),
+    strongColor: Color = Color(0xFF00E676),
+    marginalColor: Color = Color(0xFFFFB300),
+    weakColor: Color = Color(0xFFFF3D5A)
+): Color = when {
+    snrDb == null || !snrDb.isFinite() -> neutralColor
+    snrDb > 2.0f -> strongColor
+    snrDb >= -8.0f -> marginalColor
+    else -> weakColor
 }
+
+@Composable
+internal fun rememberTracerouteSnrThemeColor(snrDb: Float?): Color = tracerouteSnrSemanticColor(
+    snrDb = snrDb,
+    neutralColor = HorizonColors.accent,
+    strongColor = HorizonColors.snrStrong,
+    marginalColor = HorizonColors.snrMarginal,
+    weakColor = HorizonColors.snrWeak
+)
 
 internal fun resolveTraceroutePopupHops(
     record: TracerouteRecordEntity,
@@ -401,10 +425,29 @@ fun TracerouteMiniMapTile(
         fallbackLabel
     }
 
+    val isDark = HorizonColors.isDark
+    val tileSurfaceColor = HorizonColors.surfaceWell
+    val tileBgColor = if (isDark) HorizonColors.backdrop else HorizonColors.surfaceWell
+    val tileBorderColor = HorizonColors.borderWell
+    val tileGridColor = if (isDark) HorizonColors.borderWell.copy(alpha = 0.55f) else HorizonColors.borderCard
+    val tileGlazeColor = if (isDark) Color(0x38070B10) else Color(0x14FFFFFF)
+    val scaleTextColor = HorizonColors.textMain
+    val scaleBgColor = HorizonColors.hudScrim
+    val haloColor = if (isDark) Color(0xCC070B10) else Color(0xCCFFFFFF)
+    val accentThemeColor = HorizonColors.accent
+    val onAccentColor = HorizonColors.onAccent
+    val snrStrongColor = HorizonColors.snrStrong
+    val snrMarginalColor = HorizonColors.snrMarginal
+    val snrWeakColor = HorizonColors.snrWeak
+    val textPrimaryColor = HorizonColors.textMain
+    val textSecondaryColor = HorizonColors.textSub
+    val cardFillColor = HorizonColors.surfaceCard
+    val pillFillColor = HorizonColors.hudScrim
+
     Surface(
-        color = Color(0xFF0D141D),
+        color = tileSurfaceColor,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, Color(0xFF263547)),
+        border = BorderStroke(1.dp, tileBorderColor),
         modifier = modifier
             .fillMaxWidth()
             .height(188.dp)
@@ -415,7 +458,7 @@ fun TracerouteMiniMapTile(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF090E14))
+                .background(tileBgColor)
                 .onSizeChanged { tileSize = it }
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -430,19 +473,16 @@ fun TracerouteMiniMapTile(
                         dstOffset = IntOffset.Zero,
                         dstSize = IntSize(w.roundToInt(), h.roundToInt())
                     )
-                    // Subtle tactical dark glaze to ensure crisp vector legibility over street/topo tiles
-                    drawRect(color = Color(0x38070B10))
+                    drawRect(color = tileGlazeColor)
                 } else {
-                    // Subtle lat/lon tactical coordinate grid fallback
-                    val gridColor = Color(0xFF16212E)
                     val gridStroke = 1.dp.toPx()
                     for (i in 1..4) {
                         val x = w * (i / 5f)
-                        drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = gridStroke)
+                        drawLine(tileGridColor, Offset(x, 0f), Offset(x, h), strokeWidth = gridStroke)
                     }
                     for (j in 1..3) {
                         val y = h * (j / 4f)
-                        drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = gridStroke)
+                        drawLine(tileGridColor, Offset(0f, y), Offset(w, y), strokeWidth = gridStroke)
                     }
                 }
 
@@ -465,7 +505,6 @@ fun TracerouteMiniMapTile(
                 }
 
                 // Draw scale bar (km • mi) when >= 2 GPS points exist.
-                // Shift to bottom-right when bottom-left hosts the Amber unlocated-relay warning pill.
                 if (hasProjectedRoute) {
                     val midLat = stops.map { it.lat }.average()
                     val metersPerPx = ((156_543.03392 * cos(Math.toRadians(midLat))) /
@@ -490,7 +529,7 @@ fun TracerouteMiniMapTile(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,
-                        color = Color(0xFFD8E2EE)
+                        color = scaleTextColor
                     ).tnum()
                     val scaleLayout = textMeasurer.measure(scaleLabel, style = scaleStyle)
                     val blockW = maxOf(barPx, scaleLayout.size.width.toFloat())
@@ -501,17 +540,16 @@ fun TracerouteMiniMapTile(
                         10.dp.toPx()
                     }
                     val tickH = 4.dp.toPx()
-                    val barColor = Color(0xFFD8E2EE)
                     val pillTop = (barY - scaleLayout.size.height - 6.dp.toPx()).coerceAtLeast(4.dp.toPx())
                     drawRoundRect(
-                        color = Color(0xCC070B10),
+                        color = scaleBgColor,
                         topLeft = Offset(barX - 4.dp.toPx(), pillTop),
                         size = Size(blockW + 8.dp.toPx(), barY - pillTop + 4.dp.toPx()),
                         cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                     )
-                    drawLine(barColor, Offset(barX, barY), Offset(barX + barPx, barY), strokeWidth = 1.5.dp.toPx())
-                    drawLine(barColor, Offset(barX, barY - tickH), Offset(barX, barY + 1.dp.toPx()), strokeWidth = 1.5.dp.toPx())
-                    drawLine(barColor, Offset(barX + barPx, barY - tickH), Offset(barX + barPx, barY + 1.dp.toPx()), strokeWidth = 1.5.dp.toPx())
+                    drawLine(scaleTextColor, Offset(barX, barY), Offset(barX + barPx, barY), strokeWidth = 1.5.dp.toPx())
+                    drawLine(scaleTextColor, Offset(barX, barY - tickH), Offset(barX, barY + 1.dp.toPx()), strokeWidth = 1.5.dp.toPx())
+                    drawLine(scaleTextColor, Offset(barX + barPx, barY - tickH), Offset(barX + barPx, barY + 1.dp.toPx()), strokeWidth = 1.5.dp.toPx())
                     drawText(
                         textLayoutResult = scaleLayout,
                         topLeft = Offset(
@@ -554,14 +592,20 @@ fun TracerouteMiniMapTile(
                     val start = Offset(p1.x + nx * offsetPx, p1.y + ny * offsetPx)
                     val end = Offset(p2.x + nx * offsetPx, p2.y + ny * offsetPx)
                     val linkColor = if (seg.isBridged && seg.snrDb == null) {
-                        Color(0xFFFFB300)
+                        snrMarginalColor
                     } else {
-                        tracerouteSnrSemanticColor(seg.snrDb)
+                        tracerouteSnrSemanticColor(
+                            snrDb = seg.snrDb,
+                            neutralColor = accentThemeColor,
+                            strongColor = snrStrongColor,
+                            marginalColor = snrMarginalColor,
+                            weakColor = snrWeakColor
+                        )
                     }
 
-                    // Dark contrast halo underneath line
+                    // Contrast halo underneath line
                     drawLine(
-                        color = Color(0xCC070B10),
+                        color = haloColor,
                         start = start,
                         end = end,
                         strokeWidth = if (seg.isReturnLeg) 4.5.dp.toPx() else 5.dp.toPx(),
@@ -605,6 +649,7 @@ fun TracerouteMiniMapTile(
                         center = pillCenter,
                         textColor = linkColor,
                         borderColor = linkColor.copy(alpha = 0.78f),
+                        fillColor = pillFillColor,
                         canvasWidth = w,
                         canvasHeight = h
                     )
@@ -624,21 +669,21 @@ fun TracerouteMiniMapTile(
                 stops.forEach { stop ->
                     val center = project(stop.lat, stop.lon)
                     val accent = when {
-                        stop.isOrigin -> Color(0xFF00E5FF)
-                        stop.isTarget -> if (isCompleteRoundTrip) Color(0xFF00E676) else Color(0xFFFFB300)
-                        else -> Color(0xFFD8E2EE)
+                        stop.isOrigin -> accentThemeColor
+                        stop.isTarget -> if (isCompleteRoundTrip) snrStrongColor else snrMarginalColor
+                        else -> textSecondaryColor
                     }
                     val fillColor = when {
                         stop.isOrigin || stop.isTarget -> accent
-                        else -> Color(0xFF151E29)
+                        else -> cardFillColor
                     }
                     val numColor = when {
-                        stop.isOrigin || stop.isTarget -> Color(0xFF070B10)
-                        else -> Color(0xFFFFFFFF)
+                        stop.isOrigin || stop.isTarget -> onAccentColor
+                        else -> textPrimaryColor
                     }
 
                     drawCircle(
-                        color = Color(0xFF090E14),
+                        color = tileBgColor,
                         radius = nodeRadius + 2.dp.toPx(),
                         center = center
                     )
@@ -679,8 +724,9 @@ fun TracerouteMiniMapTile(
                         textMeasurer = textMeasurer,
                         label = stop.shortName,
                         center = callsignCenter,
-                        textColor = Color(0xFFFFFFFF),
+                        textColor = textPrimaryColor,
                         borderColor = accent.copy(alpha = 0.85f),
+                        fillColor = pillFillColor,
                         canvasWidth = w,
                         canvasHeight = h
                     )
@@ -690,9 +736,9 @@ fun TracerouteMiniMapTile(
             // Unlocated relay warning pill at bottom-left when intermediate relays lack valid GPS
             if (unlocatedRelayIds.isNotEmpty() && hasProjectedRoute) {
                 Surface(
-                    color = Color(0xEB151E29),
+                    color = pillFillColor,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, Color(0xFFFFB300)),
+                    border = BorderStroke(1.dp, snrMarginalColor),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(start = 8.dp, bottom = 8.dp)
@@ -706,7 +752,7 @@ fun TracerouteMiniMapTile(
                         Icon(
                             imageVector = Icons.Rounded.WarningAmber,
                             contentDescription = null,
-                            tint = Color(0xFFFFB300),
+                            tint = snrMarginalColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
@@ -714,7 +760,7 @@ fun TracerouteMiniMapTile(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFFFB300),
+                            color = snrMarginalColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -724,9 +770,9 @@ fun TracerouteMiniMapTile(
 
             if (!hasProjectedRoute) {
                 Surface(
-                    color = Color(0xEB151E29),
+                    color = pillFillColor,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, Color(0xFF334458)),
+                    border = BorderStroke(1.dp, HorizonColors.borderCard),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 10.dp, vertical = 10.dp)
@@ -740,7 +786,7 @@ fun TracerouteMiniMapTile(
                         Icon(
                             imageVector = Icons.Rounded.Verified,
                             contentDescription = null,
-                            tint = Color(0xFFFFB300),
+                            tint = snrMarginalColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -748,7 +794,7 @@ fun TracerouteMiniMapTile(
                             style = MaterialTheme.typography.labelMedium,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFD8E2EE)
+                            color = textSecondaryColor
                         )
                     }
                 }
@@ -788,6 +834,7 @@ private fun DrawScope.drawMiniMapPill(
     center: Offset,
     textColor: Color,
     borderColor: Color,
+    fillColor: Color,
     canvasWidth: Float,
     canvasHeight: Float
 ) {
@@ -807,7 +854,7 @@ private fun DrawScope.drawMiniMapPill(
     val radius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
 
     drawRoundRect(
-        color = Color(0xEB090E14),
+        color = fillColor,
         topLeft = Offset(left, top),
         size = Size(pillW, pillH),
         cornerRadius = radius

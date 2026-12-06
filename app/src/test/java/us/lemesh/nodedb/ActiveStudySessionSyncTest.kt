@@ -323,17 +323,17 @@ class ActiveStudySessionSyncTest {
         composeRule.onNodeWithTag("persistent_tx_rx_placement_strip").assertDoesNotExist()
         composeRule.onNodeWithTag("viewshed_place_tx_button").assertDoesNotExist()
 
-        // Menu -> Place TX / RX Site hands off to Viewshed armed for TX placement
-        composeRule.onNodeWithTag("context_menu_trigger").performClick()
+        // Switching to Viewshed via bottom nav and expanding drawer arms TX placement
+        composeRule.onNodeWithTag("nav_tab_viewshed").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("context_menu_place_tx_rx_site").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("viewshed_drawer_toggle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("viewshed_place_tx_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(WorkspaceMode.VIEWSHED, activeMode)
         assertEquals(PinPlacementMode.PLACE_TX, viewshedState.placementMode)
 
-        // 2. Expand VIEWSHED drawer -> displays configured summaries, Synced TX/RX + Stale badges, and Edit TX/RX
-        composeRule.onNodeWithTag("viewshed_drawer_toggle").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
+        // 2. Expanded VIEWSHED drawer displays configured summaries, Synced TX/RX + Stale badges, and Edit TX/RX
         composeRule.onNodeWithText("TX: EERIE • 28 dBm • 45 ft").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("RX: BAY • 22 dBm • 20 ft").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("synced_tx_rx_badge").performScrollTo().assertIsDisplayed()

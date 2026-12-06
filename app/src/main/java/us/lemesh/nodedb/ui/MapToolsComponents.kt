@@ -75,16 +75,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import us.lemesh.nodedb.R
 import us.lemesh.nodedb.data.LinkClassification
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeFavoritePurple
 import us.lemesh.nodedb.ui.theme.NodeMqttSlate
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceBright
 
 enum class MapToolsLegendMode {
     NODE_MAP,
@@ -106,7 +101,7 @@ fun FloatingMapToolsButton(
         shape = RoundedCornerShape(24.dp),
         tonalElevation = 6.dp,
         shadowElevation = 6.dp,
-        border = BorderStroke(palette.hudBorderWidth, NodeMultiHopSky.copy(alpha = 0.55f)),
+        border = BorderStroke(palette.hudBorderWidth, HorizonColors.accent.copy(alpha = 0.55f)),
         modifier = modifier
             .heightIn(min = 48.dp)
             .minimumInteractiveComponentSize()
@@ -120,7 +115,7 @@ fun FloatingMapToolsButton(
             Icon(
                 imageVector = Icons.Default.Map,
                 contentDescription = stringResource(R.string.map_tools_title),
-                tint = NodeMultiHopSky,
+                tint = HorizonColors.accent,
                 modifier = Modifier.size(18.dp)
             )
             Text(
@@ -185,7 +180,7 @@ fun MapToolsBottomSheet(
                     Icon(
                         imageVector = Icons.Default.Map,
                         contentDescription = null,
-                        tint = NodeMultiHopSky,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -227,10 +222,10 @@ fun MapToolsBottomSheet(
                             onExport()
                         },
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.6f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = NodeMultiHopSky.copy(alpha = 0.12f),
-                            contentColor = NodeMultiHopSky
+                            containerColor = HorizonColors.accent.copy(alpha = 0.12f),
+                            contentColor = HorizonColors.accent
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -256,10 +251,10 @@ fun MapToolsBottomSheet(
                                 onAddNode()
                             },
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.65f)),
+                            border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.65f)),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = NodeDirectGreen.copy(alpha = 0.14f),
-                                contentColor = NodeDirectGreen
+                                containerColor = HorizonColors.snrStrong.copy(alpha = 0.14f),
+                                contentColor = HorizonColors.snrStrong
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -289,7 +284,7 @@ fun MapToolsBottomSheet(
                             border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = palette.level1CardSurface,
-                                contentColor = NodeMultiHopSky
+                                contentColor = HorizonColors.accent
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -315,10 +310,10 @@ fun MapToolsBottomSheet(
                                 onLoadJson()
                             },
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.6f)),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = NodeDirectGreen.copy(alpha = 0.12f),
-                                contentColor = NodeDirectGreen
+                                containerColor = HorizonColors.snrStrong.copy(alpha = 0.12f),
+                                contentColor = HorizonColors.snrStrong
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -357,7 +352,7 @@ fun MapToolsBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.Layers,
                                 contentDescription = null,
-                                tint = NodeMultiHopSky,
+                                tint = HorizonColors.accent,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -375,10 +370,10 @@ fun MapToolsBottomSheet(
                                 onDismiss()
                             },
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.6f)),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = palette.level1CardSurface,
-                                contentColor = NodeSelfAmber
+                                contentColor = HorizonColors.snrMarginal
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -404,10 +399,10 @@ fun MapToolsBottomSheet(
                                 onDismiss()
                             },
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.6f)),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = palette.level1CardSurface,
-                                contentColor = AlertErrorRed
+                                contentColor = HorizonColors.snrWeak
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -433,10 +428,10 @@ fun MapToolsBottomSheet(
                                 onClearJson()
                             },
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.6f)),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = palette.level1CardSurface,
-                                contentColor = AlertErrorRed
+                                contentColor = HorizonColors.snrWeak
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -585,7 +580,7 @@ fun NodeMapFiltersSheet(
                     Icon(
                         imageVector = Icons.Default.Tune,
                         contentDescription = null,
-                        tint = NodeDirectGreen,
+                        tint = HorizonColors.snrStrong,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -601,7 +596,7 @@ fun NodeMapFiltersSheet(
                             onClick = onResetFilters,
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.6f)),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("filters_reset_all_button")
@@ -609,7 +604,7 @@ fun NodeMapFiltersSheet(
                             Text(
                                 text = stringResource(R.string.filters_reset_all),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = NodeMultiHopSky
+                                color = HorizonColors.accent
                             )
                         }
                     }
@@ -654,7 +649,7 @@ fun NodeMapFiltersSheet(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (uiState.loadedFileName != null) NodeDirectGreen else palette.textPrimary,
+                                color = if (uiState.loadedFileName != null) HorizonColors.snrStrong else palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -668,8 +663,8 @@ fun NodeMapFiltersSheet(
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = NodeDirectGreen,
-                                    contentColor = TacticalCanvas
+                                    containerColor = HorizonColors.snrStrong,
+                                    contentColor = palette.onAccent
                                 ),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -697,12 +692,12 @@ fun NodeMapFiltersSheet(
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(palette.level2MetricWell)
-                                        .border(1.dp, AlertErrorRed.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                        .border(1.dp, HorizonColors.snrWeak.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.DeleteSweep,
                                         contentDescription = stringResource(R.string.action_clear_json),
-                                        tint = AlertErrorRed,
+                                        tint = HorizonColors.snrWeak,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -716,10 +711,10 @@ fun NodeMapFiltersSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         DatasetStatBadge("Total", uiState.totalCount, palette.textPrimary)
-                        DatasetStatBadge("GPS", uiState.plottedGpsCount, NodeDirectGreen)
-                        DatasetStatBadge("RF", uiState.rfCount, NodeMultiHopSky)
+                        DatasetStatBadge("GPS", uiState.plottedGpsCount, HorizonColors.snrStrong)
+                        DatasetStatBadge("RF", uiState.rfCount, HorizonColors.accent)
                         DatasetStatBadge("MQTT", uiState.mqttCount, NodeMqttSlate)
-                        DatasetStatBadge("No-GPS", uiState.noGpsCount, NodeSelfAmber)
+                        DatasetStatBadge("No-GPS", uiState.noGpsCount, HorizonColors.snrMarginal)
                         if (uiState.manualNodeCount > 0) {
                             DatasetStatBadge("Manual", uiState.manualNodeCount, NodeFavoritePurple)
                         }
@@ -746,7 +741,7 @@ fun NodeMapFiltersSheet(
                     icon = Icons.Default.Timeline,
                     title = stringResource(R.string.filter_rf_sightlines),
                     checked = uiState.showRfSightlines,
-                    accent = NodeDirectGreen,
+                    accent = HorizonColors.snrStrong,
                     testTag = "chip_rf_sightlines",
                     onToggle = onToggleRfSightlines
                 )
@@ -755,7 +750,7 @@ fun NodeMapFiltersSheet(
                         icon = Icons.Default.Timeline,
                         title = stringResource(R.string.layers_neighbor_links),
                         checked = uiState.isNeighborLinksEnabled,
-                        accent = NodeMultiHopSky,
+                        accent = HorizonColors.accent,
                         testTag = "chip_neighbor_links",
                         onToggle = onToggleNeighborLinks
                     )
@@ -773,7 +768,7 @@ fun NodeMapFiltersSheet(
                         icon = Icons.Default.Waves,
                         title = stringResource(R.string.aggregate_coverage_title),
                         checked = uiState.isAggregateCoverageEnabled,
-                        accent = NodeDirectGreen,
+                        accent = HorizonColors.snrStrong,
                         testTag = "chip_aggregate_coverage",
                         onToggle = onToggleAggregateCoverage
                     )
@@ -808,8 +803,8 @@ fun NodeMapFiltersSheet(
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = palette.level2MetricWell,
                                     labelColor = palette.textSecondary,
-                                    selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
-                                    selectedLabelColor = NodeDirectGreen
+                                    selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.22f),
+                                    selectedLabelColor = HorizonColors.snrStrong
                                 ),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -832,7 +827,7 @@ fun NodeMapFiltersSheet(
                         icon = Icons.Default.AddLocationAlt,
                         title = stringResource(R.string.action_add_node),
                         badgeText = if (uiState.isAddNodeMode) "ACTIVE" else null,
-                        accent = NodeDirectGreen,
+                        accent = HorizonColors.snrStrong,
                         isActive = uiState.isAddNodeMode,
                         testTag = "chip_add_node",
                         onClick = {
@@ -845,7 +840,7 @@ fun NodeMapFiltersSheet(
                     icon = Icons.Default.Terrain,
                     title = stringResource(R.string.filter_los_profile),
                     badgeText = if (uiState.isLosMode) "ACTIVE" else null,
-                    accent = NodeMultiHopSky,
+                    accent = HorizonColors.accent,
                     isActive = uiState.isLosMode,
                     testTag = "chip_los_profile",
                     onClick = {
@@ -857,7 +852,7 @@ fun NodeMapFiltersSheet(
                     icon = Icons.Default.Straighten,
                     title = stringResource(R.string.filter_measure_rf),
                     badgeText = if (uiState.isMeasureMode) "ACTIVE" else null,
-                    accent = NodeSelfAmber,
+                    accent = HorizonColors.snrMarginal,
                     isActive = uiState.isMeasureMode,
                     testTag = "chip_measure_rf",
                     onClick = {
@@ -878,7 +873,7 @@ fun NodeMapFiltersSheet(
                     icon = Icons.Default.Straighten,
                     title = stringResource(R.string.filter_direct_links),
                     badgeText = uiState.directRfLinksWithGps.size.toString(),
-                    accent = NodeDirectGreen,
+                    accent = HorizonColors.snrStrong,
                     isActive = false,
                     testTag = "chip_direct_links",
                     onClick = {
@@ -890,7 +885,7 @@ fun NodeMapFiltersSheet(
                     icon = Icons.Default.GpsOff,
                     title = stringResource(R.string.filter_no_gps_list),
                     badgeText = uiState.noGpsCount.toString(),
-                    accent = NodeSelfAmber,
+                    accent = HorizonColors.snrMarginal,
                     isActive = false,
                     testTag = "chip_no_gps_list",
                     onClick = {
@@ -984,10 +979,10 @@ private fun FilterSwitchRow(
             checked = checked,
             onCheckedChange = { onToggle() },
             colors = SwitchDefaults.colors(
-                checkedThumbColor = TacticalCanvas,
+                checkedThumbColor = palette.onAccent,
                 checkedTrackColor = accent,
                 uncheckedThumbColor = palette.textSecondary,
-                uncheckedTrackColor = TacticalSurfaceBright,
+                uncheckedTrackColor = palette.level2MetricWell,
                 uncheckedBorderColor = palette.cardBorder
             )
         )

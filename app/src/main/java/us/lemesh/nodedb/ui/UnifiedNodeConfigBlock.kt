@@ -249,9 +249,9 @@ internal fun UnifiedNodeConfigBlock(
         )
     }
     val autonomyColor = when (autonomyEval.tier) {
-        AutonomyTier.WINTER_PROOF -> HorizonColors.Emerald
-        AutonomyTier.MARGINAL -> HorizonColors.Amber
-        AutonomyTier.DEFICIT -> HorizonColors.Crimson
+        AutonomyTier.WINTER_PROOF -> HorizonColors.snrStrong
+        AutonomyTier.MARGINAL -> HorizonColors.snrMarginal
+        AutonomyTier.DEFICIT -> HorizonColors.snrWeak
     }
 
     Column(
@@ -283,7 +283,7 @@ internal fun UnifiedNodeConfigBlock(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = HorizonColors.Cyan,
+                        color = HorizonColors.accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -292,7 +292,7 @@ internal fun UnifiedNodeConfigBlock(
                             text = "OLED",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = HorizonColors.Amber
+                            color = HorizonColors.snrMarginal
                         )
                     }
                     if (normalized.hasGps) {
@@ -300,7 +300,7 @@ internal fun UnifiedNodeConfigBlock(
                             text = "GPS",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = HorizonColors.Amber
+                            color = HorizonColors.snrMarginal
                         )
                     }
                 }
@@ -311,11 +311,11 @@ internal fun UnifiedNodeConfigBlock(
             ) {
                 if (onToggleLock != null) {
                     Surface(
-                        color = if (isLocked) HorizonColors.Amber.copy(alpha = 0.16f) else palette.level1CardSurface,
+                        color = if (isLocked) HorizonColors.snrMarginal.copy(alpha = 0.16f) else palette.level1CardSurface,
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(
                             1.dp,
-                            if (isLocked) HorizonColors.Amber else palette.cardBorder
+                            if (isLocked) HorizonColors.snrMarginal else palette.cardBorder
                         )
                     ) {
                         IconButton(
@@ -327,7 +327,7 @@ internal fun UnifiedNodeConfigBlock(
                             Icon(
                                 imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                                 contentDescription = stringResource(R.string.unified_config_lock_cd),
-                                tint = if (isLocked) HorizonColors.Amber else palette.textSecondary
+                                tint = if (isLocked) HorizonColors.snrMarginal else palette.textSecondary
                             )
                         }
                     }
@@ -335,7 +335,7 @@ internal fun UnifiedNodeConfigBlock(
                 Surface(
                     color = palette.level1CardSurface,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.55f))
+                    border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.55f))
                 ) {
                     IconButton(
                         onClick = {
@@ -350,7 +350,7 @@ internal fun UnifiedNodeConfigBlock(
                         Icon(
                             imageVector = Icons.Rounded.BookmarkAdd,
                             contentDescription = stringResource(R.string.unified_config_save_template_cd),
-                            tint = if (enabled) HorizonColors.Cyan else palette.textMuted
+                            tint = if (enabled) HorizonColors.accent else palette.textMuted
                         )
                     }
                 }
@@ -380,11 +380,11 @@ internal fun UnifiedNodeConfigBlock(
                     normalized.hasScreen == template.hasScreen &&
                     normalized.hasGps == template.hasGps
                 Surface(
-                    color = if (isTemplateSelected) HorizonColors.Cyan.copy(alpha = 0.20f) else palette.level1CardSurface,
+                    color = if (isTemplateSelected) HorizonColors.accent.copy(alpha = 0.20f) else palette.level1CardSurface,
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (isTemplateSelected) HorizonColors.Cyan else HorizonColors.Cyan.copy(alpha = 0.45f)
+                        if (isTemplateSelected) HorizonColors.accent else HorizonColors.accent.copy(alpha = 0.45f)
                     ),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
@@ -420,7 +420,7 @@ internal fun UnifiedNodeConfigBlock(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = if (isTemplateSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = HorizonColors.Cyan,
+                                color = HorizonColors.accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -477,8 +477,8 @@ internal fun UnifiedNodeConfigBlock(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = palette.level1CardSurface,
                         labelColor = palette.textSecondary,
-                        selectedContainerColor = HorizonColors.Emerald.copy(alpha = 0.22f),
-                        selectedLabelColor = HorizonColors.Emerald
+                        selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.22f),
+                        selectedLabelColor = HorizonColors.snrStrong
                     ),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -528,8 +528,8 @@ internal fun UnifiedNodeConfigBlock(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = palette.level1CardSurface,
                         labelColor = palette.textSecondary,
-                        selectedContainerColor = HorizonColors.Amber.copy(alpha = 0.22f),
-                        selectedLabelColor = HorizonColors.Amber
+                        selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.22f),
+                        selectedLabelColor = HorizonColors.snrMarginal
                     ),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -579,8 +579,8 @@ internal fun UnifiedNodeConfigBlock(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = palette.level1CardSurface,
                         labelColor = palette.textSecondary,
-                        selectedContainerColor = HorizonColors.Amber.copy(alpha = 0.22f),
-                        selectedLabelColor = HorizonColors.Amber
+                        selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.22f),
+                        selectedLabelColor = HorizonColors.snrMarginal
                     ),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -604,7 +604,7 @@ internal fun UnifiedNodeConfigBlock(
                     step = HardwarePowerDefaults.MAST_HEIGHT_STEP_FT,
                     unitSuffix = "ft",
                     isDecimal = false,
-                    accentColor = HorizonColors.Cyan,
+                    accentColor = HorizonColors.accent,
                     sliderTestTag = mastHeightSliderTag,
                     inputTestTag = mastHeightInputTag,
                     enabled = enabled,
@@ -623,7 +623,7 @@ internal fun UnifiedNodeConfigBlock(
                     step = HardwarePowerDefaults.TX_POWER_STEP_DBM,
                     unitSuffix = "dBm",
                     isDecimal = false,
-                    accentColor = HorizonColors.Amber,
+                    accentColor = HorizonColors.snrMarginal,
                     sliderTestTag = txPowerSliderTag,
                     inputTestTag = txPowerInputTag,
                     enabled = enabled,
@@ -651,7 +651,7 @@ internal fun UnifiedNodeConfigBlock(
                                     unitSuffix = "dBi",
                                     isDecimal = true,
                                     decimalPlaces = 1,
-                                    accentColor = HorizonColors.Emerald,
+                                    accentColor = HorizonColors.snrStrong,
                                     sliderTestTag = antennaGainSliderTag,
                                     inputTestTag = antennaGainInputTag,
                                     enabled = enabled,
@@ -672,7 +672,7 @@ internal fun UnifiedNodeConfigBlock(
                                     unitSuffix = "dB",
                                     isDecimal = true,
                                     decimalPlaces = 1,
-                                    accentColor = HorizonColors.Crimson,
+                                    accentColor = HorizonColors.snrWeak,
                                     sliderTestTag = cableLossSliderTag,
                                     inputTestTag = cableLossInputTag,
                                     enabled = enabled,
@@ -695,7 +695,7 @@ internal fun UnifiedNodeConfigBlock(
                                 unitSuffix = "dBi",
                                 isDecimal = true,
                                 decimalPlaces = 1,
-                                accentColor = HorizonColors.Emerald,
+                                accentColor = HorizonColors.snrStrong,
                                 sliderTestTag = antennaGainSliderTag,
                                 inputTestTag = antennaGainInputTag,
                                 enabled = enabled,
@@ -713,7 +713,7 @@ internal fun UnifiedNodeConfigBlock(
                                 unitSuffix = "dB",
                                 isDecimal = true,
                                 decimalPlaces = 1,
-                                accentColor = HorizonColors.Crimson,
+                                accentColor = HorizonColors.snrWeak,
                                 sliderTestTag = cableLossSliderTag,
                                 inputTestTag = cableLossInputTag,
                                 enabled = enabled,
@@ -754,7 +754,7 @@ internal fun UnifiedNodeConfigBlock(
                         Icon(
                             imageVector = Icons.Rounded.SolarPower,
                             contentDescription = stringResource(R.string.unified_config_power_solar_title),
-                            tint = HorizonColors.Amber,
+                            tint = HorizonColors.snrMarginal,
                             modifier = Modifier.size(18.dp)
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -798,7 +798,7 @@ internal fun UnifiedNodeConfigBlock(
                             step = HardwarePowerDefaults.AVG_DRAW_STEP_MA,
                             unitSuffix = "mA",
                             isDecimal = false,
-                            accentColor = HorizonColors.Amber,
+                            accentColor = HorizonColors.snrMarginal,
                             sliderTestTag = "unified_avg_draw_slider",
                             inputTestTag = "unified_avg_draw_input",
                             enabled = enabled,
@@ -845,8 +845,8 @@ internal fun UnifiedNodeConfigBlock(
                                         colors = FilterChipDefaults.filterChipColors(
                                             containerColor = palette.level1CardSurface,
                                             labelColor = palette.textSecondary,
-                                            selectedContainerColor = HorizonColors.Emerald.copy(alpha = 0.20f),
-                                            selectedLabelColor = HorizonColors.Emerald
+                                            selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.20f),
+                                            selectedLabelColor = HorizonColors.snrStrong
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -864,7 +864,7 @@ internal fun UnifiedNodeConfigBlock(
                             step = HardwarePowerDefaults.BATTERY_MAH_STEP,
                             unitSuffix = "mAh",
                             isDecimal = false,
-                            accentColor = HorizonColors.Emerald,
+                            accentColor = HorizonColors.snrStrong,
                             sliderTestTag = "unified_battery_mah_slider",
                             inputTestTag = "unified_battery_mah_input",
                             enabled = enabled,
@@ -882,7 +882,7 @@ internal fun UnifiedNodeConfigBlock(
                             step = HardwarePowerDefaults.SOLAR_WATTS_STEP,
                             unitSuffix = "W",
                             isDecimal = false,
-                            accentColor = HorizonColors.Cyan,
+                            accentColor = HorizonColors.accent,
                             sliderTestTag = "unified_solar_watts_slider",
                             inputTestTag = "unified_solar_watts_input",
                             enabled = enabled,
@@ -900,7 +900,7 @@ internal fun UnifiedNodeConfigBlock(
                             step = HardwarePowerDefaults.PANEL_TILT_STEP_DEG,
                             unitSuffix = "°",
                             isDecimal = false,
-                            accentColor = HorizonColors.Amber,
+                            accentColor = HorizonColors.snrMarginal,
                             sliderTestTag = "unified_panel_tilt_slider",
                             inputTestTag = "unified_panel_tilt_input",
                             enabled = enabled,
@@ -936,7 +936,7 @@ internal fun UnifiedNodeConfigBlock(
                     UnifiedKpiReadoutItem(
                         label = "EIRP",
                         value = String.format(Locale.US, "%.1f dBm", eirpDbm),
-                        valueColor = HorizonColors.Cyan,
+                        valueColor = HorizonColors.accent,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("unified_config_eirp_readout")
@@ -944,7 +944,7 @@ internal fun UnifiedNodeConfigBlock(
                     UnifiedKpiReadoutItem(
                         label = stringResource(R.string.unified_config_rf_output_label),
                         value = rfOutputCompact,
-                        valueColor = HorizonColors.Emerald,
+                        valueColor = HorizonColors.snrStrong,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("unified_config_rf_output_readout")
@@ -958,7 +958,7 @@ internal fun UnifiedNodeConfigBlock(
                     UnifiedKpiReadoutItem(
                         label = "Draw",
                         value = String.format(Locale.US, "%.0f mA", normalized.avgCurrentDrawMa),
-                        valueColor = HorizonColors.Amber,
+                        valueColor = HorizonColors.snrMarginal,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("unified_config_draw_readout")
@@ -1016,7 +1016,7 @@ internal fun UnifiedNodeConfigBlock(
                         ),
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = HorizonColors.Cyan,
+                            focusedBorderColor = HorizonColors.accent,
                             unfocusedBorderColor = palette.cardBorder,
                             focusedTextColor = palette.textPrimary,
                             unfocusedTextColor = palette.textPrimary
@@ -1064,8 +1064,8 @@ internal fun UnifiedNodeConfigBlock(
                         showSaveDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = HorizonColors.Cyan,
-                        contentColor = palette.level0Backdrop
+                        containerColor = HorizonColors.accent,
+                        contentColor = HorizonColors.onAccent
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()

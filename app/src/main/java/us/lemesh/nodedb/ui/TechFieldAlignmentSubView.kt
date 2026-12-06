@@ -71,7 +71,7 @@ internal fun TechFieldAlignmentSubView(
     val tiltDeltaDeg = abs(pitchTiltDeg - targetPanelTiltDeg.toDouble())
     val isTiltOnTarget = tiltDeltaDeg <= 2.0
     val tiltColor by animateColorAsState(
-        targetValue = if (isTiltOnTarget) HorizonColors.Emerald else HorizonColors.Amber,
+        targetValue = if (isTiltOnTarget) HorizonColors.snrStrong else HorizonColors.snrMarginal,
         label = "fieldTiltColor"
     )
 
@@ -198,7 +198,7 @@ private fun FieldHeaderRow(
             Icon(
                 imageVector = Icons.Rounded.Explore,
                 contentDescription = null,
-                tint = HorizonColors.Cyan,
+                tint = HorizonColors.accent,
                 modifier = Modifier.size(18.dp)
             )
             Text(
@@ -214,7 +214,7 @@ private fun FieldHeaderRow(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = HorizonColors.Amber
+                color = HorizonColors.snrMarginal
             )
         } else if (sensorAccuracyLow) {
             Text(
@@ -222,7 +222,7 @@ private fun FieldHeaderRow(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = HorizonColors.Amber
+                color = HorizonColors.snrMarginal
             )
         }
     }
@@ -236,7 +236,10 @@ private fun LargeTrueNorthCompassRose(
     roseSize: Dp
 ) {
     val palette = LocalTacticalPalette.current
-    val headingColor = if (isHeadingAligned) HorizonColors.Emerald else HorizonColors.Cyan
+    val headingColor = if (isHeadingAligned) HorizonColors.snrStrong else HorizonColors.accent
+    val alignedRingColor = HorizonColors.snrStrong
+    val northTickColor = HorizonColors.snrWeak
+    val targetPointerColor = HorizonColors.snrMarginal
     Box(
         modifier = Modifier.size(roseSize),
         contentAlignment = Alignment.Center
@@ -250,7 +253,7 @@ private fun LargeTrueNorthCompassRose(
                 center = center
             )
             drawCircle(
-                color = if (isHeadingAligned) HorizonColors.Emerald.copy(alpha = 0.7f) else palette.cardBorder,
+                color = if (isHeadingAligned) alignedRingColor.copy(alpha = 0.7f) else palette.cardBorder,
                 radius = radius,
                 center = center,
                 style = Stroke(width = 2.5.dp.toPx())
@@ -271,7 +274,7 @@ private fun LargeTrueNorthCompassRose(
                 }
                 drawLine(
                     color = when {
-                        deg == 0 -> HorizonColors.Crimson
+                        deg == 0 -> northTickColor
                         deg % 90 == 0 -> palette.textPrimary.copy(alpha = 0.85f)
                         else -> palette.textSecondary.copy(alpha = 0.5f)
                     },
@@ -290,7 +293,7 @@ private fun LargeTrueNorthCompassRose(
             if (aimTarget != null) {
                 val tRad = Math.toRadians(aimTarget.bearingDeg - 90.0)
                 drawLine(
-                    color = HorizonColors.Amber,
+                    color = targetPointerColor,
                     start = center,
                     end = Offset(
                         center.x + (radius * 0.84f * cos(tRad)).toFloat(),
@@ -322,7 +325,7 @@ private fun LargeTrueNorthCompassRose(
             fontFamily = JetBrainsMonoFontFamily,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = HorizonColors.Crimson,
+            color = HorizonColors.snrWeak,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 2.dp)
@@ -355,9 +358,9 @@ private fun TurnGuidanceTargetCard(
     val palette = LocalTacticalPalette.current
     val guidanceColor = when {
         aimTarget == null -> palette.textSecondary
-        isHeadingAligned -> HorizonColors.Emerald
-        relativeTurnDeg != null -> HorizonColors.Amber
-        else -> HorizonColors.Cyan
+        isHeadingAligned -> HorizonColors.snrStrong
+        relativeTurnDeg != null -> HorizonColors.snrMarginal
+        else -> HorizonColors.accent
     }
 
     MetricWell(
@@ -376,7 +379,7 @@ private fun TurnGuidanceTargetCard(
                     text = aimTarget.title,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = HorizonColors.Amber,
+                    color = HorizonColors.snrMarginal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -396,7 +399,7 @@ private fun TurnGuidanceTargetCard(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium.tnum(),
-                    color = if (isHeadingAligned) HorizonColors.Emerald else palette.textPrimary
+                    color = if (isHeadingAligned) HorizonColors.snrStrong else palette.textPrimary
                 )
                 val distMi = aimTarget.distanceKm * 0.621371
                 val elevPart = aimTarget.verticalElevationDeg?.let {
@@ -562,18 +565,18 @@ private fun LiveSignalPeakingCard(
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = when {
-                        liveSnrDb != null && liveSnrDb >= 2.0 -> HorizonColors.Emerald
-                        liveSnrDb != null && liveSnrDb >= -6.0 -> HorizonColors.Amber
-                        liveSnrDb != null -> HorizonColors.Crimson
+                        liveSnrDb != null && liveSnrDb >= 2.0 -> HorizonColors.snrStrong
+                        liveSnrDb != null && liveSnrDb >= -6.0 -> HorizonColors.snrMarginal
+                        liveSnrDb != null -> HorizonColors.snrWeak
                         else -> palette.textSecondary
                     }
                 )
             }
             val snrFraction = liveSnrDb?.let { ((it + 20.0) / 32.0).toFloat().coerceIn(0.05f, 1.0f) } ?: 0f
             val barColor = when {
-                snrFraction >= 0.65f -> HorizonColors.Emerald
-                snrFraction >= 0.35f -> HorizonColors.Amber
-                snrFraction > 0f -> HorizonColors.Crimson
+                snrFraction >= 0.65f -> HorizonColors.snrStrong
+                snrFraction >= 0.35f -> HorizonColors.snrMarginal
+                snrFraction > 0f -> HorizonColors.snrWeak
                 else -> palette.textSecondary
             }
             LinearProgressIndicator(

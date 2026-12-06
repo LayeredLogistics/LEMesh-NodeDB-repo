@@ -1,5 +1,6 @@
 package us.lemesh.nodedb.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -12,8 +13,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +26,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -139,12 +144,10 @@ import us.lemesh.nodedb.data.TelemetryPollType
 import us.lemesh.nodedb.data.TelemetryPollUiState
 import us.lemesh.nodedb.data.TemperatureUtils
 import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMqttSlate
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -187,7 +190,7 @@ fun NoGpsNodesBottomSheet(
                     Icon(
                         imageVector = Icons.Default.GpsOff,
                         contentDescription = null,
-                        tint = NodeMultiHopSky,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -246,7 +249,7 @@ fun NoGpsNodesBottomSheet(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = palette.level2MetricWell,
                     unfocusedContainerColor = palette.level2MetricWell,
-                    focusedBorderColor = NodeMultiHopSky,
+                    focusedBorderColor = HorizonColors.accent,
                     unfocusedBorderColor = palette.wellBorder,
                     focusedTextColor = palette.textPrimary,
                     unfocusedTextColor = palette.textPrimary
@@ -424,70 +427,160 @@ fun NodeInspectorBottomSheet(
     connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT
 ) {
     val palette = LocalTacticalPalette.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draggingSliders by remember { mutableStateOf(emptySet<String>()) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = palette.level0Backdrop,
-        contentColor = palette.textPrimary,
-        modifier = Modifier
-            .statusBarsPadding()
-            .displayCutoutPadding()
-    ) {
-        NodeInspectorContent(
-            node = node,
-            selfNode = selfNode,
-            onDismiss = onDismiss,
-            onAssignViewshedTx = onAssignViewshedTx,
-            onAssignViewshedRx = onAssignViewshedRx,
-            onAssignBridgeTx = onAssignBridgeTx,
-            onAssignBridgeRx = onAssignBridgeRx,
-            onAssignLidarStreet = onAssignLidarStreet,
-            onInspectFresnelSightline = onInspectFresnelSightline,
-            onEditNode = onEditNode,
-            onAlignAntenna = onAlignAntenna,
-            onOpenTelemetryHistory = onOpenTelemetryHistory,
-            isBleConnected = isBleConnected,
-            isTraceroutePending = isTraceroutePending,
-            onSendTraceroute = onSendTraceroute,
-            onToggleNodeConfigLock = onToggleNodeConfigLock,
-            onToggleNodeFavorite = onToggleNodeFavorite,
-            onEditInTech = onEditInTech,
-            onMessageNode = onMessageNode,
-            telemetryPollState = telemetryPollState,
-            onPollTelemetryNow = onPollTelemetryNow,
-            onProbeSignalNoiseFloor = onProbeSignalNoiseFloor,
-            noiseFloorDbm = noiseFloorDbm,
-            isNoiseFloorEstimated = isNoiseFloorEstimated,
-            onOpenRemoteAdmin = onOpenRemoteAdmin,
-            onShareOutreachCard = onShareOutreachCard,
-            multiSampleAverages = multiSampleAverages,
-            tracerouteCooldownSec = tracerouteCooldownSec,
-            tracerouteHistoryCount = tracerouteHistoryCount,
-            onOpenTracerouteHistory = onOpenTracerouteHistory,
-            templates = templates,
-            onSaveTemplate = onSaveTemplate,
-            onDeleteTemplate = onDeleteTemplate,
-            onUpdateNodeRfConfig = onUpdateNodeRfConfig,
-            remoteAdminState = remoteAdminState,
-            onRequestRemoteAdminSync = onRequestRemoteAdminSync,
-            onUpdateRemoteAdminDraft = onUpdateRemoteAdminDraft,
-            onApplyRemoteAdminConfig = onApplyRemoteAdminConfig,
-            onRebootRemoteAdminNode = onRebootRemoteAdminNode,
-            onOpenRemoteAdminProfilesQr = onOpenRemoteAdminProfilesQr,
-            connectedRfProfile = connectedRfProfile,
-            onSliderDragChange = { key, dragging ->
-                draggingSliders = updateDraggingSliders(draggingSliders, key, dragging)
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp)
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 600.dp
+
+        if (isWide) {
+            BackHandler(onBack = onDismiss)
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss
+                        )
+                        .testTag("node_inspector_scrim")
+                )
+                Surface(
+                    color = palette.level3FloatingHud,
+                    contentColor = palette.textPrimary,
+                    shape = HorizonShapes.CardShape,
+                    border = BorderStroke(palette.hudBorderWidth, palette.hudBorder),
+                    tonalElevation = 8.dp,
+                    shadowElevation = 14.dp,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .displayCutoutPadding()
+                        .padding(top = 12.dp, bottom = 12.dp, end = 16.dp)
+                        .width(380.dp)
+                        .fillMaxHeight()
+                        .testTag("node_inspector_side_card")
+                ) {
+                    NodeInspectorContent(
+                        node = node,
+                        selfNode = selfNode,
+                        onDismiss = onDismiss,
+                        onAssignViewshedTx = onAssignViewshedTx,
+                        onAssignViewshedRx = onAssignViewshedRx,
+                        onAssignBridgeTx = onAssignBridgeTx,
+                        onAssignBridgeRx = onAssignBridgeRx,
+                        onAssignLidarStreet = onAssignLidarStreet,
+                        onInspectFresnelSightline = onInspectFresnelSightline,
+                        onEditNode = onEditNode,
+                        onAlignAntenna = onAlignAntenna,
+                        onOpenTelemetryHistory = onOpenTelemetryHistory,
+                        isBleConnected = isBleConnected,
+                        isTraceroutePending = isTraceroutePending,
+                        onSendTraceroute = onSendTraceroute,
+                        onToggleNodeConfigLock = onToggleNodeConfigLock,
+                        onToggleNodeFavorite = onToggleNodeFavorite,
+                        onEditInTech = onEditInTech,
+                        onMessageNode = onMessageNode,
+                        telemetryPollState = telemetryPollState,
+                        onPollTelemetryNow = onPollTelemetryNow,
+                        onProbeSignalNoiseFloor = onProbeSignalNoiseFloor,
+                        noiseFloorDbm = noiseFloorDbm,
+                        isNoiseFloorEstimated = isNoiseFloorEstimated,
+                        onOpenRemoteAdmin = onOpenRemoteAdmin,
+                        onShareOutreachCard = onShareOutreachCard,
+                        multiSampleAverages = multiSampleAverages,
+                        tracerouteCooldownSec = tracerouteCooldownSec,
+                        tracerouteHistoryCount = tracerouteHistoryCount,
+                        onOpenTracerouteHistory = onOpenTracerouteHistory,
+                        templates = templates,
+                        onSaveTemplate = onSaveTemplate,
+                        onDeleteTemplate = onDeleteTemplate,
+                        onUpdateNodeRfConfig = onUpdateNodeRfConfig,
+                        remoteAdminState = remoteAdminState,
+                        onRequestRemoteAdminSync = onRequestRemoteAdminSync,
+                        onUpdateRemoteAdminDraft = onUpdateRemoteAdminDraft,
+                        onApplyRemoteAdminConfig = onApplyRemoteAdminConfig,
+                        onRebootRemoteAdminNode = onRebootRemoteAdminNode,
+                        onOpenRemoteAdminProfilesQr = onOpenRemoteAdminProfilesQr,
+                        connectedRfProfile = connectedRfProfile,
+                        onSliderDragChange = { key, dragging ->
+                            draggingSliders = updateDraggingSliders(draggingSliders, key, dragging)
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty())
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    )
+                }
+            }
+        } else {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = onDismiss,
+                sheetState = sheetState,
+                containerColor = palette.level0Backdrop,
+                contentColor = palette.textPrimary,
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .testTag("node_inspector_modal")
+            ) {
+                NodeInspectorContent(
+                    node = node,
+                    selfNode = selfNode,
+                    onDismiss = onDismiss,
+                    onAssignViewshedTx = onAssignViewshedTx,
+                    onAssignViewshedRx = onAssignViewshedRx,
+                    onAssignBridgeTx = onAssignBridgeTx,
+                    onAssignBridgeRx = onAssignBridgeRx,
+                    onAssignLidarStreet = onAssignLidarStreet,
+                    onInspectFresnelSightline = onInspectFresnelSightline,
+                    onEditNode = onEditNode,
+                    onAlignAntenna = onAlignAntenna,
+                    onOpenTelemetryHistory = onOpenTelemetryHistory,
+                    isBleConnected = isBleConnected,
+                    isTraceroutePending = isTraceroutePending,
+                    onSendTraceroute = onSendTraceroute,
+                    onToggleNodeConfigLock = onToggleNodeConfigLock,
+                    onToggleNodeFavorite = onToggleNodeFavorite,
+                    onEditInTech = onEditInTech,
+                    onMessageNode = onMessageNode,
+                    telemetryPollState = telemetryPollState,
+                    onPollTelemetryNow = onPollTelemetryNow,
+                    onProbeSignalNoiseFloor = onProbeSignalNoiseFloor,
+                    noiseFloorDbm = noiseFloorDbm,
+                    isNoiseFloorEstimated = isNoiseFloorEstimated,
+                    onOpenRemoteAdmin = onOpenRemoteAdmin,
+                    onShareOutreachCard = onShareOutreachCard,
+                    multiSampleAverages = multiSampleAverages,
+                    tracerouteCooldownSec = tracerouteCooldownSec,
+                    tracerouteHistoryCount = tracerouteHistoryCount,
+                    onOpenTracerouteHistory = onOpenTracerouteHistory,
+                    templates = templates,
+                    onSaveTemplate = onSaveTemplate,
+                    onDeleteTemplate = onDeleteTemplate,
+                    onUpdateNodeRfConfig = onUpdateNodeRfConfig,
+                    remoteAdminState = remoteAdminState,
+                    onRequestRemoteAdminSync = onRequestRemoteAdminSync,
+                    onUpdateRemoteAdminDraft = onUpdateRemoteAdminDraft,
+                    onApplyRemoteAdminConfig = onApplyRemoteAdminConfig,
+                    onRebootRemoteAdminNode = onRebootRemoteAdminNode,
+                    onOpenRemoteAdminProfilesQr = onOpenRemoteAdminProfilesQr,
+                    connectedRfProfile = connectedRfProfile,
+                    onSliderDragChange = { key, dragging ->
+                        draggingSliders = updateDraggingSliders(draggingSliders, key, dragging)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState(), enabled = draggingSliders.isEmpty())
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 24.dp)
+                )
+            }
+        }
     }
 }
 
@@ -653,13 +746,13 @@ fun NodeInspectorContent(
                         StatusBadge(text = classification.label.uppercase(), color = accentColor)
                         if (node.isConfigLocked) {
                             Box(modifier = Modifier.testTag("inspector_locked_badge")) {
-                                StatusBadge(text = "LOCKED", color = HorizonColors.Amber)
+                                StatusBadge(text = "LOCKED", color = HorizonColors.snrMarginal)
                             }
                         }
                         if (node.isManual) {
-                            StatusBadge(text = "MANUAL", color = NodeDirectGreen)
+                            StatusBadge(text = "MANUAL", color = HorizonColors.snrStrong)
                         } else if (node.isEdited) {
-                            StatusBadge(text = "EDITED", color = NodeMultiHopSky)
+                            StatusBadge(text = "EDITED", color = HorizonColors.accent)
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -694,7 +787,7 @@ fun NodeInspectorContent(
                             contentDescription = stringResource(
                                 if (node.isFavorite) R.string.favorite_remove_cd else R.string.favorite_add_cd
                             ),
-                            tint = if (node.isFavorite) NodeSelfAmber else palette.textSecondary
+                            tint = if (node.isFavorite) HorizonColors.snrMarginal else palette.textSecondary
                         )
                     }
                 }
@@ -748,8 +841,8 @@ fun NodeInspectorContent(
                 InspectorSectionCard(
                     title = "Device Telemetry",
                     icon = Icons.Default.BatteryChargingFull,
-                    accentColor = NodeDirectGreen,
-                    updateAccentColor = HorizonColors.Emerald,
+                    accentColor = HorizonColors.snrStrong,
+                    updateAccentColor = HorizonColors.snrStrong,
                     updateKey = deviceUpdateKey,
                     identityKey = node.stableKey,
                     updatedBadgeTestTag = "inspector_device_updated_pill",
@@ -766,7 +859,7 @@ fun NodeInspectorContent(
                             InspectorCardHeaderPillButton(
                                 label = devPollLabel,
                                 icon = Icons.Rounded.Sync,
-                                accentColor = NodeDirectGreen,
+                                accentColor = HorizonColors.snrStrong,
                                 enabled = devPollEnabled,
                                 isCooldown = deviceCooldownSec > 0 && !isPollingDevice,
                                 isSpinning = isPollingDevice,
@@ -787,7 +880,7 @@ fun NodeInspectorContent(
                                 } else null,
                                 changeTrigger = dm.batteryLevel,
                                 identityKey = "${node.stableKey}_dev_battery",
-                                accentColor = HorizonColors.Emerald,
+                                accentColor = HorizonColors.snrStrong,
                                 modifier = Modifier.weight(1f)
                             )
                             MetricTile(
@@ -798,7 +891,7 @@ fun NodeInspectorContent(
                                 } else null,
                                 changeTrigger = dm.voltage,
                                 identityKey = "${node.stableKey}_dev_voltage",
-                                accentColor = HorizonColors.Emerald,
+                                accentColor = HorizonColors.snrStrong,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -812,7 +905,7 @@ fun NodeInspectorContent(
                                 } else null,
                                 changeTrigger = dm.channelUtilization to node.lastChUtilTimestampMs,
                                 identityKey = "${node.stableKey}_dev_chutil",
-                                accentColor = HorizonColors.Emerald,
+                                accentColor = HorizonColors.snrStrong,
                                 modifier = Modifier.weight(1f)
                             )
                             MetricTile(
@@ -823,7 +916,7 @@ fun NodeInspectorContent(
                                 } else null,
                                 changeTrigger = dm.airUtilTx,
                                 identityKey = "${node.stableKey}_dev_airutil",
-                                accentColor = HorizonColors.Emerald,
+                                accentColor = HorizonColors.snrStrong,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -834,7 +927,7 @@ fun NodeInspectorContent(
                             text = "INA219 Power Rails",
                             style = MaterialTheme.typography.labelMedium,
                             fontSize = 12.sp,
-                            color = HorizonColors.Cyan
+                            color = HorizonColors.accent
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         val channels = listOf(
@@ -863,7 +956,7 @@ fun NodeInspectorContent(
                                         value = txt.ifBlank { "N/A" },
                                         changeTrigger = v to i,
                                         identityKey = "${node.stableKey}_dev_ina_$ch",
-                                        accentColor = HorizonColors.Emerald,
+                                        accentColor = HorizonColors.snrStrong,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -877,7 +970,7 @@ fun NodeInspectorContent(
                         if (hasDeviceTelemetry) Spacer(modifier = Modifier.height(8.dp))
                         InspectorPendingBanner(
                             text = "${stringResource(R.string.probe_polling_sensors)} (${telemetryPollState.pollType.shortLabel})",
-                            accentColor = HorizonColors.Cyan,
+                            accentColor = HorizonColors.accent,
                             testTag = "inspector_poll_pending_badge"
                         )
                     }
@@ -901,7 +994,7 @@ fun NodeInspectorContent(
                     title = "Environment Telemetry",
                     icon = Icons.Default.DeviceThermostat,
                     accentColor = classification.color,
-                    updateAccentColor = HorizonColors.Emerald,
+                    updateAccentColor = HorizonColors.snrStrong,
                     updateKey = envUpdateKey,
                     identityKey = node.stableKey,
                     updatedBadgeTestTag = "inspector_env_updated_pill",
@@ -942,7 +1035,7 @@ fun NodeInspectorContent(
                                 } else null,
                                 changeTrigger = em.temperature,
                                 identityKey = "${node.stableKey}_env_temp",
-                                accentColor = HorizonColors.Emerald,
+                                accentColor = HorizonColors.snrStrong,
                                 modifier = Modifier.weight(1.1f)
                             )
                             MetricTile(
@@ -953,7 +1046,7 @@ fun NodeInspectorContent(
                                 } else null,
                                 changeTrigger = em.relativeHumidity,
                                 identityKey = "${node.stableKey}_env_humidity",
-                                accentColor = HorizonColors.Emerald,
+                                accentColor = HorizonColors.snrStrong,
                                 modifier = Modifier.weight(0.95f)
                             )
                             MetricTile(
@@ -964,7 +1057,7 @@ fun NodeInspectorContent(
                                 } else null,
                                 changeTrigger = em.barometricPressure,
                                 identityKey = "${node.stableKey}_env_pressure",
-                                accentColor = HorizonColors.Emerald,
+                                accentColor = HorizonColors.snrStrong,
                                 modifier = Modifier.weight(1.05f)
                             )
                         }
@@ -977,7 +1070,7 @@ fun NodeInspectorContent(
                                     value = em.lux?.let { String.format(Locale.US, "%.0f lx", it) } ?: "--",
                                     changeTrigger = em.lux,
                                     identityKey = "${node.stableKey}_env_lux",
-                                    accentColor = HorizonColors.Emerald,
+                                    accentColor = HorizonColors.snrStrong,
                                     modifier = Modifier.weight(1f)
                                 )
                                 MetricTile(
@@ -985,7 +1078,7 @@ fun NodeInspectorContent(
                                     value = em.iaq?.toString() ?: "--",
                                     changeTrigger = em.iaq,
                                     identityKey = "${node.stableKey}_env_iaq",
-                                    accentColor = HorizonColors.Emerald,
+                                    accentColor = HorizonColors.snrStrong,
                                     modifier = Modifier.weight(0.85f)
                                 )
                                 MetricTile(
@@ -998,7 +1091,7 @@ fun NodeInspectorContent(
                                     } ?: "--",
                                     changeTrigger = em.windSpeed to em.windDirection,
                                     identityKey = "${node.stableKey}_env_wind",
-                                    accentColor = HorizonColors.Emerald,
+                                    accentColor = HorizonColors.snrStrong,
                                     modifier = Modifier.weight(1.15f)
                                 )
                             }
@@ -1013,7 +1106,7 @@ fun NodeInspectorContent(
                                         } else null,
                                         changeTrigger = em.voltage,
                                         identityKey = "${node.stableKey}_env_svolt",
-                                        accentColor = HorizonColors.Emerald,
+                                        accentColor = HorizonColors.snrStrong,
                                         modifier = Modifier.weight(1f)
                                     )
                                     MetricTile(
@@ -1024,7 +1117,7 @@ fun NodeInspectorContent(
                                         } else null,
                                         changeTrigger = em.current,
                                         identityKey = "${node.stableKey}_env_scurr",
-                                        accentColor = HorizonColors.Emerald,
+                                        accentColor = HorizonColors.snrStrong,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -1035,7 +1128,7 @@ fun NodeInspectorContent(
                         if (hasEnvironmentTelemetry && em != null) Spacer(modifier = Modifier.height(8.dp))
                         InspectorPendingBanner(
                             text = "${stringResource(R.string.probe_polling_sensors)} (${telemetryPollState.pollType.shortLabel})",
-                            accentColor = HorizonColors.Cyan,
+                            accentColor = HorizonColors.accent,
                             testTag = "inspector_poll_pending_badge"
                         )
                     }
@@ -1065,8 +1158,8 @@ fun NodeInspectorContent(
                 InspectorSectionCard(
                     title = "RF Link Metrics",
                     icon = Icons.Default.Radar,
-                    accentColor = NodeMultiHopSky,
-                    updateAccentColor = HorizonColors.Cyan,
+                    accentColor = HorizonColors.accent,
+                    updateAccentColor = HorizonColors.accent,
                     updateKey = rfLinkUpdateKey,
                     identityKey = node.stableKey,
                     updatedBadgeTestTag = "inspector_rf_updated_pill",
@@ -1083,7 +1176,7 @@ fun NodeInspectorContent(
                                 InspectorCardHeaderPillButton(
                                     label = traceLabel,
                                     icon = Icons.Rounded.Timeline,
-                                    accentColor = HorizonColors.Emerald,
+                                    accentColor = HorizonColors.snrStrong,
                                     enabled = traceEnabled,
                                     isCooldown = tracerouteCooldownSec > 0,
                                     isSpinning = false,
@@ -1102,7 +1195,7 @@ fun NodeInspectorContent(
                                 InspectorCardHeaderPillButton(
                                     label = nfLabel,
                                     icon = Icons.Default.Radar,
-                                    accentColor = NodeMultiHopSky,
+                                    accentColor = HorizonColors.accent,
                                     enabled = nfEnabled,
                                     isCooldown = noiseCooldownSec > 0 && !isProbingSignalNf,
                                     isSpinning = isProbingSignalNf,
@@ -1126,7 +1219,7 @@ fun NodeInspectorContent(
                             },
                             changeTrigger = effectiveLatestNf to node.lastLocalStatsTimestampMs,
                             identityKey = "${node.stableKey}_rf_noise_floor",
-                            accentColor = HorizonColors.Cyan,
+                            accentColor = HorizonColors.accent,
                             modifier = Modifier
                                 .weight(1.25f)
                                 .testTag("inspector_noise_floor_tile")
@@ -1139,7 +1232,7 @@ fun NodeInspectorContent(
                             } else null,
                             changeTrigger = node.snr to node.lastHeard,
                             identityKey = "${node.stableKey}_rf_snr",
-                            accentColor = HorizonColors.Cyan,
+                            accentColor = HorizonColors.accent,
                             modifier = Modifier.weight(0.95f)
                         )
                         MetricTile(
@@ -1148,7 +1241,7 @@ fun NodeInspectorContent(
                             subValue = linkMarginDb?.let { String.format(Locale.US, "Margin %+d dB", it) },
                             changeTrigger = node.rssi to node.lastHeard,
                             identityKey = "${node.stableKey}_rf_rssi",
-                            accentColor = HorizonColors.Cyan,
+                            accentColor = HorizonColors.accent,
                             modifier = Modifier.weight(0.95f)
                         )
                     }
@@ -1159,7 +1252,7 @@ fun NodeInspectorContent(
                             value = node.hopsAway?.toString() ?: "--",
                             changeTrigger = node.hopsAway,
                             identityKey = "${node.stableKey}_rf_hops",
-                            accentColor = HorizonColors.Cyan,
+                            accentColor = HorizonColors.accent,
                             modifier = Modifier.weight(1f)
                         )
                         MetricTile(
@@ -1167,7 +1260,7 @@ fun NodeInspectorContent(
                             value = if (node.viaMqtt) "Yes" else "No",
                             changeTrigger = node.viaMqtt,
                             identityKey = "${node.stableKey}_rf_mqtt",
-                            accentColor = HorizonColors.Cyan,
+                            accentColor = HorizonColors.accent,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1179,7 +1272,7 @@ fun NodeInspectorContent(
                         Spacer(modifier = Modifier.height(8.dp))
                         InspectorPendingBanner(
                             text = stringResource(R.string.traceroute_awaiting_reply),
-                            accentColor = NodeSelfAmber,
+                            accentColor = HorizonColors.snrMarginal,
                             testTag = "inspector_traceroute_pending_badge"
                         )
                     }
@@ -1187,7 +1280,7 @@ fun NodeInspectorContent(
                         Spacer(modifier = Modifier.height(8.dp))
                         InspectorPendingBanner(
                             text = stringResource(R.string.probe_probing_signal_nf),
-                            accentColor = NodeMultiHopSky,
+                            accentColor = HorizonColors.accent,
                             testTag = "inspector_signal_nf_pending_badge"
                         )
                     }
@@ -1222,7 +1315,7 @@ fun NodeInspectorContent(
                                 Icon(
                                     imageVector = Icons.Default.Straighten,
                                     contentDescription = null,
-                                    tint = NodeDirectGreen,
+                                    tint = HorizonColors.snrStrong,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -1257,7 +1350,7 @@ fun NodeInspectorContent(
                                 Icon(
                                     imageVector = Icons.Default.LocationOn,
                                     contentDescription = null,
-                                    tint = NodeMultiHopSky,
+                                    tint = HorizonColors.accent,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -1284,10 +1377,10 @@ fun NodeInspectorContent(
                                 onClick = { onOpenTelemetryHistory(node) },
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.75f)),
+                                border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.75f)),
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = NodeMultiHopSky.copy(alpha = 0.10f),
-                                    contentColor = NodeMultiHopSky
+                                    containerColor = HorizonColors.accent.copy(alpha = 0.10f),
+                                    contentColor = HorizonColors.accent
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1341,17 +1434,17 @@ fun NodeInspectorContent(
             // ================================================================
             1 -> {
                 if (onToggleNodeConfigLock != null) {
-                    val lockColor = if (node.isConfigLocked) HorizonColors.Amber else palette.textSecondary
+                    val lockColor = if (node.isConfigLocked) HorizonColors.snrMarginal else palette.textSecondary
                     OutlinedButton(
                         onClick = { onToggleNodeConfigLock(node, !node.isConfigLocked) },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         border = BorderStroke(
                             palette.cardBorderWidth,
-                            if (node.isConfigLocked) HorizonColors.Amber.copy(alpha = 0.8f) else palette.cardBorder
+                            if (node.isConfigLocked) HorizonColors.snrMarginal.copy(alpha = 0.8f) else palette.cardBorder
                         ),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (node.isConfigLocked) HorizonColors.Amber.copy(alpha = 0.14f) else palette.level1CardSurface,
+                            containerColor = if (node.isConfigLocked) HorizonColors.snrMarginal.copy(alpha = 0.14f) else palette.level1CardSurface,
                             contentColor = lockColor
                         ),
                         modifier = Modifier
@@ -1380,7 +1473,7 @@ fun NodeInspectorContent(
                 // Directly visible RF & Site Config Card (no nested collapsed accordion)
                 if (onUpdateNodeRfConfig != null) {
                     TacticalStatusCard(
-                        statusBarColor = HorizonColors.Cyan,
+                        statusBarColor = HorizonColors.accent,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1391,15 +1484,15 @@ fun NodeInspectorContent(
                         ) {
                             TacticalCardHeader(
                                 icon = Icons.Rounded.Tune,
-                                iconTint = HorizonColors.Cyan,
+                                iconTint = HorizonColors.accent,
                                 title = stringResource(R.string.inspector_rf_config_title)
                             )
 
                             if (node.isConfigLocked) {
                                 Surface(
-                                    color = HorizonColors.Amber.copy(alpha = 0.14f),
+                                    color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                                     shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.65f)),
+                                    border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.65f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("inspector_rf_locked_banner")
@@ -1419,14 +1512,14 @@ fun NodeInspectorContent(
                                             Icon(
                                                 imageVector = Icons.Rounded.Lock,
                                                 contentDescription = null,
-                                                tint = HorizonColors.Amber,
+                                                tint = HorizonColors.snrMarginal,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
                                                 text = stringResource(R.string.inspector_unlock_to_edit_banner),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontSize = 12.sp,
-                                                color = HorizonColors.Amber
+                                                color = HorizonColors.snrMarginal
                                             )
                                         }
                                         if (onToggleNodeConfigLock != null) {
@@ -1434,8 +1527,8 @@ fun NodeInspectorContent(
                                                 onClick = { onToggleNodeConfigLock(node, false) },
                                                 shape = RoundedCornerShape(8.dp),
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                border = BorderStroke(1.dp, HorizonColors.Amber),
-                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Amber),
+                                                border = BorderStroke(1.dp, HorizonColors.snrMarginal),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrMarginal),
                                                 modifier = Modifier
                                                     .heightIn(min = 48.dp)
                                                     .testTag("inspector_unlock_inline_button")
@@ -1489,10 +1582,10 @@ fun NodeInspectorContent(
                     val isTargetSynced = resolvedNum != null && remoteAdminState.targetNodeNum == resolvedNum
                     val authBadgeColor = when {
                         !isBleConnected -> palette.textMuted
-                        !isTargetSynced -> HorizonColors.Cyan
-                        remoteAdminState.authMode == RemoteAdminAuthMode.PKI_DM -> HorizonColors.Emerald
-                        remoteAdminState.authMode == RemoteAdminAuthMode.ADMIN_CHANNEL -> HorizonColors.Cyan
-                        else -> HorizonColors.Crimson
+                        !isTargetSynced -> HorizonColors.accent
+                        remoteAdminState.authMode == RemoteAdminAuthMode.PKI_DM -> HorizonColors.snrStrong
+                        remoteAdminState.authMode == RemoteAdminAuthMode.ADMIN_CHANNEL -> HorizonColors.accent
+                        else -> HorizonColors.snrWeak
                     }
                     val authBadgeText = when {
                         !isBleConnected -> "BLE Offline"
@@ -1503,7 +1596,7 @@ fun NodeInspectorContent(
                     }
 
                     TacticalStatusCard(
-                        statusBarColor = HorizonColors.Amber,
+                        statusBarColor = HorizonColors.snrMarginal,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1532,7 +1625,7 @@ fun NodeInspectorContent(
                                     Icon(
                                         imageVector = Icons.Rounded.AdminPanelSettings,
                                         contentDescription = null,
-                                        tint = HorizonColors.Amber,
+                                        tint = HorizonColors.snrMarginal,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
@@ -1571,7 +1664,7 @@ fun NodeInspectorContent(
                                                 text = remoteAdminState.statusMessage ?: "Reading OTA config…",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontSize = 12.sp,
-                                                color = HorizonColors.Cyan
+                                                color = HorizonColors.accent
                                             )
                                         }
                                     } else if (isTargetSynced) {
@@ -1580,7 +1673,7 @@ fun NodeInspectorContent(
                                                 text = msg,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontSize = 12.sp,
-                                                color = HorizonColors.Emerald
+                                                color = HorizonColors.snrStrong
                                             )
                                         }
                                         remoteAdminState.errorMessage?.let { err ->
@@ -1588,7 +1681,7 @@ fun NodeInspectorContent(
                                                 text = err,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontSize = 12.sp,
-                                                color = HorizonColors.Crimson
+                                                color = HorizonColors.snrWeak
                                             )
                                         }
                                     }
@@ -1623,8 +1716,8 @@ fun NodeInspectorContent(
                                                     )
                                                 },
                                                 colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = HorizonColors.Cyan.copy(alpha = 0.2f),
-                                                    selectedLabelColor = HorizonColors.Cyan
+                                                    selectedContainerColor = HorizonColors.accent.copy(alpha = 0.2f),
+                                                    selectedLabelColor = HorizonColors.accent
                                                 ),
                                                 modifier = Modifier
                                                     .heightIn(min = 48.dp)
@@ -1651,7 +1744,7 @@ fun NodeInspectorContent(
                                             Icon(
                                                 imageVector = Icons.Rounded.Remove,
                                                 contentDescription = stringResource(R.string.hop_limit_decrease_cd),
-                                                tint = HorizonColors.Cyan
+                                                tint = HorizonColors.accent
                                             )
                                         }
                                         Box(modifier = Modifier.weight(1f)) {
@@ -1665,7 +1758,7 @@ fun NodeInspectorContent(
                                                 step = HardwarePowerDefaults.HOP_LIMIT_STEP,
                                                 unitSuffix = "hops",
                                                 isDecimal = false,
-                                                accentColor = HorizonColors.Cyan,
+                                                accentColor = HorizonColors.accent,
                                                 sliderTestTag = "inspector_ota_hop_slider",
                                                 inputTestTag = "inspector_ota_hop_input",
                                                 enabled = onUpdateRemoteAdminDraft != null,
@@ -1692,7 +1785,7 @@ fun NodeInspectorContent(
                                             Icon(
                                                 imageVector = Icons.Rounded.Add,
                                                 contentDescription = stringResource(R.string.hop_limit_increase_cd),
-                                                tint = HorizonColors.Cyan
+                                                tint = HorizonColors.accent
                                             )
                                         }
                                     }
@@ -1712,8 +1805,8 @@ fun NodeInspectorContent(
                                             },
                                             enabled = otaActionEnabled && onApplyRemoteAdminConfig != null,
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = HorizonColors.Emerald,
-                                                contentColor = palette.level0Backdrop
+                                                containerColor = HorizonColors.snrStrong,
+                                                contentColor = HorizonColors.onAccent
                                             ),
                                             modifier = Modifier
                                                 .weight(1f)
@@ -1735,8 +1828,8 @@ fun NodeInspectorContent(
                                                 },
                                                 enabled = otaActionEnabled && onRebootRemoteAdminNode != null,
                                                 colors = ButtonDefaults.buttonColors(
-                                                    containerColor = HorizonColors.Crimson,
-                                                    contentColor = palette.textPrimary
+                                                    containerColor = HorizonColors.snrWeak,
+                                                    contentColor = Color.White
                                                 ),
                                                 modifier = Modifier
                                                     .heightIn(min = 48.dp)
@@ -1762,8 +1855,8 @@ fun NodeInspectorContent(
                                             OutlinedButton(
                                                 onClick = { confirmRebootPending = true },
                                                 enabled = otaActionEnabled && onRebootRemoteAdminNode != null,
-                                                border = BorderStroke(1.dp, HorizonColors.Crimson.copy(alpha = 0.65f)),
-                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Crimson),
+                                                border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.65f)),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrWeak),
                                                 modifier = Modifier
                                                     .heightIn(min = 48.dp)
                                                     .testTag("inspector_reboot_node_button")
@@ -1782,8 +1875,8 @@ fun NodeInspectorContent(
                                         OutlinedButton(
                                             onClick = onOpenRemoteAdminProfilesQr,
                                             shape = RoundedCornerShape(10.dp),
-                                            border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.65f)),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                                            border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.65f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 48.dp)
@@ -1825,9 +1918,9 @@ fun NodeInspectorContent(
                     )
                 }
                 val autonomyTierColor = when (solarAutonomy.tier) {
-                    AutonomyTier.WINTER_PROOF -> HorizonColors.Emerald
-                    AutonomyTier.MARGINAL -> HorizonColors.Amber
-                    AutonomyTier.DEFICIT -> HorizonColors.Crimson
+                    AutonomyTier.WINTER_PROOF -> HorizonColors.snrStrong
+                    AutonomyTier.MARGINAL -> HorizonColors.snrMarginal
+                    AutonomyTier.DEFICIT -> HorizonColors.snrWeak
                 }
                 TacticalStatusCard(
                     statusBarColor = autonomyTierColor,
@@ -1877,8 +1970,8 @@ fun NodeInspectorContent(
                                 onClick = { onEditInTech(node) },
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.7f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                                border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("inspector_edit_in_tech_button")
@@ -1896,7 +1989,7 @@ fun NodeInspectorContent(
 
                 // View Raw JSON Expandable Card
                 TacticalStatusCard(
-                    statusBarColor = NodeMultiHopSky,
+                    statusBarColor = HorizonColors.accent,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1914,7 +2007,7 @@ fun NodeInspectorContent(
                                 Icon(
                                     imageVector = Icons.Default.Code,
                                     contentDescription = null,
-                                    tint = NodeMultiHopSky,
+                                    tint = HorizonColors.accent,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -1936,7 +2029,7 @@ fun NodeInspectorContent(
                                         Icon(
                                             imageVector = Icons.Default.ContentCopy,
                                             contentDescription = stringResource(R.string.copy_json),
-                                            tint = if (copiedFeedback) NodeDirectGreen else palette.textSecondary,
+                                            tint = if (copiedFeedback) HorizonColors.snrStrong else palette.textSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -1980,7 +2073,7 @@ fun NodeInspectorContent(
                     InspectorSectionCard(
                         title = stringResource(R.string.rf_assign_sites_title),
                         icon = Icons.Default.CellTower,
-                        accentColor = NodeSelfAmber
+                        accentColor = HorizonColors.snrMarginal
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
@@ -1992,8 +2085,8 @@ fun NodeInspectorContent(
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = NodeSelfAmber,
-                                        contentColor = palette.level0Backdrop
+                                        containerColor = HorizonColors.snrMarginal,
+                                        contentColor = HorizonColors.onAccent
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -2019,8 +2112,8 @@ fun NodeInspectorContent(
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = NodeMultiHopSky,
-                                        contentColor = palette.level0Backdrop
+                                        containerColor = HorizonColors.accent,
+                                        contentColor = HorizonColors.onAccent
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -2051,8 +2144,8 @@ fun NodeInspectorContent(
                                     onClick = { onAssignBridgeTx(node) },
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                    border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.7f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeSelfAmber),
+                                    border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.7f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrMarginal),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -2076,8 +2169,8 @@ fun NodeInspectorContent(
                                     onClick = { onAssignBridgeRx(node) },
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                    border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeMultiHopSky),
+                                    border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -2109,10 +2202,10 @@ fun NodeInspectorContent(
                                             onClick = { onAssignLidarStreet(node) },
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                            border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
+                                            border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.75f)),
                                             colors = ButtonDefaults.outlinedButtonColors(
-                                                containerColor = NodeDirectGreen.copy(alpha = 0.12f),
-                                                contentColor = NodeDirectGreen
+                                                containerColor = HorizonColors.snrStrong.copy(alpha = 0.12f),
+                                                contentColor = HorizonColors.snrStrong
                                             ),
                                             modifier = Modifier
                                                 .weight(1f)
@@ -2139,8 +2232,8 @@ fun NodeInspectorContent(
                                             onClick = { onAlignAntenna(node) },
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                            border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeDirectGreen),
+                                            border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.75f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrStrong),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 48.dp)
@@ -2176,7 +2269,7 @@ fun NodeInspectorContent(
                 InspectorSectionCard(
                     title = stringResource(R.string.node_inspector_tab_actions),
                     icon = Icons.Rounded.Sensors,
-                    accentColor = HorizonColors.Cyan
+                    accentColor = HorizonColors.accent
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (showSendDm) {
@@ -2191,10 +2284,10 @@ fun NodeInspectorContent(
                                         onClick = { onMessageNode(node) },
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                        border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.8f)),
+                                        border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.8f)),
                                         colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = HorizonColors.Amber.copy(alpha = 0.12f),
-                                            contentColor = HorizonColors.Amber
+                                            containerColor = HorizonColors.snrMarginal.copy(alpha = 0.12f),
+                                            contentColor = HorizonColors.snrMarginal
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -2229,10 +2322,10 @@ fun NodeInspectorContent(
                                         onClick = onOpenTracerouteHistory,
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                        border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.65f)),
+                                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.65f)),
                                         colors = ButtonDefaults.outlinedButtonColors(
                                             containerColor = palette.level2MetricWell,
-                                            contentColor = HorizonColors.Cyan
+                                            contentColor = HorizonColors.accent
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -2260,10 +2353,10 @@ fun NodeInspectorContent(
                                         onClick = { onShareOutreachCard(node) },
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                        border = BorderStroke(1.dp, HorizonColors.Emerald.copy(alpha = 0.78f)),
+                                        border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.78f)),
                                         colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = HorizonColors.Emerald.copy(alpha = 0.10f),
-                                            contentColor = HorizonColors.Emerald
+                                            containerColor = HorizonColors.snrStrong.copy(alpha = 0.10f),
+                                            contentColor = HorizonColors.snrStrong
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -2298,8 +2391,8 @@ fun NodeInspectorContent(
                                         onClick = { onInspectFresnelSightline(node) },
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                        border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeDirectGreen),
+                                        border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.75f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrStrong),
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
@@ -2373,11 +2466,11 @@ fun NodeInspectorContent(
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                         border = BorderStroke(
                                             1.dp,
-                                            if (canProbeNode) HorizonColors.Amber.copy(alpha = 0.8f) else palette.cardBorder
+                                            if (canProbeNode) HorizonColors.snrMarginal.copy(alpha = 0.8f) else palette.cardBorder
                                         ),
                                         colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = HorizonColors.Amber.copy(alpha = 0.12f),
-                                            contentColor = HorizonColors.Amber,
+                                            containerColor = HorizonColors.snrMarginal.copy(alpha = 0.12f),
+                                            contentColor = HorizonColors.snrMarginal,
                                             disabledContainerColor = palette.level2MetricWell,
                                             disabledContentColor = palette.textMuted
                                         ),
@@ -2406,10 +2499,10 @@ fun NodeInspectorContent(
                                         onClick = { onOpenTelemetryHistory(node) },
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.75f)),
+                                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.75f)),
                                         colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = NodeMultiHopSky.copy(alpha = 0.10f),
-                                            contentColor = NodeMultiHopSky
+                                            containerColor = HorizonColors.accent.copy(alpha = 0.10f),
+                                            contentColor = HorizonColors.accent
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -2592,15 +2685,16 @@ internal fun MetricTile(
     subValue: String? = null,
     changeTrigger: Any? = value,
     identityKey: Any? = label,
-    accentColor: Color = HorizonColors.Cyan
+    accentColor: Color = Color.Unspecified
 ) {
+    val resolvedAccent = if (accentColor == Color.Unspecified) HorizonColors.accent else accentColor
     AnimatedMetricWell(
         label = label,
         value = value,
         subValue = subValue,
         changeTrigger = changeTrigger,
         identityKey = identityKey,
-        accentColor = accentColor,
+        accentColor = resolvedAccent,
         modifier = modifier
     )
 }

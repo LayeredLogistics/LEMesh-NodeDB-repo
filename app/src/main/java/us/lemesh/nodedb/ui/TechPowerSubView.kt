@@ -135,7 +135,7 @@ fun TechPowerSubView(
                     expanded = drawerExpanded,
                     onToggleExpanded = onToggleDrawerExpanded,
                     isSiteLocked = isLocked,
-                    accentColor = HorizonColors.Emerald,
+                    accentColor = HorizonColors.snrStrong,
                     headerTestTag = "tech_power_drawer_header",
                     lockedPillTestTag = "tech_power_drawer_site_locked_pill"
                 ) {
@@ -176,7 +176,7 @@ fun TechPowerSubView(
                 expanded = drawerExpanded,
                 onToggleExpanded = onToggleDrawerExpanded,
                 isSiteLocked = isLocked,
-                accentColor = HorizonColors.Emerald,
+                accentColor = HorizonColors.snrStrong,
                 headerTestTag = "tech_power_drawer_header",
                 lockedPillTestTag = "tech_power_drawer_site_locked_pill"
             ) {
@@ -198,9 +198,9 @@ fun TechPowerSubView(
 @Composable
 private fun TechLockedNoticeBanner() {
     Surface(
-        color = HorizonColors.Amber.copy(alpha = 0.12f),
+        color = HorizonColors.snrMarginal.copy(alpha = 0.12f),
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("tech_locked_notice_banner")
@@ -208,7 +208,7 @@ private fun TechLockedNoticeBanner() {
         Text(
             text = stringResource(R.string.tech_locked_notice),
             style = MaterialTheme.typography.bodySmall,
-            color = HorizonColors.Amber,
+            color = HorizonColors.snrMarginal,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
         )
     }
@@ -225,9 +225,9 @@ private fun TechPowerSummaryCard(
 ) {
     val palette = LocalTacticalPalette.current
     val tierColor = when (result.tier) {
-        AutonomyTier.WINTER_PROOF -> HorizonColors.Emerald
-        AutonomyTier.MARGINAL -> HorizonColors.Amber
-        AutonomyTier.DEFICIT -> HorizonColors.Crimson
+        AutonomyTier.WINTER_PROOF -> HorizonColors.snrStrong
+        AutonomyTier.MARGINAL -> HorizonColors.snrMarginal
+        AutonomyTier.DEFICIT -> HorizonColors.snrWeak
     }
 
     TacticalStatusCard(
@@ -256,7 +256,7 @@ private fun TechPowerSummaryCard(
                     Icon(
                         imageVector = Icons.Rounded.SolarPower,
                         contentDescription = null,
-                        tint = HorizonColors.Emerald,
+                        tint = HorizonColors.snrStrong,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -274,9 +274,9 @@ private fun TechPowerSummaryCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
-                        color = HorizonColors.Amber.copy(alpha = 0.14f),
+                        color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.6f)),
                         modifier = Modifier.testTag("tech_optimal_tilt_pill")
                     ) {
                         Text(
@@ -285,7 +285,7 @@ private fun TechPowerSummaryCard(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = HorizonColors.Amber,
+                            color = HorizonColors.snrMarginal,
                             maxLines = 1,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                         )
@@ -337,7 +337,7 @@ private fun TechPowerSummaryCard(
                         } else {
                             String.format(Locale.US, "%.1f mA @ %.1fV", config.avgCurrentDrawMa, config.batteryNominalVoltage)
                         },
-                        accentColor = HorizonColors.Cyan,
+                        accentColor = HorizonColors.accent,
                         modifier = Modifier.weight(1f),
                         testTag = "tech_kpi_load"
                     )
@@ -350,7 +350,7 @@ private fun TechPowerSummaryCard(
                         label = "WINTER HARVEST",
                         value = String.format(Locale.US, "%.2f Wh/d", result.winterHarvestWhPerDay),
                         detail = String.format(Locale.US, "%.2f PSH (Dec 21)", result.winterSolsticePeakSunHours),
-                        accentColor = HorizonColors.Amber,
+                        accentColor = HorizonColors.snrMarginal,
                         modifier = Modifier.weight(1f),
                         testTag = "tech_kpi_harvest"
                     )
@@ -364,7 +364,7 @@ private fun TechPowerSummaryCard(
                         label = "NET WINTER MARGIN",
                         value = String.format(Locale.US, "%s%.2f Wh/d", marginSign, result.netDailyWinterMarginWh),
                         detail = rechargeLabel,
-                        accentColor = if (result.netDailyWinterMarginWh >= 0.0) HorizonColors.Emerald else HorizonColors.Crimson,
+                        accentColor = if (result.netDailyWinterMarginWh >= 0.0) HorizonColors.snrStrong else HorizonColors.snrWeak,
                         modifier = Modifier.weight(1f),
                         testTag = "tech_kpi_margin"
                     )
@@ -407,7 +407,7 @@ private fun TechPowerSummaryCard(
                 }.joinToString(" • ")
 
                 MetricWell(
-                    borderColor = HorizonColors.Cyan.copy(alpha = 0.45f),
+                    borderColor = HorizonColors.accent.copy(alpha = 0.45f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("tech_measured_telemetry_row")
@@ -430,14 +430,14 @@ private fun TechPowerSummaryCard(
                                 Icon(
                                     imageVector = Icons.Rounded.BatteryChargingFull,
                                     contentDescription = null,
-                                    tint = HorizonColors.Cyan,
+                                    tint = HorizonColors.accent,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = "Measured Telemetry",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = HorizonColors.Cyan
+                                    color = HorizonColors.accent
                                 )
                             }
                             Text(
@@ -505,11 +505,11 @@ private fun TechSolarParametersForm(
         BatteryChemistry.entries.forEach { chem ->
             val selected = config.chemistryEnum == chem
             Surface(
-                color = if (selected) HorizonColors.Emerald.copy(alpha = 0.16f) else palette.level2MetricWell,
+                color = if (selected) HorizonColors.snrStrong.copy(alpha = 0.16f) else palette.level2MetricWell,
                 shape = RoundedCornerShape(8.dp),
                 border = BorderStroke(
                     1.dp,
-                    if (selected) HorizonColors.Emerald else palette.wellBorder
+                    if (selected) HorizonColors.snrStrong else palette.wellBorder
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -533,7 +533,7 @@ private fun TechSolarParametersForm(
                         fontWeight = FontWeight.Bold,
                         color = when {
                             !controlsEnabled -> palette.textMuted
-                            selected -> HorizonColors.Emerald
+                            selected -> HorizonColors.snrStrong
                             else -> palette.textPrimary
                         },
                         maxLines = 1
@@ -558,7 +558,7 @@ private fun TechSolarParametersForm(
         step = 0.1f,
         unitSuffix = "V",
         isDecimal = true,
-        accentColor = HorizonColors.Emerald,
+        accentColor = HorizonColors.snrStrong,
         sliderTestTag = "tech_slider_voltage",
         inputTestTag = "tech_input_voltage",
         enabled = controlsEnabled,
@@ -575,7 +575,7 @@ private fun TechSolarParametersForm(
         step = 100f,
         unitSuffix = "mAh",
         isDecimal = false,
-        accentColor = HorizonColors.Emerald,
+        accentColor = HorizonColors.snrStrong,
         sliderTestTag = "tech_slider_capacity",
         inputTestTag = "tech_input_capacity",
         enabled = controlsEnabled,
@@ -592,7 +592,7 @@ private fun TechSolarParametersForm(
         step = 1.0f,
         unitSuffix = "mA",
         isDecimal = false,
-        accentColor = HorizonColors.Cyan,
+        accentColor = HorizonColors.accent,
         sliderTestTag = "tech_slider_draw",
         inputTestTag = "tech_input_draw",
         enabled = controlsEnabled,
@@ -609,7 +609,7 @@ private fun TechSolarParametersForm(
         step = 1.0f,
         unitSuffix = "W",
         isDecimal = false,
-        accentColor = HorizonColors.Amber,
+        accentColor = HorizonColors.snrMarginal,
         sliderTestTag = "tech_slider_panel_watts",
         inputTestTag = "tech_input_panel_watts",
         enabled = controlsEnabled,
@@ -626,7 +626,7 @@ private fun TechSolarParametersForm(
         step = 5f,
         unitSuffix = "°",
         isDecimal = false,
-        accentColor = HorizonColors.Amber,
+        accentColor = HorizonColors.snrMarginal,
         sliderTestTag = "tech_slider_tilt",
         inputTestTag = "tech_input_tilt",
         enabled = controlsEnabled,
@@ -640,9 +640,9 @@ private fun TechSolarParametersForm(
         },
         enabled = controlsEnabled && config.panelTiltDegrees != result.optimalWinterTiltDeg,
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.7f)),
+        border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.7f)),
         colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = HorizonColors.Amber,
+            contentColor = HorizonColors.snrMarginal,
             disabledContentColor = palette.textMuted
         ),
         modifier = Modifier
@@ -678,9 +678,9 @@ private fun TechSolarParametersForm(
         ChargeControllerType.entries.forEach { ctrl ->
             val selected = config.controllerEnum == ctrl
             Surface(
-                color = if (selected) HorizonColors.Cyan.copy(alpha = 0.16f) else palette.level2MetricWell,
+                color = if (selected) HorizonColors.accent.copy(alpha = 0.16f) else palette.level2MetricWell,
                 shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (selected) HorizonColors.Cyan else palette.wellBorder),
+                border = BorderStroke(1.dp, if (selected) HorizonColors.accent else palette.wellBorder),
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
@@ -709,7 +709,7 @@ private fun TechSolarParametersForm(
                         fontWeight = FontWeight.Bold,
                         color = when {
                             !controlsEnabled -> palette.textMuted
-                            selected -> HorizonColors.Cyan
+                            selected -> HorizonColors.accent
                             else -> palette.textPrimary
                         }
                     )
@@ -724,7 +724,7 @@ private fun TechSolarParametersForm(
         step = 1f,
         unitSuffix = "%",
         isDecimal = false,
-        accentColor = HorizonColors.Cyan,
+        accentColor = HorizonColors.accent,
         sliderTestTag = "tech_slider_controller_eff",
         inputTestTag = "tech_input_controller_eff",
         enabled = controlsEnabled,
@@ -741,7 +741,7 @@ private fun TechSolarParametersForm(
         step = 0.5f,
         unitSuffix = "W",
         isDecimal = true,
-        accentColor = HorizonColors.Amber,
+        accentColor = HorizonColors.snrMarginal,
         sliderTestTag = "tech_slider_heater_watts",
         inputTestTag = "tech_input_heater_watts",
         enabled = controlsEnabled,
@@ -756,7 +756,7 @@ private fun TechSolarParametersForm(
         step = 5f,
         unitSuffix = "%",
         isDecimal = false,
-        accentColor = HorizonColors.Amber,
+        accentColor = HorizonColors.snrMarginal,
         sliderTestTag = "tech_slider_heater_duty",
         inputTestTag = "tech_input_heater_duty",
         enabled = controlsEnabled && config.winterHeaterWatts > 0.0f,
@@ -773,7 +773,7 @@ private fun TechSolarParametersForm(
         step = 5f,
         unitSuffix = "%",
         isDecimal = false,
-        accentColor = HorizonColors.Amber,
+        accentColor = HorizonColors.snrMarginal,
         sliderTestTag = "tech_slider_winter_derate",
         inputTestTag = "tech_input_winter_derate",
         enabled = controlsEnabled,

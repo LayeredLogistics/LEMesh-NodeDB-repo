@@ -48,12 +48,9 @@ import us.lemesh.nodedb.data.DirectRfLink
 import us.lemesh.nodedb.data.LinkDiagnosticTier
 import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -100,7 +97,7 @@ fun DirectRfLinksBottomSheet(
                     Icon(
                         imageVector = Icons.Default.Straighten,
                         contentDescription = null,
-                        tint = NodeDirectGreen,
+                        tint = HorizonColors.snrStrong,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -172,7 +169,7 @@ fun DirectRfLinksBottomSheet(
                         Icon(
                             imageVector = Icons.Default.SwapVert,
                             contentDescription = null,
-                            tint = NodeDirectGreen,
+                            tint = HorizonColors.snrStrong,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -253,7 +250,7 @@ private fun DirectSummaryStat(
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 style = MaterialTheme.typography.labelMedium.tnum(),
-                color = NodeDirectGreen,
+                color = HorizonColors.snrStrong,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -274,9 +271,9 @@ private fun DirectRfLinkRow(
     val cardinal = MeshGeoUtils.formatCardinalDirection(link.bearingDegrees)
     val diagnostic = link.diagnostic
     val tierAccent = when (diagnostic?.tier) {
-        LinkDiagnosticTier.NOMINAL -> NodeDirectGreen
-        LinkDiagnosticTier.CLUTTER_LOSS -> NodeSelfAmber
-        LinkDiagnosticTier.SEVERE_ANOMALY -> AlertErrorRed
+        LinkDiagnosticTier.NOMINAL -> HorizonColors.snrStrong
+        LinkDiagnosticTier.CLUTTER_LOSS -> HorizonColors.snrMarginal
+        LinkDiagnosticTier.SEVERE_ANOMALY -> HorizonColors.snrWeak
         null -> classification.color
     }
 
@@ -348,7 +345,7 @@ private fun DirectRfLinkRow(
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         style = MaterialTheme.typography.titleSmall.tnum(),
-                        color = NodeDirectGreen
+                        color = HorizonColors.snrStrong
                     )
                     Text(
                         text = formatMetricAnnotatedString(
@@ -440,7 +437,7 @@ private fun DirectRfLinkRow(
                             ),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = NodeMultiHopSky
+                            color = HorizonColors.accent
                         )
                     }
                 }
@@ -454,7 +451,7 @@ private fun DirectRfLinkRow(
                         Text(
                             text = "Fresnel LoS",
                             style = MaterialTheme.typography.labelMedium,
-                            color = NodeMultiHopSky
+                            color = HorizonColors.accent
                         )
                     }
                     TextButton(
@@ -476,7 +473,7 @@ private fun DirectRfLinkRow(
                         Text(
                             text = "Map",
                             style = MaterialTheme.typography.labelMedium,
-                            color = NodeSelfAmber
+                            color = HorizonColors.snrMarginal
                         )
                     }
                 }
@@ -540,7 +537,7 @@ fun RfLinkRulerBar(
                     Icon(
                         imageVector = Icons.Default.Straighten,
                         contentDescription = null,
-                        tint = NodeSelfAmber,
+                        tint = HorizonColors.snrMarginal,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -567,7 +564,7 @@ fun RfLinkRulerBar(
                     Text(
                         text = "Done",
                         style = MaterialTheme.typography.labelLarge,
-                        color = NodeSelfAmber
+                        color = HorizonColors.snrMarginal
                     )
                 }
             }
@@ -599,7 +596,7 @@ fun RfLinkRulerBar(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                                 style = MaterialTheme.typography.titleSmall.tnum(),
-                                color = NodeDirectGreen
+                                color = HorizonColors.snrStrong
                             )
                             Text(
                                 text = formatMetricAnnotatedString(
@@ -653,7 +650,7 @@ fun RfLinkRulerBar(
                         Text(
                             text = "From Self",
                             style = MaterialTheme.typography.labelMedium,
-                            color = NodeSelfAmber
+                            color = HorizonColors.snrMarginal
                         )
                     }
                 }
@@ -668,7 +665,7 @@ fun RfLinkRulerBar(
                         Text(
                             text = "Inspect ${anchorB.displayShortName}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = NodeMultiHopSky
+                            color = HorizonColors.accent
                         )
                     }
                 }
@@ -683,7 +680,7 @@ fun RfLinkRulerBar(
                         Text(
                             text = "Fresnel",
                             style = MaterialTheme.typography.labelMedium,
-                            color = NodeMultiHopSky
+                            color = HorizonColors.accent
                         )
                     }
                 }
@@ -697,7 +694,7 @@ fun RfLinkRulerBar(
                     Text(
                         text = "Direct List",
                         style = MaterialTheme.typography.labelMedium,
-                        color = NodeDirectGreen
+                        color = HorizonColors.snrStrong
                     )
                 }
 
@@ -726,7 +723,7 @@ fun RfLinkRulerBar(
             shape = RoundedCornerShape(12.dp),
             modifier = modifier
                 .fillMaxWidth()
-                .border(palette.hudBorderWidth, NodeSelfAmber.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
+                .border(palette.hudBorderWidth, HorizonColors.snrMarginal.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
                 .testTag("rf_link_ruler_bar")
         ) {
             rulerContent()

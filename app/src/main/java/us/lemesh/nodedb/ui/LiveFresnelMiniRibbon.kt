@@ -245,14 +245,14 @@ fun LiveFresnelMiniRibbon(
         val pathCache = remember(data) { LiveFresnelCanvasGeometryCache() }
 
         val tierColor = when (data.tier) {
-            LiveFresnelLinkTier.CLEAR -> HorizonColors.Emerald
-            LiveFresnelLinkTier.GRAZING -> HorizonColors.Amber
-            LiveFresnelLinkTier.BLOCKED -> HorizonColors.Crimson
+            LiveFresnelLinkTier.CLEAR -> HorizonColors.snrStrong
+            LiveFresnelLinkTier.GRAZING -> HorizonColors.snrMarginal
+            LiveFresnelLinkTier.BLOCKED -> HorizonColors.snrWeak
         }
         val marginColor = when {
-            marginBadge.isBlocked -> HorizonColors.Crimson
-            marginBadge.isMarginal -> HorizonColors.Amber
-            else -> HorizonColors.Emerald
+            marginBadge.isBlocked -> HorizonColors.snrWeak
+            marginBadge.isMarginal -> HorizonColors.snrMarginal
+            else -> HorizonColors.snrStrong
         }
         val ribbonUpdateKey = remember(data) {
             listOf(
@@ -338,11 +338,11 @@ fun LiveFresnelMiniRibbon(
                             .fillMaxHeight()
                             .testTag("live_fresnel_spark_canvas")
                     ) {
-                        val terrainFill = HorizonColors.TerrainFill
-                        val ridgeStroke = HorizonColors.TextDim
-                        val rayColor = HorizonColors.RayLight
-                        val txColor = HorizonColors.Amber
-                        val rxColor = HorizonColors.Cyan
+                        val terrainFill = HorizonColors.terrainFill
+                        val ridgeStroke = HorizonColors.textDim
+                        val rayColor = HorizonColors.rayLight
+                        val txColor = HorizonColors.snrMarginal
+                        val rxColor = HorizonColors.accent
 
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val padPx = 4.dp.toPx()
@@ -428,7 +428,7 @@ fun LiveFresnelMiniRibbon(
                             lineHeight = 13.sp,
                             fontWeight = if (ribbonFlash.isFlashing) FontWeight.Black else FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = lerp(marginColor, Color.White, 0.45f * flashProgress),
+                            color = lerp(marginColor, palette.textPrimary, 0.45f * flashProgress),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("live_fresnel_margin_badge")
@@ -440,7 +440,7 @@ fun LiveFresnelMiniRibbon(
                             lineHeight = 13.sp,
                             fontWeight = if (ribbonFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = lerp(tierColor, Color.White, 0.35f * flashProgress),
+                            color = lerp(tierColor, palette.textPrimary, 0.35f * flashProgress),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("live_fresnel_clearance_text")
@@ -455,7 +455,7 @@ fun LiveFresnelMiniRibbon(
                                 fontSize = 12.sp,
                                 lineHeight = 13.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
-                                color = HorizonColors.Cyan,
+                                color = HorizonColors.accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("live_fresnel_distance_tag")
@@ -555,10 +555,10 @@ fun LiveFresnelMiniRibbon(
                             onClick = onOpenFullProfile,
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.7f)),
+                            border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = HorizonColors.Cyan.copy(alpha = 0.14f),
-                                contentColor = HorizonColors.Cyan
+                                containerColor = HorizonColors.accent.copy(alpha = 0.14f),
+                                contentColor = HorizonColors.accent
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -567,7 +567,7 @@ fun LiveFresnelMiniRibbon(
                             Icon(
                                 imageVector = Icons.Rounded.Timeline,
                                 contentDescription = null,
-                                tint = HorizonColors.Cyan,
+                                tint = HorizonColors.accent,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.size(4.dp))
@@ -576,7 +576,7 @@ fun LiveFresnelMiniRibbon(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = HorizonColors.Cyan,
+                                color = HorizonColors.accent,
                                 maxLines = 1
                             )
                         }

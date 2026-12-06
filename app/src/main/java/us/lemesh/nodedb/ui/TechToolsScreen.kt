@@ -509,7 +509,7 @@ private fun TechRfBenchSubView(
                     summaryText = rfSummaryText,
                     expanded = drawerExpanded,
                     onToggleExpanded = onToggleDrawerExpanded,
-                    accentColor = HorizonColors.Cyan,
+                    accentColor = HorizonColors.accent,
                     headerTestTag = "tech_rf_drawer_header"
                 ) {
                     UnifiedNodeConfigBlock(
@@ -575,7 +575,7 @@ private fun TechRfBenchSubView(
                 summaryText = rfSummaryText,
                 expanded = drawerExpanded,
                 onToggleExpanded = onToggleDrawerExpanded,
-                accentColor = HorizonColors.Cyan,
+                accentColor = HorizonColors.accent,
                 headerTestTag = "tech_rf_drawer_header"
             ) {
                 UnifiedNodeConfigBlock(

@@ -76,8 +76,9 @@ fun TopRightGisCluster(
     val palette = LocalTacticalPalette.current
     val layersCd = stringResource(R.string.map_control_layers_cd)
     val tileShape = RoundedCornerShape(10.dp)
-    val layersBorderColor = if (isLayersExpanded) HorizonColors.Cyan else palette.cardBorder
-    val layersIconTint = if (isLayersExpanded || hasActiveOverlays) HorizonColors.Cyan else palette.textPrimary
+    val accent = HorizonColors.accent
+    val layersBorderColor = if (isLayersExpanded) accent else palette.cardBorder
+    val layersIconTint = if (isLayersExpanded || hasActiveOverlays) accent else palette.textPrimary
 
     Column(
         modifier = modifier.testTag("map_top_right_gis_cluster"),
@@ -122,7 +123,7 @@ fun TopRightGisCluster(
                             .padding(5.dp)
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(HorizonColors.Cyan)
+                            .background(accent)
                             .testTag("map_layers_active_dot")
                     )
                 }
@@ -183,13 +184,14 @@ fun BottomRightCameraCluster(
                 CameraFollowMode.DRIVE_COURSE_UP -> stringResource(R.string.camera_follow_course_cd)
             }
             val isFollowing = cameraFollowMode != CameraFollowMode.FREE_PAN
-            val centerBg = if (isFollowing) HorizonColors.Cyan.copy(alpha = 0.22f) else Color.Transparent
+            val accent = HorizonColors.accent
+            val centerBg = if (isFollowing) accent.copy(alpha = 0.22f) else Color.Transparent
             val centerIcon = if (cameraFollowMode == CameraFollowMode.DRIVE_COURSE_UP) {
                 Icons.Rounded.Navigation
             } else {
                 Icons.Rounded.MyLocation
             }
-            val centerTint = if (isFollowing) HorizonColors.Cyan else palette.textPrimary
+            val centerTint = if (isFollowing) accent else palette.textPrimary
 
             Box(
                 modifier = Modifier
@@ -231,7 +233,7 @@ fun BottomRightCameraCluster(
                         Icon(
                             imageVector = Icons.Rounded.Navigation,
                             contentDescription = compassCd,
-                            tint = HorizonColors.Amber,
+                            tint = HorizonColors.snrMarginal,
                             modifier = Modifier
                                 .size(16.dp)
                                 .graphicsLayer { rotationZ = animatedCompassRotation }
@@ -243,7 +245,7 @@ fun BottomRightCameraCluster(
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = HorizonColors.Amber,
+                            color = HorizonColors.snrMarginal,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -296,7 +298,7 @@ fun BottomRightCameraCluster(
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = if (isHighDetailLidarZoom) HorizonColors.Emerald else palette.textSecondary,
+                            color = if (isHighDetailLidarZoom) HorizonColors.snrStrong else palette.textSecondary,
                             maxLines = 1,
                             softWrap = false
                         )

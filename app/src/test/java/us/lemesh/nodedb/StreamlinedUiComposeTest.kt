@@ -193,26 +193,26 @@ class StreamlinedUiComposeTest {
         composeRule.onNodeWithTag("live_sync_toolbar_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("basemap_quick_toggle").assertDoesNotExist()
 
-        // Expand bottom drawer on Mesh standby -> shows Load JSON, Add Node, layers, DEM, and search
-        composeRule.onNodeWithTag("mesh_drawer_toggle").performClick()
+        // Mesh Map renders unobstructed canvas without bottom drawer; Nodes pill opens NodeDirectorySheet search.
+        composeRule.onNodeWithTag("tactical_bottom_drawer").assertDoesNotExist()
+        composeRule.onNodeWithTag("node_directory_toolbar_pill").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("load_json_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("standby_add_node_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("chip_saved_layers").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("offline_maps_toolbar_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("map_search_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_search_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_close").performClick()
+        composeRule.waitForIdle()
 
-        // Loaded NodeDB hides standby Load JSON row while preserving search
+        // Loaded NodeDB hides standby Load JSON row while preserving Nodes search pill
         loaded = true
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("load_json_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("map_search_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_toolbar_pill").assertIsDisplayed()
 
-        // Switching to Viewshed (drawer already HALF) reveals presets, viewshed layers, Place TX/RX & collapse toggle
+        // Switching to Viewshed shows drawer, presets, Place TX/RX & collapse toggle
         activeMode = WorkspaceMode.VIEWSHED
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("viewshed_preset_lidar_2km").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_layers_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_place_tx_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_place_rx_button").performScrollTo().assertIsDisplayed()
 

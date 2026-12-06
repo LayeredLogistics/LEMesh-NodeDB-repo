@@ -85,6 +85,22 @@ internal fun tracerouteRecordStatusColor(record: TracerouteRecordEntity, decoded
     }
 }
 
+@Composable
+internal fun tracerouteRecordStatusThemeColor(record: TracerouteRecordEntity, decoded: DecodedTraceroute?): Color {
+    if (!record.isComplete) return HorizonColors.snrWeak
+    val allSnrs = buildList {
+        decoded?.forwardHops?.mapNotNull { it.snrDb }?.let(::addAll)
+        decoded?.returnHops?.mapNotNull { it.snrDb }?.let(::addAll)
+    }
+    val minSnr = allSnrs.minOrNull()
+    return when {
+        minSnr == null -> if (record.hasReturnPath) HorizonColors.snrStrong else HorizonColors.snrMarginal
+        minSnr < -8.0f -> HorizonColors.snrWeak
+        minSnr <= 2.0f -> HorizonColors.snrMarginal
+        else -> HorizonColors.snrStrong
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TracerouteHistorySheet(
@@ -161,7 +177,7 @@ internal fun TracerouteHistorySheetContent(
                 Icon(
                     imageVector = Icons.Filled.Route,
                     contentDescription = null,
-                    tint = HorizonColors.Cyan,
+                    tint = HorizonColors.accent,
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
@@ -184,7 +200,7 @@ internal fun TracerouteHistorySheetContent(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelSmall.tnum(),
-                        color = HorizonColors.Cyan,
+                        color = HorizonColors.accent,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                     )
                 }
@@ -194,10 +210,10 @@ internal fun TracerouteHistorySheetContent(
                         onClick = onClearAll,
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        border = BorderStroke(1.dp, HorizonColors.Crimson.copy(alpha = 0.65f)),
+                        border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.65f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = HorizonColors.Crimson.copy(alpha = 0.10f),
-                            contentColor = HorizonColors.Crimson
+                            containerColor = HorizonColors.snrWeak.copy(alpha = 0.10f),
+                            contentColor = HorizonColors.snrWeak
                         ),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -297,7 +313,7 @@ private fun TracerouteHistoryRowCard(
 ) {
     val palette = LocalTacticalPalette.current
     val decoded = remember(record.id, record.hopsJson) { record.toDecodedTraceroute() }
-    val statusColor = remember(record, decoded) { tracerouteRecordStatusColor(record, decoded) }
+    val statusColor = tracerouteRecordStatusThemeColor(record, decoded)
 
     val resolvedTargetNode = remember(record.targetNodeNum, allNodes, selfNode) {
         val uNum = MeshtasticBleParser.unsignedNodeNum(record.targetNodeNum)
@@ -461,11 +477,11 @@ private fun TracerouteHistoryRowCard(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (canShowOnMap) HorizonColors.Cyan.copy(alpha = 0.75f) else palette.wellBorder
+                        if (canShowOnMap) HorizonColors.accent.copy(alpha = 0.75f) else palette.wellBorder
                     ),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = HorizonColors.Cyan.copy(alpha = 0.12f),
-                        contentColor = HorizonColors.Cyan,
+                        containerColor = HorizonColors.accent.copy(alpha = 0.12f),
+                        contentColor = HorizonColors.accent,
                         disabledContainerColor = palette.level2MetricWell,
                         disabledContentColor = palette.textMuted
                     ),
@@ -498,7 +514,7 @@ private fun TracerouteHistoryRowCard(
                         Icon(
                             imageVector = Icons.Rounded.Share,
                             contentDescription = stringResource(R.string.traceroute_export_card_cd),
-                            tint = HorizonColors.Emerald
+                            tint = HorizonColors.snrStrong
                         )
                     }
                 }
@@ -512,7 +528,7 @@ private fun TracerouteHistoryRowCard(
                     Icon(
                         imageVector = Icons.Filled.DeleteOutline,
                         contentDescription = stringResource(R.string.traceroute_history_delete_cd),
-                        tint = HorizonColors.Crimson
+                        tint = HorizonColors.snrWeak
                     )
                 }
             }
@@ -558,7 +574,7 @@ private fun HopSequenceSection(
                 )
             }
             hops.forEach { hop ->
-                val snrColor = Color(colorForTracerouteSnr(hop.snrDb))
+                val snrColor = rememberTracerouteSnrThemeColor(hop.snrDb)
                 val nextStop = formatTracerouteNodeShortName(hop.toNodeNum, allNodes, selfNode)
                 Surface(
                     color = snrColor.copy(alpha = 0.12f),

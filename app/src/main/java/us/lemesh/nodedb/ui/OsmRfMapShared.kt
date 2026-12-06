@@ -28,9 +28,7 @@ import androidx.lifecycle.LifecycleOwner
 import us.lemesh.nodedb.BuildConfig
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.ViewshedPointStatus
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import org.osmdroid.tileprovider.MapTileProviderBasic
 import org.osmdroid.tileprovider.tilesource.ITileSource
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
@@ -626,7 +624,8 @@ fun RfCrosshairReticle(
     isTxTarget: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val crosshairColor = if (isTxTarget) NodeSelfAmber else NodeMultiHopSky
+    val crosshairColor = if (isTxTarget) HorizonColors.snrMarginal else HorizonColors.accent
+    val haloColor = Color(0xFF070B10)
     ComposeCanvas(modifier = modifier.size(32.dp)) {
         val cx = size.width / 2f
         val cy = size.height / 2f
@@ -637,7 +636,7 @@ fun RfCrosshairReticle(
 
         fun drawArm(start: Offset, end: Offset) {
             drawLine(
-                color = TacticalCanvas.copy(alpha = 0.85f),
+                color = haloColor.copy(alpha = 0.85f),
                 start = start,
                 end = end,
                 strokeWidth = outerStroke
@@ -656,7 +655,7 @@ fun RfCrosshairReticle(
         drawArm(Offset(cx, cy + armInner), Offset(cx, cy + armOuter))
 
         drawCircle(
-            color = TacticalCanvas.copy(alpha = 0.9f),
+            color = haloColor.copy(alpha = 0.9f),
             radius = 3.2.dp.toPx(),
             center = Offset(cx, cy)
         )

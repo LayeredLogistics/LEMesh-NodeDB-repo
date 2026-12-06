@@ -486,10 +486,8 @@ class TracerouteHistoryAndTelemetryRedesignTest {
         composeRule.onNodeWithTag("inspector_traceroute_history_button").performClick()
         assertEquals(2, historyClicked)
 
-        composeRule.onNodeWithTag("directory_card_more_${targetNode.stableKey}").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("directory_menu_traceroute_${targetNode.stableKey}").assertIsNotEnabled()
-        composeRule.onNodeWithText("Trace (12s)").assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_card_${targetNode.stableKey}").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("directory_card_more_${targetNode.stableKey}").assertDoesNotExist()
     }
 
     @Test

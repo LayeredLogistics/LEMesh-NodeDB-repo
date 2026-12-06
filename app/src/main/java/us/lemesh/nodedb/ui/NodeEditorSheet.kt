@@ -78,21 +78,10 @@ import us.lemesh.nodedb.data.ConnectedRadioRfProfile
 import us.lemesh.nodedb.data.HardwarePowerDefaults
 import us.lemesh.nodedb.data.NodeColorPalette
 import us.lemesh.nodedb.data.NodeTemplateEntity
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeFavoritePurple
 import us.lemesh.nodedb.ui.theme.NodeMqttSlate
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -128,7 +117,7 @@ fun AddNodeModeBanner(
                     Icon(
                         imageVector = Icons.Default.AddLocationAlt,
                         contentDescription = null,
-                        tint = NodeDirectGreen,
+                        tint = HorizonColors.snrStrong,
                         modifier = Modifier.size(20.dp)
                     )
                     Column {
@@ -136,7 +125,7 @@ fun AddNodeModeBanner(
                             text = stringResource(R.string.add_node_banner_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = NodeDirectGreen
+                            color = HorizonColors.snrStrong
                         )
                         Text(
                             text = if (isPickingForExistingDraft) {
@@ -145,7 +134,7 @@ fun AddNodeModeBanner(
                                 stringResource(R.string.add_node_banner_hint)
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = HorizonColors.textSub
                         )
                     }
                 }
@@ -153,7 +142,7 @@ fun AddNodeModeBanner(
                     onClick = onDone,
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    border = BorderStroke(1.dp, TacticalOutline),
+                    border = BorderStroke(1.dp, HorizonColors.borderCard),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("add_node_done_button")
@@ -161,7 +150,7 @@ fun AddNodeModeBanner(
                     Text(
                         text = "Done",
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary
+                        color = HorizonColors.textMain
                     )
                 }
             }
@@ -176,8 +165,8 @@ fun AddNodeModeBanner(
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NodeDirectGreen,
-                            contentColor = TacticalCanvas
+                            containerColor = HorizonColors.snrStrong,
+                            contentColor = HorizonColors.onAccent
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -200,9 +189,9 @@ fun AddNodeModeBanner(
                         onClick = onOpenManualForm,
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = NodeMultiHopSky
+                            contentColor = HorizonColors.accent
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -222,9 +211,9 @@ fun AddNodeModeBanner(
 
     if (showCardChrome) {
         Surface(
-            color = TacticalSurface.copy(alpha = 0.96f),
+            color = HorizonColors.hudScrim,
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.75f)),
+            border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.75f)),
             tonalElevation = 6.dp,
             shadowElevation = 6.dp,
             modifier = modifier
@@ -334,8 +323,8 @@ fun NodeEditorBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TacticalSurface,
-        contentColor = TextPrimary,
+        containerColor = HorizonColors.backdrop,
+        contentColor = HorizonColors.textMain,
         modifier = Modifier
             .statusBarsPadding()
             .displayCutoutPadding()
@@ -361,7 +350,7 @@ fun NodeEditorBottomSheet(
                     Icon(
                         imageVector = Icons.Default.AddLocationAlt,
                         contentDescription = null,
-                        tint = NodeDirectGreen,
+                        tint = HorizonColors.snrStrong,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
@@ -371,7 +360,7 @@ fun NodeEditorBottomSheet(
                             stringResource(R.string.node_editor_edit_title)
                         },
                         style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
+                        color = HorizonColors.textMain
                     )
                 }
                 IconButton(
@@ -383,16 +372,16 @@ fun NodeEditorBottomSheet(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.action_cancel),
-                        tint = TextSecondary
+                        tint = HorizonColors.textSub
                     )
                 }
             }
 
             if (draft.isConfigLocked) {
                 Surface(
-                    color = HorizonColors.Amber.copy(alpha = 0.14f),
+                    color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("node_editor_locked_banner")
@@ -405,13 +394,13 @@ fun NodeEditorBottomSheet(
                         Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
-                            tint = HorizonColors.Amber,
+                            tint = HorizonColors.snrMarginal,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = stringResource(R.string.node_editor_locked_banner),
                             style = MaterialTheme.typography.bodySmall,
-                            color = HorizonColors.Amber
+                            color = HorizonColors.snrMarginal
                         )
                     }
                 }
@@ -472,8 +461,8 @@ fun NodeEditorBottomSheet(
                     enabled = fieldsEnabled,
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeMultiHopSky),
+                    border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                     modifier = Modifier
                         .heightIn(min = 52.dp)
                         .testTag("editor_pick_map_button")
@@ -488,11 +477,11 @@ fun NodeEditorBottomSheet(
 
             // Pin Color Swatches
             Surface(
-                color = TacticalSurfaceElevated,
+                color = HorizonColors.surfaceCard,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, TacticalOutline, RoundedCornerShape(12.dp))
+                    .border(HorizonColors.borderWidthCard, HorizonColors.borderCard, RoundedCornerShape(12.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -510,20 +499,20 @@ fun NodeEditorBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.Palette,
                                 contentDescription = null,
-                                tint = draft.customColorArgb?.let { Color(it) } ?: NodeMultiHopSky,
+                                tint = draft.customColorArgb?.let { Color(it) } ?: HorizonColors.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = stringResource(R.string.node_editor_color_label),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary
+                                color = HorizonColors.textMain
                             )
                         }
                         Text(
                             text = NodeColorPalette.colorName(draft.customColorArgb) ?: "Auto (By Link Type)",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = draft.customColorArgb?.let { Color(it) } ?: TextSecondary
+                            color = draft.customColorArgb?.let { Color(it) } ?: HorizonColors.textSub
                         )
                     }
 
@@ -543,10 +532,10 @@ fun NodeEditorBottomSheet(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = TacticalCanvas,
-                                labelColor = TextSecondary,
-                                selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.22f),
-                                selectedLabelColor = NodeMultiHopSky
+                                containerColor = HorizonColors.surfaceWell,
+                                labelColor = HorizonColors.textSub,
+                                selectedContainerColor = HorizonColors.accent.copy(alpha = 0.22f),
+                                selectedLabelColor = HorizonColors.accent
                             ),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -574,15 +563,22 @@ fun NodeEditorBottomSheet(
                                         .background(option.color)
                                         .border(
                                             width = if (isSelected) 2.5.dp else 1.dp,
-                                            color = if (isSelected) TextPrimary else TacticalOutline,
+                                            color = if (isSelected) HorizonColors.textMain else HorizonColors.borderCard,
                                             shape = CircleShape
                                         )
                                 ) {
                                     if (isSelected) {
+                                        val checkTint = if (
+                                            (option.color.red * 0.299f + option.color.green * 0.587f + option.color.blue * 0.114f) > 0.5f
+                                        ) {
+                                            Color(0xFF070B10)
+                                        } else {
+                                            Color.White
+                                        }
                                         Icon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = option.name,
-                                            tint = TacticalCanvas,
+                                            tint = checkTint,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -624,11 +620,11 @@ fun NodeEditorBottomSheet(
 
             if (draft.isCreatingNew || draft.isManual) {
                 Surface(
-                    color = TacticalSurfaceElevated,
+                    color = HorizonColors.surfaceCard,
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(
-                        1.dp,
-                        if (draft.maskLocationOnExport) NodeSelfAmber.copy(alpha = 0.65f) else TacticalOutline
+                        HorizonColors.borderWidthCard,
+                        if (draft.maskLocationOnExport) HorizonColors.snrMarginal.copy(alpha = 0.65f) else HorizonColors.borderCard
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -649,12 +645,12 @@ fun NodeEditorBottomSheet(
                                 text = stringResource(R.string.node_editor_mask_location_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
+                                color = HorizonColors.textMain
                             )
                             Text(
                                 text = stringResource(R.string.node_editor_mask_location_desc),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = HorizonColors.textSub
                             )
                         }
                         Switch(
@@ -662,10 +658,10 @@ fun NodeEditorBottomSheet(
                             enabled = fieldsEnabled,
                             onCheckedChange = { draft = draft.copy(maskLocationOnExport = it) },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = TacticalCanvas,
-                                checkedTrackColor = NodeSelfAmber,
-                                uncheckedThumbColor = TextSecondary,
-                                uncheckedTrackColor = TacticalSurface
+                                checkedThumbColor = HorizonColors.onAccent,
+                                checkedTrackColor = HorizonColors.snrMarginal,
+                                uncheckedThumbColor = HorizonColors.textSub,
+                                uncheckedTrackColor = HorizonColors.surfaceWell
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -688,9 +684,9 @@ fun NodeEditorBottomSheet(
 
             // Secondary Metadata & Signal collapsed accordion
             Surface(
-                color = TacticalSurfaceElevated,
+                color = HorizonColors.surfaceCard,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, TacticalOutline),
+                border = BorderStroke(HorizonColors.borderWidthCard, HorizonColors.borderCard),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -710,19 +706,19 @@ fun NodeEditorBottomSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
                                 contentDescription = null,
-                                tint = NodeMultiHopSky,
+                                tint = HorizonColors.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = stringResource(R.string.node_editor_advanced_metadata),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary
+                                color = HorizonColors.textMain
                             )
                         }
                         Icon(
                             imageVector = if (showAdvancedMetadata) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = if (showAdvancedMetadata) "Collapse" else "Expand",
-                            tint = TextSecondary
+                            tint = HorizonColors.textSub
                         )
                     }
 
@@ -784,10 +780,10 @@ fun NodeEditorBottomSheet(
                                             )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = TacticalCanvas,
-                                            labelColor = TextSecondary,
-                                            selectedContainerColor = NodeDirectGreen.copy(alpha = 0.2f),
-                                            selectedLabelColor = NodeDirectGreen
+                                            containerColor = HorizonColors.surfaceWell,
+                                            labelColor = HorizonColors.textSub,
+                                            selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.2f),
+                                            selectedLabelColor = HorizonColors.snrStrong
                                         ),
                                         modifier = Modifier.heightIn(min = 36.dp)
                                     )
@@ -820,10 +816,10 @@ fun NodeEditorBottomSheet(
                                             )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = TacticalCanvas,
-                                            labelColor = TextSecondary,
-                                            selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.2f),
-                                            selectedLabelColor = NodeMultiHopSky
+                                            containerColor = HorizonColors.surfaceWell,
+                                            labelColor = HorizonColors.textSub,
+                                            selectedContainerColor = HorizonColors.accent.copy(alpha = 0.2f),
+                                            selectedLabelColor = HorizonColors.accent
                                         ),
                                         modifier = Modifier.heightIn(min = 36.dp)
                                     )
@@ -883,10 +879,10 @@ fun NodeEditorBottomSheet(
                                     onClick = { draft = draft.copy(isSelf = !draft.isSelf) },
                                     label = { Text("Self Node") },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = TacticalCanvas,
-                                        labelColor = TextSecondary,
-                                        selectedContainerColor = NodeSelfAmber.copy(alpha = 0.24f),
-                                        selectedLabelColor = NodeSelfAmber
+                                        containerColor = HorizonColors.surfaceWell,
+                                        labelColor = HorizonColors.textSub,
+                                        selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.24f),
+                                        selectedLabelColor = HorizonColors.snrMarginal
                                     ),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
@@ -898,8 +894,8 @@ fun NodeEditorBottomSheet(
                                     onClick = { draft = draft.copy(isFavorite = !draft.isFavorite) },
                                     label = { Text("Favorite") },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = TacticalCanvas,
-                                        labelColor = TextSecondary,
+                                        containerColor = HorizonColors.surfaceWell,
+                                        labelColor = HorizonColors.textSub,
                                         selectedContainerColor = NodeFavoritePurple.copy(alpha = 0.24f),
                                         selectedLabelColor = NodeFavoritePurple
                                     ),
@@ -913,10 +909,10 @@ fun NodeEditorBottomSheet(
                                     onClick = { draft = draft.copy(viaMqtt = !draft.viaMqtt) },
                                     label = { Text("Via MQTT") },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = TacticalCanvas,
-                                        labelColor = TextSecondary,
+                                        containerColor = HorizonColors.surfaceWell,
+                                        labelColor = HorizonColors.textSub,
                                         selectedContainerColor = NodeMqttSlate.copy(alpha = 0.28f),
-                                        selectedLabelColor = TextPrimary
+                                        selectedLabelColor = HorizonColors.textMain
                                     ),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
@@ -930,15 +926,15 @@ fun NodeEditorBottomSheet(
 
             validationError?.let { err ->
                 Surface(
-                    color = AlertErrorRed.copy(alpha = 0.16f),
+                    color = HorizonColors.snrWeak.copy(alpha = 0.16f),
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.6f)),
+                    border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.6f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall,
-                        color = AlertErrorRed,
+                        color = HorizonColors.snrWeak,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
@@ -953,8 +949,8 @@ fun NodeEditorBottomSheet(
                         onClick = onDeleteManual,
                         enabled = fieldsEnabled,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.7f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertErrorRed),
+                        border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrWeak),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("delete_manual_node_button")
@@ -972,8 +968,8 @@ fun NodeEditorBottomSheet(
                         onClick = onRevertEdits,
                         enabled = fieldsEnabled,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.7f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeSelfAmber),
+                        border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrMarginal),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("revert_node_edits_button")
@@ -1001,8 +997,8 @@ fun NodeEditorBottomSheet(
                         },
                         enabled = fieldsEnabled,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.8f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.8f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("quick_drop_node_button")
@@ -1029,8 +1025,8 @@ fun NodeEditorBottomSheet(
                     enabled = fieldsEnabled,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NodeDirectGreen,
-                        contentColor = TacticalCanvas
+                        containerColor = HorizonColors.snrStrong,
+                        contentColor = HorizonColors.onAccent
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -1064,7 +1060,7 @@ private fun EditorTextField(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = TextMuted
+                color = HorizonColors.textDim
             )
         },
         enabled = enabled,
@@ -1073,19 +1069,19 @@ private fun EditorTextField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         textStyle = MaterialTheme.typography.bodyMedium.copy(
             fontFamily = JetBrainsMonoFontFamily,
-            color = if (enabled) TextPrimary else TextMuted
+            color = if (enabled) HorizonColors.textMain else HorizonColors.textDim
         ),
         shape = RoundedCornerShape(10.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = TacticalSurfaceElevated,
-            unfocusedContainerColor = TacticalSurfaceElevated,
-            disabledContainerColor = TacticalSurfaceElevated.copy(alpha = 0.55f),
-            focusedBorderColor = NodeDirectGreen,
-            unfocusedBorderColor = TacticalOutline,
-            disabledBorderColor = TacticalOutline.copy(alpha = 0.5f),
-            focusedTextColor = TextPrimary,
-            unfocusedTextColor = TextPrimary,
-            disabledTextColor = TextMuted
+            focusedContainerColor = HorizonColors.surfaceWell,
+            unfocusedContainerColor = HorizonColors.surfaceWell,
+            disabledContainerColor = HorizonColors.surfaceWell.copy(alpha = 0.55f),
+            focusedBorderColor = HorizonColors.snrStrong,
+            unfocusedBorderColor = HorizonColors.borderCard,
+            disabledBorderColor = HorizonColors.borderCard.copy(alpha = 0.5f),
+            focusedTextColor = HorizonColors.textMain,
+            unfocusedTextColor = HorizonColors.textMain,
+            disabledTextColor = HorizonColors.textDim
         ),
         modifier = modifier
     )

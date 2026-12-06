@@ -79,18 +79,9 @@ import us.lemesh.nodedb.data.LiveSyncUiState
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.PersistentNotificationConfig
 import us.lemesh.nodedb.data.SurveyTrailState
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 
 /**
  * Compact top-toolbar status badge visible across Mesh Map, Viewshed, and Bridge Finder.
@@ -102,10 +93,11 @@ fun LiveSyncToolbarBadge(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalTacticalPalette.current
     val accent = when (status) {
-        LiveSyncStatus.CONNECTED -> NodeDirectGreen
-        LiveSyncStatus.RECONNECTING -> NodeSelfAmber
-        LiveSyncStatus.OFFLINE -> TextSecondary
+        LiveSyncStatus.CONNECTED -> HorizonColors.snrStrong
+        LiveSyncStatus.RECONNECTING -> HorizonColors.snrMarginal
+        LiveSyncStatus.OFFLINE -> palette.textSecondary
     }
     val icon = when (status) {
         LiveSyncStatus.CONNECTED -> Icons.Default.CloudDone
@@ -118,7 +110,7 @@ fun LiveSyncToolbarBadge(
         LiveSyncStatus.OFFLINE -> stringResource(R.string.live_sync_status_offline)
     }
 
-    val palette = LocalTacticalPalette.current
+
     Surface(
         color = if (status == LiveSyncStatus.OFFLINE) {
             palette.level3FloatingHud
@@ -229,9 +221,9 @@ fun LiveSyncBottomSheet(
     )
 
     val statusAccent = when (uiState.status) {
-        LiveSyncStatus.CONNECTED -> NodeDirectGreen
-        LiveSyncStatus.RECONNECTING -> NodeSelfAmber
-        LiveSyncStatus.OFFLINE -> TextSecondary
+        LiveSyncStatus.CONNECTED -> HorizonColors.snrStrong
+        LiveSyncStatus.RECONNECTING -> HorizonColors.snrMarginal
+        LiveSyncStatus.OFFLINE -> palette.textSecondary
     }
 
     ModalBottomSheet(
@@ -261,12 +253,12 @@ fun LiveSyncBottomSheet(
                     Text(
                         text = stringResource(R.string.live_sync_title),
                         style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                     Text(
                         text = stringResource(R.string.live_sync_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                 }
                 IconButton(
@@ -278,7 +270,7 @@ fun LiveSyncBottomSheet(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close live telemetry sync",
-                        tint = TextSecondary
+                        tint = palette.textSecondary
                     )
                 }
             }
@@ -290,7 +282,7 @@ fun LiveSyncBottomSheet(
             ) {
                 SyncSheetTab.entries.forEach { tab ->
                     val selected = selectedTab == tab
-                    val tabAccent = if (tab == SyncSheetTab.BLUETOOTH) NodeDirectGreen else NodeMultiHopSky
+                    val tabAccent = if (tab == SyncSheetTab.BLUETOOTH) HorizonColors.snrStrong else HorizonColors.accent
                     FilterChip(
                         selected = selected,
                         onClick = {
@@ -311,8 +303,8 @@ fun LiveSyncBottomSheet(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = TacticalSurfaceElevated,
-                            labelColor = TextSecondary,
+                            containerColor = palette.level2MetricWell,
+                            labelColor = palette.textSecondary,
                             selectedContainerColor = tabAccent.copy(alpha = 0.22f),
                             selectedLabelColor = tabAccent
                         ),
@@ -407,8 +399,8 @@ fun LiveSyncBottomSheet(
                             },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (uiState.status == LiveSyncStatus.OFFLINE) NodeDirectGreen else AlertErrorRed,
-                                contentColor = TacticalCanvas
+                                containerColor = if (uiState.status == LiveSyncStatus.OFFLINE) HorizonColors.snrStrong else HorizonColors.snrWeak,
+                                contentColor = HorizonColors.onAccent
                             ),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -440,12 +432,12 @@ fun LiveSyncBottomSheet(
                 }
 
             val fieldColors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = TacticalSurfaceElevated,
-                unfocusedContainerColor = TacticalSurfaceElevated,
-                focusedBorderColor = NodeMultiHopSky,
-                unfocusedBorderColor = TacticalOutline,
-                focusedLabelColor = NodeMultiHopSky,
-                unfocusedLabelColor = TextMuted
+                focusedContainerColor = palette.level2MetricWell,
+                unfocusedContainerColor = palette.level2MetricWell,
+                focusedBorderColor = HorizonColors.accent,
+                unfocusedBorderColor = palette.wellBorder,
+                focusedLabelColor = HorizonColors.accent,
+                unfocusedLabelColor = palette.textMuted
             )
 
             if (transport == LiveSyncTransport.MQTT) {
@@ -494,8 +486,8 @@ fun LiveSyncBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(TacticalSurfaceElevated)
-                        .border(1.dp, TacticalOutline, RoundedCornerShape(10.dp))
+                        .background(palette.level2MetricWell)
+                        .border(1.dp, palette.wellBorder, RoundedCornerShape(10.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -504,7 +496,7 @@ fun LiveSyncBottomSheet(
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
-                            tint = if (mqttUseTls) NodeDirectGreen else TextSecondary,
+                            tint = if (mqttUseTls) HorizonColors.snrStrong else palette.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -512,13 +504,13 @@ fun LiveSyncBottomSheet(
                             Text(
                                 text = "Use TLS Encryption (MQTTS)",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary
+                                color = palette.textPrimary
                             )
                             Text(
                                 text = "Port 8883 standard for encrypted brokers",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontSize = 12.sp,
-                                color = TextSecondary
+                                color = palette.textSecondary
                             )
                         }
                     }
@@ -530,8 +522,8 @@ fun LiveSyncBottomSheet(
                             if (!enabled && mqttPortText == "8883") mqttPortText = "1883"
                         },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = TacticalCanvas,
-                            checkedTrackColor = NodeDirectGreen
+                            checkedThumbColor = HorizonColors.onAccent,
+                            checkedTrackColor = HorizonColors.snrStrong
                         ),
                         modifier = Modifier.testTag("live_sync_mqtt_tls_switch")
                     )
@@ -596,7 +588,7 @@ fun LiveSyncBottomSheet(
                 text = "Non-destructive merge: live updates refresh positions, battery, and neighbor SNR while preserving your custom notes, colors, and manual sites. Credentials stay private on-device.",
                 style = MaterialTheme.typography.bodySmall,
                 fontSize = 12.sp,
-                color = TextMuted
+                color = palette.textMuted
             )
 
                 Row(
@@ -613,15 +605,15 @@ fun LiveSyncBottomSheet(
                     ) {
                         Text(
                             text = stringResource(R.string.live_sync_save_apply),
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
                     Button(
                         onClick = { onConnect(buildConfig()) },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NodeMultiHopSky,
-                            contentColor = TacticalCanvas
+                            containerColor = HorizonColors.accent,
+                            contentColor = HorizonColors.onAccent
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -639,7 +631,7 @@ fun LiveSyncBottomSheet(
             Surface(
                 color = palette.level1CardSurface,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(palette.cardBorderWidth, AlertErrorRed.copy(alpha = 0.4f)),
+                border = BorderStroke(palette.cardBorderWidth, HorizonColors.snrWeak.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -650,18 +642,18 @@ fun LiveSyncBottomSheet(
                         text = stringResource(R.string.local_db_section_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                     Text(
                         text = stringResource(R.string.local_db_section_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                     OutlinedButton(
                         onClick = { showClearDatabaseDialog = true },
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.75f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertErrorRed),
+                        border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.75f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrWeak),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -709,8 +701,8 @@ fun LiveSyncBottomSheet(
                         onClearLocalDatabase()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AlertErrorRed,
-                        contentColor = TacticalCanvas
+                        containerColor = HorizonColors.snrWeak,
+                        contentColor = HorizonColors.onAccent
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -731,7 +723,7 @@ fun LiveSyncBottomSheet(
                 ) {
                     Text(
                         text = stringResource(R.string.action_cancel),
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                 }
             },

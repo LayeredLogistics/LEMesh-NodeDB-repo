@@ -104,13 +104,13 @@ internal fun OutreachSettingsContent(
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = palette.level2MetricWell,
         unfocusedContainerColor = palette.level2MetricWell,
-        focusedBorderColor = HorizonColors.Amber,
+        focusedBorderColor = HorizonColors.snrMarginal,
         unfocusedBorderColor = palette.wellBorder,
         focusedTextColor = palette.textPrimary,
         unfocusedTextColor = palette.textPrimary,
-        focusedLabelColor = HorizonColors.Amber,
+        focusedLabelColor = HorizonColors.snrMarginal,
         unfocusedLabelColor = palette.textSecondary,
-        cursorColor = HorizonColors.Amber
+        cursorColor = HorizonColors.snrMarginal
     )
 
     Column(
@@ -136,7 +136,7 @@ internal fun OutreachSettingsContent(
                 Icon(
                     imageVector = Icons.Rounded.ContactMail,
                     contentDescription = null,
-                    tint = HorizonColors.Amber,
+                    tint = HorizonColors.snrMarginal,
                     modifier = Modifier.size(22.dp)
                 )
                 Column {
@@ -169,7 +169,7 @@ internal fun OutreachSettingsContent(
         }
 
         TacticalStatusCard(
-            statusBarColor = HorizonColors.Amber,
+            statusBarColor = HorizonColors.snrMarginal,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -361,10 +361,10 @@ internal fun OutreachSettingsContent(
                 },
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = HorizonColors.Emerald,
-                    contentColor = palette.level0Backdrop
+                    containerColor = HorizonColors.snrStrong,
+                    contentColor = HorizonColors.onAccent
                 ),
-                border = BorderStroke(1.dp, HorizonColors.Emerald),
+                border = BorderStroke(1.dp, HorizonColors.snrStrong),
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)

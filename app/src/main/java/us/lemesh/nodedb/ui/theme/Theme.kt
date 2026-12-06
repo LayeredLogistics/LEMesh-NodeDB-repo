@@ -4,21 +4,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 
-private fun buildTacticalDarkColorScheme(palette: TacticalColorPalette) = darkColorScheme(
-    primary = NodeDirectGreen,
-    onPrimary = palette.level0Backdrop,
-    primaryContainer = palette.level2MetricWell,
-    onPrimaryContainer = palette.textPrimary,
-    secondary = NodeMultiHopSky,
-    onSecondary = palette.level0Backdrop,
-    secondaryContainer = palette.level2MetricWell,
-    onSecondaryContainer = palette.textPrimary,
-    tertiary = NodeSelfAmber,
-    onTertiary = palette.level0Backdrop,
+private fun buildHorizonDarkColorScheme(
+    horizon: HorizonColorScheme,
+    palette: TacticalColorPalette
+) = darkColorScheme(
+    primary = horizon.accent,
+    onPrimary = horizon.onAccent,
+    primaryContainer = horizon.recessedWell,
+    onPrimaryContainer = horizon.textPrimary,
+    secondary = horizon.snrStrong,
+    onSecondary = horizon.onAccent,
+    secondaryContainer = horizon.recessedWell,
+    onSecondaryContainer = horizon.textPrimary,
+    tertiary = horizon.snrMarginal,
+    onTertiary = horizon.onAccent,
     background = palette.level0Backdrop,
     onBackground = palette.textPrimary,
     surface = palette.level1CardSurface,
@@ -27,8 +31,34 @@ private fun buildTacticalDarkColorScheme(palette: TacticalColorPalette) = darkCo
     onSurfaceVariant = palette.textSecondary,
     outline = palette.cardBorder,
     outlineVariant = palette.hudBorder,
-    error = AlertErrorRed,
+    error = horizon.snrWeak,
     onError = palette.textPrimary
+)
+
+private fun buildHorizonLightColorScheme(
+    horizon: HorizonColorScheme,
+    palette: TacticalColorPalette
+) = lightColorScheme(
+    primary = horizon.accent,
+    onPrimary = horizon.onAccent,
+    primaryContainer = horizon.recessedWell,
+    onPrimaryContainer = horizon.textPrimary,
+    secondary = horizon.snrStrong,
+    onSecondary = horizon.onAccent,
+    secondaryContainer = horizon.recessedWell,
+    onSecondaryContainer = horizon.textPrimary,
+    tertiary = horizon.snrMarginal,
+    onTertiary = horizon.onAccent,
+    background = palette.level0Backdrop,
+    onBackground = palette.textPrimary,
+    surface = palette.level1CardSurface,
+    onSurface = palette.textPrimary,
+    surfaceVariant = palette.level2MetricWell,
+    onSurfaceVariant = palette.textSecondary,
+    outline = palette.cardBorder,
+    outlineVariant = palette.hudBorder,
+    error = horizon.snrWeak,
+    onError = horizon.onAccent
 )
 
 val TacticalShapes = Shapes(
@@ -42,16 +72,46 @@ val TacticalShapes = Shapes(
 @Composable
 fun LEMeshTheme(
     highContrastCabMode: Boolean = false,
+    themeMode: ThemeMode = ThemeMode.DARK,
+    accentPreset: AccentPreset = AccentPreset.CYAN,
+    oledBlack: Boolean = false,
+    flashIntensity: FlashIntensity = FlashIntensity.FULL,
     content: @Composable () -> Unit
 ) {
-    val palette = if (highContrastCabMode) HighContrastCabTacticalPalette else StandardTacticalPalette
-    val colorScheme = buildTacticalDarkColorScheme(palette)
-    CompositionLocalProvider(LocalTacticalPalette provides palette) {
+    val isDark = resolveIsDarkTheme(themeMode)
+    val horizonColors = if (isDark) {
+        darkHorizonColors(
+            accentPreset = accentPreset,
+            oledBlack = oledBlack,
+            highContrastCabMode = highContrastCabMode,
+            themeMode = themeMode
+        )
+    } else {
+        lightHorizonColors(
+            accentPreset = accentPreset,
+            highContrastCabMode = highContrastCabMode,
+            themeMode = themeMode
+        )
+    }
+    val palette = horizonColors.toTacticalPalette(highContrastCabMode = highContrastCabMode)
+    val colorScheme = if (isDark) {
+        buildHorizonDarkColorScheme(horizonColors, palette)
+    } else {
+        buildHorizonLightColorScheme(horizonColors, palette)
+    }
+    val typography = scaledTypography(highContrastCabMode = highContrastCabMode)
+    CompositionLocalProvider(
+        LocalHorizonColors provides horizonColors,
+        LocalTacticalPalette provides palette,
+        LocalFlashIntensity provides flashIntensity,
+        LocalHighContrastCabMode provides highContrastCabMode
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = Typography,
+            typography = typography,
             shapes = TacticalShapes,
             content = content
         )
     }
 }
+

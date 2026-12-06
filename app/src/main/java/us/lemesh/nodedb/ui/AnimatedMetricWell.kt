@@ -45,8 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import us.lemesh.nodedb.ui.theme.FlashIntensity
 import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonTheme
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalFlashIntensity
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
@@ -54,9 +57,7 @@ import us.lemesh.nodedb.ui.theme.tnum
 /**
  * Level 2 Metric Well with built-in value-change flash illumination:
  * - Guards against initial composition & item identity switches via [identityKey].
- * - On live update: pops well border `1.dp -> 2.dp` in [accentColor] with `16%` interior glow over `1,600 ms`,
- *   boldens primary value to `FontWeight.Black` (`900`) illuminated toward [accentColor] with `1.06f` text pulse,
- *   and brightens the secondary `12.sp` sub-line toward crisp white (`#FFFFFF`).
+ * - Respects [LocalFlashIntensity] (`FULL`, `SUBTLE`, `OFF`) and dual-theme palette tokens.
  */
 @Composable
 fun AnimatedMetricWell(
@@ -66,7 +67,7 @@ fun AnimatedMetricWell(
     subValue: String? = null,
     changeTrigger: Any? = value,
     identityKey: Any? = label,
-    accentColor: Color = HorizonColors.Cyan,
+    accentColor: Color = HorizonColors.accent,
     valueColor: Color? = null,
     subColor: Color? = null,
     freshnessText: String = "",
@@ -80,43 +81,57 @@ fun AnimatedMetricWell(
     leadingAccentBar: Boolean = false
 ) {
     val palette = LocalTacticalPalette.current
+    val flashIntensity = LocalFlashIntensity.current
+    val minFont = HorizonTheme.minFontSp
     val flashAnim = remember(identityKey) { Animatable(0f) }
     val textScaleAnim = remember(identityKey) { Animatable(1f) }
     var lastValue by remember(identityKey) { mutableStateOf(value) }
     var lastTrigger by remember(identityKey) { mutableStateOf(changeTrigger) }
 
-    LaunchedEffect(identityKey, value, changeTrigger) {
-        val valueChanged = value != lastValue
-        val triggerChanged = changeTrigger != null && changeTrigger != lastTrigger
-        if (valueChanged || triggerChanged) {
+    LaunchedEffect(identityKey, value, changeTrigger, flashIntensity) {
+        if (flashIntensity == FlashIntensity.OFF) {
             lastValue = value
             lastTrigger = changeTrigger
-            val decayJob = launch {
-                flashAnim.snapTo(1f)
-                flashAnim.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(
-                        durationMillis = LIVE_METRIC_WELL_FLASH_DURATION_MS,
-                        easing = FastOutSlowInEasing
-                    )
-                )
-            }
-            val scaleJob = launch {
-                textScaleAnim.snapTo(1f)
-                textScaleAnim.animateTo(
-                    targetValue = 1.06f,
-                    animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
-                )
-                textScaleAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
-                )
-            }
-            decayJob.join()
-            scaleJob.join()
+            flashAnim.snapTo(0f)
+            textScaleAnim.snapTo(1f)
         } else {
-            lastValue = value
-            lastTrigger = changeTrigger
+            val valueChanged = value != lastValue
+            val triggerChanged = changeTrigger != null && changeTrigger != lastTrigger
+            if (valueChanged || triggerChanged) {
+                lastValue = value
+                lastTrigger = changeTrigger
+                val targetPeak = if (flashIntensity == FlashIntensity.SUBTLE) 0.4f else 1f
+                val decayJob = launch {
+                    flashAnim.snapTo(targetPeak)
+                    flashAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(
+                            durationMillis = LIVE_METRIC_WELL_FLASH_DURATION_MS,
+                            easing = FastOutSlowInEasing
+                        )
+                    )
+                }
+                val scaleJob = launch {
+                    if (flashIntensity == FlashIntensity.FULL) {
+                        textScaleAnim.snapTo(1f)
+                        textScaleAnim.animateTo(
+                            targetValue = 1.06f,
+                            animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+                        )
+                        textScaleAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                        )
+                    } else {
+                        textScaleAnim.snapTo(1f)
+                    }
+                }
+                decayJob.join()
+                scaleJob.join()
+            } else {
+                lastValue = value
+                lastTrigger = changeTrigger
+            }
         }
     }
 
@@ -138,10 +153,10 @@ fun AnimatedMetricWell(
     val animatedValueColor = lerp(resolvedBaseValueColor, accentColor, 0.75f * p)
     val animatedValueWeight = if (p > 0.08f) FontWeight.Black else FontWeight.Bold
     val baseSubColor = subColor ?: palette.textSecondary
-    val animatedSubColor = lerp(baseSubColor, Color.White, p)
+    val animatedSubColor = lerp(baseSubColor, palette.textPrimary, p)
 
-    val safeValueFontSize = valueFontSize.value.coerceAtLeast(12f).sp
-    val safeUnitFontSize = unitFontSize.value.coerceAtLeast(12f).sp
+    val safeValueFontSize = valueFontSize.value.coerceAtLeast(minFont).sp
+    val safeUnitFontSize = unitFontSize.value.coerceAtLeast(minFont).sp
 
     Surface(
         color = animatedContainer,
@@ -198,7 +213,7 @@ fun AnimatedMetricWell(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelMedium,
-                        fontSize = 12.sp,
+                        fontSize = minFont.sp,
                         color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -207,9 +222,9 @@ fun AnimatedMetricWell(
                 if (freshnessText.isNotEmpty()) {
                     Text(
                         text = freshnessText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tnum(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = minFont.sp).tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
-                        color = lerp(palette.textSecondary, Color.White, p * 0.6f),
+                        color = lerp(palette.textSecondary, palette.textPrimary, p * 0.6f),
                         maxLines = 1
                     )
                 }

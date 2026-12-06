@@ -60,17 +60,9 @@ import us.lemesh.nodedb.data.HostOutreachSpec
 import us.lemesh.nodedb.data.MapExportEngine
 import us.lemesh.nodedb.data.MapExportFormat
 import us.lemesh.nodedb.data.MapExportSummary
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,6 +89,7 @@ fun MapExportHost(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val palette = LocalTacticalPalette.current
 
     var selectedFormat by remember(visible, buildKml != null) {
         mutableStateOf(if (buildKml != null) MapExportFormat.KML else MapExportFormat.GEOJSON)
@@ -263,9 +256,9 @@ fun MapExportHost(
 
     AlertDialog(
         onDismissRequest = { if (!isExporting) onDismiss() },
-        containerColor = TacticalSurface,
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
+        containerColor = palette.level3FloatingHud,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
         title = {
             Text(
                 text = stringResource(R.string.export_dialog_title),
@@ -283,13 +276,13 @@ fun MapExportHost(
                 Text(
                     text = stringResource(R.string.export_dialog_subtitle),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
 
                 Text(
                     text = stringResource(R.string.export_format_label),
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextMuted
+                    color = palette.textMuted
                 )
 
                 if (buildKml != null) {
@@ -373,29 +366,29 @@ fun MapExportHost(
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = NodeDirectGreen,
+                            color = HorizonColors.snrStrong,
                             strokeWidth = 2.dp
                         )
                         Text(
                             text = stringResource(R.string.export_preparing),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = NodeDirectGreen
+                            color = HorizonColors.snrStrong
                         )
                     }
                 }
 
                 errorMessage?.let { msg ->
                     Surface(
-                        color = AlertErrorRed.copy(alpha = 0.14f),
+                        color = HorizonColors.snrWeak.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.5f)),
+                        border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
-                            color = AlertErrorRed,
+                            color = HorizonColors.snrWeak,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                         )
                     }
@@ -412,10 +405,10 @@ fun MapExportHost(
                         enabled = !isExporting,
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = NodeMultiHopSky.copy(alpha = 0.12f),
-                            contentColor = NodeMultiHopSky
+                            containerColor = HorizonColors.accent.copy(alpha = 0.12f),
+                            contentColor = HorizonColors.accent
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -441,8 +434,8 @@ fun MapExportHost(
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NodeDirectGreen,
-                            contentColor = TacticalCanvas
+                            containerColor = HorizonColors.snrStrong,
+                            contentColor = HorizonColors.onAccent
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -476,7 +469,7 @@ fun MapExportHost(
             ) {
                 Text(
                     text = stringResource(R.string.action_cancel),
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
             }
         }
@@ -493,8 +486,9 @@ private fun ExportFormatOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val borderColor = if (selected) NodeDirectGreen else TacticalOutline
-    val bgColor = if (selected) NodeDirectGreen.copy(alpha = 0.12f) else TacticalSurfaceElevated
+    val palette = LocalTacticalPalette.current
+    val borderColor = if (selected) HorizonColors.snrStrong else palette.cardBorder
+    val bgColor = if (selected) HorizonColors.snrStrong.copy(alpha = 0.12f) else palette.level2MetricWell
 
     Row(
         modifier = modifier
@@ -511,7 +505,7 @@ private fun ExportFormatOptionCard(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (selected) NodeDirectGreen else NodeMultiHopSky,
+            tint = if (selected) HorizonColors.snrStrong else HorizonColors.accent,
             modifier = Modifier.size(20.dp)
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -519,13 +513,13 @@ private fun ExportFormatOptionCard(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = if (selected) NodeDirectGreen else TextPrimary
+                color = if (selected) HorizonColors.snrStrong else palette.textPrimary
             )
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
                 fontSize = 12.sp,
-                color = TextSecondary
+                color = palette.textSecondary
             )
         }
     }

@@ -370,11 +370,15 @@ class NodeDirectorySheetTest {
         // Fahrenheit conversion verified (20.0 C -> 68.0°F)
         composeRule.onNodeWithText("68.0°F", substring = true).assertIsDisplayed()
 
-        // Locked node Set TX is disabled and tapping shows Locked feedback
-        composeRule.onNodeWithTag("directory_card_set_tx_!000003e9").assertIsNotEnabled()
-        composeRule.onNodeWithTag("directory_card_set_tx_!000003e9").performClick()
+        // 5 consolidated chips are present and filter live count badge cleanly
+        composeRule.onNodeWithTag("directory_chip_all").assertIsDisplayed()
+        composeRule.onNodeWithTag("directory_chip_rf_direct").assertIsDisplayed()
+        composeRule.onNodeWithTag("directory_chip_favorites").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Locked — unlock ALPH config in Inspector to assign TX/RX").assertIsDisplayed()
+        composeRule.onNodeWithText("Showing 1 of 3").assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_reset_filters").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Showing 3 of 3").assertIsDisplayed()
 
         // Search filters live count badge and Reset Filters restores all 3
         composeRule.onNodeWithTag("node_directory_search_input").performTextInput("BRVO")
@@ -382,30 +386,24 @@ class NodeDirectorySheetTest {
         composeRule.onNodeWithTag("node_directory_reset_filters").performClick()
         composeRule.onNodeWithText("Showing 3 of 3").assertIsDisplayed()
 
-        // Star favorite toggle and action callbacks fire cleanly
+        // Star favorite toggle and whole-card tap callback fire cleanly without Band 4 buttons
+        composeRule.onNodeWithTag("directory_card_set_tx_!000003ea").assertDoesNotExist()
+        composeRule.onNodeWithTag("directory_card_dm_!000003ea").assertDoesNotExist()
         composeRule.onNodeWithTag("directory_card_favorite_!000003ea").performScrollTo().performClick()
         assertEquals("BRVO" to true, toggledFavorite)
 
-        composeRule.onNodeWithTag("directory_card_set_tx_!000003ea").performScrollTo().performClick()
-        assertEquals("BRVO", assignedTxNode?.shortName)
-
-        composeRule.onNodeWithTag("directory_card_map_!000003e9").performScrollTo().performClick()
+        composeRule.onNodeWithTag("node_directory_card_!000003e9").performScrollTo().performClick()
         assertEquals("ALPH", mappedNode?.shortName)
-
-        composeRule.onNodeWithTag("directory_card_dm_!000003ea").performScrollTo().performClick()
-        assertEquals("BRVO", dmNode?.shortName)
-
-        composeRule.onNodeWithTag("directory_card_stats_!000003ea").performScrollTo().performClick()
-        assertEquals("BRVO", statsNode?.shortName)
     }
 
     @Config(sdk = [35], qualifiers = "w840dp-h900dp")
     @Test
-    fun `unfolded tablet width switches directory body to 2-column LazyVerticalGrid`() {
+    fun `unfolded tablet width floats 380dp NodeDirectorySheet on right with scrim`() {
         val nodes = buildSampleNodes()
+        var dismissed = false
         composeRule.setContent {
             LEMeshTheme {
-                NodeDirectorySheetContent(
+                us.lemesh.nodedb.ui.NodeDirectorySheet(
                     allNodes = nodes,
                     selfNode = nodes.first(),
                     bleSyncState = BleSyncUiState(),
@@ -419,15 +417,17 @@ class NodeDirectorySheetTest {
                     onSetRxAction = { true },
                     onDmAction = {},
                     onStatsAction = {},
-                    onDismiss = {},
-                    nowMsOverride = nowMs
+                    onDismiss = { dismissed = true }
                 )
             }
         }
 
-        composeRule.onNodeWithTag("node_directory_grid").assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_modal").assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_scrim").assertIsDisplayed()
         composeRule.onNodeWithText("Alpha Ridge Router").assertIsDisplayed()
         composeRule.onNodeWithText("Bravo Bay WX").assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_scrim").performClick()
+        assertTrue(dismissed)
         assertFalse(nodes.isEmpty())
     }
 }

@@ -75,19 +75,9 @@ import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleRepository
 import us.lemesh.nodedb.data.PersistentNotificationConfig
 import us.lemesh.nodedb.data.SurveyTrailState
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 
 private val DisconnectCrimson = androidx.compose.ui.graphics.Color(0xFFB91C1C)
 
@@ -170,14 +160,14 @@ internal fun BleDisconnectAlertsCard(
 ) {
     val palette = LocalTacticalPalette.current
     val activePreset = prefs.activePreset
-    val cardAccent = if (prefs.disconnectBannerEnabled) NodeSelfAmber else palette.textMuted
+    val cardAccent = if (prefs.disconnectBannerEnabled) HorizonColors.snrMarginal else palette.textMuted
 
     Surface(
         color = palette.level1CardSurface,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
             width = palette.cardBorderWidth,
-            color = if (prefs.disconnectBannerEnabled) DisconnectCrimson.copy(alpha = 0.55f) else palette.cardBorder
+            color = if (prefs.disconnectBannerEnabled) HorizonColors.snrWeak.copy(alpha = 0.55f) else palette.cardBorder
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -200,9 +190,9 @@ internal fun BleDisconnectAlertsCard(
                         .clip(CircleShape)
                         .background(
                             if (prefs.disconnectBannerEnabled) {
-                                DisconnectCrimson.copy(alpha = 0.2f)
+                                HorizonColors.snrWeak.copy(alpha = 0.2f)
                             } else {
-                                TacticalSurface
+                                palette.level2MetricWell
                             }
                         ),
                     contentAlignment = Alignment.Center
@@ -226,15 +216,15 @@ internal fun BleDisconnectAlertsCard(
                             text = stringResource(R.string.ble_disconnect_alerts_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         if (prefs.muteAllAlerts) {
                             Surface(
-                                color = us.lemesh.nodedb.ui.theme.HorizonColors.Crimson.copy(alpha = 0.18f),
+                                color = HorizonColors.snrWeak.copy(alpha = 0.18f),
                                 shape = RoundedCornerShape(4.dp),
                                 border = BorderStroke(
                                     1.dp,
-                                    us.lemesh.nodedb.ui.theme.HorizonColors.Crimson.copy(alpha = 0.6f)
+                                    HorizonColors.snrWeak.copy(alpha = 0.6f)
                                 )
                             ) {
                                 Text(
@@ -242,7 +232,7 @@ internal fun BleDisconnectAlertsCard(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = us.lemesh.nodedb.ui.theme.HorizonColors.Crimson,
+                                    color = HorizonColors.snrWeak,
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                 )
                             }
@@ -284,14 +274,14 @@ internal fun BleDisconnectAlertsCard(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = TacticalSurface,
-                            labelColor = TextSecondary,
+                            containerColor = palette.level2MetricWell,
+                            labelColor = palette.textSecondary,
                             selectedContainerColor = if (preset == BleAlertPreset.OFF) {
-                                TextMuted.copy(alpha = 0.2f)
+                                palette.textMuted.copy(alpha = 0.2f)
                             } else {
-                                NodeSelfAmber.copy(alpha = 0.22f)
+                                HorizonColors.snrMarginal.copy(alpha = 0.22f)
                             },
-                            selectedLabelColor = if (preset == BleAlertPreset.OFF) TextPrimary else NodeSelfAmber
+                            selectedLabelColor = if (preset == BleAlertPreset.OFF) palette.textPrimary else HorizonColors.snrMarginal
                         ),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -333,12 +323,13 @@ private fun BleAlertToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     testTag: String
 ) {
+    val palette = LocalTacticalPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(TacticalSurface)
+            .background(palette.level2MetricWell)
             .padding(horizontal = 10.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -347,7 +338,7 @@ private fun BleAlertToggleRow(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
-            color = if (enabled) TextPrimary else TextMuted,
+            color = if (enabled) palette.textPrimary else palette.textMuted,
             modifier = Modifier.weight(1f)
         )
         Switch(
@@ -355,14 +346,14 @@ private fun BleAlertToggleRow(
             enabled = enabled,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = TacticalCanvas,
-                checkedTrackColor = NodeSelfAmber,
-                uncheckedThumbColor = TextSecondary,
-                uncheckedTrackColor = TacticalSurfaceElevated,
-                disabledCheckedThumbColor = TextMuted,
-                disabledCheckedTrackColor = TacticalOutline,
-                disabledUncheckedThumbColor = TextMuted,
-                disabledUncheckedTrackColor = TacticalSurfaceElevated
+                checkedThumbColor = HorizonColors.onAccent,
+                checkedTrackColor = HorizonColors.snrMarginal,
+                uncheckedThumbColor = palette.textSecondary,
+                uncheckedTrackColor = palette.level1CardSurface,
+                disabledCheckedThumbColor = palette.textMuted,
+                disabledCheckedTrackColor = palette.wellBorder,
+                disabledUncheckedThumbColor = palette.textMuted,
+                disabledUncheckedTrackColor = palette.level1CardSurface
             ),
             modifier = Modifier
                 .minimumInteractiveComponentSize()
@@ -385,7 +376,7 @@ internal fun StatusBarNotificationSettingsCard(
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
             width = palette.cardBorderWidth,
-            color = if (config.enabled) NodeDirectGreen.copy(alpha = 0.45f) else palette.cardBorder
+            color = if (config.enabled) HorizonColors.snrStrong.copy(alpha = 0.45f) else palette.cardBorder
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -412,15 +403,15 @@ internal fun StatusBarNotificationSettingsCard(
                             .size(30.dp)
                             .clip(CircleShape)
                             .background(
-                                if (config.enabled) NodeDirectGreen.copy(alpha = 0.16f)
-                                else TacticalSurface
+                                if (config.enabled) HorizonColors.snrStrong.copy(alpha = 0.16f)
+                                else palette.level2MetricWell
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.NotificationsActive,
                             contentDescription = null,
-                            tint = if (config.enabled) NodeDirectGreen else TextMuted,
+                            tint = if (config.enabled) HorizonColors.snrStrong else palette.textMuted,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -429,7 +420,7 @@ internal fun StatusBarNotificationSettingsCard(
                             text = stringResource(R.string.notif_settings_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = stringResource(R.string.notif_settings_subtitle),
@@ -446,10 +437,10 @@ internal fun StatusBarNotificationSettingsCard(
                     checked = config.enabled,
                     onCheckedChange = actions.onSetEnabled,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = TacticalCanvas,
-                        checkedTrackColor = NodeDirectGreen,
-                        uncheckedThumbColor = TextSecondary,
-                        uncheckedTrackColor = TacticalSurface
+                        checkedThumbColor = HorizonColors.onAccent,
+                        checkedTrackColor = HorizonColors.snrStrong,
+                        uncheckedThumbColor = palette.textSecondary,
+                        uncheckedTrackColor = palette.level2MetricWell
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -495,8 +486,8 @@ internal fun StatusBarNotificationSettingsCard(
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = palette.level2MetricWell,
                                     labelColor = palette.textSecondary,
-                                    selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.22f),
-                                    selectedLabelColor = NodeMultiHopSky
+                                    selectedContainerColor = HorizonColors.accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = HorizonColors.accent
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -567,7 +558,7 @@ internal fun StatusBarNotificationSettingsCard(
                                 },
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
-                                color = if (surveyTrailState.isRecording) NodeDirectGreen else palette.textSecondary,
+                                color = if (surveyTrailState.isRecording) HorizonColors.snrStrong else palette.textSecondary,
                                 modifier = Modifier.weight(1f)
                             )
                             FilterChip(
@@ -597,6 +588,7 @@ private fun NotifMetricToggleChip(
     onToggle: () -> Unit,
     tag: String
 ) {
+    val palette = LocalTacticalPalette.current
     FilterChip(
         selected = checked,
         onClick = onToggle,
@@ -618,11 +610,11 @@ private fun NotifMetricToggleChip(
             )
         },
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = TacticalSurface,
-            labelColor = TextSecondary,
-            selectedContainerColor = NodeDirectGreen.copy(alpha = 0.2f),
-            selectedLabelColor = NodeDirectGreen,
-            selectedLeadingIconColor = NodeDirectGreen
+            containerColor = palette.level2MetricWell,
+            labelColor = palette.textSecondary,
+            selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.2f),
+            selectedLabelColor = HorizonColors.snrStrong,
+            selectedLeadingIconColor = HorizonColors.snrStrong
         ),
         modifier = Modifier.testTag(tag)
     )
@@ -635,6 +627,7 @@ private fun BleTelemetryCounterCell(
     accent: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalTacticalPalette.current
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.Start,
@@ -653,7 +646,7 @@ private fun BleTelemetryCounterCell(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontSize = 12.sp,
-            color = TextMuted,
+            color = palette.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -672,7 +665,7 @@ private fun BleDiscoveredRadioRow(
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(
             palette.cardBorderWidth,
-            if (isConnected) NodeDirectGreen.copy(alpha = 0.7f) else palette.cardBorder
+            if (isConnected) HorizonColors.snrStrong.copy(alpha = 0.7f) else palette.cardBorder
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -718,8 +711,8 @@ private fun BleDiscoveredRadioRow(
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isConnected) AlertErrorRed else NodeDirectGreen,
-                    contentColor = TacticalCanvas
+                    containerColor = if (isConnected) HorizonColors.snrWeak else HorizonColors.snrStrong,
+                    contentColor = HorizonColors.onAccent
                 ),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -745,10 +738,11 @@ internal fun BleSignalBarsIndicator(
     rssiDbm: Int,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalTacticalPalette.current
     val activeColor = when {
-        bars >= 3 -> NodeDirectGreen
-        bars == 2 -> NodeSelfAmber
-        else -> AlertErrorRed
+        bars >= 3 -> HorizonColors.snrStrong
+        bars == 2 -> HorizonColors.snrMarginal
+        else -> HorizonColors.snrWeak
     }
     Row(
         modifier = modifier
@@ -763,7 +757,7 @@ internal fun BleSignalBarsIndicator(
                     .height((5 + level * 4).dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(
-                        if (level <= bars) activeColor else TacticalOutline.copy(alpha = 0.6f)
+                        if (level <= bars) activeColor else palette.wellBorder.copy(alpha = 0.6f)
                     )
             )
         }

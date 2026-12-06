@@ -103,8 +103,6 @@ import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
@@ -248,7 +246,7 @@ internal fun RemoteAdminSheet(
                     Icon(
                         imageVector = Icons.Rounded.AdminPanelSettings,
                         contentDescription = null,
-                        tint = HorizonColors.Cyan
+                        tint = HorizonColors.accent
                     )
                     Text(
                         text = stringResource(R.string.admin_sheet_title),
@@ -262,14 +260,14 @@ internal fun RemoteAdminSheet(
                     onClick = onDismiss,
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = TextSecondary)
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = palette.textSecondary)
                 }
             }
 
             PrimaryTabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = palette.level1CardSurface,
-                contentColor = HorizonColors.Cyan
+                contentColor = HorizonColors.accent
             ) {
                 Tab(
                     selected = selectedTab == 0,
@@ -293,9 +291,9 @@ internal fun RemoteAdminSheet(
             ) {
                 if (selectedTab == 0) {
                     val authBadgeColor = when (remoteAdminState.authMode) {
-                        RemoteAdminAuthMode.PKI_DM -> HorizonColors.Emerald
-                        RemoteAdminAuthMode.ADMIN_CHANNEL -> HorizonColors.Cyan
-                        RemoteAdminAuthMode.UNAVAILABLE -> HorizonColors.Crimson
+                        RemoteAdminAuthMode.PKI_DM -> HorizonColors.snrStrong
+                        RemoteAdminAuthMode.ADMIN_CHANNEL -> HorizonColors.accent
+                        RemoteAdminAuthMode.UNAVAILABLE -> HorizonColors.snrWeak
                     }
                     val authBadgeLabel = when (remoteAdminState.authMode) {
                         RemoteAdminAuthMode.PKI_DM -> "PKI DM"
@@ -347,7 +345,7 @@ internal fun RemoteAdminSheet(
                                 ).joinToString(" • ").ifBlank { "Awaiting node metadata" },
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
-                                color = TextSecondary
+                                color = palette.textSecondary
                             )
                             if (remoteAdminState.isFetching) {
                                 Row(
@@ -358,21 +356,21 @@ internal fun RemoteAdminSheet(
                                     Text(
                                         text = remoteAdminState.statusMessage ?: "Reading config…",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = HorizonColors.Cyan
+                                        color = HorizonColors.accent
                                     )
                                 }
                             } else {
                                 remoteAdminState.statusMessage?.let { msg ->
-                                    Text(text = msg, style = MaterialTheme.typography.labelSmall, color = HorizonColors.Emerald)
+                                    Text(text = msg, style = MaterialTheme.typography.labelSmall, color = HorizonColors.snrStrong)
                                 }
                                 remoteAdminState.errorMessage?.let { err ->
-                                    Text(text = err, style = MaterialTheme.typography.labelSmall, color = HorizonColors.Crimson)
+                                    Text(text = err, style = MaterialTheme.typography.labelSmall, color = HorizonColors.snrWeak)
                                 }
                             }
                         }
                     }
 
-                    Text("Device Role", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    Text("Device Role", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -392,8 +390,8 @@ internal fun RemoteAdminSheet(
                                     Text(roleOption.name, fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp)
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = HorizonColors.Cyan.copy(alpha = 0.2f),
-                                    selectedLabelColor = HorizonColors.Cyan
+                                    selectedContainerColor = HorizonColors.accent.copy(alpha = 0.2f),
+                                    selectedLabelColor = HorizonColors.accent
                                 )
                             )
                         }
@@ -417,7 +415,7 @@ internal fun RemoteAdminSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Remove,
                                 contentDescription = stringResource(R.string.hop_limit_decrease_cd),
-                                tint = HorizonColors.Cyan
+                                tint = HorizonColors.accent
                             )
                         }
                         Box(modifier = Modifier.weight(1f)) {
@@ -431,7 +429,7 @@ internal fun RemoteAdminSheet(
                                 step = HardwarePowerDefaults.HOP_LIMIT_STEP,
                                 unitSuffix = "hops",
                                 isDecimal = false,
-                                accentColor = HorizonColors.Cyan,
+                                accentColor = HorizonColors.accent,
                                 sliderTestTag = "admin_hop_limit_slider",
                                 inputTestTag = "admin_hop_limit_input",
                                 tickValues = HardwarePowerDefaults.HOP_LIMIT_NOTCHES,
@@ -457,7 +455,7 @@ internal fun RemoteAdminSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = stringResource(R.string.hop_limit_increase_cd),
-                                tint = HorizonColors.Cyan
+                                tint = HorizonColors.accent
                             )
                         }
                     }
@@ -472,7 +470,7 @@ internal fun RemoteAdminSheet(
                         step = HardwarePowerDefaults.TX_POWER_STEP_DBM,
                         unitSuffix = "dBm",
                         isDecimal = false,
-                        accentColor = HorizonColors.Amber,
+                        accentColor = HorizonColors.snrMarginal,
                         sliderTestTag = "admin_tx_power_slider",
                         inputTestTag = "admin_tx_power_input",
                         tickValues = HardwarePowerDefaults.TX_POWER_NOTCHES_DBM,
@@ -522,8 +520,8 @@ internal fun RemoteAdminSheet(
                                 remoteAdminState.authMode != RemoteAdminAuthMode.UNAVAILABLE &&
                                 !remoteAdminState.isApplying,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = HorizonColors.Emerald,
-                                contentColor = Color.Black
+                                containerColor = HorizonColors.snrStrong,
+                                contentColor = HorizonColors.onAccent
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -537,8 +535,8 @@ internal fun RemoteAdminSheet(
                             enabled = isBleConnected &&
                                 remoteAdminState.targetNodeNum != null &&
                                 remoteAdminState.authMode != RemoteAdminAuthMode.UNAVAILABLE,
-                            border = BorderStroke(1.dp, HorizonColors.Crimson.copy(alpha = 0.6f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Crimson),
+                            border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.6f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrWeak),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("admin_reboot_button")
@@ -659,7 +657,7 @@ internal fun RemoteAdminSheet(
                         }
                     }
 
-                    HorizontalDivider(color = HorizonColors.BorderHairline)
+                    HorizontalDivider(color = palette.cardBorder)
 
                     Text(
                         text = "Import / Scan Meshtastic URL or QR",
@@ -730,11 +728,11 @@ internal fun RemoteAdminSheet(
                     }
 
                     importFeedback?.let { fb ->
-                        Text(text = fb, style = MaterialTheme.typography.labelSmall, color = HorizonColors.Amber)
+                        Text(text = fb, style = MaterialTheme.typography.labelSmall, color = HorizonColors.snrMarginal)
                     }
 
                     if (savedProfiles.isNotEmpty()) {
-                        HorizontalDivider(color = HorizonColors.BorderHairline)
+                        HorizontalDivider(color = palette.cardBorder)
                         Text(
                             text = "Saved Radio Profiles (${savedProfiles.size})",
                             style = MaterialTheme.typography.titleSmall,
@@ -795,7 +793,7 @@ internal fun RemoteAdminSheet(
                                             onClick = { onDeleteProfile(profile.id) },
                                             modifier = Modifier.minimumInteractiveComponentSize()
                                         ) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "Delete profile", tint = HorizonColors.Crimson)
+                                            Icon(Icons.Filled.Delete, contentDescription = "Delete profile", tint = HorizonColors.snrWeak)
                                         }
                                     }
                                 }
@@ -819,7 +817,10 @@ internal fun RemoteAdminSheet(
                         showRebootConfirm = false
                         onRebootRemoteNode(targetNode?.publicKeyBase64)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = HorizonColors.Crimson)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = HorizonColors.snrWeak,
+                        contentColor = HorizonColors.onAccent
+                    )
                 ) {
                     Text("Reboot Now")
                 }
@@ -897,7 +898,7 @@ private fun ProfileDiffConfirmationDialog(
                             .fillMaxWidth()
                             .border(
                                 1.dp,
-                                if (item.isChanged) HorizonColors.Amber.copy(alpha = 0.5f) else HorizonColors.BorderHairline,
+                                if (item.isChanged) HorizonColors.snrMarginal.copy(alpha = 0.5f) else palette.cardBorder,
                                 HorizonShapes.ControlShape
                             )
                             .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -905,12 +906,12 @@ private fun ProfileDiffConfirmationDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(item.fieldLabel, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(item.fieldLabel, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                             Text(
                                 text = "${item.currentValue} -> ${item.targetValue}",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
-                                color = if (item.isChanged) HorizonColors.Amber else TextPrimary
+                                color = if (item.isChanged) HorizonColors.snrMarginal else palette.textPrimary
                             )
                         }
                     }
@@ -920,7 +921,7 @@ private fun ProfileDiffConfirmationDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = HorizonColors.Emerald, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = HorizonColors.snrStrong, contentColor = HorizonColors.onAccent),
                 modifier = Modifier.testTag("profile_diff_confirm_apply")
             ) {
                 Text("Confirm & Apply")

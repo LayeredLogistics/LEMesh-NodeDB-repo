@@ -42,6 +42,7 @@ import us.lemesh.nodedb.data.DecodedTraceroute
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.TraceroutePathFilter
 import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonTheme
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.SpaceGroteskFontFamily
@@ -89,13 +90,14 @@ fun ActiveTracerouteHudStrip(
             .minOrNull()
     }
     val weakestSnrText = weakestSnrDb?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "Partial"
-    val stripeColor = if (traceroute.hasReturnPath) HorizonColors.Emerald else HorizonColors.Amber
+    val stripeColor = if (traceroute.hasReturnPath) HorizonColors.snrStrong else HorizonColors.snrMarginal
     val routeSummaryText = "$originShort \u21C4 $targetShort \u2022 $weakestSnrText"
+    val accent = HorizonTheme.colors.accent
 
     Surface(
-        color = Color(0xFF151E29),
+        color = palette.level1CardSurface,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.5.dp, HorizonColors.Cyan),
+        border = BorderStroke(palette.cardBorderWidth, accent),
         shadowElevation = 4.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -128,7 +130,7 @@ fun ActiveTracerouteHudStrip(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFFFFFF),
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -140,7 +142,7 @@ fun ActiveTracerouteHudStrip(
                     Icon(
                         imageVector = Icons.Rounded.WarningAmber,
                         contentDescription = stringResource(R.string.traceroute_hud_missing_gps_cd),
-                        tint = HorizonColors.Amber,
+                        tint = HorizonColors.snrMarginal,
                         modifier = Modifier
                             .size(16.dp)
                             .testTag("active_traceroute_hud_missing_gps_icon")
@@ -167,12 +169,12 @@ fun ActiveTracerouteHudStrip(
                         options.forEach { (option, label, enabled) ->
                             val selected = pathFilter == option
                             val pillColor = when {
-                                selected -> HorizonColors.Cyan
+                                selected -> accent
                                 enabled -> Color.Transparent
                                 else -> Color.Transparent
                             }
                             val labelColor = when {
-                                selected -> Color(0xFF070B10)
+                                selected -> HorizonTheme.colors.onAccent
                                 enabled -> palette.textSecondary
                                 else -> palette.textMuted
                             }
@@ -214,7 +216,7 @@ fun ActiveTracerouteHudStrip(
                         Icon(
                             imageVector = Icons.Rounded.Share,
                             contentDescription = stringResource(R.string.traceroute_export_card_cd),
-                            tint = HorizonColors.Emerald,
+                            tint = HorizonColors.snrStrong,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -230,7 +232,7 @@ fun ActiveTracerouteHudStrip(
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = stringResource(R.string.traceroute_hud_history_cd),
-                            tint = HorizonColors.Cyan,
+                            tint = accent,
                             modifier = Modifier.size(18.dp)
                         )
                     }

@@ -52,14 +52,9 @@ import us.lemesh.nodedb.R
 import us.lemesh.nodedb.data.OfflineDemPreset
 import us.lemesh.nodedb.data.OfflineDemUiState
 import us.lemesh.nodedb.ui.state.MapViewportState
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceBright
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 
 @Composable
@@ -100,7 +95,7 @@ internal fun OfflineMapsDialog(
                     Icon(
                         imageVector = if (uiState.isOfflineOnlyMode) Icons.Default.CloudOff else Icons.Default.Terrain,
                         contentDescription = null,
-                        tint = if (uiState.isOfflineOnlyMode) NodeSelfAmber else NodeDirectGreen,
+                        tint = if (uiState.isOfflineOnlyMode) HorizonColors.snrMarginal else HorizonColors.snrStrong,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
@@ -115,14 +110,14 @@ internal fun OfflineMapsDialog(
                 Spacer(Modifier.width(8.dp))
                 Surface(
                     color = if (uiState.isOfflineOnlyMode) {
-                        NodeSelfAmber.copy(alpha = 0.18f)
+                        HorizonColors.snrMarginal.copy(alpha = 0.18f)
                     } else {
-                        NodeDirectGreen.copy(alpha = 0.16f)
+                        HorizonColors.snrStrong.copy(alpha = 0.16f)
                     },
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (uiState.isOfflineOnlyMode) NodeSelfAmber.copy(alpha = 0.65f) else NodeDirectGreen.copy(alpha = 0.6f)
+                        if (uiState.isOfflineOnlyMode) HorizonColors.snrMarginal.copy(alpha = 0.65f) else HorizonColors.snrStrong.copy(alpha = 0.6f)
                     )
                 ) {
                     Text(
@@ -130,7 +125,7 @@ internal fun OfflineMapsDialog(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        color = if (uiState.isOfflineOnlyMode) NodeSelfAmber else NodeDirectGreen,
+                        color = if (uiState.isOfflineOnlyMode) HorizonColors.snrMarginal else HorizonColors.snrStrong,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -156,7 +151,7 @@ internal fun OfflineMapsDialog(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(
                         palette.cardBorderWidth,
-                        if (uiState.isOfflineOnlyMode) NodeSelfAmber.copy(alpha = 0.65f) else palette.cardBorder
+                        if (uiState.isOfflineOnlyMode) HorizonColors.snrMarginal.copy(alpha = 0.65f) else palette.cardBorder
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -189,10 +184,10 @@ internal fun OfflineMapsDialog(
                             checked = uiState.isOfflineOnlyMode,
                             onCheckedChange = onToggleOfflineOnly,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = TacticalCanvas,
-                                checkedTrackColor = NodeSelfAmber,
+                                checkedThumbColor = HorizonColors.onAccent,
+                                checkedTrackColor = HorizonColors.snrMarginal,
                                 uncheckedThumbColor = palette.textSecondary,
-                                uncheckedTrackColor = TacticalSurfaceBright
+                                uncheckedTrackColor = palette.wellBorder
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -227,7 +222,7 @@ internal fun OfflineMapsDialog(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = NodeMultiHopSky,
+                            color = HorizonColors.accent,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("offline_cache_summary_text")
@@ -239,10 +234,10 @@ internal fun OfflineMapsDialog(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (uiState.cachedTileCount > 0) AlertErrorRed.copy(alpha = 0.65f) else palette.cardBorder
+                                if (uiState.cachedTileCount > 0) HorizonColors.snrWeak.copy(alpha = 0.65f) else palette.cardBorder
                             ),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = AlertErrorRed,
+                                contentColor = HorizonColors.snrWeak,
                                 disabledContentColor = palette.textMuted
                             ),
                             modifier = Modifier
@@ -268,7 +263,7 @@ internal fun OfflineMapsDialog(
                     Surface(
                         color = palette.level1CardSurface,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(palette.cardBorderWidth, NodeDirectGreen.copy(alpha = 0.7f)),
+                        border = BorderStroke(palette.cardBorderWidth, HorizonColors.snrStrong.copy(alpha = 0.7f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("offline_download_progress_card")
@@ -297,7 +292,7 @@ internal fun OfflineMapsDialog(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp,
-                                    color = NodeDirectGreen
+                                    color = HorizonColors.snrStrong
                                 )
                             }
                             LinearProgressIndicator(
@@ -305,8 +300,8 @@ internal fun OfflineMapsDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(4.dp)),
-                                color = NodeDirectGreen,
-                                trackColor = TacticalSurfaceBright
+                                color = HorizonColors.snrStrong,
+                                trackColor = palette.wellBorder
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -322,15 +317,15 @@ internal fun OfflineMapsDialog(
                                         "Caching AWS Terrarium elevation tiles…"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (activeDownload.failedTiles > 0) AlertErrorRed else palette.textSecondary
+                                    color = if (activeDownload.failedTiles > 0) HorizonColors.snrWeak else palette.textSecondary
                                 )
                                 OutlinedButton(
                                     onClick = onCancelDownload,
                                     enabled = !activeDownload.isCancelling,
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.7f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertErrorRed),
+                                    border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.7f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrWeak),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("offline_cancel_download_button")
@@ -350,8 +345,8 @@ internal fun OfflineMapsDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(AlertErrorRed.copy(alpha = 0.16f))
-                            .border(1.dp, AlertErrorRed.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                            .background(HorizonColors.snrWeak.copy(alpha = 0.16f))
+                            .border(1.dp, HorizonColors.snrWeak.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                             .padding(10.dp)
                     ) {
                         Text(
@@ -367,8 +362,8 @@ internal fun OfflineMapsDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(NodeMultiHopSky.copy(alpha = 0.14f))
-                            .border(1.dp, NodeMultiHopSky.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                            .background(HorizonColors.accent.copy(alpha = 0.14f))
+                            .border(1.dp, HorizonColors.accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                             .padding(10.dp)
                     ) {
                         Text(
@@ -438,7 +433,7 @@ internal fun OfflineMapsDialog(
             ) {
                 Text(
                     text = "Done",
-                    color = NodeDirectGreen,
+                    color = HorizonColors.snrStrong,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -497,9 +492,9 @@ private fun OfflinePackCard(
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NodeDirectGreen,
-                    contentColor = TacticalCanvas,
-                    disabledContainerColor = TacticalSurfaceBright,
+                    containerColor = HorizonColors.snrStrong,
+                    contentColor = HorizonColors.onAccent,
+                    disabledContainerColor = palette.wellBorder,
                     disabledContentColor = palette.textMuted
                 ),
                 modifier = Modifier

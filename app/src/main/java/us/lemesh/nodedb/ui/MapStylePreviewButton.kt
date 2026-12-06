@@ -54,7 +54,7 @@ fun MapStylePreviewButton(
     val haptic = LocalHapticFeedback.current
     val previewCd = stringResource(R.string.map_style_preview_cd, currentStyle.label)
     val previewShape = RoundedCornerShape(10.dp)
-    val borderColor = if (isGridExpanded) HorizonColors.Cyan else palette.cardBorder
+    val borderColor = if (isGridExpanded) HorizonColors.accent else palette.cardBorder
 
     Surface(
         color = palette.level1CardSurface,
@@ -85,7 +85,7 @@ fun MapStylePreviewButton(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(17.dp)
-                    .background(Color(0xD9070B10))
+                    .background(HorizonColors.hudScrim)
                     .padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center
             ) {

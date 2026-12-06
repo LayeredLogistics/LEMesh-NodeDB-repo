@@ -575,8 +575,12 @@ class ChUtilTelemetryPipelineTest {
         composeRule.onNodeWithTag("kpi_airutil_tx_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("6.4%").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Avg 4.2% • 2.0–6.4%").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_tab_charts").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("chart_ch_util_pct").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("chart_ch_util_airtx_toggle").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("telemetry_tab_live").performClick()
+        composeRule.waitForIdle()
 
         // Expand bottom Weather Network Overview and verify ChUtil column & sorting header
         composeRule.onNodeWithTag("weather_overview_expand_toggle").performScrollTo().performClick()
@@ -753,10 +757,10 @@ class ChUtilTelemetryPipelineTest {
         composeRule.onNodeWithTag("tech_measured_freshness_badge").assertIsDisplayed()
         composeRule.onNodeWithText("3m ago").assertIsDisplayed()
         composeRule.onNodeWithText("LATEST NETWORK CHUTIL").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("directory_card_dev_avg_${node.stableKey}").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("directory_card_dev_avg_${node.stableKey}", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
 
         cardAverages = avg24h.copy(sampleCount = 1)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("directory_card_dev_avg_${node.stableKey}").assertDoesNotExist()
+        composeRule.onNodeWithTag("directory_card_dev_avg_${node.stableKey}", useUnmergedTree = true).assertDoesNotExist()
     }
 }

@@ -46,20 +46,9 @@ import us.lemesh.nodedb.data.BridgeResult
 import us.lemesh.nodedb.data.HardwarePowerDefaults
 import us.lemesh.nodedb.data.RelayBridgeEngine
 import us.lemesh.nodedb.data.ViewshedPointStatus
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceBright
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -163,7 +152,7 @@ fun BridgeObstructionsSection(
                         Icon(
                             imageVector = Icons.Default.Terrain,
                             contentDescription = null,
-                            tint = if (blockedCount > 0) AlertErrorRed else if (grazingCount > 0) NodeSelfAmber else NodeDirectGreen,
+                            tint = if (blockedCount > 0) HorizonColors.snrWeak else if (grazingCount > 0) HorizonColors.snrMarginal else HorizonColors.snrStrong,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -200,7 +189,7 @@ fun BridgeObstructionsSection(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
-                        color = if (activeHopForBanner.isBidirectionalViable) palette.textSecondary else AlertErrorRed
+                        color = if (activeHopForBanner.isBidirectionalViable) palette.textSecondary else HorizonColors.snrWeak
                     )
                 }
 
@@ -230,8 +219,8 @@ fun BridgeObstructionsSection(
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = palette.level2MetricWell,
                                     labelColor = palette.textSecondary,
-                                    selectedContainerColor = NodeDirectGreen.copy(alpha = 0.2f),
-                                    selectedLabelColor = NodeDirectGreen
+                                    selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.2f),
+                                    selectedLabelColor = HorizonColors.snrStrong
                                 ),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -259,7 +248,7 @@ fun BridgeObstructionsSection(
                     text = "Live Mast Heights (AGL)",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
+                    color = palette.textPrimary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -273,7 +262,7 @@ fun BridgeObstructionsSection(
                             valueRange = 1f..60f,
                             step = HardwarePowerDefaults.MAST_HEIGHT_STEP_M,
                             tickValues = HardwarePowerDefaults.MAST_HEIGHT_NOTCHES_M,
-                            accentColor = NodeSelfAmber,
+                            accentColor = HorizonColors.snrMarginal,
                             onDragStateChange = { onSliderDragChange("obs_tx_mast", it) },
                             onValueChange = onTxHeightChange
                         )
@@ -286,7 +275,7 @@ fun BridgeObstructionsSection(
                             valueRange = 1f..60f,
                             step = HardwarePowerDefaults.MAST_HEIGHT_STEP_M,
                             tickValues = HardwarePowerDefaults.MAST_HEIGHT_NOTCHES_M,
-                            accentColor = NodeMultiHopSky,
+                            accentColor = HorizonColors.accent,
                             onDragStateChange = { onSliderDragChange("obs_rx_mast", it) },
                             onValueChange = onRxHeightChange
                         )
@@ -314,7 +303,7 @@ fun BridgeObstructionsSection(
             Text(
                 text = "No terrain obstructions detected along the evaluated paths.",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted
+                color = palette.textMuted
             )
         } else {
             obstructions.forEachIndexed { idx, item ->
@@ -340,9 +329,9 @@ private fun ObstructionPeakCard(
 ) {
     val pt = item.point
     val statusColor = when (pt.status) {
-        ViewshedPointStatus.OBSTRUCTED -> AlertErrorRed
-        ViewshedPointStatus.GRAZING -> NodeSelfAmber
-        ViewshedPointStatus.CLEAR -> NodeDirectGreen
+        ViewshedPointStatus.OBSTRUCTED -> HorizonColors.snrWeak
+        ViewshedPointStatus.GRAZING -> HorizonColors.snrMarginal
+        ViewshedPointStatus.CLEAR -> HorizonColors.snrStrong
     }
     val statusLabel = when (pt.status) {
         ViewshedPointStatus.OBSTRUCTED -> "BLOCKED"
@@ -397,7 +386,7 @@ private fun ObstructionPeakCard(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = TacticalCanvas
+                            color = HorizonColors.onAccent
                         )
                     }
                     Text(
@@ -439,7 +428,7 @@ private fun ObstructionPeakCard(
                     fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     fontWeight = FontWeight.SemiBold,
-                    color = NodeMultiHopSky
+                    color = HorizonColors.accent
                 )
                 Text(
                     text = formatMetricAnnotatedString(
@@ -524,9 +513,9 @@ fun BridgeSelectedObstructionCallout(
 ) {
     val pt = item.point
     val statusColor = when (pt.status) {
-        ViewshedPointStatus.OBSTRUCTED -> AlertErrorRed
-        ViewshedPointStatus.GRAZING -> NodeSelfAmber
-        ViewshedPointStatus.CLEAR -> NodeDirectGreen
+        ViewshedPointStatus.OBSTRUCTED -> HorizonColors.snrWeak
+        ViewshedPointStatus.GRAZING -> HorizonColors.snrMarginal
+        ViewshedPointStatus.CLEAR -> HorizonColors.snrStrong
     }
     val segmentLabel = when (item.segment) {
         BridgeLinkSegment.DIRECT -> "Direct TX–RX"
@@ -604,7 +593,7 @@ fun BridgeSelectedObstructionCallout(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Clear obstruction highlight",
-                    tint = TextSecondary,
+                    tint = palette.textSecondary,
                     modifier = Modifier.size(16.dp)
                 )
             }

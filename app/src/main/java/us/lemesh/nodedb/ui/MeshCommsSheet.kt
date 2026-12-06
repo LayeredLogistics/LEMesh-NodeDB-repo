@@ -301,7 +301,7 @@ internal fun MeshCommsSheetContent(
                     Icon(
                         imageVector = Icons.Rounded.Forum,
                         contentDescription = null,
-                        tint = HorizonColors.Emerald,
+                        tint = HorizonColors.snrStrong,
                         modifier = Modifier.size(20.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -317,7 +317,7 @@ internal fun MeshCommsSheetContent(
                             text = radioBadgeLabel,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = if (isBleConnected) HorizonColors.Emerald else HorizonColors.Amber,
+                            color = if (isBleConnected) HorizonColors.snrStrong else HorizonColors.snrMarginal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -368,9 +368,9 @@ internal fun MeshCommsSheetContent(
                         onClick = { selectedTab = CommsThreadTab.CHANNELS },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                         colors = SegmentedButtonDefaults.colors(
-                            activeContainerColor = HorizonColors.Emerald.copy(alpha = 0.2f),
-                            activeContentColor = HorizonColors.Emerald,
-                            activeBorderColor = HorizonColors.Emerald,
+                            activeContainerColor = HorizonColors.snrStrong.copy(alpha = 0.2f),
+                            activeContentColor = HorizonColors.snrStrong,
+                            activeBorderColor = HorizonColors.snrStrong,
                             inactiveContainerColor = palette.level2MetricWell,
                             inactiveContentColor = palette.textSecondary,
                             inactiveBorderColor = palette.wellBorder
@@ -390,9 +390,9 @@ internal fun MeshCommsSheetContent(
                         onClick = { selectedTab = CommsThreadTab.DIRECT },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                         colors = SegmentedButtonDefaults.colors(
-                            activeContainerColor = HorizonColors.Amber.copy(alpha = 0.2f),
-                            activeContentColor = HorizonColors.Amber,
-                            activeBorderColor = HorizonColors.Amber,
+                            activeContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.2f),
+                            activeContentColor = HorizonColors.snrMarginal,
+                            activeBorderColor = HorizonColors.snrMarginal,
                             inactiveContainerColor = palette.level2MetricWell,
                             inactiveContentColor = palette.textSecondary,
                             inactiveBorderColor = palette.wellBorder
@@ -437,13 +437,13 @@ internal fun MeshCommsSheetContent(
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                             )
                                             if (unread > 0) {
-                                                UnreadCountPill(count = unread, color = HorizonColors.Emerald)
+                                                UnreadCountPill(count = unread, color = HorizonColors.snrStrong)
                                             }
                                         }
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = HorizonColors.Emerald.copy(alpha = 0.18f),
-                                        selectedLabelColor = HorizonColors.Emerald,
+                                        selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.18f),
+                                        selectedLabelColor = HorizonColors.snrStrong,
                                         containerColor = palette.level2MetricWell,
                                         labelColor = palette.textSecondary
                                     ),
@@ -451,7 +451,7 @@ internal fun MeshCommsSheetContent(
                                         enabled = true,
                                         selected = isSelected,
                                         borderColor = palette.wellBorder,
-                                        selectedBorderColor = HorizonColors.Emerald
+                                        selectedBorderColor = HorizonColors.snrStrong
                                     ),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
@@ -480,10 +480,10 @@ internal fun MeshCommsSheetContent(
                             onClick = { showNewDmPicker = true },
                             shape = HorizonShapes.ControlShape,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.7f)),
+                            border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.7f)),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = HorizonColors.Amber.copy(alpha = 0.12f),
-                                contentColor = HorizonColors.Amber
+                                containerColor = HorizonColors.snrMarginal.copy(alpha = 0.12f),
+                                contentColor = HorizonColors.snrMarginal
                             ),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -527,13 +527,13 @@ internal fun MeshCommsSheetContent(
                                     )
                                     val unread = summary?.unreadCount ?: 0
                                     if (unread > 0) {
-                                        UnreadCountPill(count = unread, color = HorizonColors.Amber)
+                                        UnreadCountPill(count = unread, color = HorizonColors.snrMarginal)
                                     }
                                 }
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = HorizonColors.Amber.copy(alpha = 0.18f),
-                                selectedLabelColor = HorizonColors.Amber,
+                                selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.18f),
+                                selectedLabelColor = HorizonColors.snrMarginal,
                                 containerColor = palette.level2MetricWell,
                                 labelColor = palette.textSecondary
                             ),
@@ -541,7 +541,7 @@ internal fun MeshCommsSheetContent(
                                 enabled = true,
                                 selected = isSelected,
                                 borderColor = palette.wellBorder,
-                                selectedBorderColor = HorizonColors.Amber
+                                selectedBorderColor = HorizonColors.snrMarginal
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -667,9 +667,9 @@ internal fun MeshCommsSheetContent(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = HorizonColors.Cyan.copy(alpha = 0.2f),
-                            selectedLabelColor = HorizonColors.Cyan,
-                            selectedLeadingIconColor = HorizonColors.Cyan,
+                            selectedContainerColor = HorizonColors.accent.copy(alpha = 0.2f),
+                            selectedLabelColor = HorizonColors.accent,
+                            selectedLeadingIconColor = HorizonColors.accent,
                             containerColor = palette.level2MetricWell,
                             labelColor = palette.textSecondary
                         ),
@@ -677,7 +677,7 @@ internal fun MeshCommsSheetContent(
                             enabled = true,
                             selected = includeGpsSuffix,
                             borderColor = palette.wellBorder,
-                            selectedBorderColor = HorizonColors.Cyan
+                            selectedBorderColor = HorizonColors.accent
                         ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -726,7 +726,7 @@ internal fun MeshCommsSheetContent(
                         text = stringResource(R.string.comms_ble_offline_hint),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
-                        color = HorizonColors.Amber,
+                        color = HorizonColors.snrMarginal,
                         modifier = Modifier
                             .padding(horizontal = 14.dp, vertical = 2.dp)
                             .testTag("comms_offline_notice")
@@ -737,15 +737,15 @@ internal fun MeshCommsSheetContent(
                     Text(
                         text = err,
                         style = MaterialTheme.typography.labelSmall,
-                        color = HorizonColors.Crimson,
+                        color = HorizonColors.snrWeak,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                     )
                 }
 
                 // Composer Row
                 val byteCounterColor = when {
-                    utf8Bytes >= MeshMessageEntity.MAX_UTF8_BYTES -> HorizonColors.Crimson
-                    utf8Bytes > 200 -> HorizonColors.Amber
+                    utf8Bytes >= MeshMessageEntity.MAX_UTF8_BYTES -> HorizonColors.snrWeak
+                    utf8Bytes > 200 -> HorizonColors.snrMarginal
                     else -> palette.textSecondary
                 }
                 Row(
@@ -775,7 +775,7 @@ internal fun MeshCommsSheetContent(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = palette.level0Backdrop,
                                 unfocusedContainerColor = palette.level0Backdrop,
-                                focusedBorderColor = HorizonColors.Emerald,
+                                focusedBorderColor = HorizonColors.snrStrong,
                                 unfocusedBorderColor = palette.wellBorder
                             ),
                             shape = RoundedCornerShape(12.dp),
@@ -826,8 +826,8 @@ internal fun MeshCommsSheetContent(
                         shape = HorizonShapes.ControlShape,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = HorizonColors.Emerald,
-                            contentColor = palette.level0Backdrop,
+                            containerColor = HorizonColors.snrStrong,
+                            contentColor = HorizonColors.onAccent,
                             disabledContainerColor = palette.level2MetricWell,
                             disabledContentColor = palette.textMuted
                         ),
@@ -871,12 +871,12 @@ private fun CommsMessageBubble(
     val palette = LocalTacticalPalette.current
     val isFailed = message.deliveryStatus == MeshMessageEntity.STATUS_FAILED
     val bubbleColor = when {
-        isFailed -> HorizonColors.Crimson.copy(alpha = 0.16f)
+        isFailed -> HorizonColors.snrWeak.copy(alpha = 0.16f)
         message.isOutgoing -> palette.chatOutgoingContainer
         else -> palette.chatIncomingContainer
     }
     val borderColor = when {
-        isFailed -> HorizonColors.Crimson.copy(alpha = 0.8f)
+        isFailed -> HorizonColors.snrWeak.copy(alpha = 0.8f)
         message.isOutgoing -> palette.chatOutgoingBorder
         else -> palette.chatIncomingBorder
     }
@@ -926,7 +926,7 @@ private fun CommsMessageBubble(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (message.isOutgoing) HorizonColors.Emerald else palette.cyan,
+                            color = if (message.isOutgoing) HorizonColors.snrStrong else palette.cyan,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -984,20 +984,20 @@ private fun CommsMessageBubble(
                                     message.hopsUsed?.let { append(" (${it}h)") }
                                     message.rxSnr?.let { append(String.format(Locale.US, " %+.1f dB", it)) }
                                 }
-                                Triple(Icons.Rounded.DoneAll, HorizonColors.Emerald, detail)
+                                Triple(Icons.Rounded.DoneAll, HorizonColors.snrStrong, detail)
                             }
                             MeshMessageEntity.STATUS_RELAYED -> {
                                 val detail = buildString {
                                     append(stringResource(R.string.comms_status_relayed))
                                     message.rxSnr?.let { append(String.format(Locale.US, " %+.1f dB", it)) }
                                 }
-                                Triple(Icons.Rounded.Check, HorizonColors.Emerald, detail)
+                                Triple(Icons.Rounded.Check, HorizonColors.snrStrong, detail)
                             }
                             MeshMessageEntity.STATUS_FAILED -> {
                                 val reason = message.routingError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-                                Triple(Icons.Rounded.ErrorOutline, HorizonColors.Crimson, "${stringResource(R.string.comms_status_failed)}$reason")
+                                Triple(Icons.Rounded.ErrorOutline, HorizonColors.snrWeak, "${stringResource(R.string.comms_status_failed)}$reason")
                             }
-                            else -> Triple(Icons.Rounded.Schedule, HorizonColors.Cyan, stringResource(R.string.comms_status_sending))
+                            else -> Triple(Icons.Rounded.Schedule, HorizonColors.accent, stringResource(R.string.comms_status_sending))
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1038,8 +1038,8 @@ private fun CommsMessageBubble(
                                     enabled = isBleConnected,
                                     shape = HorizonShapes.ControlShape,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.75f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Amber),
+                                    border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.75f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrMarginal),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("comms_retry_${message.packetId}")
@@ -1070,7 +1070,6 @@ private fun UnreadCountPill(
     count: Int,
     color: Color
 ) {
-    val palette = LocalTacticalPalette.current
     Box(
         modifier = Modifier
             .clip(CircleShape)
@@ -1083,7 +1082,7 @@ private fun UnreadCountPill(
             fontFamily = JetBrainsMonoFontFamily,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = palette.level0Backdrop
+            color = HorizonColors.onAccent
         )
     }
 }
@@ -1142,7 +1141,7 @@ private fun DmRecipientPickerDialog(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = HorizonColors.Amber,
+                                color = HorizonColors.snrMarginal,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             )
                         }
@@ -1206,7 +1205,7 @@ private fun DmRecipientRow(
                 Icon(
                     imageVector = Icons.Rounded.Star,
                     contentDescription = null,
-                    tint = HorizonColors.Amber,
+                    tint = HorizonColors.snrMarginal,
                     modifier = Modifier.size(16.dp)
                 )
             }

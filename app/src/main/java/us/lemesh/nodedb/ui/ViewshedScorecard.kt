@@ -55,20 +55,9 @@ import us.lemesh.nodedb.data.ViewshedLinkFixOption
 import us.lemesh.nodedb.data.ViewshedObstructedNode
 import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.data.ViewshedResult
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceBright
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -87,10 +76,10 @@ fun RxLinkCheckCard(
     modifier: Modifier = Modifier
 ) {
     val statusColor = when (rxLink?.hop?.status) {
-        ViewshedPointStatus.CLEAR -> NodeDirectGreen
-        ViewshedPointStatus.GRAZING -> NodeSelfAmber
-        ViewshedPointStatus.OBSTRUCTED -> AlertErrorRed
-        null -> NodeMultiHopSky
+        ViewshedPointStatus.CLEAR -> HorizonColors.snrStrong
+        ViewshedPointStatus.GRAZING -> HorizonColors.snrMarginal
+        ViewshedPointStatus.OBSTRUCTED -> HorizonColors.snrWeak
+        null -> HorizonColors.accent
     }
     val statusLabel = when (rxLink?.hop?.status) {
         ViewshedPointStatus.CLEAR -> "Clear LoS"
@@ -122,7 +111,7 @@ fun RxLinkCheckCard(
                     Icon(
                         imageVector = Icons.Default.Radar,
                         contentDescription = null,
-                        tint = NodeMultiHopSky,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -130,12 +119,12 @@ fun RxLinkCheckCard(
                         Text(
                             text = "TX → RX Link Check",
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = "Target: $rxLabel",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -146,7 +135,7 @@ fun RxLinkCheckCard(
                     if (isRxLinkLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(12.dp),
-                            color = NodeMultiHopSky,
+                            color = HorizonColors.accent,
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -177,7 +166,7 @@ fun RxLinkCheckCard(
                     ScorecardStatBox(
                         label = "Predicted RSSI",
                         value = String.format(Locale.US, "%.1f dBm", hop.predictedRssiDbm),
-                        accentColor = if (hop.linkMarginDb >= 0.0) NodeDirectGreen else AlertErrorRed,
+                        accentColor = if (hop.linkMarginDb >= 0.0) HorizonColors.snrStrong else HorizonColors.snrWeak,
                         modifier = Modifier.weight(1f)
                     )
                     ScorecardStatBox(
@@ -242,7 +231,7 @@ fun RxLinkCheckCard(
                             Text(
                                 text = note,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = NodeSelfAmber
+                                color = HorizonColors.snrMarginal
                             )
                         }
 
@@ -260,7 +249,7 @@ fun RxLinkCheckCard(
                 Text(
                     text = "Evaluating terrain profile and Fresnel clearance between TX and RX…",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted
+                    color = palette.textMuted
                 )
             }
         }
@@ -276,9 +265,9 @@ private fun SuggestedFixOptionRow(
 ) {
     val isBridge = option.strategy == ViewshedFixStrategy.BRIDGE_RELAY_FALLBACK
     val accent = when {
-        isBridge -> NodeMultiHopSky
-        option.isRecommended -> NodeDirectGreen
-        else -> NodeSelfAmber
+        isBridge -> HorizonColors.accent
+        option.isRecommended -> HorizonColors.snrStrong
+        else -> HorizonColors.snrMarginal
     }
 
     val palette = LocalTacticalPalette.current
@@ -308,7 +297,7 @@ private fun SuggestedFixOptionRow(
                     text = option.title,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -351,7 +340,7 @@ private fun SuggestedFixOptionRow(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
-                    color = NodeDirectGreen
+                    color = HorizonColors.snrStrong
                 )
             }
         }
@@ -362,10 +351,10 @@ private fun SuggestedFixOptionRow(
                 enabled = !busy,
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.8f)),
+                border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.8f)),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = NodeMultiHopSky.copy(alpha = 0.14f),
-                    contentColor = NodeMultiHopSky
+                    containerColor = HorizonColors.accent.copy(alpha = 0.14f),
+                    contentColor = HorizonColors.accent
                 ),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
@@ -391,7 +380,7 @@ private fun SuggestedFixOptionRow(
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = accent,
-                    contentColor = TacticalCanvas
+                    contentColor = HorizonColors.onAccent
                 ),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
@@ -435,13 +424,13 @@ fun ViewshedScorecardSection(
             ScorecardStatBox(
                 label = "Covered Area",
                 value = String.format(Locale.US, "%.1f km²", result.coveredAreaKm2),
-                accentColor = NodeDirectGreen,
+                accentColor = HorizonColors.snrStrong,
                 modifier = Modifier.weight(1f).testTag("scorecard_area")
             )
             ScorecardStatBox(
                 label = "Max Clear Range",
                 value = String.format(Locale.US, "%.2f km", result.maxUnobstructedRangeKm),
-                accentColor = NodeMultiHopSky,
+                accentColor = HorizonColors.accent,
                 modifier = Modifier.weight(1f).testTag("scorecard_range")
             )
         }
@@ -487,7 +476,7 @@ fun ViewshedScorecardSection(
                         Icon(
                             imageVector = Icons.Default.Sensors,
                             contentDescription = null,
-                            tint = NodeDirectGreen,
+                            tint = HorizonColors.snrStrong,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -508,7 +497,7 @@ fun ViewshedScorecardSection(
                 } else {
                     result.coveredClearNodes.forEachIndexed { idx, covered ->
                         if (idx > 0) {
-                            HorizontalDivider(color = TacticalOutline.copy(alpha = 0.5f))
+                            HorizontalDivider(color = palette.wellBorder.copy(alpha = 0.5f))
                         }
                         CoveredNodeItem(covered = covered)
                     }
@@ -538,7 +527,7 @@ fun ViewshedScorecardSection(
                         Icon(
                             imageVector = Icons.Default.WarningAmber,
                             contentDescription = null,
-                            tint = NodeSelfAmber,
+                            tint = HorizonColors.snrMarginal,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -548,7 +537,7 @@ fun ViewshedScorecardSection(
                                 result.obstructedNodes.size
                             ),
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
                 }
@@ -557,12 +546,12 @@ fun ViewshedScorecardSection(
                     Text(
                         text = stringResource(R.string.viewshed_obstructed_empty),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted
+                        color = palette.textMuted
                     )
                 } else {
                     result.obstructedNodes.forEachIndexed { idx, obstructed ->
                         if (idx > 0) {
-                            HorizontalDivider(color = TacticalOutline.copy(alpha = 0.5f))
+                            HorizontalDivider(color = palette.wellBorder.copy(alpha = 0.5f))
                         }
                         ObstructedNodeItem(
                             obstructed = obstructed,
@@ -580,8 +569,9 @@ private fun ObstructedNodeItem(
     obstructed: ViewshedObstructedNode,
     onInspect: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     val isPartial = obstructed.status == ViewshedPointStatus.GRAZING
-    val statusColor = if (isPartial) NodeSelfAmber else AlertErrorRed
+    val statusColor = if (isPartial) HorizonColors.snrMarginal else HorizonColors.snrWeak
     val statusBadgeText = stringResource(
         if (isPartial) R.string.viewshed_status_partial else R.string.viewshed_status_obstructed
     )
@@ -612,7 +602,7 @@ private fun ObstructedNodeItem(
                     text = "${obstructed.node.displayShortName} • ${obstructed.node.displayLongName}",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -644,17 +634,17 @@ private fun ObstructedNodeItem(
                         obstructed.distanceMiles,
                         rssiLabel
                     ),
-                    unitColor = LocalTacticalPalette.current.textUnitSuffix
+                    unitColor = palette.textUnitSuffix
                 ),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
-                color = LocalTacticalPalette.current.textSecondary
+                color = palette.textSecondary
             )
             Text(
                 text = obstructed.quickFixHint,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (obstructed.recommendedTxHeightMeters != null) NodeDirectGreen else NodeMultiHopSky,
+                color = if (obstructed.recommendedTxHeightMeters != null) HorizonColors.snrStrong else HorizonColors.accent,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -697,7 +687,7 @@ private fun SnapshotComparisonCard(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(palette.cardBorderWidth, NodeSelfAmber.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+            .border(palette.cardBorderWidth, HorizonColors.snrMarginal.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
             .testTag("snapshot_comparison_card")
     ) {
         Column(
@@ -708,14 +698,14 @@ private fun SnapshotComparisonCard(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.CompareArrows,
                     contentDescription = null,
-                    tint = NodeSelfAmber,
+                    tint = HorizonColors.snrMarginal,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Snapshot vs Current Comparison",
                     style = MaterialTheme.typography.titleSmall,
-                    color = NodeSelfAmber
+                    color = HorizonColors.snrMarginal
                 )
             }
 
@@ -759,6 +749,7 @@ private fun ComparisonRow(
     deltaText: String,
     deltaPositive: Boolean
 ) {
+    val palette = LocalTacticalPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -767,14 +758,14 @@ private fun ComparisonRow(
         Text(
             text = metric,
             style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
+            color = palette.textSecondary,
             modifier = Modifier.weight(1f)
         )
         Text(
             text = "$snapshotValue → $currentValue",
             fontFamily = JetBrainsMonoFontFamily,
             fontSize = 12.sp,
-            color = TextPrimary
+            color = palette.textPrimary
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
@@ -782,7 +773,7 @@ private fun ComparisonRow(
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
-            color = if (deltaPositive) NodeDirectGreen else AlertErrorRed
+            color = if (deltaPositive) HorizonColors.snrStrong else HorizonColors.snrWeak
         )
     }
 }
@@ -800,7 +791,7 @@ private fun CoveredNodeItem(covered: CoveredNetworkNode) {
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(NodeDirectGreen)
+                .background(HorizonColors.snrStrong)
         )
         Spacer(modifier = Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -844,9 +835,9 @@ private fun CoveredNodeItem(covered: CoveredNetworkNode) {
                 fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = when {
-                    covered.predictedRssiDbm >= -100.0 -> NodeDirectGreen
-                    covered.predictedRssiDbm >= -115.0 -> NodeMultiHopSky
-                    else -> NodeSelfAmber
+                    covered.predictedRssiDbm >= -100.0 -> HorizonColors.snrStrong
+                    covered.predictedRssiDbm >= -115.0 -> HorizonColors.accent
+                    else -> HorizonColors.snrMarginal
                 }
             )
         }
@@ -927,9 +918,9 @@ fun RssiGradientLegend(sensitivityDbm: Double) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = NodeDirectGreen)
-            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = Color(0xFFFACC15))
-            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = Color(0xFFEF4444))
+            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = HorizonColors.snrStrong)
+            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = HorizonColors.snrMarginal)
+            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = HorizonColors.snrWeak)
         }
     }
 }

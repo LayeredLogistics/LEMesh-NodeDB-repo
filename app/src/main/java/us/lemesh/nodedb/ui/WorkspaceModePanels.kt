@@ -80,18 +80,10 @@ import us.lemesh.nodedb.data.NodeTemplateEntity
 import us.lemesh.nodedb.data.RelayCandidate
 import us.lemesh.nodedb.data.RemoteAdminUiState
 import us.lemesh.nodedb.data.ViewshedPointStatus
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeFavoritePurple
 import us.lemesh.nodedb.ui.theme.NodeMqttSlate
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -273,11 +265,11 @@ internal fun MeshModeSidePanel(
         }
 
         Surface(
-            color = TacticalSurfaceElevated,
+            color = HorizonColors.surfaceCard,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, TacticalOutline, RoundedCornerShape(14.dp))
+                .border(1.dp, HorizonColors.borderCard, RoundedCornerShape(14.dp))
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -286,14 +278,14 @@ internal fun MeshModeSidePanel(
                 Text(
                     text = stringResource(R.string.filters_dataset_section),
                     style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
+                    color = HorizonColors.textSub
                 )
                 Text(
                     text = uiState.loadedFileName ?: "Standby • Tap Load JSON or Add Node",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (uiState.loadedFileName != null) NodeDirectGreen else TextPrimary,
+                    color = if (uiState.loadedFileName != null) HorizonColors.snrStrong else HorizonColors.textMain,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -301,11 +293,11 @@ internal fun MeshModeSidePanel(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    SideStatPill("Total", uiState.totalCount, TextPrimary)
-                    SideStatPill("GPS", uiState.plottedGpsCount, NodeDirectGreen)
-                    SideStatPill("RF", uiState.rfCount, NodeMultiHopSky)
+                    SideStatPill("Total", uiState.totalCount, HorizonColors.textMain)
+                    SideStatPill("GPS", uiState.plottedGpsCount, HorizonColors.snrStrong)
+                    SideStatPill("RF", uiState.rfCount, HorizonColors.accent)
                     SideStatPill("MQTT", uiState.mqttCount, NodeMqttSlate)
-                    SideStatPill("No-GPS", uiState.noGpsCount, NodeSelfAmber)
+                    SideStatPill("No-GPS", uiState.noGpsCount, HorizonColors.snrMarginal)
                     if (uiState.manualNodeCount > 0) {
                         SideStatPill("Manual", uiState.manualNodeCount, NodeFavoritePurple)
                     }
@@ -318,8 +310,8 @@ internal fun MeshModeSidePanel(
                         onClick = onLoadJsonClick,
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NodeDirectGreen,
-                            contentColor = TacticalCanvas
+                            containerColor = HorizonColors.snrStrong,
+                            contentColor = HorizonColors.onAccent
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -333,7 +325,7 @@ internal fun MeshModeSidePanel(
                         OutlinedButton(
                             onClick = onFitBounds,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, TacticalOutline),
+                            border = BorderStroke(1.dp, HorizonColors.borderCard),
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -346,11 +338,11 @@ internal fun MeshModeSidePanel(
         }
 
         Surface(
-            color = TacticalSurfaceElevated,
+            color = HorizonColors.surfaceCard,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, TacticalOutline, RoundedCornerShape(14.dp))
+                .border(1.dp, HorizonColors.borderCard, RoundedCornerShape(14.dp))
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -359,16 +351,16 @@ internal fun MeshModeSidePanel(
                 Text(
                     text = stringResource(R.string.filters_field_tools_section),
                     style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
+                    color = HorizonColors.textSub
                 )
-                SideActionButton(Icons.Default.Tune, stringResource(R.string.map_filters_tools_title), null, NodeMultiHopSky, onOpenFilters)
-                SideActionButton(Icons.Default.Layers, stringResource(R.string.saved_layers_title), savedLayersBadgeCount.takeIf { it > 0 }?.toString(), NodeDirectGreen, onOpenSavedLayers)
-                SideActionButton(Icons.Default.AddLocationAlt, stringResource(R.string.action_add_node), if (uiState.isAddNodeMode) "ACTIVE" else null, NodeDirectGreen, onToggleAddNodeMode)
-                SideActionButton(Icons.Default.Terrain, stringResource(R.string.filter_los_profile), if (uiState.isLosMode) "ACTIVE" else null, NodeMultiHopSky, onToggleLosMode)
-                SideActionButton(Icons.Default.Straighten, stringResource(R.string.filter_measure_rf), if (uiState.isMeasureMode) "ACTIVE" else null, NodeSelfAmber, onToggleMeasureMode)
-                HorizontalDivider(color = TacticalOutline.copy(alpha = 0.6f))
-                SideActionButton(Icons.Default.Hub, stringResource(R.string.filter_direct_links), uiState.directRfLinksWithGps.size.toString(), NodeDirectGreen, onOpenDirectLinksSheet)
-                SideActionButton(Icons.Default.GpsOff, stringResource(R.string.filter_no_gps_list), uiState.noGpsCount.toString(), NodeSelfAmber, onOpenNoGpsSheet)
+                SideActionButton(Icons.Default.Tune, stringResource(R.string.map_filters_tools_title), null, HorizonColors.accent, onOpenFilters)
+                SideActionButton(Icons.Default.Layers, stringResource(R.string.saved_layers_title), savedLayersBadgeCount.takeIf { it > 0 }?.toString(), HorizonColors.snrStrong, onOpenSavedLayers)
+                SideActionButton(Icons.Default.AddLocationAlt, stringResource(R.string.action_add_node), if (uiState.isAddNodeMode) "ACTIVE" else null, HorizonColors.snrStrong, onToggleAddNodeMode)
+                SideActionButton(Icons.Default.Terrain, stringResource(R.string.filter_los_profile), if (uiState.isLosMode) "ACTIVE" else null, HorizonColors.accent, onToggleLosMode)
+                SideActionButton(Icons.Default.Straighten, stringResource(R.string.filter_measure_rf), if (uiState.isMeasureMode) "ACTIVE" else null, HorizonColors.snrMarginal, onToggleMeasureMode)
+                HorizontalDivider(color = HorizonColors.borderCard.copy(alpha = 0.6f))
+                SideActionButton(Icons.Default.Hub, stringResource(R.string.filter_direct_links), uiState.directRfLinksWithGps.size.toString(), HorizonColors.snrStrong, onOpenDirectLinksSheet)
+                SideActionButton(Icons.Default.GpsOff, stringResource(R.string.filter_no_gps_list), uiState.noGpsCount.toString(), HorizonColors.snrMarginal, onOpenNoGpsSheet)
             }
         }
     }
@@ -424,7 +416,7 @@ internal fun ViewshedModeSidePanel(
             onCalculateCoverage = onCalculateCoverage,
             onToggleExpanded = {}
         )
-        HorizontalDivider(color = TacticalOutline.copy(alpha = 0.6f))
+        HorizontalDivider(color = HorizonColors.borderCard.copy(alpha = 0.6f))
         ViewshedControlsContent(
             uiState = uiState,
             plottedNodes = plottedNodes,
@@ -659,8 +651,8 @@ internal fun BridgeModeSidePanel(
 private fun SideStatPill(label: String, count: Int, color: Color) {
     Row(
         modifier = Modifier
-            .background(TacticalSurface, RoundedCornerShape(8.dp))
-            .border(1.dp, TacticalOutline.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+            .background(HorizonColors.surfaceWell, RoundedCornerShape(8.dp))
+            .border(1.dp, HorizonColors.borderWell, RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -674,7 +666,7 @@ private fun SideStatPill(label: String, count: Int, color: Color) {
             text = "$label $count",
             fontFamily = JetBrainsMonoFontFamily,
             fontSize = 12.sp,
-            color = TextPrimary
+            color = HorizonColors.textMain
         )
     }
 }
@@ -690,7 +682,7 @@ private fun SideActionButton(
     OutlinedButton(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, TacticalOutline),
+        border = BorderStroke(1.dp, HorizonColors.borderCard),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -701,7 +693,7 @@ private fun SideActionButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = TextPrimary,
+            color = HorizonColors.textMain,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

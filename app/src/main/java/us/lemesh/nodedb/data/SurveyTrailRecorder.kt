@@ -355,5 +355,28 @@ class SurveyTrailRecorder {
                     (myNumInt == null || evt.fromNodeNum != myNumInt)
             }
         }
+
+        fun computeDistanceKm(points: List<SurveyTrailPoint>): Double {
+            if (points.size < 2) return 0.0
+            var sum = 0.0
+            for (i in 1 until points.size) {
+                sum += MeshGeoUtils.haversineKm(
+                    points[i - 1].latitude,
+                    points[i - 1].longitude,
+                    points[i].latitude,
+                    points[i].longitude
+                )
+            }
+            return sum
+        }
+
+        fun computeDistanceMiles(points: List<SurveyTrailPoint>): Double =
+            computeDistanceKm(points) * 0.621371
     }
 }
+
+fun computeSurveyTrailDistanceKm(points: List<SurveyTrailPoint>): Double =
+    SurveyTrailRecorder.computeDistanceKm(points)
+
+fun computeSurveyTrailDistanceMiles(points: List<SurveyTrailPoint>): Double =
+    SurveyTrailRecorder.computeDistanceMiles(points)

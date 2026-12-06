@@ -212,8 +212,8 @@ internal fun SiteSpecExportContent(
                 onClick = onOpenEditContact,
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.8f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Amber),
+                border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.8f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrMarginal),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("site_spec_edit_contact_button")
@@ -318,7 +318,7 @@ internal fun SiteSpecExportContent(
                     checked = includeFullRfDetails,
                     onCheckedChange = { includeFullRfDetails = it },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = palette.level0Backdrop,
+                        checkedThumbColor = Color.White,
                         checkedTrackColor = Color(0xFFD96B27),
                         uncheckedThumbColor = palette.textSecondary,
                         uncheckedTrackColor = palette.level2MetricWell
@@ -331,9 +331,9 @@ internal fun SiteSpecExportContent(
         // Non-exported helper banner when all personal contact fields are blank
         if (!contactConfig.hasPersonalContactDetails) {
             Surface(
-                color = HorizonColors.Amber.copy(alpha = 0.14f),
+                color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.65f)),
+                border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onOpenEditContact)
@@ -347,7 +347,7 @@ internal fun SiteSpecExportContent(
                     Icon(
                         imageVector = Icons.Rounded.Info,
                         contentDescription = null,
-                        tint = HorizonColors.Amber,
+                        tint = HorizonColors.snrMarginal,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -449,8 +449,8 @@ internal fun SiteSpecExportContent(
                     enabled = !isRenderingAction,
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    border = BorderStroke(1.dp, HorizonColors.Emerald.copy(alpha = 0.8f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Emerald),
+                    border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.8f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrStrong),
                     modifier = Modifier
                         .weight(0.85f)
                         .heightIn(min = 48.dp)
@@ -480,8 +480,8 @@ internal fun SiteSpecExportContent(
                     onShowMessage(onCopySummaryMessage)
                 },
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.75f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.75f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)

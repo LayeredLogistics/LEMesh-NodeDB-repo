@@ -71,9 +71,9 @@ fun TechRegionalChannelAdvisorCard(
 
     val palette = LocalTacticalPalette.current
     val tierColor = when (summary.congestionTier) {
-        CongestionTier.OPTIMAL -> HorizonColors.Emerald
-        CongestionTier.ELEVATED -> HorizonColors.Amber
-        CongestionTier.SATURATED -> HorizonColors.Crimson
+        CongestionTier.OPTIMAL -> HorizonColors.snrStrong
+        CongestionTier.ELEVATED -> HorizonColors.snrMarginal
+        CongestionTier.SATURATED -> HorizonColors.snrWeak
     }
 
     TacticalStatusCard(
@@ -101,7 +101,7 @@ fun TechRegionalChannelAdvisorCard(
                     Icon(
                         imageVector = Icons.Rounded.GraphicEq,
                         contentDescription = null,
-                        tint = HorizonColors.Amber,
+                        tint = HorizonColors.snrMarginal,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -178,7 +178,7 @@ fun TechRegionalChannelAdvisorCard(
                             String.format(Locale.US, "%.1f%%", it)
                         } ?: "--",
                         detail = peakSub,
-                        accentColor = HorizonColors.Amber,
+                        accentColor = HorizonColors.snrMarginal,
                         testTag = "tech_chutil_kpi_peak",
                         modifier = Modifier.weight(1f)
                     )
@@ -191,7 +191,7 @@ fun TechRegionalChannelAdvisorCard(
                         label = "REPORTING NODES (60M)",
                         value = summary.reportingNodeCountLastHour.toString(),
                         detail = "${summary.highLoadRouterCount} routers > 25%",
-                        accentColor = HorizonColors.Cyan,
+                        accentColor = HorizonColors.accent,
                         testTag = "tech_chutil_kpi_nodes",
                         modifier = Modifier.weight(1f)
                     )
@@ -228,9 +228,9 @@ fun TechRegionalChannelAdvisorCard(
 
             if (summary.shouldSuggestMediumFast) {
                 Surface(
-                    color = HorizonColors.Amber.copy(alpha = 0.14f),
+                    color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("tech_chutil_advisory_note")
@@ -245,7 +245,7 @@ fun TechRegionalChannelAdvisorCard(
                         Icon(
                             imageVector = Icons.Rounded.Info,
                             contentDescription = null,
-                            tint = HorizonColors.Amber,
+                            tint = HorizonColors.snrMarginal,
                             modifier = Modifier.size(16.dp)
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -253,7 +253,7 @@ fun TechRegionalChannelAdvisorCard(
                                 text = stringResource(R.string.tech_chutil_advisory_note_title),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = HorizonColors.Amber
+                                color = HorizonColors.snrMarginal
                             )
                             Text(
                                 text = stringResource(R.string.tech_chutil_advisory_note_body),

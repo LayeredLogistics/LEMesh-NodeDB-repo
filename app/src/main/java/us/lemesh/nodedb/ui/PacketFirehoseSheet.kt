@@ -123,27 +123,14 @@ import us.lemesh.nodedb.data.MeshtasticBleParser
 import us.lemesh.nodedb.data.MeshtasticBleRepository
 import us.lemesh.nodedb.data.MeshtasticWireInspector
 import us.lemesh.nodedb.data.SignalFilter
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
-import us.lemesh.nodedb.ui.theme.AlertWarningAmber
+import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonDimens
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeMqttSlate
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
-
-private val EmeraldPulseGreen = Color(0xFF10B981)
-private val DisconnectAlertCrimson = Color(0xFFB91C1C)
 
 private data class FirehoseNodeFilterOption(
     val nodeNum: Int,
@@ -319,8 +306,8 @@ internal fun LiveNodeTickerBar(
     val reconnectingDotColor = if (isReconnecting) {
         val transition = rememberInfiniteTransition(label = "ticker_reconnect_pulse")
         val animated by transition.animateColor(
-            initialValue = DisconnectAlertCrimson,
-            targetValue = NodeSelfAmber,
+            initialValue = HorizonColors.snrWeak,
+            targetValue = HorizonColors.snrMarginal,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 700),
                 repeatMode = RepeatMode.Reverse
@@ -329,16 +316,16 @@ internal fun LiveNodeTickerBar(
         )
         animated
     } else {
-        NodeSelfAmber
+        HorizonColors.snrMarginal
     }
 
     val elapsedSinceLastMs = lastPacketTimestampMs?.let { (nowMs - it).coerceAtLeast(0L) }
     val dotColor = when {
         isReconnecting -> reconnectingDotColor
-        isPulsing -> EmeraldPulseGreen
+        isPulsing -> HorizonColors.snrStrong
         !isConnected -> NodeMqttSlate
-        elapsedSinceLastMs != null && elapsedSinceLastMs > 60_000L -> NodeSelfAmber
-        else -> EmeraldPulseGreen
+        elapsedSinceLastMs != null && elapsedSinceLastMs > 60_000L -> HorizonColors.snrMarginal
+        else -> HorizonColors.snrStrong
     }
     val relativeTimerText = when {
         isReconnecting -> "Reconnecting #${bleSyncState.reconnectAttempt.coerceAtLeast(1)}"
@@ -364,12 +351,12 @@ internal fun LiveNodeTickerBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(TacticalCanvas)
+            .background(HorizonColors.backdrop)
             .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
             .testTag("status_bar_backing_container")
     ) {
         Surface(
-            color = us.lemesh.nodedb.ui.theme.NavChromeSurface,
+            color = HorizonColors.navChrome,
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
@@ -382,7 +369,7 @@ internal fun LiveNodeTickerBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(us.lemesh.nodedb.ui.theme.HorizonDimens.TickerHeight)
+                        .height(HorizonDimens.TickerHeight)
                         .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -397,7 +384,7 @@ internal fun LiveNodeTickerBar(
                                 .size(9.dp)
                                 .scale(pulseScale.value)
                                 .clip(CircleShape)
-                                .background(EmeraldPulseGreen.copy(alpha = 0.36f))
+                                .background(HorizonColors.snrStrong.copy(alpha = 0.36f))
                         )
                     }
                     Box(
@@ -417,9 +404,9 @@ internal fun LiveNodeTickerBar(
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = when {
-                        isReconnecting -> NodeSelfAmber
-                        isPulsing -> EmeraldPulseGreen
-                        else -> TextPrimary
+                        isReconnecting -> HorizonColors.snrMarginal
+                        isPulsing -> HorizonColors.snrStrong
+                        else -> HorizonColors.textMain
                     },
                     maxLines = 1,
                     softWrap = false,
@@ -432,14 +419,14 @@ internal fun LiveNodeTickerBar(
                     modifier = Modifier
                         .width(1.dp)
                         .height(12.dp)
-                        .background(TacticalOutline)
+                        .background(HorizonColors.borderCard)
                 )
 
                 Text(
                     text = marqueeText,
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
-                    color = if (isReconnecting) NodeSelfAmber else TextSecondary,
+                    color = if (isReconnecting) HorizonColors.snrMarginal else HorizonColors.textSub,
                     maxLines = 1,
                     overflow = TextOverflow.Clip,
                     modifier = Modifier
@@ -451,9 +438,9 @@ internal fun LiveNodeTickerBar(
 
                 if (errorCount > 0) {
                     Surface(
-                        color = AlertErrorRed.copy(alpha = 0.2f),
+                        color = HorizonColors.snrWeak.copy(alpha = 0.2f),
                         shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, AlertErrorRed.copy(alpha = 0.65f))
+                        border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.65f))
                     ) {
                         Text(
                             text = "${errorCount} ERR",
@@ -461,16 +448,16 @@ internal fun LiveNodeTickerBar(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = AlertErrorRed,
+                            color = HorizonColors.snrWeak,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
                 } else if (latestPacketIsText && onOpenComms != null) {
                     Surface(
                         onClick = onOpenComms,
-                        color = EmeraldPulseGreen.copy(alpha = 0.22f),
+                        color = HorizonColors.snrStrong.copy(alpha = 0.22f),
                         shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, EmeraldPulseGreen.copy(alpha = 0.75f)),
+                        border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.75f)),
                         modifier = Modifier.testTag("ticker_msg_open_comms")
                     ) {
                         Text(
@@ -478,7 +465,7 @@ internal fun LiveNodeTickerBar(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = EmeraldPulseGreen,
+                            color = HorizonColors.snrStrong,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
@@ -486,12 +473,12 @@ internal fun LiveNodeTickerBar(
                     Icon(
                         imageVector = Icons.Default.Terminal,
                         contentDescription = null,
-                        tint = TextMuted,
+                        tint = HorizonColors.textDim,
                         modifier = Modifier.size(13.dp)
                     )
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = TacticalOutline)
+            HorizontalDivider(thickness = 1.dp, color = HorizonColors.borderCard)
             }
         }
     }
@@ -679,7 +666,7 @@ internal fun PacketFirehoseSheet(
                         text = "Live BLE Packet Firehose",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -717,7 +704,7 @@ internal fun PacketFirehoseSheet(
                             Icon(
                                 imageVector = Icons.Default.Share,
                                 contentDescription = "Share or export logs",
-                                tint = NodeMultiHopSky,
+                                tint = HorizonColors.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -731,7 +718,7 @@ internal fun PacketFirehoseSheet(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Close Packet Firehose",
-                                tint = TextSecondary,
+                                tint = palette.textSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -756,7 +743,7 @@ internal fun PacketFirehoseSheet(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
-                        color = if (isPaused) NodeSelfAmber else NodeMultiHopSky,
+                        color = if (isPaused) HorizonColors.snrMarginal else HorizonColors.accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -775,10 +762,10 @@ internal fun PacketFirehoseSheet(
                             }
                         },
                         shape = RoundedCornerShape(7.dp),
-                        color = if (isPaused) NodeDirectGreen.copy(alpha = 0.16f) else palette.level1CardSurface,
+                        color = if (isPaused) HorizonColors.snrStrong.copy(alpha = 0.16f) else palette.level1CardSurface,
                         border = BorderStroke(
                             1.dp,
-                            if (isPaused) NodeDirectGreen.copy(alpha = 0.75f) else TacticalOutline
+                            if (isPaused) HorizonColors.snrStrong.copy(alpha = 0.75f) else palette.cardBorder
                         ),
                         modifier = Modifier.testTag("firehose_pause_toggle")
                     ) {
@@ -790,14 +777,14 @@ internal fun PacketFirehoseSheet(
                             Icon(
                                 imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                                 contentDescription = if (isPaused) "Resume stream" else "Pause stream",
-                                tint = if (isPaused) NodeDirectGreen else TextPrimary,
+                                tint = if (isPaused) HorizonColors.snrStrong else palette.textPrimary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = if (isPaused) "Resume" else "Pause",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isPaused) NodeDirectGreen else TextPrimary,
+                                color = if (isPaused) HorizonColors.snrStrong else palette.textPrimary,
                                 maxLines = 1
                             )
                         }
@@ -815,7 +802,7 @@ internal fun PacketFirehoseSheet(
                         },
                         shape = RoundedCornerShape(7.dp),
                         color = palette.level1CardSurface,
-                        border = BorderStroke(1.dp, TacticalOutline),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier.testTag("firehose_clear_button")
                     ) {
                         Row(
@@ -826,14 +813,14 @@ internal fun PacketFirehoseSheet(
                             Icon(
                                 imageVector = Icons.Default.DeleteSweep,
                                 contentDescription = "Clear",
-                                tint = TextSecondary,
+                                tint = palette.textSecondary,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = "Clear",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextSecondary,
+                                color = palette.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -844,15 +831,15 @@ internal fun PacketFirehoseSheet(
             // Two Top Tabs
             TabRow(
                 selectedTabIndex = selectedTab.ordinal,
-                containerColor = TacticalSurface,
-                contentColor = NodeDirectGreen,
+                containerColor = palette.level1CardSurface,
+                contentColor = HorizonColors.accent,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab.ordinal]),
-                        color = NodeDirectGreen
+                        color = HorizonColors.accent
                     )
                 },
-                divider = { HorizontalDivider(color = TacticalOutline) }
+                divider = { HorizontalDivider(color = palette.cardBorder) }
             ) {
                 Tab(
                     selected = selectedTab == DiagnosticsSheetTab.FIREHOSE,
@@ -867,7 +854,7 @@ internal fun PacketFirehoseSheet(
                                 Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(AlertErrorRed)
+                                        .background(HorizonColors.snrWeak)
                                         .padding(horizontal = 5.dp, vertical = 1.dp)
                                 ) {
                                     Text(
@@ -875,14 +862,14 @@ internal fun PacketFirehoseSheet(
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = palette.textPrimary
+                                        color = HorizonColors.onAccent
                                     )
                                 }
                             }
                         }
                     },
-                    selectedContentColor = NodeDirectGreen,
-                    unselectedContentColor = TextSecondary,
+                    selectedContentColor = HorizonColors.accent,
+                    unselectedContentColor = palette.textSecondary,
                     modifier = Modifier.testTag("firehose_tab_packets")
                 )
                 Tab(
@@ -894,8 +881,8 @@ internal fun PacketFirehoseSheet(
                             maxLines = 1
                         )
                     },
-                    selectedContentColor = NodeDirectGreen,
-                    unselectedContentColor = TextSecondary,
+                    selectedContentColor = HorizonColors.accent,
+                    unselectedContentColor = palette.textSecondary,
                     modifier = Modifier.testTag("firehose_tab_logs")
                 )
             }
@@ -1006,7 +993,7 @@ private fun PacketFirehoseTabContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(TacticalSurface)
+                    .background(HorizonColors.surfaceCard)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -1022,7 +1009,7 @@ private fun PacketFirehoseTabContent(
                             Text(
                                 text = "Search node, !hex, payload...",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
+                                color = HorizonColors.textDim,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1031,7 +1018,7 @@ private fun PacketFirehoseTabContent(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = "Search packets",
-                                tint = TextMuted,
+                                tint = HorizonColors.textDim,
                                 modifier = Modifier.size(16.dp)
                             )
                         },
@@ -1044,7 +1031,7 @@ private fun PacketFirehoseTabContent(
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Clear search",
-                                        tint = TextSecondary,
+                                        tint = HorizonColors.textSub,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -1052,16 +1039,16 @@ private fun PacketFirehoseTabContent(
                         },
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodySmall.copy(
-                            color = TextPrimary,
+                            color = HorizonColors.textMain,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = NodeMultiHopSky,
-                            unfocusedBorderColor = TacticalOutline,
-                            focusedContainerColor = TacticalCanvas,
-                            unfocusedContainerColor = TacticalCanvas,
-                            cursorColor = NodeMultiHopSky
+                            focusedBorderColor = HorizonColors.accent,
+                            unfocusedBorderColor = HorizonColors.borderCard,
+                            focusedContainerColor = HorizonColors.surfaceWell,
+                            unfocusedContainerColor = HorizonColors.surfaceWell,
+                            cursorColor = HorizonColors.accent
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
@@ -1090,16 +1077,16 @@ private fun PacketFirehoseTabContent(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NodeSelfAmber.copy(alpha = 0.2f),
-                                selectedLabelColor = NodeSelfAmber,
-                                containerColor = TacticalSurfaceElevated,
-                                labelColor = TextSecondary
+                                selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.2f),
+                                selectedLabelColor = HorizonColors.snrMarginal,
+                                containerColor = HorizonColors.surfaceWell,
+                                labelColor = HorizonColors.textSub
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = nodeSelected,
-                                borderColor = TacticalOutline,
-                                selectedBorderColor = NodeSelfAmber
+                                borderColor = HorizonColors.borderCard,
+                                selectedBorderColor = HorizonColors.snrMarginal
                             ),
                             modifier = Modifier.testTag("firehose_node_filter_chip")
                         )
@@ -1108,14 +1095,14 @@ private fun PacketFirehoseTabContent(
                             expanded = nodeDropdownExpanded,
                             onDismissRequest = { nodeDropdownExpanded = false },
                             modifier = Modifier
-                                .background(TacticalSurfaceElevated)
+                                .background(HorizonColors.surfaceCard)
                                 .testTag("firehose_node_dropdown_menu")
                         ) {
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         text = "All Nodes",
-                                        color = if (filterState.selectedNodeNum == null) NodeDirectGreen else TextPrimary,
+                                        color = if (filterState.selectedNodeNum == null) HorizonColors.snrStrong else HorizonColors.textMain,
                                         fontWeight = if (filterState.selectedNodeNum == null) FontWeight.Bold else FontWeight.Normal
                                     )
                                 },
@@ -1133,7 +1120,7 @@ private fun PacketFirehoseTabContent(
                                             text = "${option.label} (${option.hexId})",
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontSize = 12.sp,
-                                            color = if (isChosen) NodeSelfAmber else TextPrimary
+                                            color = if (isChosen) HorizonColors.snrMarginal else HorizonColors.textMain
                                         )
                                     },
                                     onClick = {
@@ -1174,16 +1161,16 @@ private fun PacketFirehoseTabContent(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NodeDirectGreen.copy(alpha = 0.2f),
-                            selectedLabelColor = NodeDirectGreen,
-                            containerColor = TacticalSurfaceElevated,
-                            labelColor = TextSecondary
+                            selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.2f),
+                            selectedLabelColor = HorizonColors.snrStrong,
+                            containerColor = HorizonColors.surfaceWell,
+                            labelColor = HorizonColors.textSub
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = isAllSelected,
-                            borderColor = TacticalOutline,
-                            selectedBorderColor = NodeDirectGreen
+                            borderColor = HorizonColors.borderCard,
+                            selectedBorderColor = HorizonColors.snrStrong
                         ),
                         modifier = Modifier.testTag("firehose_filter_all")
                     )
@@ -1201,16 +1188,16 @@ private fun PacketFirehoseTabContent(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AlertErrorRed.copy(alpha = 0.2f),
-                            selectedLabelColor = AlertErrorRed,
-                            containerColor = TacticalSurfaceElevated,
-                            labelColor = TextSecondary
+                            selectedContainerColor = HorizonColors.snrWeak.copy(alpha = 0.2f),
+                            selectedLabelColor = HorizonColors.snrWeak,
+                            containerColor = HorizonColors.surfaceWell,
+                            labelColor = HorizonColors.textSub
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = filterState.errorsOnly,
-                            borderColor = TacticalOutline,
-                            selectedBorderColor = AlertErrorRed
+                            borderColor = HorizonColors.borderCard,
+                            selectedBorderColor = HorizonColors.snrWeak
                         ),
                         modifier = Modifier.testTag("firehose_filter_errors")
                     )
@@ -1239,16 +1226,16 @@ private fun PacketFirehoseTabContent(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.2f),
-                                selectedLabelColor = NodeMultiHopSky,
-                                containerColor = TacticalSurfaceElevated,
-                                labelColor = TextSecondary
+                                selectedContainerColor = HorizonColors.accent.copy(alpha = 0.2f),
+                                selectedLabelColor = HorizonColors.accent,
+                                containerColor = HorizonColors.surfaceWell,
+                                labelColor = HorizonColors.textSub
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = isSelected,
-                                borderColor = TacticalOutline,
-                                selectedBorderColor = NodeMultiHopSky
+                                borderColor = HorizonColors.borderCard,
+                                selectedBorderColor = HorizonColors.accent
                             ),
                             modifier = Modifier.testTag(category.tag)
                         )
@@ -1274,16 +1261,16 @@ private fun PacketFirehoseTabContent(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.2f),
-                            selectedLabelColor = NodeMultiHopSky,
-                            containerColor = TacticalSurfaceElevated,
-                            labelColor = TextSecondary
+                            selectedContainerColor = HorizonColors.accent.copy(alpha = 0.2f),
+                            selectedLabelColor = HorizonColors.accent,
+                            containerColor = HorizonColors.surfaceWell,
+                            labelColor = HorizonColors.textSub
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = isRfTraceSelected,
-                            borderColor = TacticalOutline,
-                            selectedBorderColor = NodeMultiHopSky
+                            borderColor = HorizonColors.borderCard,
+                            selectedBorderColor = HorizonColors.accent
                         ),
                         modifier = Modifier.testTag("firehose_filter_rf_trace")
                     )
@@ -1308,16 +1295,16 @@ private fun PacketFirehoseTabContent(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.2f),
-                            selectedLabelColor = NodeMultiHopSky,
-                            containerColor = TacticalSurfaceElevated,
-                            labelColor = TextSecondary
+                            selectedContainerColor = HorizonColors.accent.copy(alpha = 0.2f),
+                            selectedLabelColor = HorizonColors.accent,
+                            containerColor = HorizonColors.surfaceWell,
+                            labelColor = HorizonColors.textSub
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = isTextAdminSelected,
-                            borderColor = TacticalOutline,
-                            selectedBorderColor = NodeMultiHopSky
+                            borderColor = HorizonColors.borderCard,
+                            selectedBorderColor = HorizonColors.accent
                         ),
                         modifier = Modifier.testTag("firehose_filter_text_admin")
                     )
@@ -1351,16 +1338,16 @@ private fun PacketFirehoseTabContent(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NodeDirectGreen.copy(alpha = 0.2f),
-                                selectedLabelColor = NodeDirectGreen,
-                                containerColor = TacticalSurfaceElevated,
-                                labelColor = TextSecondary
+                                selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.2f),
+                                selectedLabelColor = HorizonColors.snrStrong,
+                                containerColor = HorizonColors.surfaceWell,
+                                labelColor = HorizonColors.textSub
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = isSelected,
-                                borderColor = TacticalOutline,
-                                selectedBorderColor = NodeDirectGreen
+                                borderColor = HorizonColors.borderCard,
+                                selectedBorderColor = HorizonColors.snrStrong
                             ),
                             modifier = Modifier.testTag(hop.tag)
                         )
@@ -1370,7 +1357,7 @@ private fun PacketFirehoseTabContent(
                         modifier = Modifier
                             .width(1.dp)
                             .height(20.dp)
-                            .background(TacticalOutline)
+                            .background(HorizonColors.borderCard)
                     )
 
                     listOf(
@@ -1379,7 +1366,7 @@ private fun PacketFirehoseTabContent(
                         SignalFilter.STRONG
                     ).forEach { signal ->
                         val isSelected = filterState.signalFilter == signal
-                        val sigAccent = if (signal == SignalFilter.STRONG) NodeDirectGreen else NodeSelfAmber
+                        val sigAccent = if (signal == SignalFilter.STRONG) HorizonColors.snrStrong else HorizonColors.snrMarginal
                         FilterChip(
                             selected = isSelected,
                             onClick = {
@@ -1396,13 +1383,13 @@ private fun PacketFirehoseTabContent(
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = sigAccent.copy(alpha = 0.2f),
                                 selectedLabelColor = sigAccent,
-                                containerColor = TacticalSurfaceElevated,
-                                labelColor = TextSecondary
+                                containerColor = HorizonColors.surfaceWell,
+                                labelColor = HorizonColors.textSub
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = isSelected,
-                                borderColor = TacticalOutline,
+                                borderColor = HorizonColors.borderCard,
                                 selectedBorderColor = sigAccent
                             ),
                             modifier = Modifier.testTag(signal.tag)
@@ -1416,7 +1403,7 @@ private fun PacketFirehoseTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(TacticalCanvas.copy(alpha = 0.55f))
+                .background(HorizonColors.backdrop.copy(alpha = 0.65f))
                 .padding(horizontal = 12.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -1434,7 +1421,7 @@ private fun PacketFirehoseTabContent(
                 Icon(
                     imageVector = Icons.Default.FilterList,
                     contentDescription = if (isFilterBarExpanded) "Collapse filters" else "Expand filters",
-                    tint = if (filterState.isAnyActive) NodeMultiHopSky else TextMuted,
+                    tint = if (filterState.isAnyActive) HorizonColors.accent else HorizonColors.textDim,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
@@ -1443,7 +1430,7 @@ private fun PacketFirehoseTabContent(
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (filterState.isAnyActive) NodeMultiHopSky else TextSecondary,
+                    color = if (filterState.isAnyActive) HorizonColors.accent else HorizonColors.textSub,
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .semantics(mergeDescendants = true) {}
@@ -1452,7 +1439,7 @@ private fun PacketFirehoseTabContent(
                 Icon(
                     imageVector = if (isFilterBarExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = TextMuted,
+                    tint = HorizonColors.textDim,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -1469,12 +1456,12 @@ private fun PacketFirehoseTabContent(
                         text = "Reset Filters",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = AlertWarningAmber
+                        color = HorizonColors.snrMarginal
                     )
                 }
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = TacticalOutline)
+        HorizontalDivider(thickness = 1.dp, color = HorizonColors.borderCard)
 
         if (filteredPackets.isEmpty()) {
             Box(
@@ -1494,7 +1481,7 @@ private fun PacketFirehoseTabContent(
                             Icons.Default.Terminal
                         },
                         contentDescription = null,
-                        tint = TextMuted,
+                        tint = HorizonColors.textDim,
                         modifier = Modifier.size(32.dp)
                     )
                     Text(
@@ -1504,14 +1491,14 @@ private fun PacketFirehoseTabContent(
                             "No packets match active filters."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = HorizonColors.textSub
                     )
                     if (filterState.isAnyActive) {
                         OutlinedButton(
                             onClick = { onFilterStateChange(FirehoseFilterState()) },
-                            border = BorderStroke(1.dp, TacticalOutline)
+                            border = BorderStroke(1.dp, HorizonColors.borderCard)
                         ) {
-                            Text("Reset Filters", color = NodeMultiHopSky)
+                            Text("Reset Filters", color = HorizonColors.accent)
                         }
                     }
                 }
@@ -1561,24 +1548,24 @@ private fun PacketEventCard(
     var isRawExpanded by rememberSaveable(event.id) { mutableStateOf(false) }
     val isAlertOrError = event.isRoutingError || event.isSystemAlert
     val borderColor = when {
-        event.isSystemAlert -> DisconnectAlertCrimson.copy(alpha = 0.85f)
-        event.isRoutingError -> AlertErrorRed.copy(alpha = 0.75f)
-        else -> Color(0xFF334458)
+        event.isSystemAlert -> HorizonColors.snrWeak.copy(alpha = 0.85f)
+        event.isRoutingError -> HorizonColors.snrWeak.copy(alpha = 0.75f)
+        else -> palette.cardBorder
     }
     val containerColor = when {
-        event.isSystemAlert -> DisconnectAlertCrimson.copy(alpha = 0.16f)
-        event.isRoutingError -> AlertErrorRed.copy(alpha = 0.12f)
+        event.isSystemAlert -> HorizonColors.snrWeak.copy(alpha = 0.16f)
+        event.isRoutingError -> HorizonColors.snrWeak.copy(alpha = 0.12f)
         else -> palette.level1CardSurface
     }
     val portBadgeColor = when {
-        event.isSystemAlert -> AlertErrorRed
-        event.isRoutingError -> AlertErrorRed
-        event.portNum == PortNum.POSITION_APP.value -> NodeDirectGreen
-        event.portNum == PortNum.TELEMETRY_APP.value -> NodeMultiHopSky
-        event.portNum == PortNum.NODEINFO_APP.value -> NodeSelfAmber
+        event.isSystemAlert -> HorizonColors.snrWeak
+        event.isRoutingError -> HorizonColors.snrWeak
+        event.portNum == PortNum.POSITION_APP.value -> HorizonColors.snrStrong
+        event.portNum == PortNum.TELEMETRY_APP.value -> HorizonColors.accent
+        event.portNum == PortNum.NODEINFO_APP.value -> HorizonColors.snrMarginal
         event.portNum == PortNum.TRACEROUTE_APP.value -> Color(0xFFA855F7)
-        event.portNum == PortNum.TEXT_MESSAGE_APP.value -> NodeDirectGreen
-        event.portNum == PortNum.ADMIN_APP.value -> NodeSelfAmber
+        event.portNum == PortNum.TEXT_MESSAGE_APP.value -> HorizonColors.snrStrong
+        event.portNum == PortNum.ADMIN_APP.value -> HorizonColors.snrMarginal
         else -> palette.textSecondary
     }
     val portBadgeLabel = if (event.isSystemAlert) {
@@ -1657,7 +1644,7 @@ private fun PacketEventCard(
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = NodeMultiHopSky,
+                                        color = HorizonColors.accent,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1719,25 +1706,25 @@ private fun PacketEventCard(
                         }
                         DiagnosticMetricPill(
                             text = hopLabel,
-                            color = if (used == 0) NodeDirectGreen else NodeMultiHopSky
+                            color = if (used == 0) HorizonColors.snrStrong else HorizonColors.accent
                         )
                     }
                     event.rxSnr?.let { snr ->
                         DiagnosticMetricPill(
                             text = String.format(Locale.US, "SNR %+.1f dB", snr),
-                            color = if (snr >= 0f) NodeDirectGreen else NodeSelfAmber
+                            color = if (snr >= 0f) HorizonColors.snrStrong else HorizonColors.snrMarginal
                         )
                     }
                     event.rxRssi?.let { rssi ->
                         DiagnosticMetricPill(
                             text = "RSSI $rssi dBm",
-                            color = TextSecondary
+                            color = HorizonColors.textSub
                         )
                     }
                     if (event.isRoutingError && event.routingErrorName != null) {
                         DiagnosticMetricPill(
                             text = event.routingErrorName,
-                            color = AlertErrorRed
+                            color = HorizonColors.snrWeak
                         )
                     }
                 }
@@ -1747,9 +1734,9 @@ private fun PacketEventCard(
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 12.sp,
                     color = when {
-                        event.isSystemAlert -> NodeSelfAmber
-                        event.isRoutingError -> AlertErrorRed
-                        else -> TextPrimary
+                        event.isSystemAlert -> HorizonColors.snrMarginal
+                        event.isRoutingError -> HorizonColors.snrWeak
+                        else -> HorizonColors.textMain
                     },
                     fontWeight = if (isAlertOrError) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 3,
@@ -1779,12 +1766,12 @@ private fun PacketEventCard(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = NodeMultiHopSky
+                                color = HorizonColors.accent
                             )
                             Icon(
                                 imageVector = if (isRawExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                 contentDescription = if (isRawExpanded) "Hide Raw Protobuf / Hex" else "Show Raw Protobuf / Hex",
-                                tint = NodeMultiHopSky,
+                                tint = HorizonColors.accent,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -1812,7 +1799,7 @@ private fun PacketEventCard(
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 12.sp,
                                         lineHeight = 16.sp,
-                                        color = NodeDirectGreen
+                                        color = HorizonColors.snrStrong
                                     )
                                 }
                                 if (event.wireFieldBreakdown.isNotEmpty()) {
@@ -1835,10 +1822,10 @@ private fun PacketEventCard(
                         onClick = { onPlotTraceroute(trace) },
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = NodeMultiHopSky.copy(alpha = 0.12f),
-                            contentColor = NodeMultiHopSky
+                            containerColor = HorizonColors.accent.copy(alpha = 0.12f),
+                            contentColor = HorizonColors.accent
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1927,13 +1914,13 @@ internal fun RawPacketInspectorDialog(
                     text = "${resolvePacketSenderName(packet, allNodes)} (${packet.fromNodeIdHex})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = HorizonColors.textMain
                 )
                 Text(
                     text = "${packet.portName} • ${MeshtasticWireInspector.formatTimestampMillis(packet.timestampMs)}",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
-                    color = if (packet.isRoutingError) AlertErrorRed else NodeMultiHopSky
+                    color = if (packet.isRoutingError) HorizonColors.snrWeak else HorizonColors.accent
                 )
             }
         },
@@ -1948,7 +1935,7 @@ internal fun RawPacketInspectorDialog(
                 Text(
                     text = packet.decodedSummary,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (packet.isRoutingError) AlertErrorRed else TextPrimary,
+                    color = if (packet.isRoutingError) HorizonColors.snrWeak else HorizonColors.textMain,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -1962,7 +1949,7 @@ internal fun RawPacketInspectorDialog(
                     Text(
                         text = "Raw Hex & Base64",
                         style = MaterialTheme.typography.labelLarge,
-                        color = TextPrimary,
+                        color = HorizonColors.textMain,
                         fontWeight = FontWeight.Bold
                     )
                     OutlinedButton(
@@ -1973,7 +1960,7 @@ internal fun RawPacketInspectorDialog(
                             copiedRawFeedback = true
                         },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("copy_raw_bytes_button")
@@ -1981,14 +1968,14 @@ internal fun RawPacketInspectorDialog(
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = null,
-                            tint = NodeMultiHopSky,
+                            tint = HorizonColors.accent,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
                             text = if (copiedRawFeedback) "Copied!" else "Copy Raw Bytes",
                             style = MaterialTheme.typography.labelSmall,
-                            color = NodeMultiHopSky
+                            color = HorizonColors.accent
                         )
                     }
                 }
@@ -1998,8 +1985,8 @@ internal fun RawPacketInspectorDialog(
                         .fillMaxWidth()
                         .heightIn(max = 84.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(TacticalCanvas)
-                        .border(1.dp, TacticalOutline, RoundedCornerShape(8.dp))
+                        .background(HorizonColors.backdrop)
+                        .border(1.dp, HorizonColors.borderCard, RoundedCornerShape(8.dp))
                         .verticalScroll(rememberScrollState())
                         .horizontalScroll(rememberScrollState())
                         .padding(8.dp)
@@ -2010,7 +1997,7 @@ internal fun RawPacketInspectorDialog(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             lineHeight = 15.sp,
-                            color = NodeDirectGreen
+                            color = HorizonColors.snrStrong
                         )
                         Text(
                             text = "Base64: ${packet.rawBase64}",
@@ -2059,7 +2046,7 @@ internal fun RawPacketInspectorDialog(
                 onClick = onDismiss,
                 modifier = Modifier.minimumInteractiveComponentSize()
             ) {
-                Text("Close", color = NodeMultiHopSky, fontWeight = FontWeight.Bold)
+                Text("Close", color = HorizonColors.accent, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -2093,9 +2080,9 @@ private fun FirmwareLogsTabContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                color = TacticalSurfaceElevated,
+                color = HorizonColors.surfaceWell,
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, TacticalOutline),
+                border = BorderStroke(1.dp, HorizonColors.borderCard),
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 42.dp)
@@ -2110,7 +2097,7 @@ private fun FirmwareLogsTabContent(
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = null,
-                        tint = TextSecondary,
+                        tint = HorizonColors.textSub,
                         modifier = Modifier.size(16.dp)
                     )
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -2118,7 +2105,7 @@ private fun FirmwareLogsTabContent(
                             Text(
                                 text = "Filter logs by source, level, or text…",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
+                                color = HorizonColors.textDim,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -2129,9 +2116,9 @@ private fun FirmwareLogsTabContent(
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodySmall.copy(
                                 fontFamily = JetBrainsMonoFontFamily,
-                                color = TextPrimary
+                                color = HorizonColors.textMain
                             ),
-                            cursorBrush = SolidColor(NodeDirectGreen),
+                            cursorBrush = SolidColor(HorizonColors.accent),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("firmware_logs_search_input")
@@ -2145,7 +2132,7 @@ private fun FirmwareLogsTabContent(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Clear search",
-                                tint = TextSecondary,
+                                tint = HorizonColors.textSub,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -2156,7 +2143,7 @@ private fun FirmwareLogsTabContent(
             OutlinedButton(
                 onClick = onCopyLogs,
                 enabled = logs.isNotEmpty(),
-                border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.7f)),
+                border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
@@ -2165,22 +2152,22 @@ private fun FirmwareLogsTabContent(
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = null,
-                    tint = NodeDirectGreen,
+                    tint = HorizonColors.accent,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = if (copiedFeedback) "Copied!" else "Copy",
                     style = MaterialTheme.typography.labelMedium,
-                    color = NodeDirectGreen
+                    color = HorizonColors.accent
                 )
             }
         }
 
         Surface(
-            color = TacticalCanvas,
+            color = HorizonColors.backdrop,
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, TacticalOutline),
+            border = BorderStroke(1.dp, HorizonColors.borderCard),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -2200,7 +2187,7 @@ private fun FirmwareLogsTabContent(
                         },
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
-                        color = TextMuted
+                        color = HorizonColors.textDim
                     )
                 }
             } else {
@@ -2217,10 +2204,10 @@ private fun FirmwareLogsTabContent(
                         key = { it.id }
                     ) { line ->
                         val levelColor = when (line.level) {
-                            FirmwareLogLevel.DEBUG -> TextSecondary
-                            FirmwareLogLevel.INFO -> NodeMultiHopSky
-                            FirmwareLogLevel.WARN -> AlertWarningAmber
-                            FirmwareLogLevel.ERROR -> AlertErrorRed
+                            FirmwareLogLevel.DEBUG -> HorizonColors.textSub
+                            FirmwareLogLevel.INFO -> HorizonColors.accent
+                            FirmwareLogLevel.WARN -> HorizonColors.snrMarginal
+                            FirmwareLogLevel.ERROR -> HorizonColors.snrWeak
                         }
                         val ts = MeshtasticWireInspector.formatTimestampSeconds(line.timestampMs)
                         val srcTag = if (line.source.isNotBlank()) "[${line.source}] " else ""

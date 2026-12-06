@@ -34,11 +34,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import us.lemesh.nodedb.R
+import us.lemesh.nodedb.ui.theme.HorizonTheme
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 
-private val GridPopoverBorder = Color(0xFF334155)
-private val GridActiveCyan = Color(0xFF06B6D4)
 private val GridScrimBackdrop = Color(0xD9090E14)
 private val GridLabelWhite = Color(0xFFF8FAFC)
 
@@ -54,6 +53,7 @@ fun MapStyleGridPopover(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
+    val accent = HorizonTheme.colors.accent
     val gridShape = RoundedCornerShape(12.dp)
     val rows = listOf(
         listOf(MapBaseStyle.DARK_TACTICAL, MapBaseStyle.TOPO),
@@ -64,7 +64,7 @@ fun MapStyleGridPopover(
     Surface(
         color = palette.level3FloatingHud.copy(alpha = 0.97f),
         shape = gridShape,
-        border = BorderStroke(1.dp, GridPopoverBorder),
+        border = BorderStroke(1.dp, palette.cardBorder),
         tonalElevation = 8.dp,
         shadowElevation = 12.dp,
         modifier = modifier.testTag("map_style_grid_popover")
@@ -92,7 +92,7 @@ fun MapStyleGridPopover(
                     text = stringResource(R.string.map_style_flip_hint, previousStyle.badgeCode),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
-                    color = GridActiveCyan,
+                    color = accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -128,14 +128,16 @@ private fun MapStyleSwatchTile(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
+    val accent = HorizonTheme.colors.accent
     val tileShape = RoundedCornerShape(10.dp)
     val tileCd = stringResource(R.string.map_style_tile_cd, style.label)
     Surface(
-        color = Color(0xFF090E14),
+        color = palette.level2MetricWell,
         shape = tileShape,
         border = BorderStroke(
             width = if (selected) 2.dp else 1.dp,
-            color = if (selected) GridActiveCyan else GridPopoverBorder
+            color = if (selected) accent else palette.cardBorder
         ),
         modifier = Modifier
             .size(width = 88.dp, height = 62.dp)
@@ -185,15 +187,17 @@ private fun TacticalMonoFeaturedTile(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
+    val accent = HorizonTheme.colors.accent
     val style = MapBaseStyle.TACTICAL_MONO
     val tileShape = RoundedCornerShape(10.dp)
     val tileCd = stringResource(R.string.map_style_tile_cd, style.label)
     Surface(
-        color = Color(0xFF11161D),
+        color = palette.level2MetricWell,
         shape = tileShape,
         border = BorderStroke(
             width = if (selected) 2.dp else 1.dp,
-            color = if (selected) GridActiveCyan else GridPopoverBorder
+            color = if (selected) accent else palette.cardBorder
         ),
         modifier = Modifier
             .size(width = 184.dp, height = 50.dp)
@@ -235,16 +239,16 @@ private fun TacticalMonoFeaturedTile(
                     overflow = TextOverflow.Ellipsis
                 )
                 Surface(
-                    color = GridActiveCyan.copy(alpha = 0.16f),
+                    color = HorizonTheme.colors.accent.copy(alpha = 0.22f),
                     shape = RoundedCornerShape(5.dp),
-                    border = BorderStroke(1.dp, GridActiveCyan.copy(alpha = 0.55f))
+                    border = BorderStroke(1.dp, HorizonTheme.colors.accent.copy(alpha = 0.65f))
                 ) {
                     Text(
                         text = stringResource(R.string.tactical_mono_rf_overlay_badge),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = GridActiveCyan,
+                        color = GridLabelWhite,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -257,17 +261,18 @@ private fun TacticalMonoFeaturedTile(
 
 @Composable
 private fun SelectedCheckBadge(modifier: Modifier = Modifier) {
+    val horizonColors = HorizonTheme.colors
     Box(
         modifier = modifier
             .size(16.dp)
             .clip(CircleShape)
-            .background(GridActiveCyan),
+            .background(horizonColors.accent),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Rounded.Check,
             contentDescription = null,
-            tint = Color(0xFF090E14),
+            tint = horizonColors.onAccent,
             modifier = Modifier.size(11.dp)
         )
     }

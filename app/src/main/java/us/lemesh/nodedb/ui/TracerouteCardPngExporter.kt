@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.text.TextPaint
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,9 @@ import us.lemesh.nodedb.data.ConnectedRadioRfProfile
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleParser
 import us.lemesh.nodedb.data.TracerouteRecordEntity
+import us.lemesh.nodedb.ui.theme.AccentPreset
+import us.lemesh.nodedb.ui.theme.darkAccentColor
+import us.lemesh.nodedb.ui.theme.lightAccentColor
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -85,6 +89,86 @@ object TracerouteCardPngExporter {
 
     private const val TILE_SIZE_PX = 256
     private const val MAP_PADDING_PX = 64f
+
+    internal data class ExportCardPalette(
+        val isLight: Boolean,
+        val outerCanvas: Int,
+        val mainCard: Int,
+        val wellSurface: Int,
+        val mapGridBg: Int,
+        val mapGridLine: Int,
+        val cardBorder: Int,
+        val wellBorder: Int,
+        val textPrimary: Int,
+        val textSecondary: Int,
+        val accent: Int,
+        val onAccent: Int,
+        val snrStrong: Int,
+        val snrMarginal: Int,
+        val snrWeak: Int,
+        val pillScrim: Int,
+        val rfPillBg: Int,
+        val scaleBg: Int,
+        val glazeColor: Int,
+        val haloColor: Int,
+        val bannerAccent: Int
+    )
+
+    internal fun resolveExportPalette(
+        isLightCard: Boolean,
+        accentPreset: AccentPreset = AccentPreset.CYAN
+    ): ExportCardPalette {
+        val bannerAccentArgb = accentPreset.darkAccentColor().toArgb()
+        return if (isLightCard) {
+            ExportCardPalette(
+                isLight = true,
+                outerCanvas = 0xFFF1F5F9.toInt(),
+                mainCard = 0xFFFFFFFF.toInt(),
+                wellSurface = 0xFFE2E8F0.toInt(),
+                mapGridBg = 0xFFE2E8F0.toInt(),
+                mapGridLine = 0xFFCBD5E1.toInt(),
+                cardBorder = 0xFFCBD5E1.toInt(),
+                wellBorder = 0xFF94A3B8.toInt(),
+                textPrimary = 0xFF0F172A.toInt(),
+                textSecondary = 0xFF475569.toInt(),
+                accent = accentPreset.lightAccentColor().toArgb(),
+                onAccent = 0xFFFFFFFF.toInt(),
+                snrStrong = 0xFF15803D.toInt(),
+                snrMarginal = 0xFFB45309.toInt(),
+                snrWeak = 0xFFDC2626.toInt(),
+                pillScrim = 0xF2F8FAFC.toInt(),
+                rfPillBg = 0xE60D141D.toInt(),
+                scaleBg = 0xEBE2E8F0.toInt(),
+                glazeColor = 0x18FFFFFF,
+                haloColor = 0xCCFFFFFF.toInt(),
+                bannerAccent = bannerAccentArgb
+            )
+        } else {
+            ExportCardPalette(
+                isLight = false,
+                outerCanvas = COLOR_OUTER_CANVAS,
+                mainCard = COLOR_MAIN_CARD,
+                wellSurface = COLOR_WELL_SURFACE,
+                mapGridBg = COLOR_MAP_GRID_BG,
+                mapGridLine = COLOR_MAP_GRID_LINE,
+                cardBorder = COLOR_CARD_BORDER,
+                wellBorder = COLOR_WELL_BORDER,
+                textPrimary = COLOR_TEXT_PRIMARY,
+                textSecondary = COLOR_TEXT_SECONDARY,
+                accent = bannerAccentArgb,
+                onAccent = COLOR_OUTER_CANVAS,
+                snrStrong = COLOR_EMERALD,
+                snrMarginal = COLOR_AMBER,
+                snrWeak = COLOR_CORAL,
+                pillScrim = 0xEB070B10.toInt(),
+                rfPillBg = 0xE60D141D.toInt(),
+                scaleBg = 0xE0070B10.toInt(),
+                glazeColor = 0x33070B10,
+                haloColor = 0xCC070B10.toInt(),
+                bannerAccent = bannerAccentArgb
+            )
+        }
+    }
 
     internal data class ExportMapStop(
         val nodeNum: Int,
@@ -183,8 +267,11 @@ object TracerouteCardPngExporter {
         jitterLonDeg: Double = if (hideCoordinates) generatePrivacyJitterPair().second else 0.0,
         enableLiveBasemapTiles: Boolean = true,
         fallbackOriginGps: Pair<Double, Double>? = null,
-        connectedRadioNodeNum: Long? = null
+        connectedRadioNodeNum: Long? = null,
+        isLightCard: Boolean = false,
+        accentPreset: AccentPreset = AccentPreset.CYAN
     ): Bitmap {
+        val exportPalette = resolveExportPalette(isLightCard = isLightCard, accentPreset = accentPreset)
         val decoded = record.toDecodedTraceroute()
         val breakdown = resolveTraceroutePopupHops(
             record = record,
@@ -219,7 +306,8 @@ object TracerouteCardPngExporter {
             withTimeoutOrNull(MAP_SNAPSHOT_TIMEOUT_MS) {
                 fetchBasemapSnapshot(
                     viewport = viewport,
-                    mapStyle = mapStyle
+                    mapStyle = mapStyle,
+                    gridBgColor = exportPalette.mapGridBg
                 )
             } ?: BasemapSnapshotResult(bitmap = null, usedLiveTiles = false)
         } else {
@@ -240,7 +328,8 @@ object TracerouteCardPngExporter {
                     stops = stops,
                     segments = segments,
                     viewport = viewport,
-                    basemapSnapshot = basemapSnapshot
+                    basemapSnapshot = basemapSnapshot,
+                    palette = exportPalette
                 )
             } finally {
                 basemapSnapshot.bitmap?.let { bmp ->
@@ -265,8 +354,11 @@ object TracerouteCardPngExporter {
         jitterLonDeg: Double = 0.0,
         preloadedBasemap: Bitmap? = null,
         fallbackOriginGps: Pair<Double, Double>? = null,
-        connectedRadioNodeNum: Long? = null
+        connectedRadioNodeNum: Long? = null,
+        isLightCard: Boolean = false,
+        accentPreset: AccentPreset = AccentPreset.CYAN
     ): Bitmap {
+        val exportPalette = resolveExportPalette(isLightCard = isLightCard, accentPreset = accentPreset)
         val decoded = record.toDecodedTraceroute()
         val breakdown = resolveTraceroutePopupHops(
             record = record,
@@ -308,7 +400,8 @@ object TracerouteCardPngExporter {
             basemapSnapshot = BasemapSnapshotResult(
                 bitmap = preloadedBasemap,
                 usedLiveTiles = preloadedBasemap != null
-            )
+            ),
+            palette = exportPalette
         )
     }
 
@@ -324,17 +417,19 @@ object TracerouteCardPngExporter {
         stops: List<ExportMapStop>,
         segments: List<ExportMapSegment>,
         viewport: WebMercatorViewport?,
-        basemapSnapshot: BasemapSnapshotResult
+        basemapSnapshot: BasemapSnapshotResult,
+        palette: ExportCardPalette
     ): Bitmap {
         val bitmap = createBitmap(CARD_WIDTH_PX, CARD_HEIGHT_PX, Bitmap.Config.ARGB_8888)
         var bannerBmp: Bitmap? = null
         try {
-            bitmap.eraseColor(COLOR_OUTER_CANVAS)
+            bitmap.eraseColor(palette.outerCanvas)
             val canvas = Canvas(bitmap)
-            canvas.drawColor(COLOR_OUTER_CANVAS)
+            canvas.drawColor(palette.outerCanvas)
 
             val isCompleteRoundTrip = breakdown.isCompleteRoundTrip
-            val statusColor = if (isCompleteRoundTrip) COLOR_EMERALD else COLOR_AMBER
+            val statusColor = if (isCompleteRoundTrip) palette.snrStrong else palette.snrMarginal
+            val bannerStatusColor = if (isCompleteRoundTrip) COLOR_EMERALD else COLOR_AMBER
 
             val outerMargin = 24f
             val cardRect = RectF(
@@ -347,7 +442,7 @@ object TracerouteCardPngExporter {
             val stripeWidth = 8f
 
             // Main card fill
-            val cardBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_MAIN_CARD }
+            val cardBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.mainCard }
             canvas.drawRoundRect(cardRect, cardRadius, cardRadius, cardBgPaint)
 
             // Clip everything inside main card for flush header banner and 8px left semantic status stripe
@@ -409,7 +504,7 @@ object TracerouteCardPngExporter {
                 letterSpacing = 0.05f
             }
             val headerDomainPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_CYAN
+                color = palette.bannerAccent
                 textSize = 20f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
@@ -442,14 +537,14 @@ object TracerouteCardPngExporter {
             val pillHeight = 40f
 
             // Left pill: status
-            pillTextPaint.color = statusColor
+            pillTextPaint.color = bannerStatusColor
             val statusW = pillTextPaint.measureText(statusLabel) + 28f
             val statusPillRect = RectF(contentLeft, pillTop, contentLeft + statusW, pillTop + pillHeight)
             drawPillBadge(
                 canvas = canvas,
                 rect = statusPillRect,
-                fillColor = applyColorAlpha(statusColor, 0.18f),
-                borderColor = statusColor,
+                fillColor = applyColorAlpha(bannerStatusColor, 0.18f),
+                borderColor = bannerStatusColor,
                 label = statusLabel,
                 textPaint = pillTextPaint
             )
@@ -464,8 +559,8 @@ object TracerouteCardPngExporter {
             drawPillBadge(
                 canvas = canvas,
                 rect = rfPillRect,
-                fillColor = 0xE60D141D.toInt(),
-                borderColor = COLOR_CYAN,
+                fillColor = palette.rfPillBg,
+                borderColor = palette.bannerAccent,
                 label = ellipsizedRf,
                 textPaint = pillTextPaint
             )
@@ -502,14 +597,14 @@ object TracerouteCardPngExporter {
 
             val endpointHeight = 68f
             val endpointRect = RectF(contentLeft, cursorY, contentRight, cursorY + endpointHeight)
-            drawRecessedWell(canvas, endpointRect, radius = 12f)
+            drawRecessedWell(canvas, endpointRect, palette = palette, radius = 12f)
 
             val endpointBadgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 textSize = 20f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
             val originBadgeText = originShort.take(4)
-            endpointBadgePaint.color = COLOR_CYAN
+            endpointBadgePaint.color = palette.accent
             val originBadgeW = endpointBadgePaint.measureText(originBadgeText) + 24f
             val originBadgeRect = RectF(
                 endpointRect.left + 16f,
@@ -520,14 +615,14 @@ object TracerouteCardPngExporter {
             drawPillBadge(
                 canvas = canvas,
                 rect = originBadgeRect,
-                fillColor = applyColorAlpha(COLOR_CYAN, 0.16f),
-                borderColor = COLOR_CYAN,
+                fillColor = applyColorAlpha(palette.accent, 0.16f),
+                borderColor = palette.accent,
                 label = originBadgeText,
                 textPaint = endpointBadgePaint
             )
 
             val arrowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_TEXT_SECONDARY
+                color = palette.textSecondary
                 textSize = 26f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
@@ -552,7 +647,7 @@ object TracerouteCardPngExporter {
             )
 
             val hexPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_TEXT_SECONDARY
+                color = palette.textSecondary
                 textSize = 19f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             }
@@ -565,7 +660,7 @@ object TracerouteCardPngExporter {
             )
 
             val targetNamePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_TEXT_PRIMARY
+                color = palette.textPrimary
                 textSize = 24f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
@@ -592,7 +687,7 @@ object TracerouteCardPngExporter {
             }
             val weakestSnr = breakdown.weakestSnrDb
             val weakestValue = weakestSnr?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "--"
-            val weakestColor = if (weakestSnr != null) snrArgb(weakestSnr) else COLOR_TEXT_SECONDARY
+            val weakestColor = if (weakestSnr != null) snrArgb(weakestSnr, palette) else palette.textSecondary
 
             val metricGap = 14f
             val metricW = (contentWidth - metricGap * 2f) / 3f
@@ -602,21 +697,24 @@ object TracerouteCardPngExporter {
                 rect = RectF(contentLeft, cursorY, contentLeft + metricW, cursorY + metricH),
                 label = "HOPS",
                 value = hopsValue,
-                valueColor = COLOR_TEXT_PRIMARY
+                valueColor = palette.textPrimary,
+                palette = palette
             )
             drawMetricWellBox(
                 canvas = canvas,
                 rect = RectF(contentLeft + metricW + metricGap, cursorY, contentLeft + metricW * 2f + metricGap, cursorY + metricH),
                 label = "ROUND-TRIP",
                 value = rttValue,
-                valueColor = if (isCompleteRoundTrip) COLOR_CYAN else COLOR_AMBER
+                valueColor = if (isCompleteRoundTrip) palette.accent else palette.snrMarginal,
+                palette = palette
             )
             drawMetricWellBox(
                 canvas = canvas,
                 rect = RectF(contentLeft + (metricW + metricGap) * 2f, cursorY, contentRight, cursorY + metricH),
                 label = "WEAKEST LINK",
                 value = weakestValue,
-                valueColor = weakestColor
+                valueColor = weakestColor,
+                palette = palette
             )
 
             cursorY += metricH + 16f
@@ -631,7 +729,8 @@ object TracerouteCardPngExporter {
                 viewport = viewport,
                 basemapSnapshot = basemapSnapshot,
                 mapStyle = mapStyle,
-                isCompleteRoundTrip = isCompleteRoundTrip
+                isCompleteRoundTrip = isCompleteRoundTrip,
+                palette = palette
             )
 
             cursorY = mapRect.bottom + 16f
@@ -645,18 +744,19 @@ object TracerouteCardPngExporter {
                 tableRect = tableRect,
                 record = record,
                 breakdown = breakdown,
-                hideCoordinates = hideCoordinates
+                hideCoordinates = hideCoordinates,
+                palette = palette
             )
 
             // 6. Footer Attribution
             val footerY = cardRect.bottom - 20f
             val footerLeftPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_TEXT_SECONDARY
+                color = palette.textSecondary
                 textSize = 19f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             val footerRightPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_CYAN
+                color = palette.accent
                 textSize = 18f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
@@ -683,7 +783,7 @@ object TracerouteCardPngExporter {
 
             // Crisp 3 px main card outer border
             val cardBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_CARD_BORDER
+                color = palette.cardBorder
                 style = Paint.Style.STROKE
                 strokeWidth = 3f
             }
@@ -698,19 +798,24 @@ object TracerouteCardPngExporter {
         }
     }
 
-    private fun drawRecessedWell(canvas: Canvas, rect: RectF, radius: Float = 12f) {
+    private fun drawRecessedWell(
+        canvas: Canvas,
+        rect: RectF,
+        palette: ExportCardPalette,
+        radius: Float = 12f
+    ) {
         canvas.drawRoundRect(
             rect,
             radius,
             radius,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_WELL_SURFACE }
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.wellSurface }
         )
         canvas.drawRoundRect(
             rect,
             radius,
             radius,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_WELL_BORDER
+                color = palette.wellBorder
                 style = Paint.Style.STROKE
                 strokeWidth = 2f
             }
@@ -722,11 +827,12 @@ object TracerouteCardPngExporter {
         rect: RectF,
         label: String,
         value: String,
-        valueColor: Int
+        valueColor: Int,
+        palette: ExportCardPalette
     ) {
-        drawRecessedWell(canvas, rect, radius = 12f)
+        drawRecessedWell(canvas, rect, palette = palette, radius = 12f)
         val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TEXT_SECONDARY
+            color = palette.textSecondary
             textSize = 18f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             letterSpacing = 0.06f
@@ -749,7 +855,8 @@ object TracerouteCardPngExporter {
         viewport: WebMercatorViewport?,
         basemapSnapshot: BasemapSnapshotResult,
         mapStyle: MapBaseStyle,
-        isCompleteRoundTrip: Boolean
+        isCompleteRoundTrip: Boolean,
+        palette: ExportCardPalette
     ) {
         val radius = 14f
         val clipPath = Path().apply {
@@ -759,17 +866,15 @@ object TracerouteCardPngExporter {
         canvas.clipPath(clipPath)
 
         // Base background
-        canvas.drawRect(mapRect, Paint().apply { color = COLOR_MAP_GRID_BG })
+        canvas.drawRect(mapRect, Paint().apply { color = palette.mapGridBg })
 
         val bmp = basemapSnapshot.bitmap
         if (basemapSnapshot.usedLiveTiles && bmp != null && !bmp.isRecycled) {
             canvas.drawBitmap(bmp, null, mapRect, Paint(Paint.FILTER_BITMAP_FLAG))
-            // Subtle dark tactical glaze for high-contrast SNR vector visibility
-            canvas.drawRect(mapRect, Paint().apply { color = 0x33070B10 })
+            canvas.drawRect(mapRect, Paint().apply { color = palette.glazeColor })
         } else {
-            // Dark tactical coordinate grid fallback
             val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_MAP_GRID_LINE
+                color = palette.mapGridLine
                 strokeWidth = 2f
             }
             val cols = 6
@@ -818,11 +923,10 @@ object TracerouteCardPngExporter {
                 val sy = y1 + ny * offsetPx
                 val ex = x2 + nx * offsetPx
                 val ey = y2 + ny * offsetPx
-                val segColor = snrArgb(seg.snrDb)
+                val segColor = snrArgb(seg.snrDb, palette)
 
-                // Dark halo behind vector for contrast over bright satellite/topo basemaps
                 val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0xCC070B10.toInt()
+                    color = palette.haloColor
                     style = Paint.Style.STROKE
                     strokeWidth = if (seg.isReturnLeg) 9f else 10f
                     strokeCap = Paint.Cap.ROUND
@@ -841,10 +945,8 @@ object TracerouteCardPngExporter {
                 }
                 canvas.drawLine(sx, sy, ex, ey, linePaint)
 
-                // Directional arrowhead at 64% along segment
                 drawArrowHead(canvas, sx, sy, ex, ey, t = 0.64f, sizePx = 15f, color = segColor)
 
-                // Midpoint SNR pill
                 val snrLabel = when {
                     seg.isBridged && seg.snrDb == null -> "BRIDGE"
                     seg.snrDb != null -> String.format(Locale.US, "%+.1f dB", seg.snrDb)
@@ -859,6 +961,7 @@ object TracerouteCardPngExporter {
                     centerY = midY,
                     textColor = segColor,
                     borderColor = segColor,
+                    fillColor = palette.pillScrim,
                     bounds = mapRect,
                     textSizePx = 19f
                 )
@@ -878,14 +981,14 @@ object TracerouteCardPngExporter {
             stops.forEach { stop ->
                 val (cx, cy) = project(stop.lat, stop.lon)
                 val accent = when {
-                    stop.isOrigin -> COLOR_CYAN
-                    stop.isTarget -> if (isCompleteRoundTrip) COLOR_EMERALD else COLOR_AMBER
-                    else -> COLOR_TEXT_SECONDARY
+                    stop.isOrigin -> palette.accent
+                    stop.isTarget -> if (isCompleteRoundTrip) palette.snrStrong else palette.snrMarginal
+                    else -> palette.textSecondary
                 }
-                val fill = if (stop.isOrigin || stop.isTarget) accent else COLOR_MAIN_CARD
-                val numTextColor = if (stop.isOrigin || stop.isTarget) COLOR_OUTER_CANVAS else COLOR_TEXT_PRIMARY
+                val fill = if (stop.isOrigin || stop.isTarget) accent else palette.mainCard
+                val numTextColor = if (stop.isOrigin || stop.isTarget) palette.onAccent else palette.textPrimary
 
-                canvas.drawCircle(cx, cy, nodeRadius + 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_OUTER_CANVAS })
+                canvas.drawCircle(cx, cy, nodeRadius + 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.outerCanvas })
                 canvas.drawCircle(cx, cy, nodeRadius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill })
                 canvas.drawCircle(
                     cx,
@@ -916,19 +1019,18 @@ object TracerouteCardPngExporter {
                     label = stop.shortName,
                     centerX = cx,
                     centerY = labelY,
-                    textColor = COLOR_TEXT_PRIMARY,
+                    textColor = palette.textPrimary,
                     borderColor = accent,
+                    fillColor = palette.pillScrim,
                     bounds = mapRect,
                     textSizePx = 19f
                 )
             }
 
-            // Scale bar (bottom-left)
-            drawMapScaleBar(canvas, mapRect, viewport, stops)
+            drawMapScaleBar(canvas, mapRect, viewport, stops, palette)
         } else {
-            // Clean GPS fallback badge when < 2 stops have GPS
             val badgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_TEXT_SECONDARY
+                color = palette.textSecondary
                 textSize = 20f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
@@ -944,8 +1046,8 @@ object TracerouteCardPngExporter {
             drawPillBadge(
                 canvas = canvas,
                 rect = badgeRect,
-                fillColor = 0xEB151E29.toInt(),
-                borderColor = COLOR_AMBER,
+                fillColor = palette.pillScrim,
+                borderColor = palette.snrMarginal,
                 label = fitted,
                 textPaint = badgePaint
             )
@@ -955,10 +1057,10 @@ object TracerouteCardPngExporter {
         val styleTag = if (basemapSnapshot.usedLiveTiles) {
             "MAP • ${mapStyle.badgeCode}"
         } else {
-            "TACTICAL GRID"
+            if (palette.isLight) "DAYLIGHT GRID" else "TACTICAL GRID"
         }
         val tagPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TEXT_SECONDARY
+            color = palette.textSecondary
             textSize = 16f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
@@ -972,8 +1074,8 @@ object TracerouteCardPngExporter {
         drawPillBadge(
             canvas = canvas,
             rect = tagRect,
-            fillColor = 0xE6070B10.toInt(),
-            borderColor = COLOR_WELL_BORDER,
+            fillColor = palette.pillScrim,
+            borderColor = palette.wellBorder,
             label = styleTag,
             textPaint = tagPaint
         )
@@ -986,7 +1088,7 @@ object TracerouteCardPngExporter {
             radius,
             radius,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_WELL_BORDER
+                color = palette.wellBorder
                 style = Paint.Style.STROKE
                 strokeWidth = 2f
             }
@@ -997,7 +1099,8 @@ object TracerouteCardPngExporter {
         canvas: Canvas,
         mapRect: RectF,
         viewport: WebMercatorViewport,
-        stops: List<ExportMapStop>
+        stops: List<ExportMapStop>,
+        palette: ExportCardPalette
     ) {
         val midLat = stops.map { it.lat }.average()
         val metersPerPx = (156_543.03392 * cos(Math.toRadians(midLat))) / 2.0.pow(viewport.zoom.toDouble())
@@ -1019,7 +1122,7 @@ object TracerouteCardPngExporter {
         }
 
         val scalePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TEXT_PRIMARY
+            color = palette.textPrimary
             textSize = 17f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
@@ -1034,12 +1137,12 @@ object TracerouteCardPngExporter {
             boxRect,
             8f,
             8f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE0070B10.toInt() }
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.scaleBg }
         )
         canvas.drawText(label, boxRect.left + 12f, boxRect.top + 22f, scalePaint)
 
         val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TEXT_PRIMARY
+            color = palette.textPrimary
             strokeWidth = 3f
             strokeCap = Paint.Cap.ROUND
         }
@@ -1055,9 +1158,10 @@ object TracerouteCardPngExporter {
         tableRect: RectF,
         record: TracerouteRecordEntity,
         breakdown: TraceroutePopupBreakdown,
-        hideCoordinates: Boolean
+        hideCoordinates: Boolean,
+        palette: ExportCardPalette
     ) {
-        drawRecessedWell(canvas, tableRect, radius = 14f)
+        drawRecessedWell(canvas, tableRect, palette = palette, radius = 14f)
 
         val padH = 18f
         val padV = 16f
@@ -1069,7 +1173,7 @@ object TracerouteCardPngExporter {
         if (hasReturn) {
             val midX = tableRect.centerX()
             val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_WELL_BORDER
+                color = palette.wellBorder
                 strokeWidth = 2f
             }
             canvas.drawLine(midX, contentTop, midX, contentBottom - 6f, dividerPaint)
@@ -1077,37 +1181,40 @@ object TracerouteCardPngExporter {
             drawHopColumn(
                 canvas = canvas,
                 title = "OUTBOUND PATH",
-                titleColor = COLOR_CYAN,
+                titleColor = palette.accent,
                 hops = breakdown.outboundHops,
                 left = tableRect.left + padH,
                 top = contentTop,
                 right = midX - 14f,
-                bottom = contentBottom
+                bottom = contentBottom,
+                palette = palette
             )
             drawHopColumn(
                 canvas = canvas,
                 title = "RETURN PATH",
-                titleColor = COLOR_EMERALD,
+                titleColor = palette.snrStrong,
                 hops = breakdown.returnHops,
                 left = midX + 14f,
                 top = contentTop,
                 right = tableRect.right - padH,
-                bottom = contentBottom
+                bottom = contentBottom,
+                palette = palette
             )
         } else {
             drawHopColumn(
                 canvas = canvas,
                 title = "OUTBOUND PATH",
-                titleColor = COLOR_CYAN,
+                titleColor = palette.accent,
                 hops = breakdown.outboundHops,
                 left = tableRect.left + padH,
                 top = contentTop,
                 right = tableRect.right - padH,
-                bottom = contentBottom
+                bottom = contentBottom,
+                palette = palette
             )
             if (!record.isComplete && breakdown.outboundHops.size <= 2) {
                 val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = COLOR_AMBER
+                    color = palette.snrMarginal
                     textSize = 18f
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 }
@@ -1123,7 +1230,7 @@ object TracerouteCardPngExporter {
 
         // Coordinate footer inside table well (hidden when hideCoordinates == true)
         val coordFooterPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TEXT_SECONDARY
+            color = palette.textSecondary
             textSize = 16f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
@@ -1134,7 +1241,7 @@ object TracerouteCardPngExporter {
             tableRect.right - padH,
             footerDividerY,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_WELL_BORDER
+                color = palette.wellBorder
                 strokeWidth = 1.5f
             }
         )
@@ -1168,7 +1275,8 @@ object TracerouteCardPngExporter {
         left: Float,
         top: Float,
         right: Float,
-        bottom: Float
+        bottom: Float,
+        palette: ExportCardPalette
     ) {
         val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = titleColor
@@ -1185,7 +1293,7 @@ object TracerouteCardPngExporter {
         val displayedHops = hops.take(maxRows)
 
         val numPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TEXT_SECONDARY
+            color = palette.textSecondary
             textSize = 17f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
@@ -1194,7 +1302,7 @@ object TracerouteCardPngExporter {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
         val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TEXT_PRIMARY
+            color = palette.textPrimary
             textSize = 18f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
@@ -1207,13 +1315,11 @@ object TracerouteCardPngExporter {
             val rowTop = startY + idx * rowHeight
             val rowCenterY = rowTop + rowHeight * 0.5f
 
-            // Stop index
             canvas.drawText("${idx + 1}.", left, rowCenterY + 6f, numPaint)
 
-            // 4-char callsign badge
             val badgeAccent = when {
-                hop.isOrigin -> COLOR_CYAN
-                hop.isTarget -> COLOR_EMERALD
+                hop.isOrigin -> palette.accent
+                hop.isTarget -> palette.snrStrong
                 else -> titleColor
             }
             callsignPaint.color = badgeAccent
@@ -1229,7 +1335,6 @@ object TracerouteCardPngExporter {
                 textPaint = callsignPaint
             )
 
-            // Right-aligned SNR badge
             val snrLabel: String
             val snrColor: Int
             when {
@@ -1239,11 +1344,11 @@ object TracerouteCardPngExporter {
                 }
                 hop.snrDb != null -> {
                     snrLabel = String.format(Locale.US, "%+.1f dB", hop.snrDb)
-                    snrColor = snrArgb(hop.snrDb)
+                    snrColor = snrArgb(hop.snrDb, palette)
                 }
                 else -> {
                     snrLabel = "? dB"
-                    snrColor = COLOR_TEXT_SECONDARY
+                    snrColor = palette.textSecondary
                 }
             }
             snrPaint.color = snrColor
@@ -1258,7 +1363,6 @@ object TracerouteCardPngExporter {
                 textPaint = snrPaint
             )
 
-            // Node long name between callsign and SNR pill
             val nameLeft = csRect.right + 10f
             val nameMaxW = (snrRect.left - nameLeft - 8f).coerceAtLeast(40f)
             canvas.drawText(
@@ -1303,6 +1407,7 @@ object TracerouteCardPngExporter {
         centerY: Float,
         textColor: Int,
         borderColor: Int,
+        fillColor: Int,
         bounds: RectF,
         textSizePx: Float
     ) {
@@ -1324,7 +1429,7 @@ object TracerouteCardPngExporter {
         drawPillBadge(
             canvas = canvas,
             rect = rect,
-            fillColor = 0xEB070B10.toInt(),
+            fillColor = fillColor,
             borderColor = borderColor,
             label = label,
             textPaint = paint
@@ -1363,6 +1468,13 @@ object TracerouteCardPngExporter {
         snrDb > 2.0f -> COLOR_EMERALD
         snrDb >= -8.0f -> COLOR_AMBER
         else -> COLOR_CORAL
+    }
+
+    internal fun snrArgb(snrDb: Float?, palette: ExportCardPalette): Int = when {
+        snrDb == null || !snrDb.isFinite() -> palette.accent
+        snrDb > 2.0f -> palette.snrStrong
+        snrDb >= -8.0f -> palette.snrMarginal
+        else -> palette.snrWeak
     }
 
     private fun applyColorAlpha(argb: Int, alphaFraction: Float): Int {
@@ -1528,7 +1640,8 @@ object TracerouteCardPngExporter {
 
     internal suspend fun fetchBasemapSnapshot(
         viewport: WebMercatorViewport,
-        mapStyle: MapBaseStyle
+        mapStyle: MapBaseStyle,
+        gridBgColor: Int = COLOR_MAP_GRID_BG
     ): BasemapSnapshotResult = withContext(Dispatchers.IO) {
         val baseLayer = mapStyle.toBaseLayer()
         val baseSource = rfMapTileSource(baseLayer) as? OnlineTileSourceBase
@@ -1585,7 +1698,7 @@ object TracerouteCardPngExporter {
 
         val outBmp = createBitmap(viewport.widthPx, viewport.heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(outBmp)
-        canvas.drawColor(COLOR_MAP_GRID_BG)
+        canvas.drawColor(gridBgColor)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
         fetchedTiles.forEach { (coord, baseTile, overlayTile) ->

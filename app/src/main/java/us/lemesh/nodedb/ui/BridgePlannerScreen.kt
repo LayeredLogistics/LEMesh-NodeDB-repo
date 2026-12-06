@@ -67,19 +67,9 @@ import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -168,7 +158,7 @@ fun BridgePlannerScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(TacticalCanvas)
+            .background(HorizonColors.backdrop)
     ) {
         MeshRfMapCanvas(
             mode = WorkspaceMode.BRIDGE,
@@ -308,7 +298,7 @@ fun BridgePlannerScreen(
         if (uiState.isCalculating) {
             RfPlannerProgressOverlay(
                 note = uiState.statusNote ?: "Solving TX–RX bridge…",
-                borderColor = NodeDirectGreen,
+                borderColor = HorizonColors.snrStrong,
                 modifier = Modifier.align(Alignment.Center)
             )
         }
@@ -596,7 +586,7 @@ internal fun BridgeStatusLine(uiState: BridgeUiState) {
         text = statusText,
         fontFamily = JetBrainsMonoFontFamily,
         fontSize = 12.sp,
-        color = if (distKm != null) NodeDirectGreen else NodeSelfAmber,
+        color = if (distKm != null) HorizonColors.snrStrong else HorizonColors.snrMarginal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
@@ -644,7 +634,7 @@ internal fun BridgeControlsContent(
         lon = uiState.txLon,
         groundElevationMeters = uiState.txGroundElevationMeters,
         isElevLoading = uiState.isTxElevLoading,
-        accentColor = NodeSelfAmber,
+        accentColor = HorizonColors.snrMarginal,
         mastHeightMeters = uiState.txAntennaHeightMeters,
         powerDbm = uiState.txPowerDbm,
         antennaGainDbi = uiState.txAntennaGainDbi,
@@ -676,7 +666,7 @@ internal fun BridgeControlsContent(
         lon = uiState.rxLon,
         groundElevationMeters = uiState.rxGroundElevationMeters,
         isElevLoading = uiState.isRxElevLoading,
-        accentColor = NodeMultiHopSky,
+        accentColor = HorizonColors.accent,
         mastHeightMeters = uiState.rxAntennaHeightMeters,
         powerDbm = uiState.rxPowerDbm,
         antennaGainDbi = uiState.rxAntennaGainDbi,
@@ -719,7 +709,7 @@ internal fun BridgeControlsContent(
         radiusLabel = "Viewshed Radius per Endpoint",
         radiusKm = uiState.radiusKm,
         radiusTagPrefix = "bridge_radius_",
-        selectedRadiusColor = NodeDirectGreen,
+        selectedRadiusColor = HorizonColors.snrStrong,
         frequencyText = uiState.frequencyText,
         txPowerDbm = uiState.txPowerDbm,
         antennaGainDbi = uiState.txAntennaGainDbi,
@@ -753,8 +743,8 @@ internal fun BridgeControlsContent(
         enabled = uiState.areBothEndpointsSet && !uiState.isCalculating,
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = NodeDirectGreen,
-            contentColor = TacticalCanvas
+            containerColor = HorizonColors.snrStrong,
+            contentColor = HorizonColors.onAccent
         ),
         modifier = Modifier
             .fillMaxWidth()

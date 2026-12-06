@@ -49,8 +49,6 @@ import us.lemesh.nodedb.ui.state.WorkspaceMode
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonDimens
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.tnum
 import kotlin.math.abs
 
@@ -233,13 +231,13 @@ fun MapControlPill(
             if (onOpenLayers != null) {
                 val layersCd = stringResource(R.string.map_control_layers_cd)
                 val layersBg = when {
-                    isLayersExpanded -> HorizonColors.Cyan.copy(alpha = 0.22f)
-                    hasActiveOverlays -> HorizonColors.Emerald.copy(alpha = 0.16f)
+                    isLayersExpanded -> HorizonColors.accent.copy(alpha = 0.22f)
+                    hasActiveOverlays -> HorizonColors.snrStrong.copy(alpha = 0.16f)
                     else -> androidx.compose.ui.graphics.Color.Transparent
                 }
                 val layersTint = when {
-                    isLayersExpanded -> HorizonColors.Cyan
-                    hasActiveOverlays -> HorizonColors.Emerald
+                    isLayersExpanded -> HorizonColors.accent
+                    hasActiveOverlays -> HorizonColors.snrStrong
                     else -> HorizonColors.textMain
                 }
                 Box(
@@ -298,7 +296,7 @@ fun MapControlPill(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelSmall.tnum(),
-                    color = if (isHighDetailLidarZoom) HorizonColors.Emerald else HorizonColors.textSub,
+                    color = if (isHighDetailLidarZoom) HorizonColors.snrStrong else HorizonColors.textSub,
                     maxLines = 1
                 )
             }
@@ -319,7 +317,7 @@ fun MapControlPill(
                 Icon(
                     imageVector = Icons.Rounded.Remove,
                     contentDescription = zoomOutCd,
-                    tint = TextPrimary,
+                    tint = HorizonColors.textMain,
                     modifier = Modifier.size(iconSize)
                 )
             }
@@ -340,7 +338,7 @@ fun MapControlPill(
                 Icon(
                     imageVector = Icons.Rounded.Navigation,
                     contentDescription = compassCd,
-                    tint = if (isRotatedOffNorth) HorizonColors.Amber else HorizonColors.Cyan,
+                    tint = if (isRotatedOffNorth) HorizonColors.snrMarginal else HorizonColors.accent,
                     modifier = Modifier
                         .size(if (isCompactCorridor) 15.dp else 16.dp)
                         .graphicsLayer { rotationZ = animatedCompassRotation }
@@ -357,8 +355,8 @@ fun MapControlPill(
             }
             val centerBgColor = when (cameraFollowMode) {
                 CameraFollowMode.FREE_PAN -> androidx.compose.ui.graphics.Color.Transparent
-                CameraFollowMode.FOLLOW_NORTH_UP -> HorizonColors.Cyan.copy(alpha = 0.22f)
-                CameraFollowMode.DRIVE_COURSE_UP -> HorizonColors.Emerald.copy(alpha = 0.24f)
+                CameraFollowMode.FOLLOW_NORTH_UP -> HorizonColors.accent.copy(alpha = 0.22f)
+                CameraFollowMode.DRIVE_COURSE_UP -> HorizonColors.snrStrong.copy(alpha = 0.24f)
             }
             val centerIcon = if (cameraFollowMode == CameraFollowMode.DRIVE_COURSE_UP) {
                 Icons.Rounded.Navigation
@@ -366,9 +364,9 @@ fun MapControlPill(
                 Icons.Rounded.MyLocation
             }
             val centerTint = when (cameraFollowMode) {
-                CameraFollowMode.FREE_PAN -> HorizonColors.Emerald
-                CameraFollowMode.FOLLOW_NORTH_UP -> HorizonColors.Cyan
-                CameraFollowMode.DRIVE_COURSE_UP -> HorizonColors.Emerald
+                CameraFollowMode.FREE_PAN -> HorizonColors.snrStrong
+                CameraFollowMode.FOLLOW_NORTH_UP -> HorizonColors.accent
+                CameraFollowMode.DRIVE_COURSE_UP -> HorizonColors.snrStrong
             }
             Box(
                 modifier = Modifier
@@ -395,6 +393,6 @@ fun MapControlPill(
 private fun PillDivider() {
     HorizontalDivider(
         thickness = 1.dp,
-        color = HorizonColors.BorderHairline.copy(alpha = 0.85f)
+        color = HorizonColors.borderCard.copy(alpha = 0.85f)
     )
 }

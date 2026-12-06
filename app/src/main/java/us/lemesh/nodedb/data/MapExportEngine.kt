@@ -255,4 +255,77 @@ object MapExportEngine {
         mimeType: String,
         title: String
     ) = MapSnapshotRenderer.launchShareChooser(context, uri, mimeType, title)
+
+    // -------------------------------------------------------------------------
+    // Drive-Test Breadcrumbs GPX 1.1 Exporter
+    // -------------------------------------------------------------------------
+
+    fun suggestedGpxFilename(epochMs: Long = System.currentTimeMillis()): String {
+        val stamp = FILE_TS_FORMATTER.format(Instant.ofEpochMilli(epochMs))
+        return "lemesh_drive_test_${stamp}.gpx"
+    }
+
+    fun buildSurveyTrailGpx(
+        points: List<SurveyTrailPoint>,
+        trackName: String = "LEMesh Horizon Drive-Test Breadcrumbs",
+        exportedAtIso: String = formatIsoTimestamp()
+    ): String {
+        val sorted = points.sortedWith(
+            compareBy<SurveyTrailPoint> { it.effectiveFixTimestampSec }.thenBy { it.timestampMs }
+        )
+        val sb = StringBuilder(maxOf(512, sorted.size * 180))
+        sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
+        sb.appendLine(
+            """<gpx version="1.1" creator="LEMesh Horizon" xmlns="http://www.topografix.com/GPX/1/1">"""
+        )
+        sb.appendLine("  <metadata>")
+        sb.appendLine("    <name>${escapeXml(trackName)}</name>")
+        sb.appendLine("    <time>${escapeXml(exportedAtIso)}</time>")
+        sb.appendLine("  </metadata>")
+        sb.appendLine("  <trk>")
+        sb.appendLine("    <name>${escapeXml(trackName)}</name>")
+        sb.appendLine("    <trkseg>")
+        sorted.forEach { pt ->
+            val latStr = String.format(Locale.US, "%.6f", pt.latitude)
+            val lonStr = String.format(Locale.US, "%.6f", pt.longitude)
+            val ptIso = formatIsoTimestamp(pt.timestampMs)
+            sb.appendLine("""      <trkpt lat="$latStr" lon="$lonStr">""")
+            pt.altitudeMeters?.let { alt ->
+                sb.appendLine("        <ele>$alt</ele>")
+            }
+            sb.appendLine("        <time>${escapeXml(ptIso)}</time>")
+            if (pt.snrDb != null || pt.rssiDbm != null || !pt.fromNodeName.isNullOrBlank()) {
+                sb.appendLine("        <extensions>")
+                pt.snrDb?.let { snr ->
+                    sb.appendLine("          <snrDb>${String.format(Locale.US, "%.1f", snr)}</snrDb>")
+                }
+                pt.rssiDbm?.let { rssi ->
+                    sb.appendLine("          <rssiDbm>$rssi</rssiDbm>")
+                }
+                pt.fromNodeName?.takeIf { it.isNotBlank() }?.let { fromName ->
+                    sb.appendLine("          <fromNode>${escapeXml(fromName)}</fromNode>")
+                }
+                sb.appendLine("          <tier>${escapeXml(pt.tier.name)}</tier>")
+                sb.appendLine("        </extensions>")
+            }
+            sb.appendLine("      </trkpt>")
+        }
+        sb.appendLine("    </trkseg>")
+        sb.appendLine("  </trk>")
+        sb.appendLine("</gpx>")
+        return sb.toString()
+    }
+
+    private fun escapeXml(raw: String): String = buildString(raw.length) {
+        raw.forEach { ch ->
+            when (ch) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&apos;")
+                else -> append(ch)
+            }
+        }
+    }
 }

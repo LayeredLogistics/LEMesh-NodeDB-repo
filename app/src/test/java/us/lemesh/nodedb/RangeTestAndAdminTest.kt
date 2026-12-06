@@ -703,28 +703,18 @@ class RangeTestAndAdminTest {
             }
         }
 
-        // 1. NodeDirectoryCard keeps exact 5-button footer and opens ⋮ probe menu
+        // 1. NodeDirectoryCard omits Band 4 action footer and routes whole-card tap cleanly
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("directory_card_map_!44444444").assertIsDisplayed()
-        composeRule.onNodeWithTag("directory_card_set_tx_!44444444").assertIsDisplayed()
-        composeRule.onNodeWithTag("directory_card_set_rx_!44444444").assertIsDisplayed()
-        composeRule.onNodeWithTag("directory_card_dm_!44444444").assertIsDisplayed()
-        composeRule.onNodeWithTag("directory_card_stats_!44444444").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("directory_card_more_!44444444").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Traceroute").assertIsDisplayed().performClick()
-        assertTrue(traced)
-
-        composeRule.onNodeWithTag("directory_card_more_!44444444").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Poll Telemetry Now").performClick()
-        assertEquals(TelemetryPollType.DEVICE, polled)
-
-        composeRule.onNodeWithTag("directory_card_more_!44444444").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Remote Admin").performClick()
-        assertTrue(adminOpened)
+        composeRule.onNodeWithTag("node_directory_card_!44444444").assertIsDisplayed()
+        composeRule.onNodeWithTag("directory_card_map_!44444444").assertDoesNotExist()
+        composeRule.onNodeWithTag("directory_card_set_tx_!44444444").assertDoesNotExist()
+        composeRule.onNodeWithTag("directory_card_set_rx_!44444444").assertDoesNotExist()
+        composeRule.onNodeWithTag("directory_card_dm_!44444444").assertDoesNotExist()
+        composeRule.onNodeWithTag("directory_card_stats_!44444444").assertDoesNotExist()
+        composeRule.onNodeWithTag("directory_card_more_!44444444").assertDoesNotExist()
+        assertFalse(traced)
+        assertNull(polled)
+        assertFalse(adminOpened)
 
         // 2. NodeInspectorContent renders inline card probes + pending badge + INA219 rails on Tab 0, Admin on Tab 2
         stage = 2

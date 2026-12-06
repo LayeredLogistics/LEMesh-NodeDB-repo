@@ -55,16 +55,9 @@ import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.SavedViewshedLayer
 import us.lemesh.nodedb.ui.state.OverlayContinuityMode
 import us.lemesh.nodedb.ui.state.WorkspaceMode
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import org.osmdroid.views.MapView
 
 @Composable
@@ -185,7 +178,7 @@ fun MainScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = TacticalCanvas,
+        containerColor = HorizonColors.backdrop,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         Box(
@@ -249,9 +242,9 @@ fun MainScreen(
                 ) {}
                 AnimatedVisibility(visible = isTopCardExpanded) {
                     Surface(
-                        color = TacticalSurface.copy(alpha = 0.94f),
+                        color = HorizonColors.surfaceHud,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, TacticalOutline),
+                        border = BorderStroke(1.dp, HorizonColors.borderCard),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -279,9 +272,9 @@ fun MainScreen(
 
                 AnimatedVisibility(visible = uiState.isAggregateCoverageLoading) {
                     Surface(
-                        color = TacticalSurface.copy(alpha = 0.94f),
+                        color = HorizonColors.surfaceHud,
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.6f)),
                         modifier = Modifier.testTag("aggregate_progress_pill")
                     ) {
                         Row(
@@ -291,14 +284,14 @@ fun MainScreen(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(15.dp),
-                                color = NodeDirectGreen,
+                                color = HorizonColors.snrStrong,
                                 strokeWidth = 2.dp
                             )
                             Text(
                                 text = "${stringResource(R.string.aggregate_coverage_computing)} ${uiState.aggregateCoverageProgressDone}/${uiState.aggregateCoverageProgressTotal}",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
-                                color = TextPrimary
+                                color = HorizonColors.textMain
                             )
                             TextButton(
                                 onClick = onCancelAggregateCoverageCompute,
@@ -310,7 +303,7 @@ fun MainScreen(
                                 Text(
                                     text = stringResource(R.string.action_cancel),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
+                                    color = HorizonColors.textSub
                                 )
                             }
                         }
@@ -319,9 +312,9 @@ fun MainScreen(
 
                 AnimatedVisibility(visible = uiState.isSightlinesSolving) {
                     Surface(
-                        color = TacticalSurface.copy(alpha = 0.94f),
+                        color = HorizonColors.surfaceHud,
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.6f)),
                         modifier = Modifier.testTag("fresnel_sightlines_progress_pill")
                     ) {
                         Row(
@@ -331,7 +324,7 @@ fun MainScreen(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(14.dp),
-                                color = NodeMultiHopSky,
+                                color = HorizonColors.accent,
                                 strokeWidth = 2.dp
                             )
                             Text(
@@ -342,7 +335,7 @@ fun MainScreen(
                                 ),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
-                                color = TextPrimary
+                                color = HorizonColors.textMain
                             )
                         }
                     }
@@ -366,7 +359,7 @@ fun MainScreen(
             if (uiState.isLoading) {
                 Surface(
                     modifier = Modifier.align(Alignment.Center),
-                    color = TacticalSurface.copy(alpha = 0.94f),
+                    color = HorizonColors.surfaceHud,
                     shape = RoundedCornerShape(16.dp),
                     tonalElevation = 8.dp
                 ) {
@@ -376,14 +369,14 @@ fun MainScreen(
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
-                            color = NodeDirectGreen,
+                            color = HorizonColors.snrStrong,
                             strokeWidth = 2.5.dp
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "Parsing NodeDB JSON…",
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary
+                            color = HorizonColors.textMain
                         )
                     }
                 }
@@ -622,9 +615,9 @@ fun MainScreen(
     if (showClearConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showClearConfirmDialog = false },
-            containerColor = TacticalSurface,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
+            containerColor = HorizonColors.surfaceCard,
+            titleContentColor = HorizonColors.textMain,
+            textContentColor = HorizonColors.textSub,
             title = {
                 Text(
                     text = stringResource(R.string.clear_json_dialog_title),
@@ -649,14 +642,14 @@ fun MainScreen(
                                 checked = alsoClearManualNodes,
                                 onCheckedChange = { alsoClearManualNodes = it },
                                 colors = CheckboxDefaults.colors(
-                                    checkedColor = AlertErrorRed,
-                                    uncheckedColor = TextSecondary
+                                    checkedColor = HorizonColors.snrWeak,
+                                    uncheckedColor = HorizonColors.textSub
                                 )
                             )
                             Text(
                                 text = "Also delete ${uiState.manualNodeCount} manual node(s)",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextPrimary
+                                color = HorizonColors.textMain
                             )
                         }
                     }
@@ -673,8 +666,8 @@ fun MainScreen(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AlertErrorRed,
-                        contentColor = TextPrimary
+                        containerColor = HorizonColors.snrWeak,
+                        contentColor = androidx.compose.ui.graphics.Color.White
                     ),
                     modifier = Modifier.testTag("confirm_clear_json_button")
                 ) {
@@ -691,7 +684,7 @@ fun MainScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.action_cancel),
-                        color = TextSecondary
+                        color = HorizonColors.textSub
                     )
                 }
             }
@@ -702,9 +695,9 @@ fun MainScreen(
     if (pendingImport != null) {
         AlertDialog(
             onDismissRequest = onDismissPendingImport,
-            containerColor = TacticalSurface,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
+            containerColor = HorizonColors.surfaceCard,
+            titleContentColor = HorizonColors.textMain,
+            textContentColor = HorizonColors.textSub,
             title = {
                 Text(
                     text = stringResource(R.string.import_db_dialog_title),
@@ -716,19 +709,19 @@ fun MainScreen(
                     Text(
                         text = "${pendingImport.fileName} (${pendingImport.incomingResult.totalCount} nodes: ${pendingImport.matchedExistingCount} matching, ${pendingImport.newNodesCount} new).",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextPrimary
+                        color = HorizonColors.textMain
                     )
                     Text(
                         text = "Merge refreshes matching node coordinates and telemetry while keeping your custom colors, notes, edited specs, and manual nodes. Replace swaps the imported database.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = HorizonColors.textSub
                     )
                     Spacer(modifier = Modifier.size(2.dp))
                     Button(
                         onClick = onConfirmPendingImportMerge,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NodeDirectGreen,
-                            contentColor = TacticalCanvas
+                            containerColor = HorizonColors.snrStrong,
+                            contentColor = HorizonColors.onAccent
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -742,9 +735,9 @@ fun MainScreen(
                     }
                     OutlinedButton(
                         onClick = onConfirmPendingImportReplace,
-                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = NodeMultiHopSky
+                            contentColor = HorizonColors.accent
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -768,7 +761,7 @@ fun MainScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.action_cancel),
-                        color = TextSecondary
+                        color = HorizonColors.textSub
                     )
                 }
             }
@@ -842,7 +835,7 @@ internal fun ErrorBanner(
     onActionClick: (() -> Unit)? = null
 ) {
     Surface(
-        color = AlertErrorRed.copy(alpha = 0.92f),
+        color = HorizonColors.snrWeak.copy(alpha = 0.94f),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -858,15 +851,15 @@ internal fun ErrorBanner(
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextPrimary
+                    color = androidx.compose.ui.graphics.Color.White
                 )
                 if (actionLabel != null && onActionClick != null) {
                     TextButton(
                         onClick = onActionClick,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         colors = ButtonDefaults.textButtonColors(
-                            containerColor = TacticalCanvas.copy(alpha = 0.35f),
-                            contentColor = NodeSelfAmber
+                            containerColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f),
+                            contentColor = androidx.compose.ui.graphics.Color.White
                         ),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
@@ -888,7 +881,7 @@ internal fun ErrorBanner(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Dismiss error",
-                    tint = TextPrimary,
+                    tint = androidx.compose.ui.graphics.Color.White,
                     modifier = Modifier.size(16.dp)
                 )
             }

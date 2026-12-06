@@ -86,20 +86,9 @@ import us.lemesh.nodedb.data.LosEndpoint
 import us.lemesh.nodedb.data.LosStatus
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.RfViabilityTier
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceBright
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -151,7 +140,7 @@ fun LosProfileDrawer(
     connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT
 ) {
     val palette = LocalTacticalPalette.current
-    val statusColor = result?.viabilityTier?.color ?: NodeMultiHopSky
+    val statusColor = result?.viabilityTier?.color ?: HorizonColors.accent
     var rfBudgetExpanded by remember { mutableStateOf(false) }
 
     val drawerBody: @Composable () -> Unit = {
@@ -189,19 +178,19 @@ fun LosProfileDrawer(
                             Text(
                                 text = result?.viabilityTier?.label ?: "Fresnel & LoS Calculator",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = if (result != null) statusColor else TextPrimary
+                                color = if (result != null) statusColor else palette.textPrimary
                             )
                             if (result != null) {
                                 Text(
                                     text = String.format(Locale.US, "%.2f km", result.totalDistanceKm),
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 12.sp,
-                                    color = TextSecondary
+                                    color = palette.textSecondary
                                 )
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(5.dp))
-                                        .background(TacticalSurfaceBright.copy(alpha = 0.8f))
+                                        .background(palette.level2MetricWell)
                                         .padding(horizontal = 5.dp, vertical = 1.dp)
                                         .testTag("los_elevation_source_pill")
                                 ) {
@@ -209,7 +198,7 @@ fun LosProfileDrawer(
                                         text = result.elevationSource.label,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 12.sp,
-                                        color = NodeMultiHopSky,
+                                        color = HorizonColors.accent,
                                         maxLines = 1
                                     )
                                 }
@@ -219,7 +208,7 @@ fun LosProfileDrawer(
                             text = "${pointA?.shortLabel ?: "Tap Pt A"} → ${pointB?.shortLabel ?: "Tap Pt B"}",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = TextSecondary,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -249,7 +238,7 @@ fun LosProfileDrawer(
                         Icon(
                             imageVector = if (isExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
                             contentDescription = if (isExpanded) "Collapse LoS drawer" else "Expand LoS drawer",
-                            tint = TextSecondary
+                            tint = palette.textSecondary
                         )
                     }
                 }
@@ -282,7 +271,7 @@ fun LosProfileDrawer(
                                 Text(
                                     text = "TX = Self",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = NodeSelfAmber
+                                    color = HorizonColors.snrMarginal
                                 )
                             }
                         }
@@ -296,14 +285,14 @@ fun LosProfileDrawer(
                                 Icon(
                                     imageVector = Icons.Default.SwapHoriz,
                                     contentDescription = null,
-                                    tint = NodeMultiHopSky,
+                                    tint = HorizonColors.accent,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "Swap",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = NodeMultiHopSky
+                                    color = HorizonColors.accent
                                 )
                             }
                         }
@@ -316,7 +305,7 @@ fun LosProfileDrawer(
                                 Text(
                                     text = "Clear",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = TextSecondary
+                                    color = palette.textSecondary
                                 )
                             }
                         }
@@ -325,7 +314,7 @@ fun LosProfileDrawer(
                             Text(
                                 text = if (pointA == null) "Tap map/node for A" else "Tap map/node for B",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = NodeMultiHopSky
+                                color = HorizonColors.accent
                             )
                         }
                     }
@@ -379,7 +368,7 @@ fun LosProfileDrawer(
                                     Icon(
                                         imageVector = Icons.Default.Tune,
                                         contentDescription = null,
-                                        tint = NodeMultiHopSky,
+                                        tint = HorizonColors.accent,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -406,7 +395,7 @@ fun LosProfileDrawer(
                                     Icon(
                                         imageVector = if (rfBudgetExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                         contentDescription = null,
-                                        tint = TextSecondary,
+                                        tint = palette.textSecondary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -465,19 +454,19 @@ fun LosProfileDrawer(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(TacticalSurfaceElevated)
+                                .background(palette.level2MetricWell)
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = "Sampling Terrarium DEM / terrain profile…",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = NodeMultiHopSky
+                                color = HorizonColors.accent
                             )
                             LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth(),
-                                color = NodeMultiHopSky,
-                                trackColor = TacticalSurfaceBright
+                                color = HorizonColors.accent,
+                                trackColor = palette.wellBorder
                             )
                         }
                     }
@@ -487,15 +476,15 @@ fun LosProfileDrawer(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(AlertErrorRed.copy(alpha = 0.16f))
-                                .border(1.dp, AlertErrorRed.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                .background(HorizonColors.snrWeak.copy(alpha = 0.16f))
+                                .border(1.dp, HorizonColors.snrWeak.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = errorMessage,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextPrimary
+                                color = palette.textPrimary
                             )
                             @OptIn(ExperimentalLayoutApi::class)
                             FlowRow(
@@ -511,11 +500,11 @@ fun LosProfileDrawer(
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = null,
-                                        tint = TextPrimary,
+                                        tint = palette.textPrimary,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Retry", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                                    Text("Retry", style = MaterialTheme.typography.labelMedium, color = palette.textPrimary)
                                 }
                                 OutlinedButton(
                                     onClick = onUseFlatFallback,
@@ -526,7 +515,7 @@ fun LosProfileDrawer(
                                     Text(
                                         "Use Flat Fallback",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = NodeSelfAmber
+                                        color = HorizonColors.snrMarginal
                                     )
                                 }
                                 if (isOfflineTileMissing && onOpenOfflineMaps != null) {
@@ -534,7 +523,7 @@ fun LosProfileDrawer(
                                         onClick = onOpenOfflineMaps,
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                         shape = RoundedCornerShape(8.dp),
-                                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+                                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .testTag("open_offline_maps_from_error")
@@ -542,7 +531,7 @@ fun LosProfileDrawer(
                                         Text(
                                             stringResource(R.string.offline_missing_cta),
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = NodeMultiHopSky
+                                            color = HorizonColors.accent
                                         )
                                     }
                                 }
@@ -553,9 +542,9 @@ fun LosProfileDrawer(
                     if (result != null) {
                         // RF Viability & Link Margin Summary Row
                         val marginColor = when {
-                            result.linkMarginDb < 0.0 -> AlertErrorRed
-                            result.linkMarginDb < 6.0 -> NodeSelfAmber
-                            else -> NodeDirectGreen
+                            result.linkMarginDb < 0.0 -> HorizonColors.snrWeak
+                            result.linkMarginDb < 6.0 -> HorizonColors.snrMarginal
+                            else -> HorizonColors.snrStrong
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -576,7 +565,7 @@ fun LosProfileDrawer(
                             LosReadoutBadge(
                                 label = "Peak 100% F1",
                                 value = String.format(Locale.US, "%.1f m", result.maxFresnel1RadiusMeters),
-                                valueColor = NodeMultiHopSky,
+                                valueColor = HorizonColors.accent,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -617,16 +606,16 @@ fun LosProfileDrawer(
                                         result.diffractionLossDb
                                     )
                                 },
-                                valueColor = if (result.diffractionLossDb > 3.0) AlertErrorRed else TextPrimary,
+                                valueColor = if (result.diffractionLossDb > 3.0) HorizonColors.snrWeak else palette.textPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                         }
 
                         if (observedDiagnostic != null) {
                             val diagColor = when (observedDiagnostic.tier) {
-                                LinkDiagnosticTier.NOMINAL -> NodeDirectGreen
-                                LinkDiagnosticTier.CLUTTER_LOSS -> NodeSelfAmber
-                                LinkDiagnosticTier.SEVERE_ANOMALY -> AlertErrorRed
+                                LinkDiagnosticTier.NOMINAL -> HorizonColors.snrStrong
+                                LinkDiagnosticTier.CLUTTER_LOSS -> HorizonColors.snrMarginal
+                                LinkDiagnosticTier.SEVERE_ANOMALY -> HorizonColors.snrWeak
                             }
                             Surface(
                                 color = diagColor.copy(alpha = 0.12f),
@@ -713,7 +702,8 @@ fun LosProfileDrawer(
 
                         // Mast Fix Recommendation Banner when 60% F1 zone is intruded
                         if (result.requiredEqualMastDeltaMeters > 0.05) {
-                            val bannerColor = if (result.status == LosStatus.OBSTRUCTED) AlertErrorRed else NodeSelfAmber
+                            val isObstructed = result.status == LosStatus.OBSTRUCTED
+                            val bannerColor = if (isObstructed) HorizonColors.snrWeak else HorizonColors.snrMarginal
                             Surface(
                                 color = bannerColor.copy(alpha = 0.12f),
                                 shape = RoundedCornerShape(10.dp),
@@ -763,7 +753,7 @@ fun LosProfileDrawer(
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = bannerColor,
-                                            contentColor = TacticalCanvas
+                                            contentColor = if (isObstructed) Color.White else HorizonColors.onAccent
                                         ),
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
@@ -854,9 +844,9 @@ private fun CompactNumericField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = LocalTacticalPalette.current.level2MetricWell,
             unfocusedContainerColor = LocalTacticalPalette.current.level2MetricWell,
-            focusedBorderColor = NodeMultiHopSky,
+            focusedBorderColor = HorizonColors.accent,
             unfocusedBorderColor = LocalTacticalPalette.current.wellBorder,
-            focusedLabelColor = NodeMultiHopSky,
+            focusedLabelColor = HorizonColors.accent,
             unfocusedLabelColor = LocalTacticalPalette.current.textMuted
         ),
         modifier = modifier.testTag(testTag)
@@ -957,15 +947,15 @@ fun LosElevationProfileChart(
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
-                    color = NodeMultiHopSky,
+                    color = HorizonColors.accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ChartLegendDot("Terrain (4/3 Re)", Color(0xFF64748B))
+                    ChartLegendDot("Terrain (4/3 Re)", palette.textMuted)
                     ChartLegendDot("LoS Ray", result.status.color)
-                    ChartLegendDot("60% / 100% F1", NodeMultiHopSky)
+                    ChartLegendDot("60% / 100% F1", HorizonColors.accent)
                 }
             }
         }
@@ -998,6 +988,14 @@ fun LosElevationProfileChart(
                     }
                 }
         ) {
+            val isDarkTheme = HorizonColors.isDark
+            val accentColor = HorizonColors.accent
+            val mastAmber = HorizonColors.snrMarginal
+            val chartBackdrop = palette.level0Backdrop
+            val crosshairColor = palette.textPrimary
+            val terrainFillTop = if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.75f) else palette.textMuted.copy(alpha = 0.38f)
+            val terrainFillBottom = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.92f) else HorizonColors.terrainFill.copy(alpha = 0.78f)
+            val terrainRidgeColor = if (isDarkTheme) Color(0xFF94A3B8) else palette.textSecondary
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val leftPad = 44.dp.toPx()
                 val rightPad = 8.dp.toPx()
@@ -1021,7 +1019,7 @@ fun LosElevationProfileChart(
                     val elev = yMin + frac * yRange
                     val y = topPad + plotH * (1f - frac)
                     drawLine(
-                        color = Color(0xFF1E293B),
+                        color = palette.wellBorder.copy(alpha = 0.7f),
                         start = Offset(leftPad, y),
                         end = Offset(leftPad + plotW, y),
                         strokeWidth = 1.dp.toPx()
@@ -1065,14 +1063,15 @@ fun LosElevationProfileChart(
                     }
                 }
                 val outerDashEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f)
+
                 drawPath(
                     path = fresnel100UpperPath,
-                    color = NodeMultiHopSky.copy(alpha = 0.35f),
+                    color = accentColor.copy(alpha = 0.35f),
                     style = Stroke(width = 1.0.dp.toPx(), pathEffect = outerDashEffect)
                 )
                 drawPath(
                     path = fresnel100LowerPath,
-                    color = NodeMultiHopSky.copy(alpha = 0.42f),
+                    color = accentColor.copy(alpha = 0.42f),
                     style = Stroke(width = 1.1.dp.toPx(), pathEffect = outerDashEffect)
                 )
 
@@ -1090,7 +1089,7 @@ fun LosElevationProfileChart(
                 }
                 drawPath(
                     path = fresnelEnvelope,
-                    color = NodeMultiHopSky.copy(alpha = 0.14f)
+                    color = accentColor.copy(alpha = 0.14f)
                 )
 
                 // 60% Fresnel upper and lower dashed curves
@@ -1111,12 +1110,12 @@ fun LosElevationProfileChart(
                 val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
                 drawPath(
                     path = fresnelUpperPath,
-                    color = NodeMultiHopSky.copy(alpha = 0.7f),
+                    color = accentColor.copy(alpha = 0.7f),
                     style = Stroke(width = 1.3.dp.toPx(), pathEffect = dashEffect)
                 )
                 drawPath(
                     path = fresnelLowerPath,
-                    color = NodeMultiHopSky.copy(alpha = 0.9f),
+                    color = accentColor.copy(alpha = 0.9f),
                     style = Stroke(width = 1.5.dp.toPx(), pathEffect = dashEffect)
                 )
 
@@ -1133,8 +1132,8 @@ fun LosElevationProfileChart(
                     path = terrainFillPath,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF475569).copy(alpha = 0.75f),
-                            Color(0xFF0F172A).copy(alpha = 0.92f)
+                            terrainFillTop,
+                            terrainFillBottom
                         ),
                         startY = topPad,
                         endY = topPad + plotH
@@ -1150,7 +1149,7 @@ fun LosElevationProfileChart(
                 }
                 drawPath(
                     path = terrainLinePath,
-                    color = Color(0xFF94A3B8),
+                    color = terrainRidgeColor,
                     style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
                 )
 
@@ -1160,13 +1159,13 @@ fun LosElevationProfileChart(
                 val rxBaseY = yFor(samples.last().adjustedTerrainMeters)
                 val rxTipY = yFor(samples.last().losRayMeters)
                 drawLine(
-                    color = NodeSelfAmber,
+                    color = mastAmber,
                     start = Offset(xFor(0), txBaseY),
                     end = Offset(xFor(0), txTipY),
                     strokeWidth = 2.5.dp.toPx()
                 )
                 drawLine(
-                    color = NodeSelfAmber,
+                    color = mastAmber,
                     start = Offset(xFor(samples.lastIndex), rxBaseY),
                     end = Offset(xFor(samples.lastIndex), rxTipY),
                     strokeWidth = 2.5.dp.toPx()
@@ -1192,7 +1191,7 @@ fun LosElevationProfileChart(
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f)
                 )
                 drawCircle(
-                    color = TacticalCanvas,
+                    color = chartBackdrop,
                     radius = 5.dp.toPx(),
                     center = Offset(wx, wyTerrain)
                 )
@@ -1207,13 +1206,13 @@ fun LosElevationProfileChart(
                     val sample = samples[sIdx]
                     val sx = xFor(sIdx)
                     drawLine(
-                        color = TextPrimary.copy(alpha = 0.75f),
+                        color = crosshairColor.copy(alpha = 0.75f),
                         start = Offset(sx, topPad),
                         end = Offset(sx, topPad + plotH),
                         strokeWidth = 1.2.dp.toPx()
                     )
                     drawCircle(
-                        color = NodeMultiHopSky,
+                        color = accentColor,
                         radius = 4.dp.toPx(),
                         center = Offset(sx, yFor(sample.adjustedTerrainMeters))
                     )
@@ -1236,7 +1235,7 @@ private fun ChartLegendDot(label: String, color: Color) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary
+            color = LocalTacticalPalette.current.textSecondary
         )
     }
 }

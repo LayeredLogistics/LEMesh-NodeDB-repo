@@ -73,19 +73,9 @@ import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 import kotlinx.coroutines.launch
 import org.osmdroid.views.MapView
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -160,7 +150,7 @@ fun ViewshedPlannerScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(TacticalCanvas)
+            .background(HorizonColors.backdrop)
     ) {
         MeshRfMapCanvas(
             mode = WorkspaceMode.VIEWSHED,
@@ -285,7 +275,7 @@ fun ViewshedPlannerScreen(
         if (uiState.isCalculating) {
             RfPlannerProgressOverlay(
                 note = uiState.statusNote ?: "Computing viewshed…",
-                borderColor = NodeMultiHopSky,
+                borderColor = HorizonColors.accent,
                 modifier = Modifier.align(Alignment.Center)
             )
         }
@@ -515,7 +505,7 @@ internal fun ViewshedDrawerHeader(
             Text(
                 text = "Radio & Mast Controls",
                 style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary
+                color = HorizonColors.textMain
             )
             val rxHop = uiState.rxLinkResult?.hop
             val palette = LocalTacticalPalette.current
@@ -543,8 +533,8 @@ internal fun ViewshedDrawerHeader(
                 fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
                 color = when {
-                    uiState.currentResult != null || rxHop != null -> NodeDirectGreen
-                    !uiState.hasTxSet -> NodeSelfAmber
+                    uiState.currentResult != null || rxHop != null -> HorizonColors.snrStrong
+                    !uiState.hasTxSet -> HorizonColors.snrMarginal
                     else -> palette.textSecondary
                 },
                 maxLines = 1,
@@ -559,8 +549,8 @@ internal fun ViewshedDrawerHeader(
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NodeDirectGreen,
-                    contentColor = TacticalCanvas
+                    containerColor = HorizonColors.snrStrong,
+                    contentColor = HorizonColors.onAccent
                 ),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -583,7 +573,7 @@ internal fun ViewshedDrawerHeader(
                     Icon(
                         imageVector = if (controlsExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
                         contentDescription = "Toggle viewshed controls",
-                        tint = TextSecondary
+                        tint = HorizonColors.textSub
                     )
                 }
             }
@@ -638,7 +628,7 @@ internal fun SiteCoordinatesStrip(uiState: ViewshedUiState) {
         text = statusText,
         fontFamily = JetBrainsMonoFontFamily,
         fontSize = 12.sp,
-        color = if (distKm != null) NodeDirectGreen else NodeSelfAmber,
+        color = if (distKm != null) HorizonColors.snrStrong else HorizonColors.snrMarginal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
@@ -686,7 +676,7 @@ internal fun ViewshedControlsContent(
         lon = uiState.txLon,
         groundElevationMeters = uiState.groundElevationMeters,
         isElevLoading = uiState.isGroundElevLoading,
-        accentColor = NodeSelfAmber,
+        accentColor = HorizonColors.snrMarginal,
         mastHeightMeters = uiState.antennaHeightMeters,
         powerDbm = uiState.txPowerDbm,
         antennaGainDbi = uiState.antennaGainDbi,
@@ -718,7 +708,7 @@ internal fun ViewshedControlsContent(
         lon = uiState.rxLon,
         groundElevationMeters = uiState.rxGroundElevationMeters,
         isElevLoading = uiState.isRxElevLoading,
-        accentColor = NodeMultiHopSky,
+        accentColor = HorizonColors.accent,
         mastHeightMeters = uiState.rxAntennaHeightMeters,
         powerDbm = uiState.rxPowerDbm,
         antennaGainDbi = uiState.rxAntennaGainDbi,
@@ -747,7 +737,7 @@ internal fun ViewshedControlsContent(
         radiusLabel = "Max Calculation Radius",
         radiusKm = uiState.radiusKm,
         radiusTagPrefix = "radius_chip_",
-        selectedRadiusColor = NodeMultiHopSky,
+        selectedRadiusColor = HorizonColors.accent,
         frequencyText = uiState.frequencyText,
         txPowerDbm = uiState.txPowerDbm,
         antennaGainDbi = uiState.antennaGainDbi,
@@ -781,8 +771,8 @@ internal fun ViewshedControlsContent(
         enabled = uiState.hasTxSet && !uiState.isCalculating,
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = NodeDirectGreen,
-            contentColor = TacticalCanvas
+            containerColor = HorizonColors.snrStrong,
+            contentColor = HorizonColors.onAccent
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -817,14 +807,14 @@ internal fun ViewshedControlsContent(
                 Icon(
                     imageVector = Icons.Default.BookmarkAdd,
                     contentDescription = null,
-                    tint = if (uiState.currentResult != null) NodeMultiHopSky else TextMuted,
+                    tint = if (uiState.currentResult != null) HorizonColors.accent else HorizonColors.textDim,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.save_layer_action),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (uiState.currentResult != null) TextPrimary else TextMuted
+                    color = if (uiState.currentResult != null) HorizonColors.textMain else HorizonColors.textDim
                 )
             }
 
@@ -846,11 +836,11 @@ internal fun ViewshedControlsContent(
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    containerColor = TacticalSurfaceElevated,
-                    labelColor = TextSecondary,
-                    selectedContainerColor = NodeSelfAmber.copy(alpha = 0.22f),
-                    selectedLabelColor = NodeSelfAmber,
-                    selectedLeadingIconColor = NodeSelfAmber
+                    containerColor = HorizonColors.surfaceWell,
+                    labelColor = HorizonColors.textSub,
+                    selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.22f),
+                    selectedLabelColor = HorizonColors.snrMarginal,
+                    selectedLeadingIconColor = HorizonColors.snrMarginal
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -866,10 +856,10 @@ internal fun ViewshedControlsContent(
             onClick = onSendToBridge,
             enabled = canSendToBridge,
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.75f)),
+            border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.75f)),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = NodeMultiHopSky.copy(alpha = 0.14f),
-                contentColor = NodeMultiHopSky
+                containerColor = HorizonColors.accent.copy(alpha = 0.14f),
+                contentColor = HorizonColors.accent
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -879,7 +869,7 @@ internal fun ViewshedControlsContent(
             Icon(
                 imageVector = Icons.Default.Hub,
                 contentDescription = null,
-                tint = NodeMultiHopSky,
+                tint = HorizonColors.accent,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -887,7 +877,7 @@ internal fun ViewshedControlsContent(
                 text = stringResource(R.string.send_to_bridge),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                color = HorizonColors.textMain
             )
         }
     }
@@ -903,10 +893,10 @@ internal fun ViewshedControlsContent(
                 )
             },
             colors = FilterChipDefaults.filterChipColors(
-                containerColor = TacticalSurfaceElevated,
-                labelColor = TextSecondary,
-                selectedContainerColor = NodeSelfAmber.copy(alpha = 0.2f),
-                selectedLabelColor = NodeSelfAmber
+                containerColor = HorizonColors.surfaceWell,
+                labelColor = HorizonColors.textSub,
+                selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.2f),
+                selectedLabelColor = HorizonColors.snrMarginal
             )
         )
     }

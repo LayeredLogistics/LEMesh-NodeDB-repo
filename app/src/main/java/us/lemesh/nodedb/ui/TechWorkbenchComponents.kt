@@ -147,13 +147,18 @@ internal fun updateDraggingSliders(
 internal fun SliderTrackNotches(
     valueRange: ClosedFloatingPointRange<Float>,
     tickValues: List<Float>,
-    notchColor: Color = Color(0xFF475569),
+    notchColor: Color = Color.Unspecified,
     horizontalPadding: Dp = 10.dp,
     modifier: Modifier = Modifier
 ) {
     if (tickValues.isEmpty()) return
     val span = valueRange.endInclusive - valueRange.start
     if (span <= 0f) return
+    val resolvedNotchColor = if (notchColor != Color.Unspecified) {
+        notchColor
+    } else {
+        LocalTacticalPalette.current.wellBorder
+    }
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -168,7 +173,7 @@ internal fun SliderTrackNotches(
                 val fraction = ((tick - valueRange.start) / span).coerceIn(0f, 1f)
                 val x = fraction * size.width
                 drawLine(
-                    color = notchColor,
+                    color = resolvedNotchColor,
                     start = Offset(x, topY),
                     end = Offset(x, topY + tickHeight),
                     strokeWidth = strokeWidth
@@ -441,7 +446,7 @@ fun CollapsibleParametersDrawer(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     isSiteLocked: Boolean = false,
-    accentColor: Color = HorizonColors.Cyan,
+    accentColor: Color = Color.Unspecified,
     containerTestTag: String? = null,
     headerTestTag: String,
     lockedPillTestTag: String? = null,
@@ -449,6 +454,7 @@ fun CollapsibleParametersDrawer(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalTacticalPalette.current
+    val resolvedAccentColor = if (accentColor != Color.Unspecified) accentColor else HorizonColors.accent
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         label = "drawerChevronRotation"
@@ -487,7 +493,7 @@ fun CollapsibleParametersDrawer(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
-                    color = accentColor,
+                    color = resolvedAccentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -495,9 +501,9 @@ fun CollapsibleParametersDrawer(
 
                 if (isSiteLocked) {
                     Surface(
-                        color = HorizonColors.Amber.copy(alpha = 0.14f),
+                        color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.6f)),
                         modifier = if (lockedPillTestTag != null) {
                             Modifier.testTag(lockedPillTestTag)
                         } else {
@@ -512,7 +518,7 @@ fun CollapsibleParametersDrawer(
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
-                                tint = HorizonColors.Amber,
+                                tint = HorizonColors.snrMarginal,
                                 modifier = Modifier.size(11.dp)
                             )
                             Text(
@@ -520,7 +526,7 @@ fun CollapsibleParametersDrawer(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = HorizonColors.Amber,
+                                color = HorizonColors.snrMarginal,
                                 maxLines = 1
                             )
                         }
@@ -684,7 +690,7 @@ fun TechPinnedTargetHeader(
                             Text(
                                 text = stringResource(R.string.tech_sandbox_option),
                                 fontWeight = FontWeight.SemiBold,
-                                color = HorizonColors.Cyan
+                                color = HorizonColors.accent
                             )
                         },
                         onClick = {
@@ -701,7 +707,7 @@ fun TechPinnedTargetHeader(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = HorizonColors.Amber,
+                            color = HorizonColors.snrMarginal,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                         )
                         favoriteNodes.forEach { node ->
@@ -710,7 +716,7 @@ fun TechPinnedTargetHeader(
                                     Icon(
                                         imageVector = Icons.Rounded.Star,
                                         contentDescription = null,
-                                        tint = HorizonColors.Amber,
+                                        tint = HorizonColors.snrMarginal,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -763,11 +769,11 @@ fun TechPinnedTargetHeader(
             if (selectedNode != null) {
                 val locked = selectedNode.isConfigLocked
                 Surface(
-                    color = (if (locked) HorizonColors.Amber else HorizonColors.Emerald).copy(alpha = 0.14f),
+                    color = (if (locked) HorizonColors.snrMarginal else HorizonColors.snrStrong).copy(alpha = 0.14f),
                     shape = RoundedCornerShape(6.dp),
                     border = BorderStroke(
                         1.dp,
-                        (if (locked) HorizonColors.Amber else HorizonColors.Emerald).copy(alpha = 0.6f)
+                        (if (locked) HorizonColors.snrMarginal else HorizonColors.snrStrong).copy(alpha = 0.6f)
                     ),
                     modifier = Modifier.testTag("tech_node_lock_badge")
                 ) {
@@ -779,7 +785,7 @@ fun TechPinnedTargetHeader(
                         Icon(
                             imageVector = if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                             contentDescription = if (locked) "Site locked" else "Site unlocked",
-                            tint = if (locked) HorizonColors.Amber else HorizonColors.Emerald,
+                            tint = if (locked) HorizonColors.snrMarginal else HorizonColors.snrStrong,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
@@ -787,7 +793,7 @@ fun TechPinnedTargetHeader(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (locked) HorizonColors.Amber else HorizonColors.Emerald,
+                            color = if (locked) HorizonColors.snrMarginal else HorizonColors.snrStrong,
                             maxLines = 1
                         )
                     }
@@ -798,8 +804,8 @@ fun TechPinnedTargetHeader(
             OutlinedButton(
                 onClick = onOpenSpecSheet,
                 shape = HorizonShapes.ControlShape,
-                border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.65f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.65f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -862,9 +868,9 @@ fun TechSubTabSwitcher(
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = entries.size),
                 icon = {},
                 colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = HorizonColors.Cyan.copy(alpha = 0.18f),
-                    activeContentColor = HorizonColors.Cyan,
-                    activeBorderColor = HorizonColors.Cyan,
+                    activeContainerColor = HorizonColors.accent.copy(alpha = 0.18f),
+                    activeContentColor = HorizonColors.accent,
+                    activeBorderColor = HorizonColors.accent,
                     inactiveContainerColor = palette.level1CardSurface,
                     inactiveContentColor = palette.textSecondary,
                     inactiveBorderColor = palette.cardBorder
@@ -883,7 +889,7 @@ fun TechSubTabSwitcher(
                         text = title,
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = if (selected) HorizonColors.Cyan else palette.textPrimary,
+                        color = if (selected) HorizonColors.accent else palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -891,7 +897,7 @@ fun TechSubTabSwitcher(
                         text = sub,
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
-                        color = if (selected) HorizonColors.Cyan.copy(alpha = 0.9f) else palette.textSecondary,
+                        color = if (selected) HorizonColors.accent.copy(alpha = 0.9f) else palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -979,8 +985,8 @@ fun TechSiteSpecModalSheet(
                 OutlinedButton(
                     onClick = onCopySpec,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.7f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                    border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
@@ -1002,8 +1008,8 @@ fun TechSiteSpecModalSheet(
                     onClick = onShareSpec,
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = HorizonColors.Emerald,
-                        contentColor = palette.level0Backdrop
+                        containerColor = HorizonColors.snrStrong,
+                        contentColor = HorizonColors.onAccent
                     ),
                     modifier = Modifier
                         .weight(1f)

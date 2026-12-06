@@ -20,6 +20,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import us.lemesh.nodedb.ui.theme.AccentPreset
+import us.lemesh.nodedb.ui.theme.FlashIntensity
+import us.lemesh.nodedb.ui.theme.ThemeMode
 import java.io.IOException
 
 private val Context.notificationPrefsDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -193,6 +196,30 @@ class NotificationPrefsRepository(
     private val _vibrateOnTraceroute = MutableStateFlow(true)
     val vibrateOnTraceroute: StateFlow<Boolean> = _vibrateOnTraceroute.asStateFlow()
 
+    private val _mapFilterRfOnly = MutableStateFlow(false)
+    val mapFilterRfOnly: StateFlow<Boolean> = _mapFilterRfOnly.asStateFlow()
+
+    private val _mapFilterFavoritesOnly = MutableStateFlow(false)
+    val mapFilterFavoritesOnly: StateFlow<Boolean> = _mapFilterFavoritesOnly.asStateFlow()
+
+    private val _mapFilterActive24hOnly = MutableStateFlow(false)
+    val mapFilterActive24hOnly: StateFlow<Boolean> = _mapFilterActive24hOnly.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(ThemeMode.DARK)
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    private val _accentPreset = MutableStateFlow(AccentPreset.CYAN)
+    val accentPreset: StateFlow<AccentPreset> = _accentPreset.asStateFlow()
+
+    private val _oledBlack = MutableStateFlow(false)
+    val oledBlack: StateFlow<Boolean> = _oledBlack.asStateFlow()
+
+    private val _autoPairMapWithTheme = MutableStateFlow(true)
+    val autoPairMapWithTheme: StateFlow<Boolean> = _autoPairMapWithTheme.asStateFlow()
+
+    private val _flashIntensity = MutableStateFlow(FlashIntensity.FULL)
+    val flashIntensity: StateFlow<FlashIntensity> = _flashIntensity.asStateFlow()
+
     val configFlow: Flow<PersistentNotificationConfig> = dataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -273,6 +300,86 @@ class NotificationPrefsRepository(
         }
         .map { prefs -> prefs[KEY_VIBRATE_ON_TRACEROUTE] ?: true }
 
+    val mapFilterRfOnlyFlow: Flow<Boolean> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> prefs[KEY_MAP_FILTER_RF_ONLY] ?: false }
+
+    val mapFilterFavoritesOnlyFlow: Flow<Boolean> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> prefs[KEY_MAP_FILTER_FAVORITES_ONLY] ?: false }
+
+    val mapFilterActive24hOnlyFlow: Flow<Boolean> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> prefs[KEY_MAP_FILTER_ACTIVE_24H_ONLY] ?: false }
+
+    val themeModeFlow: Flow<ThemeMode> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> ThemeMode.fromId(prefs[KEY_THEME_MODE]) }
+
+    val accentPresetFlow: Flow<AccentPreset> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> AccentPreset.fromId(prefs[KEY_ACCENT_PRESET]) }
+
+    val oledBlackFlow: Flow<Boolean> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> prefs[KEY_OLED_BLACK] ?: false }
+
+    val autoPairMapWithThemeFlow: Flow<Boolean> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> prefs[KEY_AUTO_PAIR_MAP_WITH_THEME] ?: true }
+
+    val flashIntensityFlow: Flow<FlashIntensity> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> FlashIntensity.fromId(prefs[KEY_FLASH_INTENSITY]) }
+
     init {
         scope.launch {
             configFlow.collect { loaded ->
@@ -312,6 +419,46 @@ class NotificationPrefsRepository(
         scope.launch {
             vibrateOnTracerouteFlow.collect { loaded ->
                 _vibrateOnTraceroute.value = loaded
+            }
+        }
+        scope.launch {
+            mapFilterRfOnlyFlow.collect { loaded ->
+                _mapFilterRfOnly.value = loaded
+            }
+        }
+        scope.launch {
+            mapFilterFavoritesOnlyFlow.collect { loaded ->
+                _mapFilterFavoritesOnly.value = loaded
+            }
+        }
+        scope.launch {
+            mapFilterActive24hOnlyFlow.collect { loaded ->
+                _mapFilterActive24hOnly.value = loaded
+            }
+        }
+        scope.launch {
+            themeModeFlow.collect { loaded ->
+                _themeMode.value = loaded
+            }
+        }
+        scope.launch {
+            accentPresetFlow.collect { loaded ->
+                _accentPreset.value = loaded
+            }
+        }
+        scope.launch {
+            oledBlackFlow.collect { loaded ->
+                _oledBlack.value = loaded
+            }
+        }
+        scope.launch {
+            autoPairMapWithThemeFlow.collect { loaded ->
+                _autoPairMapWithTheme.value = loaded
+            }
+        }
+        scope.launch {
+            flashIntensityFlow.collect { loaded ->
+                _flashIntensity.value = loaded
             }
         }
     }
@@ -472,6 +619,102 @@ class NotificationPrefsRepository(
         scope.launch { updateVibrateOnTraceroute(enabled) }
     }
 
+    suspend fun updateMapFilterRfOnly(enabled: Boolean) {
+        _mapFilterRfOnly.value = enabled
+        dataStore.edit { prefs ->
+            prefs[KEY_MAP_FILTER_RF_ONLY] = enabled
+        }
+    }
+
+    fun setMapFilterRfOnly(enabled: Boolean) {
+        _mapFilterRfOnly.value = enabled
+        scope.launch { updateMapFilterRfOnly(enabled) }
+    }
+
+    suspend fun updateMapFilterFavoritesOnly(enabled: Boolean) {
+        _mapFilterFavoritesOnly.value = enabled
+        dataStore.edit { prefs ->
+            prefs[KEY_MAP_FILTER_FAVORITES_ONLY] = enabled
+        }
+    }
+
+    fun setMapFilterFavoritesOnly(enabled: Boolean) {
+        _mapFilterFavoritesOnly.value = enabled
+        scope.launch { updateMapFilterFavoritesOnly(enabled) }
+    }
+
+    suspend fun updateMapFilterActive24hOnly(enabled: Boolean) {
+        _mapFilterActive24hOnly.value = enabled
+        dataStore.edit { prefs ->
+            prefs[KEY_MAP_FILTER_ACTIVE_24H_ONLY] = enabled
+        }
+    }
+
+    fun setMapFilterActive24hOnly(enabled: Boolean) {
+        _mapFilterActive24hOnly.value = enabled
+        scope.launch { updateMapFilterActive24hOnly(enabled) }
+    }
+
+    suspend fun updateThemeMode(mode: ThemeMode) {
+        _themeMode.value = mode
+        dataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = mode.id
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        _themeMode.value = mode
+        scope.launch { updateThemeMode(mode) }
+    }
+
+    suspend fun updateAccentPreset(preset: AccentPreset) {
+        _accentPreset.value = preset
+        dataStore.edit { prefs ->
+            prefs[KEY_ACCENT_PRESET] = preset.id
+        }
+    }
+
+    fun setAccentPreset(preset: AccentPreset) {
+        _accentPreset.value = preset
+        scope.launch { updateAccentPreset(preset) }
+    }
+
+    suspend fun updateOledBlack(enabled: Boolean) {
+        _oledBlack.value = enabled
+        dataStore.edit { prefs ->
+            prefs[KEY_OLED_BLACK] = enabled
+        }
+    }
+
+    fun setOledBlack(enabled: Boolean) {
+        _oledBlack.value = enabled
+        scope.launch { updateOledBlack(enabled) }
+    }
+
+    suspend fun updateAutoPairMapWithTheme(enabled: Boolean) {
+        _autoPairMapWithTheme.value = enabled
+        dataStore.edit { prefs ->
+            prefs[KEY_AUTO_PAIR_MAP_WITH_THEME] = enabled
+        }
+    }
+
+    fun setAutoPairMapWithTheme(enabled: Boolean) {
+        _autoPairMapWithTheme.value = enabled
+        scope.launch { updateAutoPairMapWithTheme(enabled) }
+    }
+
+    suspend fun updateFlashIntensity(intensity: FlashIntensity) {
+        _flashIntensity.value = intensity
+        dataStore.edit { prefs ->
+            prefs[KEY_FLASH_INTENSITY] = intensity.id
+        }
+    }
+
+    fun setFlashIntensity(intensity: FlashIntensity) {
+        _flashIntensity.value = intensity
+        scope.launch { updateFlashIntensity(intensity) }
+    }
+
     suspend fun updateOutreachContactConfig(config: OutreachContactConfig) {
         val sanitized = config.copy(
             organizationName = config.organizationName.trim(),
@@ -573,5 +816,13 @@ class NotificationPrefsRepository(
         private val KEY_OUTREACH_TAGLINE = stringPreferencesKey("outreach_tagline")
         private val KEY_AUTO_SHOW_TRACEROUTE_POPUP = booleanPreferencesKey("auto_show_traceroute_popup")
         private val KEY_VIBRATE_ON_TRACEROUTE = booleanPreferencesKey("vibrate_on_traceroute")
+        private val KEY_MAP_FILTER_RF_ONLY = booleanPreferencesKey("map_filter_rf_only")
+        private val KEY_MAP_FILTER_FAVORITES_ONLY = booleanPreferencesKey("map_filter_favorites_only")
+        private val KEY_MAP_FILTER_ACTIVE_24H_ONLY = booleanPreferencesKey("map_filter_active_24h_only")
+        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_ACCENT_PRESET = stringPreferencesKey("accent_preset")
+        private val KEY_OLED_BLACK = booleanPreferencesKey("oled_black")
+        private val KEY_AUTO_PAIR_MAP_WITH_THEME = booleanPreferencesKey("auto_pair_map_with_theme")
+        private val KEY_FLASH_INTENSITY = stringPreferencesKey("flash_intensity")
     }
 }

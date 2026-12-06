@@ -206,7 +206,7 @@ internal fun TelemetryRecordsSheetContent(
                     Icon(
                         imageVector = Icons.Filled.Timeline,
                         contentDescription = null,
-                        tint = HorizonColors.Emerald,
+                        tint = HorizonColors.snrStrong,
                         modifier = Modifier.size(20.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -238,7 +238,7 @@ internal fun TelemetryRecordsSheetContent(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = HorizonColors.Emerald,
+                            color = HorizonColors.snrStrong,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
@@ -267,11 +267,11 @@ internal fun TelemetryRecordsSheetContent(
                         val selected = cat == selectedCategory
                         val count = categoryCounts[cat] ?: 0
                         val accent = when (cat) {
-                            TelemetryRecordCategory.ALL -> HorizonColors.Emerald
-                            TelemetryRecordCategory.DEVICE -> HorizonColors.Cyan
-                            TelemetryRecordCategory.WEATHER -> HorizonColors.Amber
-                            TelemetryRecordCategory.POWER -> HorizonColors.Emerald
-                            TelemetryRecordCategory.RF -> HorizonColors.Cyan
+                            TelemetryRecordCategory.ALL -> HorizonColors.snrStrong
+                            TelemetryRecordCategory.DEVICE -> HorizonColors.accent
+                            TelemetryRecordCategory.WEATHER -> HorizonColors.snrMarginal
+                            TelemetryRecordCategory.POWER -> HorizonColors.snrStrong
+                            TelemetryRecordCategory.RF -> HorizonColors.accent
                         }
                         FilterChip(
                             selected = selected,
@@ -354,9 +354,9 @@ private fun TelemetryRecordRowCard(sample: TelemetrySampleEntity) {
         else -> TelemetryRecordCategory.DEVICE
     }
     val statusColor = when (primaryCat) {
-        TelemetryRecordCategory.WEATHER -> HorizonColors.Amber
-        TelemetryRecordCategory.POWER -> HorizonColors.Emerald
-        else -> HorizonColors.Cyan
+        TelemetryRecordCategory.WEATHER -> HorizonColors.snrMarginal
+        TelemetryRecordCategory.POWER -> HorizonColors.snrStrong
+        else -> HorizonColors.accent
     }
     val timeText = remember(sample.timestampMs) {
         recordTimestampFormatter.format(Instant.ofEpochMilli(sample.timestampMs))
@@ -426,9 +426,9 @@ private fun TelemetryRecordRowCard(sample: TelemetrySampleEntity) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     categories.forEach { cat ->
                         val catColor = when (cat) {
-                            TelemetryRecordCategory.WEATHER -> HorizonColors.Amber
-                            TelemetryRecordCategory.POWER -> HorizonColors.Emerald
-                            else -> HorizonColors.Cyan
+                            TelemetryRecordCategory.WEATHER -> HorizonColors.snrMarginal
+                            TelemetryRecordCategory.POWER -> HorizonColors.snrStrong
+                            else -> HorizonColors.accent
                         }
                         Surface(
                             color = catColor.copy(alpha = 0.14f),

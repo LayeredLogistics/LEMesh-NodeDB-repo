@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonTheme
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.SpaceGroteskFontFamily
@@ -209,7 +210,7 @@ fun MetricWell(
     shape: Shape = RoundedCornerShape(8.dp),
     updateKey: Any? = null,
     identityKey: Any? = Unit,
-    updateAccentColor: Color = HorizonColors.Cyan,
+    updateAccentColor: Color = HorizonColors.accent,
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = LocalTacticalPalette.current
@@ -356,18 +357,20 @@ fun TacticalSegmentedBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    accentColor: Color = HorizonColors.Cyan,
+    accentColor: Color = HorizonColors.accent,
     testTagPrefix: String = "segmented_tab",
     testTags: List<String>? = null
 ) {
     val palette = LocalTacticalPalette.current
+    val touchHeight = HorizonTheme.minTouchTarget
+    val minFont = HorizonTheme.minFontSp
     Surface(
         color = palette.level2MetricWell,
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, palette.wellBorder),
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(touchHeight)
     ) {
         Row(
             modifier = Modifier
@@ -385,7 +388,11 @@ fun TacticalSegmentedBar(
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
                         .background(
-                            if (isSelected) accentColor.copy(alpha = 0.22f) else Color.Transparent
+                            if (isSelected) {
+                                accentColor.copy(alpha = if (palette.isDark) 0.22f else 0.16f)
+                            } else {
+                                Color.Transparent
+                            }
                         )
                         .clickable(
                             role = Role.Tab,
@@ -400,7 +407,7 @@ fun TacticalSegmentedBar(
                         style = MaterialTheme.typography.labelLarge.tnum(),
                         fontFamily = SpaceGroteskFontFamily,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 13.sp,
+                        fontSize = 13f.coerceAtLeast(minFont).sp,
                         color = if (isSelected) accentColor else palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

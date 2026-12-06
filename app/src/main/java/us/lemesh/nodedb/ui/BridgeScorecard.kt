@@ -54,21 +54,10 @@ import us.lemesh.nodedb.data.LinkStatus
 import us.lemesh.nodedb.data.RelayBridgeEngine
 import us.lemesh.nodedb.data.RelayCandidate
 import us.lemesh.nodedb.data.ViewshedPointStatus
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceBright
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -99,6 +88,7 @@ fun BridgeScorecardSection(
         result.params.relaySensitivityDbm
     )
 
+    val palette = LocalTacticalPalette.current
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -107,11 +97,11 @@ fun BridgeScorecardSection(
 
         if (isViewshedStale) {
             Surface(
-                color = NodeSelfAmber.copy(alpha = 0.14f),
+                color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, NodeSelfAmber.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                    .border(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
                     .testTag("bridge_viewshed_stale_banner")
             ) {
                 Row(
@@ -121,14 +111,14 @@ fun BridgeScorecardSection(
                     Icon(
                         imageVector = Icons.Default.WarningAmber,
                         contentDescription = null,
-                        tint = NodeSelfAmber,
+                        tint = HorizonColors.snrMarginal,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = androidx.compose.ui.res.stringResource(us.lemesh.nodedb.R.string.bridge_viewshed_stale_banner),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                 }
             }
@@ -141,7 +131,7 @@ fun BridgeScorecardSection(
             BridgeStatBox(
                 label = "Mutual Overlap",
                 value = String.format(Locale.US, "%.1f km²", result.mutualOverlapAreaKm2),
-                accentColor = NodeDirectGreen,
+                accentColor = HorizonColors.snrStrong,
                 modifier = Modifier.weight(1f).testTag("bridge_overlap_area")
             )
             BridgeStatBox(
@@ -159,15 +149,13 @@ fun BridgeScorecardSection(
                     result.directBaseline.reverseLinkMarginDb
                 ),
                 accentColor = if (result.directBaseline.status == ViewshedPointStatus.OBSTRUCTED || !result.directBaseline.isBidirectionalViable) {
-                    if (result.directBaseline.status == ViewshedPointStatus.OBSTRUCTED) AlertErrorRed else NodeSelfAmber
+                    if (result.directBaseline.status == ViewshedPointStatus.OBSTRUCTED) HorizonColors.snrWeak else HorizonColors.snrMarginal
                 } else {
                     statusColor(result.directBaseline.status)
                 },
                 modifier = Modifier.weight(1.25f).testTag("bridge_direct_baseline")
             )
         }
-
-        val palette = LocalTacticalPalette.current
         Text(
             text = formatMetricAnnotatedString(
                 String.format(
@@ -190,11 +178,11 @@ fun BridgeScorecardSection(
         val topTier = result.topCandidates.firstOrNull()?.tier
         if (topTier != null && topTier != BridgeRankTier.MUTUAL_CLEAR_LOS) {
             Surface(
-                color = NodeSelfAmber.copy(alpha = 0.14f),
+                color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, NodeSelfAmber.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                    .border(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
             ) {
                 Row(
                     modifier = Modifier.padding(10.dp),
@@ -203,7 +191,7 @@ fun BridgeScorecardSection(
                     Icon(
                         imageVector = Icons.Default.WarningAmber,
                         contentDescription = null,
-                        tint = NodeSelfAmber,
+                        tint = HorizonColors.snrMarginal,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -214,7 +202,7 @@ fun BridgeScorecardSection(
                             "Terrain or bidirectional RF margin prevents a clear two-hop link. Try raising masts, antenna gain, or TX power."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                 }
             }
@@ -222,9 +210,9 @@ fun BridgeScorecardSection(
 
         if (txConfigLocked && rxConfigLocked) {
             Surface(
-                color = HorizonColors.Amber.copy(alpha = 0.14f),
+                color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                 shape = HorizonShapes.ControlShape,
-                border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.65f)),
+                border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bridge_locked_relay_preset_badge")
@@ -237,7 +225,7 @@ fun BridgeScorecardSection(
                     Icon(
                         imageVector = Icons.Rounded.Lock,
                         contentDescription = null,
-                        tint = HorizonColors.Amber,
+                        tint = HorizonColors.snrMarginal,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
@@ -245,7 +233,7 @@ fun BridgeScorecardSection(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = HorizonColors.Amber
+                        color = HorizonColors.snrMarginal
                     )
                 }
             }
@@ -255,9 +243,9 @@ fun BridgeScorecardSection(
             val selectedFixes = suggestedFixes.filter { it.id in selectedFixIds }
             val projection = RelayBridgeEngine.computeCombinedProjection(result, selectedFixes)
             val projColor = when (projection.projectedStatus) {
-                LinkStatus.PASS -> HorizonColors.Emerald
-                LinkStatus.MARGINAL -> HorizonColors.Amber
-                LinkStatus.FAIL -> HorizonColors.Crimson
+                LinkStatus.PASS -> HorizonColors.snrStrong
+                LinkStatus.MARGINAL -> HorizonColors.snrMarginal
+                LinkStatus.FAIL -> HorizonColors.snrWeak
             }
 
             Surface(
@@ -279,7 +267,7 @@ fun BridgeScorecardSection(
                         text = stringResource(R.string.bridge_combined_projected_margin),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                     Text(
                         text = String.format(
@@ -300,15 +288,15 @@ fun BridgeScorecardSection(
             Text(
                 text = stringResource(R.string.bridge_suggested_fixes_title),
                 style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary
+                color = palette.textPrimary
             )
 
             suggestedFixes.forEach { fix ->
                 val isSelected = fix.id in selectedFixIds
                 val fixColor = when (fix.projectedStatus) {
-                    LinkStatus.PASS -> HorizonColors.Emerald
-                    LinkStatus.MARGINAL -> HorizonColors.Amber
-                    LinkStatus.FAIL -> HorizonColors.Crimson
+                    LinkStatus.PASS -> HorizonColors.snrStrong
+                    LinkStatus.MARGINAL -> HorizonColors.snrMarginal
+                    LinkStatus.FAIL -> HorizonColors.snrWeak
                 }
                 Surface(
                     color = if (isSelected) palette.level2MetricWell else palette.level1CardSurface,
@@ -318,7 +306,7 @@ fun BridgeScorecardSection(
                         .clip(HorizonShapes.ControlShape)
                         .border(
                             width = if (isSelected) 1.5.dp else palette.cardBorderWidth,
-                            color = if (isSelected) HorizonColors.Emerald else palette.cardBorder,
+                            color = if (isSelected) HorizonColors.snrStrong else palette.cardBorder,
                             shape = HorizonShapes.ControlShape
                         )
                         .clickable { onToggleFixSelection(fix.id) }
@@ -342,7 +330,7 @@ fun BridgeScorecardSection(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(5.dp))
-                                        .background(if (isSelected) HorizonColors.Emerald else fixColor.copy(alpha = 0.22f))
+                                        .background(if (isSelected) HorizonColors.snrStrong else fixColor.copy(alpha = 0.22f))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Text(
@@ -350,7 +338,7 @@ fun BridgeScorecardSection(
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
-                                        color = if (isSelected) TacticalCanvas else fixColor
+                                        color = if (isSelected) HorizonColors.onAccent else fixColor
                                     )
                                 }
                                 Text(
@@ -423,8 +411,8 @@ fun BridgeScorecardSection(
                 enabled = selectedFixes.isNotEmpty(),
                 shape = HorizonShapes.ControlShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = HorizonColors.Emerald,
-                    contentColor = TacticalCanvas
+                    containerColor = HorizonColors.snrStrong,
+                    contentColor = HorizonColors.onAccent
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -443,14 +431,14 @@ fun BridgeScorecardSection(
             Icon(
                 imageVector = Icons.Default.EmojiEvents,
                 contentDescription = null,
-                tint = NodeSelfAmber,
+                tint = HorizonColors.snrMarginal,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "Top ${result.topCandidates.size} Bidirectional Relay Sites",
                 style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary
+                color = palette.textPrimary
             )
         }
 
@@ -482,10 +470,11 @@ internal fun BridgeCandidateCard(
     onAlign: (() -> Unit)? = null
 ) {
     val tierColor = when (candidate.tier) {
-        BridgeRankTier.MUTUAL_CLEAR_LOS -> NodeDirectGreen
-        BridgeRankTier.GRAZING_BRIDGE -> NodeSelfAmber
-        BridgeRankTier.OBSTRUCTED_FALLBACK -> AlertErrorRed
+        BridgeRankTier.MUTUAL_CLEAR_LOS -> HorizonColors.snrStrong
+        BridgeRankTier.GRAZING_BRIDGE -> HorizonColors.snrMarginal
+        BridgeRankTier.OBSTRUCTED_FALLBACK -> HorizonColors.snrWeak
     }
+    val onTierColor = if (candidate.tier == BridgeRankTier.OBSTRUCTED_FALLBACK) Color.White else HorizonColors.onAccent
     val tierText = when (candidate.tier) {
         BridgeRankTier.MUTUAL_CLEAR_LOS -> "Clear LoS"
         BridgeRankTier.GRAZING_BRIDGE -> "Grazing"
@@ -527,7 +516,7 @@ internal fun BridgeCandidateCard(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = TacticalCanvas
+                            color = onTierColor
                         )
                     }
                     Text(
@@ -555,7 +544,7 @@ internal fun BridgeCandidateCard(
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                     style = MaterialTheme.typography.labelSmall.tnum(),
-                    color = if (candidate.worstLinkMarginDb >= 0.0) tierColor else AlertErrorRed
+                    color = if (candidate.worstLinkMarginDb >= 0.0) tierColor else HorizonColors.snrWeak
                 )
             }
 
@@ -640,8 +629,8 @@ internal fun BridgeCandidateCard(
                             onClick = onFocusMap,
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.7f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Cyan),
+                            border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 44.dp)
@@ -668,8 +657,8 @@ internal fun BridgeCandidateCard(
                             onClick = onSaveAsNode,
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.75f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Amber),
+                            border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.75f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrMarginal),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 44.dp)
@@ -698,7 +687,7 @@ internal fun BridgeCandidateCard(
                     onClick = onAlign,
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 44.dp)
@@ -707,7 +696,7 @@ internal fun BridgeCandidateCard(
                     Icon(
                         imageVector = Icons.Default.Explore,
                         contentDescription = null,
-                        tint = NodeDirectGreen,
+                        tint = HorizonColors.snrStrong,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -715,7 +704,7 @@ internal fun BridgeCandidateCard(
                         text = "Align Antenna to Relay #${candidate.rank}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = NodeDirectGreen
+                        color = HorizonColors.snrStrong
                     )
                 }
             }
@@ -768,8 +757,8 @@ private fun BidirectionalHopSummaryBlock(
 ) {
     val palette = LocalTacticalPalette.current
     val fresnelPct = (hop.minFresnelRatio * 100.0).coerceIn(-99.0, 999.0)
-    val forwardColor = if (!hop.forwardPasses) AlertErrorRed else statusColor(hop.status)
-    val reverseColor = if (!hop.reversePasses) AlertErrorRed else statusColor(hop.status)
+    val forwardColor = if (!hop.forwardPasses) HorizonColors.snrWeak else statusColor(hop.status)
+    val reverseColor = if (!hop.reversePasses) HorizonColors.snrWeak else statusColor(hop.status)
     MetricWell {
         Column(
             modifier = Modifier
@@ -849,9 +838,9 @@ fun DualViewshedLegend(sensitivityDbm: Double) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LegendDot(color = NodeSelfAmber, label = "TX Only")
-            LegendDot(color = NodeMultiHopSky, label = "RX Only")
-            LegendDot(color = NodeDirectGreen, label = "Mutual Bridge RSSI")
+            LegendDot(color = HorizonColors.snrMarginal, label = "TX Only")
+            LegendDot(color = HorizonColors.accent, label = "RX Only")
+            LegendDot(color = HorizonColors.snrStrong, label = "Mutual Bridge RSSI")
         }
         Box(
             modifier = Modifier
@@ -871,9 +860,9 @@ fun DualViewshedLegend(sensitivityDbm: Double) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = NodeDirectGreen)
-            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = Color(0xFFFACC15))
-            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = Color(0xFFEF4444))
+            Text("> -60 dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = HorizonColors.snrStrong)
+            Text("$yellowDbm dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = HorizonColors.snrMarginal)
+            Text("${sensitivityDbm.toInt()} dBm", fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, color = HorizonColors.snrWeak)
         }
     }
 }
@@ -947,10 +936,11 @@ private fun BridgeStatBox(
     }
 }
 
+@Composable
 private fun statusColor(status: ViewshedPointStatus): Color = when (status) {
-    ViewshedPointStatus.CLEAR -> NodeDirectGreen
-    ViewshedPointStatus.GRAZING -> NodeSelfAmber
-    ViewshedPointStatus.OBSTRUCTED -> AlertErrorRed
+    ViewshedPointStatus.CLEAR -> HorizonColors.snrStrong
+    ViewshedPointStatus.GRAZING -> HorizonColors.snrMarginal
+    ViewshedPointStatus.OBSTRUCTED -> HorizonColors.snrWeak
 }
 
 private fun statusLabel(status: ViewshedPointStatus): String = when (status) {

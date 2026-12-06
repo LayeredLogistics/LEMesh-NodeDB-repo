@@ -13,8 +13,8 @@ android {
     applicationId = "com.lemesh.nodedbmap"
     minSdk = 26
     targetSdk = 36
-    versionCode = 63
-    versionName = "63.0"
+    versionCode = 65
+    versionName = "65.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

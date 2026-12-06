@@ -59,16 +59,9 @@ import androidx.compose.ui.unit.sp
 import us.lemesh.nodedb.R
 import us.lemesh.nodedb.data.NodeWeatherOverviewRow
 import us.lemesh.nodedb.data.TemperatureUtils
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -88,7 +81,6 @@ internal enum class WeatherSortColumn {
     CH_UTIL
 }
 
-private val IceCyan = Color(0xFF67E8F9)
 private val PINNED_NODE_COL_WIDTH = 152.dp
 private val TEMP_COL_WIDTH = 86.dp
 private val HUMIDITY_COL_WIDTH = 78.dp
@@ -135,7 +127,7 @@ internal fun WeatherNetworkOverviewCard(
     val palette = LocalTacticalPalette.current
 
     TacticalStatusCard(
-        statusBarColor = NodeMultiHopSky,
+        statusBarColor = HorizonColors.accent,
         modifier = modifier
             .fillMaxWidth()
             .testTag("weather_network_overview_card")
@@ -265,7 +257,7 @@ private fun WeatherOverviewTitleGroup(
         Icon(
             imageVector = Icons.Default.Sensors,
             contentDescription = null,
-            tint = NodeMultiHopSky,
+            tint = HorizonColors.accent,
             modifier = Modifier.size(18.dp)
         )
         Text(
@@ -286,7 +278,7 @@ private fun WeatherOverviewTitleGroup(
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                color = NodeMultiHopSky,
+                color = HorizonColors.accent,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
@@ -318,14 +310,14 @@ private fun WeatherFilterChipPair(
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = palette.level2MetricWell,
                 labelColor = palette.textSecondary,
-                selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.22f),
-                selectedLabelColor = NodeMultiHopSky
+                selectedContainerColor = HorizonColors.accent.copy(alpha = 0.22f),
+                selectedLabelColor = HorizonColors.accent
             ),
             border = FilterChipDefaults.filterChipBorder(
                 enabled = true,
                 selected = stationsSelected,
                 borderColor = palette.wellBorder,
-                selectedBorderColor = NodeMultiHopSky.copy(alpha = 0.7f)
+                selectedBorderColor = HorizonColors.accent.copy(alpha = 0.7f)
             ),
             modifier = Modifier
                 .heightIn(min = 48.dp)
@@ -347,14 +339,14 @@ private fun WeatherFilterChipPair(
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = palette.level2MetricWell,
                 labelColor = palette.textSecondary,
-                selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
-                selectedLabelColor = NodeDirectGreen
+                selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.22f),
+                selectedLabelColor = HorizonColors.snrStrong
             ),
             border = FilterChipDefaults.filterChipBorder(
                 enabled = true,
                 selected = allSelected,
                 borderColor = palette.wellBorder,
-                selectedBorderColor = NodeDirectGreen.copy(alpha = 0.7f)
+                selectedBorderColor = HorizonColors.snrStrong.copy(alpha = 0.7f)
             ),
             modifier = Modifier
                 .heightIn(min = 48.dp)
@@ -412,7 +404,7 @@ private fun CompactWeatherComparisonTable(
                         .fillMaxWidth()
                         .height(DATA_ROW_HEIGHT)
                         .background(
-                            if (isSelected) NodeDirectGreen.copy(alpha = 0.14f) else Color.Transparent
+                            if (isSelected) HorizonColors.snrStrong.copy(alpha = 0.14f) else Color.Transparent
                         )
                         .clickable { onSelectNodeNum(row.nodeNum) }
                         .testTag("weather_overview_row_${row.nodeNum}")
@@ -507,7 +499,7 @@ private fun CompactWeatherComparisonTable(
                         modifier = Modifier
                             .height(DATA_ROW_HEIGHT)
                             .background(
-                                if (isSelected) NodeDirectGreen.copy(alpha = 0.14f) else Color.Transparent
+                                if (isSelected) HorizonColors.snrStrong.copy(alpha = 0.14f) else Color.Transparent
                             )
                             .clickable { onSelectNodeNum(row.nodeNum) }
                             .testTag("weather_overview_metrics_row_${row.nodeNum}"),
@@ -635,11 +627,11 @@ private fun WideWeatherComparisonTable(
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
                         .background(
-                            if (isSelected) NodeDirectGreen.copy(alpha = 0.14f) else Color.Transparent
+                            if (isSelected) HorizonColors.snrStrong.copy(alpha = 0.14f) else Color.Transparent
                         )
                         .then(
                             if (isSelected) {
-                                Modifier.border(1.dp, NodeDirectGreen.copy(alpha = 0.5f))
+                                Modifier.border(1.dp, HorizonColors.snrStrong.copy(alpha = 0.5f))
                             } else Modifier
                         )
                         .clickable { onSelectNodeNum(row.nodeNum) }
@@ -698,7 +690,7 @@ private fun WeatherSortHeaderCell(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (isActive) NodeMultiHopSky else palette.textSecondary,
+            color = if (isActive) HorizonColors.accent else palette.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -706,7 +698,7 @@ private fun WeatherSortHeaderCell(
             Icon(
                 imageVector = if (sortAscending) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
                 contentDescription = if (sortAscending) "Sorted ascending" else "Sorted descending",
-                tint = NodeMultiHopSky,
+                tint = HorizonColors.accent,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -739,16 +731,16 @@ private fun WeatherNodeCell(
                 contentDescription = stringResource(
                     if (row.isFavorite) R.string.favorite_remove_cd else R.string.favorite_add_cd
                 ),
-                tint = if (row.isFavorite) NodeSelfAmber else palette.textMuted,
+                tint = if (row.isFavorite) HorizonColors.snrMarginal else palette.textMuted,
                 modifier = Modifier.size(16.dp)
             )
         }
         Surface(
-            color = if (isSelected) NodeDirectGreen.copy(alpha = 0.22f) else palette.level2MetricWell,
+            color = if (isSelected) HorizonColors.snrStrong.copy(alpha = 0.22f) else palette.level2MetricWell,
             shape = RoundedCornerShape(6.dp),
             border = BorderStroke(
                 width = 1.dp,
-                color = if (isSelected) NodeDirectGreen else palette.wellBorder
+                color = if (isSelected) HorizonColors.snrStrong else palette.wellBorder
             )
         ) {
             Text(
@@ -757,7 +749,7 @@ private fun WeatherNodeCell(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
-                color = if (isSelected) NodeDirectGreen else NodeMultiHopSky,
+                color = if (isSelected) HorizonColors.snrStrong else HorizonColors.accent,
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
             )
@@ -790,10 +782,11 @@ private fun WeatherTempCell(
 ) {
     val palette = LocalTacticalPalette.current
     val text = tempCelsius?.let { TemperatureUtils.formatFahrenheit(it) } ?: "--"
+    val iceTempColor = if (HorizonColors.isDark) Color(0xFF67E8F9) else HorizonColors.accent
     val color = when {
         tempCelsius == null -> palette.textMuted
-        TemperatureUtils.celsiusToFahrenheit(tempCelsius) <= 32.0f -> IceCyan
-        TemperatureUtils.celsiusToFahrenheit(tempCelsius) >= 90.0f -> NodeSelfAmber
+        TemperatureUtils.celsiusToFahrenheit(tempCelsius) <= 32.0f -> iceTempColor
+        TemperatureUtils.celsiusToFahrenheit(tempCelsius) >= 90.0f -> HorizonColors.snrMarginal
         else -> palette.textPrimary
     }
     Box(
@@ -854,8 +847,8 @@ private fun WeatherPressureCell(
         } else {
             val (arrow, arrowColor) = when {
                 trendDeltaHpa == null || abs(trendDeltaHpa) < 0.3f -> "→" to palette.textSecondary
-                trendDeltaHpa > 0f -> "↑" to NodeDirectGreen
-                else -> "↓" to NodeSelfAmber
+                trendDeltaHpa > 0f -> "↑" to HorizonColors.snrStrong
+                else -> "↓" to HorizonColors.snrMarginal
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -890,9 +883,9 @@ private fun WeatherBatteryCell(
     val palette = LocalTacticalPalette.current
     val tintColor = when {
         voltage == null && batteryPercent == null -> palette.textMuted
-        voltage != null && voltage < 3.25f -> AlertErrorRed
-        voltage != null && voltage < 3.45f -> NodeSelfAmber
-        else -> NodeDirectGreen
+        voltage != null && voltage < 3.25f -> HorizonColors.snrWeak
+        voltage != null && voltage < 3.45f -> HorizonColors.snrMarginal
+        else -> HorizonColors.snrStrong
     }
     Column(
         modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -980,7 +973,7 @@ private fun WeatherChUtilCell(
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
-                    color = HorizonColors.Cyan,
+                    color = HorizonColors.accent,
                     maxLines = 1
                 )
             }
@@ -1040,7 +1033,7 @@ private fun WeatherNetworkSummaryFooter(
                 text = stringResource(R.string.weather_overview_summary_title),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = NodeMultiHopSky,
+                color = HorizonColors.accent,
                 maxLines = 1
             )
             Text(

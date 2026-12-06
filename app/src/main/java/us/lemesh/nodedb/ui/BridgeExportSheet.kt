@@ -80,7 +80,6 @@ import us.lemesh.nodedb.data.OutreachContactConfig
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
 import us.lemesh.nodedb.ui.theme.tnum
 
 enum class BridgeExportFormatTab(val label: String) {
@@ -191,11 +190,11 @@ internal fun BridgeExportSheetContent(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = palette.level1CardSurface,
                 unfocusedContainerColor = palette.level1CardSurface,
-                focusedBorderColor = HorizonColors.Cyan,
+                focusedBorderColor = HorizonColors.accent,
                 unfocusedBorderColor = palette.cardBorder,
                 focusedTextColor = palette.textPrimary,
                 unfocusedTextColor = palette.textPrimary,
-                focusedLabelColor = HorizonColors.Cyan,
+                focusedLabelColor = HorizonColors.accent,
                 unfocusedLabelColor = palette.textSecondary
             ),
             modifier = Modifier
@@ -216,7 +215,7 @@ internal fun BridgeExportSheetContent(
         ) {
             BridgeExportFormatTab.entries.forEach { tab ->
                 val selected = tab == activeTab
-                val activeFill = if (palette.isHighContrastCabMode) Color(0xFF194252) else Color(0xFF13313D)
+                val activeFill = HorizonColors.accent.copy(alpha = if (palette.isHighContrastCabMode) 0.24f else 0.16f)
                 val tag = if (tab == BridgeExportFormatTab.PNG) "bridge_export_tab_png" else "bridge_export_tab_kml"
                 Row(
                     modifier = Modifier
@@ -224,7 +223,7 @@ internal fun BridgeExportSheetContent(
                         .heightIn(min = 38.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (selected) activeFill else Color.Transparent)
-                        .then(if (selected) Modifier.border(1.dp, HorizonColors.Cyan, RoundedCornerShape(8.dp)) else Modifier)
+                        .then(if (selected) Modifier.border(1.dp, HorizonColors.accent, RoundedCornerShape(8.dp)) else Modifier)
                         .clickable { activeTab = tab }
                         .padding(horizontal = 8.dp, vertical = 7.dp)
                         .testTag(tag),
@@ -234,7 +233,7 @@ internal fun BridgeExportSheetContent(
                     Icon(
                         imageVector = if (tab == BridgeExportFormatTab.PNG) Icons.Rounded.Image else Icons.Rounded.Public,
                         contentDescription = null,
-                        tint = if (selected) HorizonColors.Cyan else palette.textSecondary,
+                        tint = if (selected) HorizonColors.accent else palette.textSecondary,
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -265,10 +264,10 @@ internal fun BridgeExportSheetContent(
                     Surface(
                         onClick = { reportTheme = option },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (selected) HorizonColors.Cyan.copy(alpha = 0.16f) else palette.level1CardSurface,
+                        color = if (selected) HorizonColors.accent.copy(alpha = 0.16f) else palette.level1CardSurface,
                         border = BorderStroke(
                             width = if (selected) 1.5.dp else palette.cardBorderWidth,
-                            color = if (selected) HorizonColors.Cyan else palette.cardBorder
+                            color = if (selected) HorizonColors.accent else palette.cardBorder
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -322,8 +321,8 @@ internal fun BridgeExportSheetContent(
                         checked = includeBanner,
                         onCheckedChange = { includeBanner = it },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = TacticalCanvas,
-                            checkedTrackColor = HorizonColors.Cyan
+                            checkedThumbColor = HorizonColors.onAccent,
+                            checkedTrackColor = HorizonColors.accent
                         ),
                         modifier = Modifier.testTag("bridge_export_banner_switch")
                     )
@@ -389,7 +388,7 @@ internal fun BridgeExportSheetContent(
                             .heightIn(min = 200.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = HorizonColors.Cyan)
+                        CircularProgressIndicator(color = HorizonColors.accent)
                     }
                 }
             }
@@ -422,8 +421,8 @@ internal fun BridgeExportSheetContent(
                     enabled = !isActionBusy,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = HorizonColors.Cyan,
-                        contentColor = TacticalCanvas
+                        containerColor = HorizonColors.accent,
+                        contentColor = HorizonColors.onAccent
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
@@ -466,8 +465,8 @@ internal fun BridgeExportSheetContent(
                     },
                     enabled = !isActionBusy,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(palette.cardBorderWidth, HorizonColors.Emerald),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Emerald),
+                    border = BorderStroke(palette.cardBorderWidth, HorizonColors.snrStrong),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrStrong),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -517,10 +516,10 @@ internal fun BridgeExportSheetContent(
                             Surface(
                                 onClick = { kmlAltitudeMode = mode },
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (selected) HorizonColors.Cyan.copy(alpha = 0.16f) else palette.level2MetricWell,
+                                color = if (selected) HorizonColors.accent.copy(alpha = 0.16f) else palette.level2MetricWell,
                                 border = BorderStroke(
                                     width = if (selected) 1.5.dp else palette.cardBorderWidth,
-                                    color = if (selected) HorizonColors.Cyan else palette.cardBorder
+                                    color = if (selected) HorizonColors.accent else palette.cardBorder
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -573,17 +572,17 @@ internal fun BridgeExportSheetContent(
                     KmlFolderSummaryRow(
                         name = "1. Endpoints (TX & RX)",
                         detail = "Amber TX + Cyan RX pins, ASL/AGL, gain, TX power, cable loss",
-                        tint = HorizonColors.Amber
+                        tint = HorizonColors.snrMarginal
                     )
                     KmlFolderSummaryRow(
                         name = "2. Direct Path (TX–RX)",
                         detail = "Color-coded LineString (PASS/MARG/BLOCK) + link budget table",
-                        tint = HorizonColors.Cyan
+                        tint = HorizonColors.accent
                     )
                     KmlFolderSummaryRow(
                         name = "3. Ranked Bridge Relay Candidates (#1–#5)",
                         detail = "$candidateCount relay pin(s) + TX → Relay → RX two-hop LineStrings",
-                        tint = HorizonColors.Emerald
+                        tint = HorizonColors.snrStrong
                     )
                 }
             }
@@ -615,8 +614,8 @@ internal fun BridgeExportSheetContent(
                     enabled = !isActionBusy,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = HorizonColors.Cyan,
-                        contentColor = TacticalCanvas
+                        containerColor = HorizonColors.accent,
+                        contentColor = HorizonColors.onAccent
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
@@ -658,8 +657,8 @@ internal fun BridgeExportSheetContent(
                     },
                     enabled = !isActionBusy,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(palette.cardBorderWidth, HorizonColors.Emerald),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.Emerald),
+                    border = BorderStroke(palette.cardBorderWidth, HorizonColors.snrStrong),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrStrong),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)

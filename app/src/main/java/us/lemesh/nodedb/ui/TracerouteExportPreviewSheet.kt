@@ -75,9 +75,16 @@ import us.lemesh.nodedb.data.MeshtasticBleParser
 import us.lemesh.nodedb.data.TracerouteRecordEntity
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonShapes
+import us.lemesh.nodedb.ui.theme.HorizonTheme
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.SpaceGroteskFontFamily
+
+enum class TracerouteExportCardTheme(val label: String) {
+    AUTO("Auto"),
+    DARK("Dark"),
+    LIGHT("Light")
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,6 +148,16 @@ internal fun TracerouteExportPreviewSheetContent(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
+    val horizonColors = HorizonTheme.colors
+    var cardTheme by rememberSaveable(record.id, record.packetId) {
+        mutableStateOf(TracerouteExportCardTheme.AUTO)
+    }
+    val isLightCard = when (cardTheme) {
+        TracerouteExportCardTheme.AUTO -> !horizonColors.isDark
+        TracerouteExportCardTheme.DARK -> false
+        TracerouteExportCardTheme.LIGHT -> true
+    }
+
     var hideCoordinates by rememberSaveable(record.id, record.packetId) { mutableStateOf(false) }
     var jitterLatDeg by remember(record.id, record.packetId) { mutableStateOf(0.0) }
     var jitterLonDeg by remember(record.id, record.packetId) { mutableStateOf(0.0) }
@@ -182,7 +199,9 @@ internal fun TracerouteExportPreviewSheetContent(
         jitterLonDeg,
         enableLiveBasemapTiles,
         fallbackOriginGps,
-        connectedRadioNodeNum
+        connectedRadioNodeNum,
+        isLightCard,
+        horizonColors.accentPreset
     ) {
         isRenderingPreview = true
         val rendered = runCatching {
@@ -198,7 +217,9 @@ internal fun TracerouteExportPreviewSheetContent(
                 jitterLonDeg = jitterLonDeg,
                 enableLiveBasemapTiles = enableLiveBasemapTiles,
                 fallbackOriginGps = fallbackOriginGps,
-                connectedRadioNodeNum = connectedRadioNodeNum
+                connectedRadioNodeNum = connectedRadioNodeNum,
+                isLightCard = isLightCard,
+                accentPreset = horizonColors.accentPreset
             )
         }.getOrNull()
         val previous = previewBitmap
@@ -249,7 +270,7 @@ internal fun TracerouteExportPreviewSheetContent(
             Icon(
                 imageVector = Icons.Rounded.Image,
                 contentDescription = null,
-                tint = HorizonColors.Cyan,
+                tint = HorizonColors.accent,
                 modifier = Modifier.size(20.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -328,7 +349,7 @@ internal fun TracerouteExportPreviewSheetContent(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             CircularProgressIndicator(
-                                color = HorizonColors.Cyan,
+                                color = HorizonColors.accent,
                                 strokeWidth = 2.5.dp,
                                 modifier = Modifier.size(28.dp)
                             )
@@ -344,9 +365,9 @@ internal fun TracerouteExportPreviewSheetContent(
 
                 if (isRenderingPreview && bmp != null && !bmp.isRecycled) {
                     Surface(
-                        color = Color(0xD9070B10),
+                        color = HorizonColors.hudScrim,
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.65f)),
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.65f)),
                         modifier = Modifier.align(Alignment.Center)
                     ) {
                         Row(
@@ -355,7 +376,7 @@ internal fun TracerouteExportPreviewSheetContent(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CircularProgressIndicator(
-                                color = HorizonColors.Cyan,
+                                color = HorizonColors.accent,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -371,11 +392,75 @@ internal fun TracerouteExportPreviewSheetContent(
             }
         }
 
+        // 3-Way Card Theme Selector: Auto | Dark | Light
+        Surface(
+            color = palette.level1CardSurface,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, palette.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("traceroute_export_theme_selector")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Card Theme",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TracerouteExportCardTheme.entries.forEach { option ->
+                        val selected = cardTheme == option
+                        val tag = when (option) {
+                            TracerouteExportCardTheme.AUTO -> "traceroute_export_theme_auto"
+                            TracerouteExportCardTheme.DARK -> "traceroute_export_theme_dark"
+                            TracerouteExportCardTheme.LIGHT -> "traceroute_export_theme_light"
+                        }
+                        Surface(
+                            onClick = { cardTheme = option },
+                            color = if (selected) HorizonColors.accent else palette.level2MetricWell,
+                            contentColor = if (selected) HorizonColors.onAccent else palette.textSecondary,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) HorizonColors.accent else palette.wellBorder
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag(tag)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = option.label,
+                                    fontFamily = SpaceGroteskFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Coordinate Privacy Toggle
         Surface(
             color = palette.level1CardSurface,
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, if (hideCoordinates) HorizonColors.Amber else palette.cardBorder),
+            border = BorderStroke(1.dp, if (hideCoordinates) HorizonColors.snrMarginal else palette.cardBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -391,7 +476,7 @@ internal fun TracerouteExportPreviewSheetContent(
                 Icon(
                     imageVector = Icons.Rounded.PrivacyTip,
                     contentDescription = null,
-                    tint = if (hideCoordinates) HorizonColors.Amber else palette.textSecondary,
+                    tint = if (hideCoordinates) HorizonColors.snrMarginal else palette.textSecondary,
                     modifier = Modifier.size(20.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -417,8 +502,8 @@ internal fun TracerouteExportPreviewSheetContent(
                     checked = hideCoordinates,
                     onCheckedChange = { toggleHideCoordinates() },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = palette.level0Backdrop,
-                        checkedTrackColor = HorizonColors.Amber,
+                        checkedThumbColor = HorizonColors.onAccent,
+                        checkedTrackColor = HorizonColors.snrMarginal,
                         uncheckedThumbColor = palette.textSecondary,
                         uncheckedTrackColor = palette.level2MetricWell
                     ),
@@ -458,10 +543,10 @@ internal fun TracerouteExportPreviewSheetContent(
                 },
                 enabled = canExport,
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.5.dp, if (canExport) HorizonColors.Emerald else palette.wellBorder),
+                border = BorderStroke(1.5.dp, if (canExport) HorizonColors.snrStrong else palette.wellBorder),
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = palette.level1CardSurface,
-                    contentColor = HorizonColors.Emerald,
+                    contentColor = HorizonColors.snrStrong,
                     disabledContainerColor = palette.level2MetricWell,
                     disabledContentColor = palette.textMuted
                 ),
@@ -508,8 +593,8 @@ internal fun TracerouteExportPreviewSheetContent(
                 enabled = canExport,
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = HorizonColors.Cyan,
-                    contentColor = Color(0xFF070B10),
+                    containerColor = HorizonColors.accent,
+                    contentColor = HorizonColors.onAccent,
                     disabledContainerColor = palette.level2MetricWell,
                     disabledContentColor = palette.textMuted
                 ),

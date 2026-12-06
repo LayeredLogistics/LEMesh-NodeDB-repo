@@ -55,8 +55,6 @@ import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.tnum
 
-private val LayersPopoverBorder = Color(0xFF334155)
-
 /**
  * Single focused home for Live Overlays and Travel GPS Mode, anchored from
  * [MapControlPill]'s Layers button without duplicating basemap selectors or BLE alerts.
@@ -85,7 +83,7 @@ fun MapLayersPopover(
     Surface(
         color = palette.level3FloatingHud.copy(alpha = 0.97f),
         shape = popoverShape,
-        border = BorderStroke(1.dp, LayersPopoverBorder),
+        border = BorderStroke(1.dp, palette.cardBorder),
         tonalElevation = 8.dp,
         shadowElevation = 12.dp,
         modifier = modifier
@@ -111,7 +109,7 @@ fun MapLayersPopover(
                 icon = Icons.Rounded.GraphicEq,
                 label = stringResource(R.string.context_menu_chutil_heatmap),
                 checked = isChUtilHeatmapEnabled,
-                accentColor = HorizonColors.Amber,
+                accentColor = HorizonColors.snrMarginal,
                 onToggle = onToggleChUtilHeatmap,
                 testTag = "layers_popover_chutil_heatmap"
             )
@@ -120,7 +118,7 @@ fun MapLayersPopover(
                 icon = Icons.Rounded.Hub,
                 label = stringResource(R.string.layers_neighbor_links),
                 checked = isNeighborLinksEnabled,
-                accentColor = HorizonColors.Cyan,
+                accentColor = HorizonColors.accent,
                 onToggle = onToggleNeighborLinks,
                 testTag = "layers_popover_neighbor_links"
             )
@@ -129,7 +127,7 @@ fun MapLayersPopover(
                 icon = Icons.Rounded.GridOn,
                 label = stringResource(R.string.layers_terrain_grid),
                 checked = isTerrainGridEnabled,
-                accentColor = HorizonColors.Cyan,
+                accentColor = HorizonColors.accent,
                 onToggle = onToggleTerrainGrid,
                 testTag = "layers_popover_terrain_grid"
             )
@@ -148,7 +146,7 @@ fun MapLayersPopover(
                 Icon(
                     imageVector = Icons.Rounded.Route,
                     contentDescription = null,
-                    tint = if (surveyTrailPointCount > 0) HorizonColors.Emerald else palette.textMuted,
+                    tint = if (surveyTrailPointCount > 0) HorizonColors.snrStrong else palette.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -176,11 +174,11 @@ fun MapLayersPopover(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (surveyTrailPointCount > 0) HorizonColors.Amber.copy(alpha = 0.7f) else palette.wellBorder
+                        if (surveyTrailPointCount > 0) HorizonColors.snrMarginal.copy(alpha = 0.7f) else palette.wellBorder
                     ),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = palette.level1CardSurface,
-                        contentColor = if (surveyTrailPointCount > 0) HorizonColors.Amber else palette.textMuted
+                        contentColor = if (surveyTrailPointCount > 0) HorizonColors.snrMarginal else palette.textMuted
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -216,7 +214,7 @@ fun MapLayersPopover(
                 Icon(
                     imageVector = Icons.Rounded.Radar,
                     contentDescription = null,
-                    tint = if (isRangeTestActive) HorizonColors.Crimson else HorizonColors.Amber,
+                    tint = if (isRangeTestActive) HorizonColors.snrWeak else HorizonColors.snrMarginal,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
@@ -230,14 +228,14 @@ fun MapLayersPopover(
                 )
                 Surface(
                     color = if (isRangeTestActive) {
-                        HorizonColors.Crimson.copy(alpha = 0.22f)
+                        HorizonColors.snrWeak.copy(alpha = 0.22f)
                     } else {
-                        HorizonColors.Amber.copy(alpha = 0.14f)
+                        HorizonColors.snrMarginal.copy(alpha = 0.14f)
                     },
                     shape = RoundedCornerShape(6.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (isRangeTestActive) HorizonColors.Crimson else HorizonColors.Amber.copy(alpha = 0.5f)
+                        if (isRangeTestActive) HorizonColors.snrWeak else HorizonColors.snrMarginal.copy(alpha = 0.5f)
                     )
                 ) {
                     Text(
@@ -245,13 +243,13 @@ fun MapLayersPopover(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isRangeTestActive) HorizonColors.Crimson else HorizonColors.Amber,
+                        color = if (isRangeTestActive) HorizonColors.snrWeak else HorizonColors.snrMarginal,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
             }
 
-            HorizontalDivider(color = LayersPopoverBorder.copy(alpha = 0.7f))
+            HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.7f))
 
             Text(
                 text = stringResource(R.string.tracking_mode_label).uppercase(),
@@ -274,9 +272,9 @@ fun MapLayersPopover(
                         LocationTrackingMode.RADIO_GPS_ONLY -> R.string.tracking_mode_radio_gps
                     }
                     val accent = when (mode) {
-                        LocationTrackingMode.AUTO_MOTION -> HorizonColors.Emerald
-                        LocationTrackingMode.ALWAYS_1HZ -> HorizonColors.Cyan
-                        LocationTrackingMode.RADIO_GPS_ONLY -> HorizonColors.Amber
+                        LocationTrackingMode.AUTO_MOTION -> HorizonColors.snrStrong
+                        LocationTrackingMode.ALWAYS_1HZ -> HorizonColors.accent
+                        LocationTrackingMode.RADIO_GPS_ONLY -> HorizonColors.snrMarginal
                     }
                     Surface(
                         onClick = { onSelectLocationTrackingMode(mode) },
@@ -309,13 +307,13 @@ fun MapLayersPopover(
                 }
             }
 
-            HorizontalDivider(color = LayersPopoverBorder.copy(alpha = 0.7f))
+            HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.7f))
 
             LayersOverlaySwitchRow(
                 icon = Icons.Rounded.ZoomIn,
                 label = stringResource(R.string.show_zoom_buttons_label),
                 checked = showZoomButtons,
-                accentColor = HorizonColors.Cyan,
+                accentColor = HorizonColors.accent,
                 onToggle = onToggleShowZoomButtons,
                 testTag = "layers_popover_show_zoom_rocker"
             )

@@ -88,6 +88,9 @@ import us.lemesh.nodedb.ui.state.OverlayContinuityMode
 import us.lemesh.nodedb.ui.state.RfWorkspaceCoordinator
 import us.lemesh.nodedb.ui.state.TechSubTab
 import us.lemesh.nodedb.ui.state.WorkspaceMode
+import us.lemesh.nodedb.ui.theme.AccentPreset
+import us.lemesh.nodedb.ui.theme.FlashIntensity
+import us.lemesh.nodedb.ui.theme.ThemeMode
 import org.meshtastic.proto.Config
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -99,6 +102,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -143,6 +147,12 @@ enum class MapBaseStyle(
     TERRAIN_RELIEF("Terrain Relief", "RELIEF"),
     DAYLIGHT_CRISP("Daylight Crisp", "DAY"),
     TACTICAL_MONO("Tactical Mono", "MONO");
+
+    val isDarkStyle: Boolean
+        get() = this == DARK_TACTICAL || this == TACTICAL_MONO
+
+    val isDaylightStyle: Boolean
+        get() = this == TOPO || this == DAYLIGHT_CRISP
 
     fun toBaseLayer(): MapBaseLayer = when (this) {
         DARK_TACTICAL -> MapBaseLayer.DARK_MATTER
@@ -240,6 +250,7 @@ data class NodeMapUiState(
     val showMqtt: Boolean = true,
     val showRfSightlines: Boolean = true,
     val favoritesOnly: Boolean = false,
+    val active24hOnly: Boolean = false,
     val pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL,
     val selectedRoles: Set<String> = emptySet(),
     val baseLayer: MapBaseLayer = MapBaseLayer.DARK_MATTER,
@@ -327,6 +338,7 @@ data class NodeMapUiState(
             allNodes = allNodes,
             showMqtt = showMqtt,
             favoritesOnly = favoritesOnly,
+            active24hOnly = active24hOnly,
             searchQuery = searchQuery,
             selectedRoles = selectedRoles,
             pinFilterMode = pinFilterMode
@@ -352,6 +364,7 @@ data class NodeMapUiState(
             allNodes = allNodes,
             showMqtt = showMqtt,
             favoritesOnly = favoritesOnly,
+            active24hOnly = active24hOnly,
             noGpsSearchQuery = noGpsSearchQuery,
             selectedRoles = selectedRoles,
             pinFilterMode = pinFilterMode
@@ -376,7 +389,10 @@ class NodeMapViewModel @JvmOverloads constructor(
     private val liveSyncRepository: LiveMeshSyncRepository? = null,
     private val bleRepository: MeshtasticBleRepository? = null,
     private val nodeRepository: NodePersistenceRepository = MeshAppRuntime.get(application).nodePersistenceRepository,
-    private val mapStylePrefsRepository: MapStylePrefsRepository = MeshAppRuntime.get(application).mapStylePrefsRepository
+    private val mapStylePrefsRepository: MapStylePrefsRepository = MeshAppRuntime.get(application).mapStylePrefsRepository,
+    private val notificationPrefsRepo: us.lemesh.nodedb.data.NotificationPrefsRepository? = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository
+    }.getOrNull()
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(NodeMapUiState())
@@ -413,9 +429,6 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     private val emptyWatchdogConfig = MutableStateFlow(FavoriteWatchdogConfig())
-    private val notificationPrefsRepo = runCatching {
-        MeshAppRuntime.get(application).notificationPrefsRepository
-    }.getOrNull()
 
     val favoriteWatchdogConfig: StateFlow<FavoriteWatchdogConfig> =
         notificationPrefsRepo?.favoriteWatchdogConfig ?: emptyWatchdogConfig.asStateFlow()
@@ -442,6 +455,15 @@ class NodeMapViewModel @JvmOverloads constructor(
 
     @Volatile
     private var hasUserChangedBaseLayer: Boolean = false
+
+    @Volatile
+    private var hasUserChangedRfOnlyFilter: Boolean = false
+
+    @Volatile
+    private var hasUserChangedFavoritesFilter: Boolean = false
+
+    @Volatile
+    private var hasUserChangedActive24hFilter: Boolean = false
 
     private val emptyFirehose = MutableStateFlow<List<LivePacketEvent>>(emptyList())
     private val emptyFirmwareLogs = MutableStateFlow<List<FirmwareLogLine>>(emptyList())
@@ -770,6 +792,14 @@ class NodeMapViewModel @JvmOverloads constructor(
     private val emptyLiveTravel = MutableStateFlow(LiveTravelTelemetry())
     private val emptyTrackingMode = MutableStateFlow(LocationTrackingMode.AUTO_MOTION)
     private val emptyHighContrastCabMode = MutableStateFlow(false)
+    private val emptyThemeMode = MutableStateFlow(ThemeMode.DARK)
+    private val emptyAccentPreset = MutableStateFlow(AccentPreset.CYAN)
+    private val emptyOledBlack = MutableStateFlow(false)
+    private val emptyAutoPairMapWithTheme = MutableStateFlow(true)
+    private val emptyFlashIntensity = MutableStateFlow(FlashIntensity.FULL)
+    private var lastPreferredDarkMapStyle: MapBaseStyle = MapBaseStyle.DARK_TACTICAL
+    private var lastPreferredLightMapStyle: MapBaseStyle = MapBaseStyle.DAYLIGHT_CRISP
+    private var lastObservedEffectiveDarkTheme: Boolean? = null
     private val emptyAutoShowTraceroutePopup = MutableStateFlow(true)
     private val emptyVibrateOnTraceroute = MutableStateFlow(true)
     private val emptyOutreachContactConfig = MutableStateFlow(OutreachContactConfig())
@@ -813,7 +843,111 @@ class NodeMapViewModel @JvmOverloads constructor(
     fun setHighContrastCabMode(enabled: Boolean) {
         runCatching {
             MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setHighContrastCabMode(enabled)
+        }.onFailure {
+            emptyHighContrastCabMode.value = enabled
         }
+    }
+
+    val themeMode: StateFlow<ThemeMode> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.themeMode
+    }.getOrElse { emptyThemeMode.asStateFlow() }
+
+    fun setThemeMode(mode: ThemeMode) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setThemeMode(mode)
+        }.onFailure {
+            emptyThemeMode.value = mode
+        }
+    }
+
+    val accentPreset: StateFlow<AccentPreset> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.accentPreset
+    }.getOrElse { emptyAccentPreset.asStateFlow() }
+
+    fun setAccentPreset(preset: AccentPreset) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setAccentPreset(preset)
+        }.onFailure {
+            emptyAccentPreset.value = preset
+        }
+    }
+
+    val oledBlack: StateFlow<Boolean> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.oledBlack
+    }.getOrElse { emptyOledBlack.asStateFlow() }
+
+    fun setOledBlack(enabled: Boolean) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setOledBlack(enabled)
+        }.onFailure {
+            emptyOledBlack.value = enabled
+        }
+    }
+
+    val autoPairMapWithTheme: StateFlow<Boolean> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.autoPairMapWithTheme
+    }.getOrElse { emptyAutoPairMapWithTheme.asStateFlow() }
+
+    fun setAutoPairMapWithTheme(enabled: Boolean) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setAutoPairMapWithTheme(enabled)
+        }.onFailure {
+            emptyAutoPairMapWithTheme.value = enabled
+        }
+        if (enabled) {
+            lastObservedEffectiveDarkTheme?.let { isDark ->
+                syncMapStyleWithTheme(isDark)
+            }
+        }
+    }
+
+    val flashIntensity: StateFlow<FlashIntensity> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.flashIntensity
+    }.getOrElse { emptyFlashIntensity.asStateFlow() }
+
+    fun setFlashIntensity(intensity: FlashIntensity) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setFlashIntensity(intensity)
+        }.onFailure {
+            emptyFlashIntensity.value = intensity
+        }
+    }
+
+    fun onEffectiveDarkThemeChanged(isDark: Boolean) {
+        val previous = lastObservedEffectiveDarkTheme
+        lastObservedEffectiveDarkTheme = isDark
+        if (previous == isDark) return
+        if (!autoPairMapWithTheme.value) return
+        syncMapStyleWithTheme(isDark)
+    }
+
+    fun syncMapStyleWithTheme(isDark: Boolean) {
+        val current = _selectedMapStyle.value
+        if (!isDark && current.isDarkStyle) {
+            lastPreferredDarkMapStyle = current
+            val target = if (lastPreferredLightMapStyle.isDaylightStyle) {
+                lastPreferredLightMapStyle
+            } else {
+                MapBaseStyle.DAYLIGHT_CRISP
+            }
+            applyThemePairedMapStyle(target)
+        } else if (isDark && current.isDaylightStyle) {
+            lastPreferredLightMapStyle = current
+            val target = if (lastPreferredDarkMapStyle.isDarkStyle) {
+                lastPreferredDarkMapStyle
+            } else {
+                MapBaseStyle.DARK_TACTICAL
+            }
+            applyThemePairedMapStyle(target)
+        }
+    }
+
+    private fun applyThemePairedMapStyle(style: MapBaseStyle) {
+        val layer = style.toBaseLayer()
+        viewportHolder.selectBaseLayer(layer)
+        _uiState.update { it.copy(baseLayer = layer) }
+        _selectedMapStyle.value = style
+        mapStylePrefsRepository.setMapStyle(style)
     }
 
     val autoShowTraceroutePopup: StateFlow<Boolean> = runCatching {
@@ -1305,6 +1439,30 @@ class NodeMapViewModel @JvmOverloads constructor(
                 viewportHolder.selectBaseLayer(initialPersistedLayer)
                 _uiState.update { it.copy(baseLayer = initialPersistedLayer) }
                 _selectedMapStyle.value = MapBaseStyle.fromBaseLayer(initialPersistedLayer)
+            }
+        }
+        notificationPrefsRepo?.let { prefsRepo ->
+            viewModelScope.launch {
+                val rfOnly = prefsRepo.mapFilterRfOnlyFlow.first()
+                if (!hasUserChangedRfOnlyFilter) {
+                    val showMqtt = !rfOnly
+                    inventoryHolder.setShowMqtt(showMqtt)
+                    _uiState.update { it.copy(showMqtt = showMqtt) }
+                }
+            }
+            viewModelScope.launch {
+                val favOnly = prefsRepo.mapFilterFavoritesOnlyFlow.first()
+                if (!hasUserChangedFavoritesFilter) {
+                    inventoryHolder.setFavoritesOnly(favOnly)
+                    _uiState.update { it.copy(favoritesOnly = favOnly) }
+                }
+            }
+            viewModelScope.launch {
+                val active24h = prefsRepo.mapFilterActive24hOnlyFlow.first()
+                if (!hasUserChangedActive24hFilter) {
+                    inventoryHolder.setActive24hOnly(active24h)
+                    _uiState.update { it.copy(active24hOnly = active24h) }
+                }
             }
         }
         viewModelScope.launch {
@@ -2046,8 +2204,11 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun toggleShowMqtt() {
+        hasUserChangedRfOnlyFilter = true
         inventoryHolder.toggleShowMqtt()
-        _uiState.update { it.copy(showMqtt = !it.showMqtt) }
+        val nextShowMqtt = !_uiState.value.showMqtt
+        _uiState.update { it.copy(showMqtt = nextShowMqtt) }
+        notificationPrefsRepo?.setMapFilterRfOnly(!nextShowMqtt)
         if (_uiState.value.showRfSightlines) {
             refreshSightlineFresnelCalculations()
         }
@@ -2063,8 +2224,20 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun toggleFavoritesOnly() {
+        hasUserChangedFavoritesFilter = true
         inventoryHolder.toggleFavoritesOnly()
-        _uiState.update { it.copy(favoritesOnly = !it.favoritesOnly) }
+        val nextFavOnly = !_uiState.value.favoritesOnly
+        _uiState.update { it.copy(favoritesOnly = nextFavOnly) }
+        notificationPrefsRepo?.setMapFilterFavoritesOnly(nextFavOnly)
+        refreshPostFilterCalculations()
+    }
+
+    fun toggleActive24hOnly() {
+        hasUserChangedActive24hFilter = true
+        inventoryHolder.toggleActive24hOnly()
+        val nextActive24h = !_uiState.value.active24hOnly
+        _uiState.update { it.copy(active24hOnly = nextActive24h) }
+        notificationPrefsRepo?.setMapFilterActive24hOnly(nextActive24h)
         refreshPostFilterCalculations()
     }
 
@@ -2090,6 +2263,9 @@ class NodeMapViewModel @JvmOverloads constructor(
     }
 
     fun resetAllFilters() {
+        hasUserChangedRfOnlyFilter = true
+        hasUserChangedFavoritesFilter = true
+        hasUserChangedActive24hFilter = true
         inventoryHolder.resetFilters()
         _uiState.update {
             it.copy(
@@ -2097,10 +2273,14 @@ class NodeMapViewModel @JvmOverloads constructor(
                 showMqtt = true,
                 showRfSightlines = true,
                 favoritesOnly = false,
+                active24hOnly = false,
                 pinFilterMode = MapPinFilterMode.ALL,
                 selectedRoles = emptySet()
             )
         }
+        notificationPrefsRepo?.setMapFilterRfOnly(false)
+        notificationPrefsRepo?.setMapFilterFavoritesOnly(false)
+        notificationPrefsRepo?.setMapFilterActive24hOnly(false)
         refreshPostFilterCalculations()
     }
 
@@ -2142,7 +2322,9 @@ class NodeMapViewModel @JvmOverloads constructor(
         hasUserChangedBaseLayer = true
         val next = viewportHolder.cycleBaseLayer()
         _uiState.update { it.copy(baseLayer = next) }
-        _selectedMapStyle.value = MapBaseStyle.fromBaseLayer(next)
+        val style = MapBaseStyle.fromBaseLayer(next)
+        recordPreferredStyleForThemePairing(style)
+        _selectedMapStyle.value = style
         mapStylePrefsRepository.setBaseLayer(next)
     }
 
@@ -2150,12 +2332,15 @@ class NodeMapViewModel @JvmOverloads constructor(
         hasUserChangedBaseLayer = true
         viewportHolder.selectBaseLayer(layer)
         _uiState.update { it.copy(baseLayer = layer) }
-        _selectedMapStyle.value = MapBaseStyle.fromBaseLayer(layer)
+        val style = MapBaseStyle.fromBaseLayer(layer)
+        recordPreferredStyleForThemePairing(style)
+        _selectedMapStyle.value = style
         mapStylePrefsRepository.setBaseLayer(layer)
     }
 
     fun selectMapStyle(style: MapBaseStyle) {
         hasUserChangedBaseLayer = true
+        recordPreferredStyleForThemePairing(style)
         val layer = style.toBaseLayer()
         viewportHolder.selectBaseLayer(layer)
         _uiState.update { it.copy(baseLayer = layer) }
@@ -2166,11 +2351,20 @@ class NodeMapViewModel @JvmOverloads constructor(
     fun flipToPreviousMapStyle(): MapBaseStyle {
         hasUserChangedBaseLayer = true
         val target = mapStylePrefsRepository.flipToPreviousStyle()
+        recordPreferredStyleForThemePairing(target)
         val layer = target.toBaseLayer()
         viewportHolder.selectBaseLayer(layer)
         _uiState.update { it.copy(baseLayer = layer) }
         _selectedMapStyle.value = target
         return target
+    }
+
+    private fun recordPreferredStyleForThemePairing(style: MapBaseStyle) {
+        if (style.isDarkStyle) {
+            lastPreferredDarkMapStyle = style
+        } else if (style.isDaylightStyle) {
+            lastPreferredLightMapStyle = style
+        }
     }
 
     fun selectNode(node: MeshNode?) {

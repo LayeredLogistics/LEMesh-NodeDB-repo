@@ -236,21 +236,14 @@ import us.lemesh.nodedb.ui.state.TechSubTab
 import us.lemesh.nodedb.ui.state.ViewshedRangePreset
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 import kotlin.math.roundToInt
+import us.lemesh.nodedb.ui.theme.AccentPreset
+import us.lemesh.nodedb.ui.theme.FlashIntensity
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonDimens
 import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.ThemeMode
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 
@@ -592,6 +585,16 @@ fun MeshRfWorkspaceScreen(
     onClearMeasuredOverAirLink: (() -> Unit)? = null,
     highContrastCabMode: Boolean = false,
     onToggleHighContrastCabMode: () -> Unit = {},
+    themeMode: ThemeMode = ThemeMode.DARK,
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
+    accentPreset: AccentPreset = AccentPreset.CYAN,
+    onSelectAccentPreset: (AccentPreset) -> Unit = {},
+    oledBlack: Boolean = false,
+    onToggleOledBlack: () -> Unit = {},
+    autoPairMapWithTheme: Boolean = true,
+    onToggleAutoPairMapWithTheme: () -> Unit = {},
+    flashIntensity: FlashIntensity = FlashIntensity.FULL,
+    onSelectFlashIntensity: (FlashIntensity) -> Unit = {},
     autoShowTraceroutePopup: Boolean = true,
     onToggleAutoShowTraceroutePopup: () -> Unit = {},
     vibrateOnTraceroute: Boolean = true,
@@ -614,6 +617,8 @@ fun MeshRfWorkspaceScreen(
     activeStudySession: ActiveStudySessionState = ActiveStudySessionState(),
     onUpdateStudyTxConfig: (NodeSiteConfigState) -> Unit = {},
     onUpdateStudyRxConfig: (NodeSiteConfigState) -> Unit = {},
+    onToggleActive24hOnly: () -> Unit = {},
+    onToggleSurveyTrailRecording: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -627,6 +632,7 @@ fun MeshRfWorkspaceScreen(
     var showPacketFirehoseSheet by remember { mutableStateOf(false) }
     var showNodeDirectorySheet by rememberSaveable { mutableStateOf(false) }
     var directorySelectionForTelemetry by rememberSaveable { mutableStateOf(false) }
+    var directoryInitialQuickFilter by rememberSaveable { mutableStateOf(DirectoryQuickFilter.ALL) }
     var showTracerouteHistorySheet by rememberSaveable { mutableStateOf(false) }
     var showMeshCommsSheet by remember { mutableStateOf(false) }
     var showConfirmRangeTestDialog by remember { mutableStateOf(false) }
@@ -667,19 +673,8 @@ fun MeshRfWorkspaceScreen(
     var traceroutePathFilter by rememberSaveable { mutableStateOf(TraceroutePathFilter.BOTH) }
     var activeMapView by remember { mutableStateOf<MapView?>(null) }
 
-    LaunchedEffect(
-        activeMode,
-        meshState.isAddNodeMode,
-        meshState.isLosMode,
-        meshState.isMeasureMode
-    ) {
-        if (activeMode == WorkspaceMode.MESH &&
-            (meshState.isAddNodeMode || meshState.isLosMode || meshState.isMeasureMode) &&
-            drawerDetent == TacticalDrawerDetent.PEEK
-        ) {
-            drawerDetent = TacticalDrawerDetent.HALF
-        }
-        if (activeMode == WorkspaceMode.TELEMETRY || activeMode == WorkspaceMode.TECH) {
+    LaunchedEffect(activeMode) {
+        if (activeMode !in setOf(WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)) {
             drawerVisibleHeightDp = 0.dp
         }
     }
@@ -775,6 +770,24 @@ fun MeshRfWorkspaceScreen(
         }
     }
 
+    var pendingGpxExportText by remember { mutableStateOf<String?>(null) }
+    val breadcrumbsExportEmptyMsg = stringResource(R.string.menu_breadcrumbs_export_empty)
+    val breadcrumbsExportSavedMsg = stringResource(R.string.menu_breadcrumbs_export_saved)
+    val gpxExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/gpx+xml")
+    ) { uri ->
+        val content = pendingGpxExportText
+        pendingGpxExportText = null
+        if (uri != null && content != null) {
+            coroutineScope.launch {
+                val res = MapExportEngine.writeBytesToUri(context, uri, content.toByteArray(Charsets.UTF_8))
+                snackbarHostState.showSnackbar(
+                    if (res.isSuccess) breadcrumbsExportSavedMsg else "Failed to export GPX"
+                )
+            }
+        }
+    }
+
     val displayAllNodes = remember(meshState.allNodes, liveTravelTelemetry) {
         LiveTravelTracker.applyLiveTravelToDisplayNodes(meshState.allNodes, liveTravelTelemetry)
     }
@@ -806,6 +819,7 @@ fun MeshRfWorkspaceScreen(
     val activeFilterCount = (if (!meshState.showMqtt) 1 else 0) +
         (if (!meshState.showRfSightlines) 1 else 0) +
         (if (meshState.favoritesOnly) 1 else 0) +
+        (if (meshState.active24hOnly) 1 else 0) +
         meshState.selectedRoles.size +
         (if (meshState.isLosMode) 1 else 0) +
         (if (meshState.isMeasureMode) 1 else 0) +
@@ -816,6 +830,7 @@ fun MeshRfWorkspaceScreen(
         meshState.searchQuery.isNotBlank() ||
             !meshState.showMqtt ||
             meshState.favoritesOnly ||
+            meshState.active24hOnly ||
             meshState.selectedRoles.isNotEmpty()
         )
 
@@ -960,6 +975,7 @@ fun MeshRfWorkspaceScreen(
         meshActions.onDismissNodeEditor()
         showNodeDirectorySheet = false
         directorySelectionForTelemetry = false
+        directoryInitialQuickFilter = DirectoryQuickFilter.ALL
         showMeshCommsSheet = false
         showTracerouteHistorySheet = false
         isContextMenuExpanded = false
@@ -1434,7 +1450,7 @@ fun MeshRfWorkspaceScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(HorizonColors.Canvas)
+            .background(HorizonColors.backdrop)
     ) {
         val isWideScreen = maxWidth >= 600.dp
         val adaptiveWideRailWidth = (maxWidth * 0.42f).coerceIn(320.dp, 360.dp)
@@ -1529,177 +1545,13 @@ fun MeshRfWorkspaceScreen(
                 },
                 onOpenNodeDirectory = {
                     directorySelectionForTelemetry = false
+                    directoryInitialQuickFilter = DirectoryQuickFilter.ALL
                     showNodeDirectorySheet = true
                 },
                 activeStudySession = activeStudySession,
                 onEditStudyTx = { editingStudyEndpointRole = "TX" },
                 onEditStudyRx = { editingStudyEndpointRole = "RX" },
-                contextMenuContent = {
-                    ContextMenuPopupCard(
-                        totalNodeCount = meshState.totalCount,
-                        hasSelectedContext = hasSelectedContext,
-                        selectedNodeLabel = selectedContextNode?.displayShortName,
-                        isSelectedLinkMarginalOrFailed = isSelectedLinkMarginalOrFailed,
-                        highContrastCabMode = highContrastCabMode,
-                        onToggleHighContrastCabMode = onToggleHighContrastCabMode,
-                        autoShowTraceroutePopup = autoShowTraceroutePopup,
-                        onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
-                        vibrateOnTraceroute = vibrateOnTraceroute,
-                        onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
-                        tracerouteHistoryCount = tracerouteHistoryRecords.size,
-                        packetFirehoseCount = packetFirehose.size,
-                        onOpenTracerouteHistory = {
-                            isContextMenuExpanded = false
-                            showTracerouteHistorySheet = true
-                        },
-                        onOpenPacketFirehose = {
-                            isContextMenuExpanded = false
-                            showPacketFirehoseSheet = true
-                        },
-                        onOpenRadioProfilesQr = {
-                            isContextMenuExpanded = false
-                            openRemoteAdminSheetForNode(null)
-                        },
-                        onInspectSelected = {
-                            isContextMenuExpanded = false
-                            val target = selectedContextNode
-                            if (target != null) {
-                                openInspectorForNode(target)
-                            } else if (activeMode == WorkspaceMode.BRIDGE || activeMode == WorkspaceMode.VIEWSHED) {
-                                drawerDetent = TacticalDrawerDetent.HALF
-                            } else if (meshState.isLosMode && !meshState.isLosDrawerExpanded) {
-                                meshActions.onToggleLosDrawerExpanded()
-                            }
-                        },
-                        onRunViewshed = {
-                            isContextMenuExpanded = false
-                            val target = selectedContextNode
-                            if (target != null && target.hasValidGps) {
-                                if (viewshedRangePreset.isLidar) {
-                                    meshActions.onAssignLidarFromNode(target)
-                                } else {
-                                    meshActions.onAssignViewshedFromNode(target)
-                                }
-                                onSwitchMode(WorkspaceMode.VIEWSHED)
-                            } else {
-                                onSwitchMode(WorkspaceMode.VIEWSHED)
-                                if (viewshedRangePreset.isLidar) {
-                                    lidarActions.onCalculateViewshed()
-                                } else {
-                                    viewshedActions.onCalculateCoverage()
-                                }
-                            }
-                        },
-                        onOpenFieldCheckHud = {
-                            isContextMenuExpanded = false
-                            val target = selectedContextNode
-                            if (target != null && target.hasValidGps) {
-                                openAlignForNode(target)
-                            } else {
-                                if (alignmentTarget == null) {
-                                    alignmentTarget = availableAlignmentTargets.firstOrNull()
-                                }
-                                showAlignmentHud = true
-                            }
-                        },
-                        onFindBridge = {
-                            isContextMenuExpanded = false
-                            val losA = meshState.losPointA?.node
-                            val losB = meshState.losPointB?.node
-                            val measA = meshState.measureAnchorA
-                            val measB = meshState.measureAnchorB
-                            val self = meshState.selfNode
-                            val target = selectedContextNode
-                            when {
-                                losA != null && losB != null -> {
-                                    meshActions.onAssignBridgeA(losA)
-                                    meshActions.onAssignBridgeB(losB)
-                                    onSwitchMode(WorkspaceMode.BRIDGE)
-                                }
-                                measA != null && measB != null -> {
-                                    meshActions.onAssignBridgeA(measA)
-                                    meshActions.onAssignBridgeB(measB)
-                                    onSwitchMode(WorkspaceMode.BRIDGE)
-                                }
-                                activeMode == WorkspaceMode.VIEWSHED && viewshedState.areBothEndpointsSet -> {
-                                    viewshedActions.onSendToBridge()
-                                }
-                                self != null && target != null && !target.isSelf && self.hasValidGps && target.hasValidGps -> {
-                                    meshActions.onAssignBridgeA(self)
-                                    meshActions.onAssignBridgeB(target)
-                                    onSwitchMode(WorkspaceMode.BRIDGE)
-                                }
-                                else -> {
-                                    target?.takeIf { it.hasValidGps }?.let { meshActions.onAssignBridgeA(it) }
-                                    onSwitchMode(WorkspaceMode.BRIDGE)
-                                }
-                            }
-                        },
-                        onOpenNodesAndSync = {
-                            isContextMenuExpanded = false
-                            showLiveSyncSheet = true
-                        },
-                        onOpenNodeDirectory = {
-                            isContextMenuExpanded = false
-                            directorySelectionForTelemetry = false
-                            showNodeDirectorySheet = true
-                        },
-                        onOpenTelemetryTracks = {
-                            isContextMenuExpanded = false
-                            val preferredNode = selectedContextNode
-                                ?: meshState.selfNode
-                                ?: meshState.allNodes.firstOrNull { it.num != null }
-                            telemetryStatsNodeNum = (preferredNode?.num
-                                ?: preferredNode?.id?.removePrefix("!")?.toLongOrNull(16))?.toInt()
-                            onSwitchMode(WorkspaceMode.TELEMETRY)
-                        },
-                        onAddVirtualNode = {
-                            isContextMenuExpanded = false
-                            if (activeMode != WorkspaceMode.MESH) {
-                                onSwitchMode(WorkspaceMode.MESH)
-                            }
-                            if (!meshState.isAddNodeMode) {
-                                meshActions.onToggleAddNodeMode()
-                            }
-                        },
-                        onPlaceTxRxSite = {
-                            isContextMenuExpanded = false
-                            if (activeMode != WorkspaceMode.VIEWSHED) {
-                                onSwitchMode(WorkspaceMode.VIEWSHED)
-                            }
-                            if (viewshedRangePreset.isLidar) {
-                                if (lidarState.placementMode != PinPlacementMode.PLACE_TX) {
-                                    lidarActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
-                                }
-                            } else {
-                                if (viewshedState.placementMode != PinPlacementMode.PLACE_TX) {
-                                    viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
-                                }
-                            }
-                        },
-                        onOpenBridgeFinder = {
-                            isContextMenuExpanded = false
-                            onSwitchMode(WorkspaceMode.BRIDGE)
-                        },
-                        onExportPlan = {
-                            isContextMenuExpanded = false
-                            showExportDialog = true
-                        },
-                        onOpenOutreachCard = {
-                            isContextMenuExpanded = false
-                            outreachTargetNode = selectedContextNode
-                            showOutreachExportSheet = true
-                        },
-                        onOpenOutreachSettings = {
-                            isContextMenuExpanded = false
-                            showOutreachSettingsSheet = true
-                        },
-                        onOpenMapTools = {
-                            isContextMenuExpanded = false
-                            showMapToolsSheet = true
-                        }
-                    )
-                },
+                contextMenuContent = null,
                 isWideScreen = isWideScreen,
                 initialTopCardExpanded = initialTopCardExpanded,
                 packetFirehose = packetFirehose,
@@ -1738,7 +1590,7 @@ fun MeshRfWorkspaceScreen(
                 val topHudHeightDp = with(density) { topHudHeightPx.toDp() }
                 val bannersHeightDp = with(density) { bannersHeightPx.toDp() }
                 val activeDrawerHeightDp = if (!isWideScreen &&
-                    activeMode in setOf(WorkspaceMode.MESH, WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)
+                    activeMode in setOf(WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)
                 ) {
                     drawerVisibleHeightDp
                 } else {
@@ -1889,6 +1741,7 @@ fun MeshRfWorkspaceScreen(
                         },
                         onSwitchNodeClick = {
                             directorySelectionForTelemetry = true
+                            directoryInitialQuickFilter = DirectoryQuickFilter.ALL
                             showNodeDirectorySheet = true
                         },
                         onSelectTimeframe = onSelectTelemetryTimeframe,
@@ -1924,6 +1777,7 @@ fun MeshRfWorkspaceScreen(
                         totalNodeCount = meshState.totalCount,
                         onOpenNodeDirectory = {
                             directorySelectionForTelemetry = false
+                            directoryInitialQuickFilter = DirectoryQuickFilter.ALL
                             showNodeDirectorySheet = true
                         },
                         applySystemBarPadding = isWideScreen,
@@ -2394,20 +2248,6 @@ fun MeshRfWorkspaceScreen(
                         }
                     }
 
-                    if (isContextMenuExpanded) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .zIndex(18f)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { isContextMenuExpanded = false }
-                                )
-                                .testTag("context_menu_scrim")
-                        )
-                    }
-
                     renderWorkspaceTopOverlay(
                         !isWideScreen,
                         true,
@@ -2431,7 +2271,7 @@ fun MeshRfWorkspaceScreen(
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                CircularProgressIndicator(Modifier.size(22.dp), color = HorizonColors.Emerald, strokeWidth = 2.5.dp)
+                                CircularProgressIndicator(Modifier.size(22.dp), color = HorizonColors.snrStrong, strokeWidth = 2.5.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Text("Parsing NodeDB JSON…", style = MaterialTheme.typography.titleSmall, color = HorizonColors.textMain)
                             }
@@ -2439,7 +2279,7 @@ fun MeshRfWorkspaceScreen(
                     } else if (activeMode == WorkspaceMode.VIEWSHED && !viewshedRangePreset.isLidar && viewshedState.isCalculating) {
                         RfPlannerProgressOverlay(
                             note = viewshedState.statusNote ?: "Computing viewshed…",
-                            borderColor = HorizonColors.Cyan,
+                            borderColor = HorizonColors.accent,
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .zIndex(16f)
@@ -2447,7 +2287,7 @@ fun MeshRfWorkspaceScreen(
                     } else if (activeMode == WorkspaceMode.VIEWSHED && viewshedRangePreset.isLidar && (lidarState.isCalculating || lidarState.isExportingGeoTiff)) {
                         RfPlannerProgressOverlay(
                             note = lidarState.statusNote ?: "Computing 1 m street viewshed…",
-                            borderColor = HorizonColors.Emerald,
+                            borderColor = HorizonColors.snrStrong,
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .zIndex(16f)
@@ -2455,7 +2295,7 @@ fun MeshRfWorkspaceScreen(
                     } else if (activeMode == WorkspaceMode.BRIDGE && bridgeState.isCalculating) {
                         RfPlannerProgressOverlay(
                             note = bridgeState.statusNote ?: "Solving TX–RX bridge…",
-                            borderColor = HorizonColors.Emerald,
+                            borderColor = HorizonColors.snrStrong,
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .zIndex(16f)
@@ -2537,7 +2377,99 @@ fun MeshRfWorkspaceScreen(
                             }
                         }
 
-                        if (!isWideScreen) {
+                        if (activeMode == WorkspaceMode.MESH &&
+                            (meshState.isAddNodeMode || meshState.isLosMode || meshState.isMeasureMode)
+                        ) {
+                            val maxToolHeight = (this.maxHeight - topHudHeightDp - animatedControlsBottomPadding - 16.dp)
+                                .coerceAtLeast(160.dp)
+                            Box(
+                                modifier = Modifier
+                                    .align(if (isWideScreen) Alignment.BottomStart else Alignment.BottomCenter)
+                                    .widthIn(max = if (isWideScreen) 420.dp else 560.dp)
+                                    .heightIn(max = maxToolHeight)
+                                    .then(if (isWideScreen) Modifier.navigationBarsPadding() else Modifier)
+                                    .padding(
+                                        start = 12.dp,
+                                        end = if (isWideScreen) 12.dp else 68.dp,
+                                        bottom = animatedControlsBottomPadding
+                                    )
+                                    .verticalScroll(rememberScrollState())
+                                    .zIndex(16f)
+                                    .testTag("mesh_active_tool_floating_panel")
+                            ) {
+                                when {
+                                    meshState.isAddNodeMode -> AddNodeModeBanner(
+                                        isPickingForExistingDraft = meshState.editingDraft?.isPickingCoordinateOnMap == true,
+                                        onUseMapCenter = {
+                                            val center = activeMapView?.mapCenter
+                                            meshActions.onOpenNewNodeEditor(center?.latitude, center?.longitude)
+                                        },
+                                        onOpenManualForm = { meshActions.onOpenNewNodeEditor(null, null) },
+                                        onDone = meshActions.onToggleAddNodeMode,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        showCardChrome = true
+                                    )
+                                    meshState.isLosMode -> LosProfileDrawer(
+                                        pointA = meshState.losPointA,
+                                        pointB = meshState.losPointB,
+                                        selfNode = meshState.selfNode,
+                                        txHeightText = meshState.losTxHeightText,
+                                        rxHeightText = meshState.losRxHeightText,
+                                        frequencyText = meshState.losFrequencyText,
+                                        result = meshState.losResult,
+                                        isLoading = meshState.isLosLoading,
+                                        errorMessage = meshState.losErrorMessage,
+                                        isExpanded = meshState.isLosDrawerExpanded,
+                                        onToggleExpanded = meshActions.onToggleLosDrawerExpanded,
+                                        onTxHeightChange = meshActions.onLosTxHeightChange,
+                                        onRxHeightChange = meshActions.onLosRxHeightChange,
+                                        onFrequencyChange = meshActions.onLosFrequencyChange,
+                                        onUseSelfAsPointA = meshActions.onUseSelfAsLosPointA,
+                                        onSwapEndpoints = meshActions.onSwapLosEndpoints,
+                                        onClearEndpoints = meshActions.onClearLosEndpoints,
+                                        onRetryElevation = meshActions.onRetryLosElevation,
+                                        onUseFlatFallback = meshActions.onUseFlatTerrainFallback,
+                                        onDone = meshActions.onToggleLosMode,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        txPowerText = meshState.losTxPowerText,
+                                        txGainText = meshState.losTxGainText,
+                                        rxGainText = meshState.losRxGainText,
+                                        sensitivityText = meshState.losSensitivityText,
+                                        onTxPowerChange = meshActions.onLosTxPowerChange,
+                                        onTxGainChange = meshActions.onLosTxGainChange,
+                                        onRxGainChange = meshActions.onLosRxGainChange,
+                                        onSensitivityChange = meshActions.onLosSensitivityChange,
+                                        onApplyMastFix = meshActions.onApplyLosMastFix,
+                                        isOfflineTileMissing = meshState.isLosOfflineTileMissing,
+                                        onOpenOfflineMaps = { showOfflineMapsDialog = true },
+                                        observedDiagnostic = meshState.losObservedDiagnostic,
+                                        fadeMarginPreset = meshState.fadeMarginPreset,
+                                        onSelectFadeMarginPreset = onSelectFadeMarginPreset,
+                                        showCardChrome = true,
+                                        connectedRfProfile = connectedRadioRfProfile
+                                    )
+                                    meshState.isMeasureMode -> RfLinkRulerBar(
+                                        anchorA = meshState.measureAnchorA,
+                                        anchorB = meshState.measureAnchorB,
+                                        selfNode = meshState.selfNode,
+                                        onUseSelfAsAnchorA = meshActions.onUseSelfAsAnchorA,
+                                        onInspectAnchorB = openInspectorForNode,
+                                        onAnalyzeLos = {
+                                            val a = meshState.measureAnchorA
+                                            val b = meshState.measureAnchorB
+                                            if (a != null && b != null) meshActions.onAnalyzeLosBetweenNodes(a, b)
+                                        },
+                                        onOpenDirectLinksSheet = meshActions.onOpenDirectLinksSheet,
+                                        onClear = meshActions.onClearMeasureAnchors,
+                                        onDone = meshActions.onToggleMeasureMode,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        showCardChrome = true
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!isWideScreen && activeMode in setOf(WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)) {
                             TacticalWorkspaceDrawerHost(
                                 activeMode = activeMode,
                                 detent = drawerDetent,
@@ -2545,15 +2477,11 @@ fun MeshRfWorkspaceScreen(
                                 availableHeight = this.maxHeight,
                                 isWideScreen = false,
                                 onVisibleHeightChanged = { drawerVisibleHeightDp = it },
-                                meshState = meshState,
                                 viewshedState = viewshedState,
                                 bridgeState = bridgeState,
                                 lidarState = lidarState,
                                 viewshedRangePreset = viewshedRangePreset,
                                 onSelectViewshedRangePreset = onSelectViewshedRangePreset,
-                                activeFilterCount = activeFilterCount,
-                                layersBadgeCount = layersBadgeCount,
-                                hasFilteredSubset = hasFilteredSubset,
                                 plottedGpsNodes = plottedGpsNodes,
                                 offlineDemState = offlineDemState,
                                 connectedRadioRfProfile = connectedRadioRfProfile,
@@ -2563,8 +2491,6 @@ fun MeshRfWorkspaceScreen(
                                 viewshedActions = viewshedActions,
                                 bridgeActions = bridgeActions,
                                 lidarActions = lidarActions,
-                                onOpenFilters = { showFiltersSheet = true },
-                                onOpenLayers = { showSavedLayersSheet = true },
                                 onOpenOfflineMaps = { showOfflineMapsDialog = true },
                                 onOpenSaveLayerDialog = { showSaveLayerDialog = true },
                                 onOpenBridgeExport = { showBridgeExportSheet = true },
@@ -2572,9 +2498,48 @@ fun MeshRfWorkspaceScreen(
                                 onEditStudyRx = { editingStudyEndpointRole = "RX" },
                                 onSelectFadeMarginPreset = onSelectFadeMarginPreset,
                                 onAlignCandidate = openAlignForCandidate,
-                                onOpenInspector = openInspectorForNode,
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
+                                    .zIndex(15f)
+                            )
+                        } else if (isWideScreen && activeMode in setOf(WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)) {
+                            TacticalWorkspaceDrawerHost(
+                                activeMode = activeMode,
+                                detent = TacticalDrawerDetent.FULL,
+                                onDetentChange = { drawerDetent = it },
+                                availableHeight = this.maxHeight,
+                                isWideScreen = true,
+                                wideRailWidth = adaptiveWideRailWidth,
+                                onVisibleHeightChanged = {},
+                                viewshedState = viewshedState,
+                                bridgeState = bridgeState,
+                                lidarState = lidarState,
+                                viewshedRangePreset = viewshedRangePreset,
+                                onSelectViewshedRangePreset = onSelectViewshedRangePreset,
+                                plottedGpsNodes = plottedGpsNodes,
+                                offlineDemState = offlineDemState,
+                                connectedRadioRfProfile = connectedRadioRfProfile,
+                                activeStudySession = activeStudySession,
+                                activeMapView = activeMapView,
+                                meshActions = meshActions,
+                                viewshedActions = viewshedActions,
+                                bridgeActions = bridgeActions,
+                                lidarActions = lidarActions,
+                                onOpenOfflineMaps = { showOfflineMapsDialog = true },
+                                onOpenSaveLayerDialog = { showSaveLayerDialog = true },
+                                onOpenBridgeExport = { showBridgeExportSheet = true },
+                                onEditStudyTx = { editingStudyEndpointRole = "TX" },
+                                onEditStudyRx = { editingStudyEndpointRole = "RX" },
+                                onSelectFadeMarginPreset = onSelectFadeMarginPreset,
+                                onAlignCandidate = openAlignForCandidate,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .navigationBarsPadding()
+                                    .padding(
+                                        start = 12.dp,
+                                        top = if (topHudHeightDp > 0.dp) topHudHeightDp + 8.dp else 12.dp,
+                                        bottom = 12.dp
+                                    )
                                     .zIndex(15f)
                             )
                         }
@@ -2623,7 +2588,12 @@ fun MeshRfWorkspaceScreen(
                         onToggleDirectLinksSort = meshActions.onToggleDirectLinksSort,
                         onMeasureDirectLinkFromSelf = meshActions.onMeasureDirectLinkFromSelf,
                         onAnalyzeLosBetweenNodes = meshActions.onAnalyzeLosBetweenNodes,
-                        onOpenNoGpsSheet = meshActions.onOpenNoGpsSheet,
+                        onOpenNoGpsSheet = {
+                            showFiltersSheet = false
+                            directorySelectionForTelemetry = false
+                            directoryInitialQuickFilter = DirectoryQuickFilter.NO_GPS
+                            showNodeDirectorySheet = true
+                        },
                         onCloseNoGpsSheet = meshActions.onCloseNoGpsSheet,
                         onNoGpsSearchQueryChange = meshActions.onNoGpsSearchQueryChange,
                         onSelectNode = meshActions.onSelectNode,
@@ -2875,6 +2845,7 @@ fun MeshRfWorkspaceScreen(
                         nodeMultiSampleAverages = nodeMultiSampleAverages,
                         tracerouteCooldownSec = tracerouteCooldownSec,
                         selectionMode = directorySelectionForTelemetry,
+                        initialQuickFilter = directoryInitialQuickFilter,
                         onSelectNodeForTelemetry = { node ->
                             val targetNum = resolveDirectoryNumericId(node)?.toInt()
                             if (targetNum != null && targetNum != 0) {
@@ -2882,16 +2853,20 @@ fun MeshRfWorkspaceScreen(
                                 onSelectTelemetryNodeNum(targetNum)
                             }
                             directorySelectionForTelemetry = false
+                            directoryInitialQuickFilter = DirectoryQuickFilter.ALL
                             showNodeDirectorySheet = false
                         },
                         onToggleFavorite = meshActions.onToggleNodeFavorite,
                         onMapAction = { node ->
                             directorySelectionForTelemetry = false
+                            directoryInitialQuickFilter = DirectoryQuickFilter.ALL
                             showNodeDirectorySheet = false
                             if (activeMode != WorkspaceMode.MESH) {
                                 onSwitchMode(WorkspaceMode.MESH)
                             }
-                            meshActions.onCenterOnNode(node)
+                            if (node.hasValidGps) {
+                                meshActions.onCenterOnNode(node)
+                            }
                             openInspectorForNode(node)
                         },
                         onSetTxAction = { node ->
@@ -2916,6 +2891,7 @@ fun MeshRfWorkspaceScreen(
                             val peerNum = resolveDirectoryNumericId(node)
                             if (peerNum != null && peerNum > 0L) {
                                 directorySelectionForTelemetry = false
+                                directoryInitialQuickFilter = DirectoryQuickFilter.ALL
                                 showNodeDirectorySheet = false
                                 commsInitialTab = CommsThreadTab.DIRECT
                                 commsInitialDmPeerNodeNum = peerNum
@@ -2926,6 +2902,7 @@ fun MeshRfWorkspaceScreen(
                             val targetNum = resolveDirectoryNumericId(node)?.toInt()
                             if (targetNum != null && targetNum != 0) {
                                 directorySelectionForTelemetry = false
+                                directoryInitialQuickFilter = DirectoryQuickFilter.ALL
                                 showNodeDirectorySheet = false
                                 telemetryStatsNodeNum = targetNum
                                 onSelectTelemetryNodeNum(targetNum)
@@ -2953,11 +2930,13 @@ fun MeshRfWorkspaceScreen(
                         } else null,
                         onRemoteAdminAction = { node ->
                             directorySelectionForTelemetry = false
+                            directoryInitialQuickFilter = DirectoryQuickFilter.ALL
                             showNodeDirectorySheet = false
                             openRemoteAdminSheetForNode(node)
                         },
                         onDismiss = {
                             directorySelectionForTelemetry = false
+                            directoryInitialQuickFilter = DirectoryQuickFilter.ALL
                             showNodeDirectorySheet = false
                         }
                     )
@@ -3237,71 +3216,9 @@ fun MeshRfWorkspaceScreen(
                     )
                     VerticalDivider(
                         thickness = HorizonDimens.BorderWidth,
-                        color = HorizonColors.BorderHairline,
+                        color = HorizonColors.borderCard,
                         modifier = Modifier.zIndex(20f)
                     )
-                    if (activeMode in setOf(WorkspaceMode.MESH, WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)) {
-                        TacticalWorkspaceDrawerHost(
-                            activeMode = activeMode,
-                            detent = TacticalDrawerDetent.FULL,
-                            onDetentChange = { drawerDetent = it },
-                            availableHeight = rootMaxHeight,
-                            isWideScreen = true,
-                            wideRailWidth = adaptiveWideRailWidth,
-                            onVisibleHeightChanged = {},
-                            meshState = meshState,
-                            viewshedState = viewshedState,
-                            bridgeState = bridgeState,
-                            lidarState = lidarState,
-                            viewshedRangePreset = viewshedRangePreset,
-                            onSelectViewshedRangePreset = onSelectViewshedRangePreset,
-                            activeFilterCount = activeFilterCount,
-                            layersBadgeCount = layersBadgeCount,
-                            hasFilteredSubset = hasFilteredSubset,
-                            plottedGpsNodes = plottedGpsNodes,
-                            displayAllNodes = displayAllNodes,
-                            displayFilteredNodes = displayFilteredNodes,
-                            bleSyncState = bleSyncState,
-                            bleLiveNodeLastHeardMs = bleLiveNodeLastHeardMs,
-                            liveTravelTelemetry = liveTravelTelemetry,
-                            surveyTrailState = surveyTrailState,
-                            rangeTestState = rangeTestState,
-                            activeTraceroute = activeTraceroute,
-                            tracerouteHistoryCount = tracerouteHistoryRecords.size,
-                            offlineDemState = offlineDemState,
-                            connectedRadioRfProfile = connectedRadioRfProfile,
-                            activeStudySession = activeStudySession,
-                            activeMapView = activeMapView,
-                            meshActions = meshActions,
-                            viewshedActions = viewshedActions,
-                            bridgeActions = bridgeActions,
-                            lidarActions = lidarActions,
-                            onOpenFilters = { showFiltersSheet = true },
-                            onOpenLayers = { showSavedLayersSheet = true },
-                            onOpenOfflineMaps = { showOfflineMapsDialog = true },
-                            onOpenSaveLayerDialog = { showSaveLayerDialog = true },
-                            onOpenBridgeExport = { showBridgeExportSheet = true },
-                            onEditStudyTx = { editingStudyEndpointRole = "TX" },
-                            onEditStudyRx = { editingStudyEndpointRole = "RX" },
-                            onSelectFadeMarginPreset = onSelectFadeMarginPreset,
-                            onAlignCandidate = openAlignForCandidate,
-                            onOpenInspector = openInspectorForNode,
-                            onClearActiveTraceroute = onClearActiveTraceroute,
-                            onFitTracerouteOnMap = { fitTracerouteRequestId++ },
-                            onExportActiveTraceroute = renderActiveTracerouteExport,
-                            onOpenTracerouteHistory = { showTracerouteHistorySheet = true },
-                            onClearDriveTestTrail = {
-                                selectedDriveTestPoint = null
-                                onClearDriveTestTrail()
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar(trailClearedMessage)
-                                }
-                            },
-                            modifier = Modifier
-                                .navigationBarsPadding()
-                                .zIndex(18f)
-                        )
-                    }
                     mainContentArea(
                         Modifier
                             .weight(1f)
@@ -3329,6 +3246,108 @@ fun MeshRfWorkspaceScreen(
                     modifier = Modifier.zIndex(20f)
                 )
             }
+        }
+
+        if (isContextMenuExpanded) {
+            TopMenuSheet(
+                onDismiss = { isContextMenuExpanded = false },
+                isLosMode = meshState.isLosMode,
+                isMeasureMode = meshState.isMeasureMode,
+                isAddNodeMode = meshState.isAddNodeMode,
+                onToggleLosMode = {
+                    if (activeMode != WorkspaceMode.MESH) {
+                        onSwitchMode(WorkspaceMode.MESH)
+                    }
+                    meshActions.onToggleLosMode()
+                },
+                onToggleMeasureMode = {
+                    if (activeMode != WorkspaceMode.MESH) {
+                        onSwitchMode(WorkspaceMode.MESH)
+                    }
+                    meshActions.onToggleMeasureMode()
+                },
+                onToggleAddNodeMode = {
+                    if (activeMode != WorkspaceMode.MESH) {
+                        onSwitchMode(WorkspaceMode.MESH)
+                    }
+                    meshActions.onToggleAddNodeMode()
+                },
+                onFitLocalMesh = {
+                    if (activeMode != WorkspaceMode.MESH) {
+                        onSwitchMode(WorkspaceMode.MESH)
+                    }
+                    meshActions.onFitBounds()
+                },
+                surveyTrailState = surveyTrailState,
+                onToggleSurveyTrailRecording = onToggleSurveyTrailRecording,
+                onClearDriveTestTrail = {
+                    selectedDriveTestPoint = null
+                    onClearDriveTestTrail()
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(trailClearedMessage)
+                    }
+                },
+                onExportBreadcrumbsGpx = {
+                    if (surveyTrailState.points.isEmpty()) {
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(breadcrumbsExportEmptyMsg)
+                        }
+                    } else {
+                        val gpxText = MapExportEngine.buildSurveyTrailGpx(surveyTrailState.points)
+                        val fileName = MapExportEngine.suggestedGpxFilename()
+                        pendingGpxExportText = gpxText
+                        runCatching {
+                            gpxExportLauncher.launch(fileName)
+                        }.onFailure {
+                            coroutineScope.launch {
+                                MapExportEngine.writeShareCacheFile(context, fileName, gpxText.toByteArray(Charsets.UTF_8))
+                                    .onSuccess { shareUri ->
+                                        MapExportEngine.launchShareChooser(
+                                            context,
+                                            shareUri,
+                                            "application/gpx+xml",
+                                            "Export Drive-Test GPX"
+                                        )
+                                    }
+                                    .onFailure {
+                                        snackbarHostState.showSnackbar("Unable to export GPX trail")
+                                    }
+                            }
+                        }
+                    }
+                },
+                rfOnlyHideMqtt = !meshState.showMqtt,
+                favoritesOnly = meshState.favoritesOnly,
+                active24hOnly = meshState.active24hOnly,
+                onToggleRfOnly = meshActions.onToggleShowMqtt,
+                onToggleFavoritesOnly = meshActions.onToggleFavoritesOnly,
+                onToggleActive24hOnly = onToggleActive24hOnly,
+                isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
+                isOfflineDownloading = offlineDemState.activeDownload != null,
+                onOpenOfflineMaps = { showOfflineMapsDialog = true },
+                tracerouteHistoryCount = tracerouteHistoryRecords.size,
+                packetFirehoseCount = packetFirehose.size,
+                onOpenTracerouteHistory = { showTracerouteHistorySheet = true },
+                onOpenPacketFirehose = { showPacketFirehoseSheet = true },
+                highContrastCabMode = highContrastCabMode,
+                autoShowTraceroutePopup = autoShowTraceroutePopup,
+                vibrateOnTraceroute = vibrateOnTraceroute,
+                onToggleHighContrastCabMode = onToggleHighContrastCabMode,
+                onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
+                onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
+                onOpenOutreachSettings = { showOutreachSettingsSheet = true },
+                themeMode = themeMode,
+                onSelectThemeMode = onSelectThemeMode,
+                accentPreset = accentPreset,
+                onSelectAccentPreset = onSelectAccentPreset,
+                oledBlack = oledBlack,
+                onToggleOledBlack = onToggleOledBlack,
+                autoPairMapWithTheme = autoPairMapWithTheme,
+                onToggleAutoPairMapWithTheme = onToggleAutoPairMapWithTheme,
+                flashIntensity = flashIntensity,
+                onSelectFlashIntensity = onSelectFlashIntensity,
+                modifier = Modifier.zIndex(28f)
+            )
         }
 
         if (activeTraceroutePopup != null) {
@@ -3394,7 +3413,7 @@ private fun MeshTravelTelemetryPill(
     } else {
         "-- km/h • --°T • --m"
     }
-    val indicatorColor = if (isRangeTestActive) HorizonColors.Crimson else HorizonColors.Emerald
+    val indicatorColor = if (isRangeTestActive) HorizonColors.snrWeak else HorizonColors.snrStrong
     val pillFlash = rememberLiveUpdateFlashState(
         updateKey = listOf(
             liveTravelTelemetry.hasValidPosition,
@@ -3418,7 +3437,7 @@ private fun MeshTravelTelemetryPill(
         shape = RoundedCornerShape(999.dp),
         border = BorderStroke(
             width = pillFlash.borderWidth(1.dp, 2.5.dp),
-            color = pillFlash.borderColor(Color(0xFF334155))
+            color = pillFlash.borderColor(palette.hudBorder)
         ),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
@@ -3465,11 +3484,12 @@ private fun DriveTestSegmentInspectorCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalTacticalPalette.current
     val tierColor = when (point.tier) {
-        us.lemesh.nodedb.data.DriveTestSegmentTier.EMERALD -> HorizonColors.Emerald
-        us.lemesh.nodedb.data.DriveTestSegmentTier.AMBER -> HorizonColors.Amber
-        us.lemesh.nodedb.data.DriveTestSegmentTier.CRIMSON -> HorizonColors.Crimson
-        us.lemesh.nodedb.data.DriveTestSegmentTier.DEAD_ZONE -> TextSecondary
+        us.lemesh.nodedb.data.DriveTestSegmentTier.EMERALD -> HorizonColors.snrStrong
+        us.lemesh.nodedb.data.DriveTestSegmentTier.AMBER -> HorizonColors.snrMarginal
+        us.lemesh.nodedb.data.DriveTestSegmentTier.CRIMSON -> HorizonColors.snrWeak
+        us.lemesh.nodedb.data.DriveTestSegmentTier.DEAD_ZONE -> palette.textSecondary
     }
     val tierBadge = when (point.tier) {
         us.lemesh.nodedb.data.DriveTestSegmentTier.EMERALD -> "STRONG"
@@ -3493,7 +3513,6 @@ private fun DriveTestSegmentInspectorCard(
     val elevText = point.altitudeMeters?.let { "$it m ASL" } ?: "Elev N/A"
     val repeaterName = point.fromNodeName ?: "No remote RF packet"
 
-    val palette = LocalTacticalPalette.current
     Surface(
         color = palette.level3FloatingHud,
         shape = HorizonShapes.CardShape,
@@ -3538,9 +3557,9 @@ private fun DriveTestSegmentInspectorCard(
                 }
                 point.rangeTestPdrPct?.let { pdr ->
                     val pdrColor = when {
-                        pdr >= 85f -> HorizonColors.Emerald
-                        pdr >= 50f -> HorizonColors.Amber
-                        else -> HorizonColors.Crimson
+                        pdr >= 85f -> HorizonColors.snrStrong
+                        pdr >= 50f -> HorizonColors.snrMarginal
+                        else -> HorizonColors.snrWeak
                     }
                     Surface(
                         color = pdrColor.copy(alpha = 0.16f),
@@ -3576,7 +3595,7 @@ private fun DriveTestSegmentInspectorCard(
                 text = "${stringResource(R.string.drive_test_packet_label)}: $repeaterName",
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
-                color = HorizonColors.Cyan,
+                color = HorizonColors.accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -3601,435 +3620,7 @@ private fun DriveTestSegmentInspectorCard(
     }
 }
 
-@Composable
-private fun ContextMenuPopupCard(
-    totalNodeCount: Int,
-    hasSelectedContext: Boolean,
-    selectedNodeLabel: String?,
-    isSelectedLinkMarginalOrFailed: Boolean,
-    highContrastCabMode: Boolean = false,
-    onToggleHighContrastCabMode: () -> Unit = {},
-    autoShowTraceroutePopup: Boolean = true,
-    onToggleAutoShowTraceroutePopup: () -> Unit = {},
-    vibrateOnTraceroute: Boolean = true,
-    onToggleVibrateOnTraceroute: () -> Unit = {},
-    tracerouteHistoryCount: Int = 0,
-    packetFirehoseCount: Int = 0,
-    onOpenTracerouteHistory: () -> Unit = {},
-    onOpenPacketFirehose: () -> Unit = {},
-    onOpenRadioProfilesQr: () -> Unit = {},
-    onInspectSelected: () -> Unit,
-    onRunViewshed: () -> Unit,
-    onOpenFieldCheckHud: () -> Unit,
-    onFindBridge: () -> Unit,
-    onOpenNodesAndSync: () -> Unit,
-    onOpenNodeDirectory: () -> Unit = {},
-    onOpenTelemetryTracks: () -> Unit = {},
-    onAddVirtualNode: () -> Unit,
-    onPlaceTxRxSite: () -> Unit = {},
-    onOpenBridgeFinder: () -> Unit,
-    onExportPlan: () -> Unit,
-    onOpenOutreachCard: () -> Unit = {},
-    onOpenOutreachSettings: () -> Unit = {},
-    onOpenMapTools: () -> Unit
-) {
-    val palette = LocalTacticalPalette.current
-    Surface(
-        color = palette.level3FloatingHud,
-        contentColor = palette.textPrimary,
-        shape = HorizonShapes.CardShape,
-        border = BorderStroke(palette.hudBorderWidth, palette.hudBorder),
-        shadowElevation = 12.dp,
-        tonalElevation = 8.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
-            .testTag("context_menu_card")
-    ) {
-        Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp)
-        ) {
-            if (hasSelectedContext) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(R.string.context_menu_section_selected),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                            letterSpacing = 0.7.sp
-                        ),
-                        color = HorizonColors.Emerald,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (!selectedNodeLabel.isNullOrBlank()) {
-                        Surface(
-                            color = HorizonColors.Emerald.copy(alpha = 0.16f),
-                            shape = HorizonShapes.ControlShape,
-                            border = BorderStroke(1.dp, HorizonColors.Emerald.copy(alpha = 0.4f))
-                        ) {
-                            Text(
-                                text = selectedNodeLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                color = HorizonColors.Emerald,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
 
-                ContextMenuActionRow(
-                    icon = Icons.Filled.Info,
-                    label = stringResource(R.string.context_menu_inspect_node),
-                    accentColor = HorizonColors.Cyan,
-                    onClick = onInspectSelected,
-                    testTag = "context_menu_inspect_node"
-                )
-                ContextMenuActionRow(
-                    icon = Icons.Filled.CellTower,
-                    label = stringResource(R.string.context_menu_run_viewshed),
-                    accentColor = HorizonColors.Emerald,
-                    onClick = onRunViewshed,
-                    testTag = "context_menu_run_viewshed"
-                )
-                ContextMenuActionRow(
-                    icon = Icons.Filled.Explore,
-                    label = stringResource(R.string.context_menu_field_check_hud),
-                    accentColor = HorizonColors.Cyan,
-                    onClick = onOpenFieldCheckHud,
-                    testTag = "context_menu_field_check_hud"
-                )
-                if (isSelectedLinkMarginalOrFailed) {
-                    ContextMenuActionRow(
-                        icon = Icons.Filled.Hub,
-                        label = stringResource(R.string.context_menu_find_bridge),
-                        accentColor = HorizonColors.Amber,
-                        onClick = onFindBridge,
-                        testTag = "context_menu_find_bridge"
-                    )
-                }
-
-                HorizontalDivider(
-                    color = HorizonColors.BorderHairline,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-            }
-
-            Text(
-                text = stringResource(R.string.context_menu_section_site_tools),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = JetBrainsMonoFontFamily,
-                    letterSpacing = 0.7.sp
-                ),
-                color = TextMuted,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-            )
-
-            ContextMenuActionRow(
-                icon = Icons.Filled.Sync,
-                label = stringResource(R.string.context_menu_nodes_sync),
-                accentColor = HorizonColors.Emerald,
-                badgeText = totalNodeCount.toString(),
-                onClick = onOpenNodesAndSync,
-                testTag = "context_menu_nodes_sync"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Rounded.Hub,
-                label = stringResource(R.string.directory_menu_label),
-                accentColor = HorizonColors.Cyan,
-                badgeText = totalNodeCount.toString(),
-                onClick = onOpenNodeDirectory,
-                testTag = "context_menu_node_directory"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Filled.Timeline,
-                label = stringResource(R.string.context_menu_telemetry_tracks),
-                accentColor = HorizonColors.Cyan,
-                onClick = onOpenTelemetryTracks,
-                testTag = "context_menu_telemetry_tracks"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Rounded.History,
-                label = stringResource(R.string.context_menu_traceroute_history),
-                accentColor = HorizonColors.Cyan,
-                badgeText = tracerouteHistoryCount.takeIf { it > 0 }?.toString(),
-                onClick = onOpenTracerouteHistory,
-                testTag = "context_menu_traceroute_history"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Rounded.GraphicEq,
-                label = stringResource(R.string.context_menu_packet_firehose),
-                accentColor = HorizonColors.Cyan,
-                badgeText = packetFirehoseCount.takeIf { it > 0 }?.toString(),
-                onClick = onOpenPacketFirehose,
-                testTag = "context_menu_packet_firehose"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Filled.AddLocationAlt,
-                label = stringResource(R.string.context_menu_add_virtual_node),
-                accentColor = HorizonColors.Cyan,
-                onClick = onAddVirtualNode,
-                testTag = "context_menu_add_virtual_node"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Rounded.Radar,
-                label = stringResource(R.string.context_menu_place_tx_rx_site),
-                accentColor = HorizonColors.Amber,
-                onClick = onPlaceTxRxSite,
-                testTag = "context_menu_place_tx_rx_site"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Filled.Hub,
-                label = stringResource(R.string.context_menu_bridge_finder),
-                accentColor = HorizonColors.Emerald,
-                onClick = onOpenBridgeFinder,
-                testTag = "context_menu_bridge_finder"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Filled.Share,
-                label = stringResource(R.string.context_menu_export_plan),
-                accentColor = TextPrimary,
-                onClick = onExportPlan,
-                testTag = "context_menu_export_plan"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Rounded.Share,
-                label = stringResource(R.string.context_menu_export_outreach_card),
-                accentColor = HorizonColors.Amber,
-                onClick = onOpenOutreachCard,
-                testTag = "context_menu_export_outreach_card"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Rounded.ContactMail,
-                label = stringResource(R.string.context_menu_outreach_settings),
-                accentColor = HorizonColors.Cyan,
-                onClick = onOpenOutreachSettings,
-                testTag = "context_menu_outreach_settings"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Rounded.QrCode2,
-                label = stringResource(R.string.profiles_menu_label),
-                accentColor = HorizonColors.Cyan,
-                onClick = onOpenRadioProfilesQr,
-                testTag = "context_menu_radio_profiles_qr"
-            )
-            ContextMenuActionRow(
-                icon = Icons.Filled.Layers,
-                label = stringResource(R.string.context_menu_map_tools),
-                accentColor = TextSecondary,
-                onClick = onOpenMapTools,
-                testTag = "context_menu_map_tools"
-            )
-
-            HorizontalDivider(
-                color = palette.hudBorder,
-                modifier = Modifier.padding(vertical = 6.dp)
-            )
-            // High-Contrast Cab Mode Toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(onClick = onToggleHighContrastCabMode)
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .testTag("context_menu_cab_mode_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Brightness6,
-                    contentDescription = null,
-                    tint = if (highContrastCabMode) HorizonColors.Amber else palette.textSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.context_menu_cab_mode),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.context_menu_cab_mode_sub),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Switch(
-                    checked = highContrastCabMode,
-                    onCheckedChange = { onToggleHighContrastCabMode() },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = palette.level0Backdrop,
-                        checkedTrackColor = HorizonColors.Amber,
-                        uncheckedThumbColor = palette.textSecondary,
-                        uncheckedTrackColor = palette.level2MetricWell
-                    ),
-                    modifier = Modifier.testTag("context_menu_cab_mode_toggle")
-                )
-            }
-
-            // Auto-Popup Traceroute Results Toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(onClick = onToggleAutoShowTraceroutePopup)
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .testTag("context_menu_auto_popup_traceroute_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Timeline,
-                    contentDescription = null,
-                    tint = if (autoShowTraceroutePopup) HorizonColors.Cyan else palette.textSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.context_menu_auto_popup_traceroute),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.context_menu_auto_popup_traceroute_sub),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Switch(
-                    checked = autoShowTraceroutePopup,
-                    onCheckedChange = { onToggleAutoShowTraceroutePopup() },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = palette.level0Backdrop,
-                        checkedTrackColor = HorizonColors.Cyan,
-                        uncheckedThumbColor = palette.textSecondary,
-                        uncheckedTrackColor = palette.level2MetricWell
-                    ),
-                    modifier = Modifier.testTag("context_menu_auto_popup_traceroute_toggle")
-                )
-            }
-
-            // Vibrate on Traceroute Toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(onClick = onToggleVibrateOnTraceroute)
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .testTag("context_menu_vibrate_traceroute_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Vibration,
-                    contentDescription = null,
-                    tint = if (vibrateOnTraceroute) HorizonColors.Emerald else palette.textSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.context_menu_vibrate_traceroute),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.context_menu_vibrate_traceroute_sub),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Switch(
-                    checked = vibrateOnTraceroute,
-                    onCheckedChange = { onToggleVibrateOnTraceroute() },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = palette.level0Backdrop,
-                        checkedTrackColor = HorizonColors.Emerald,
-                        uncheckedThumbColor = palette.textSecondary,
-                        uncheckedTrackColor = palette.level2MetricWell
-                    ),
-                    modifier = Modifier.testTag("context_menu_vibrate_traceroute_toggle")
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContextMenuActionRow(
-    icon: ImageVector,
-    label: String,
-    accentColor: Color,
-    badgeText: String? = null,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = accentColor,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (!badgeText.isNullOrBlank()) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = HorizonColors.SurfaceElevated,
-                border = BorderStroke(HorizonDimens.BorderWidth, HorizonColors.BorderHairline)
-            ) {
-                Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.labelSmall.tnum(),
-                    fontFamily = JetBrainsMonoFontFamily,
-                    color = accentColor,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun WorkspaceNavigationRail(
@@ -4038,15 +3629,15 @@ private fun WorkspaceNavigationRail(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = HorizonColors.NavChrome,
-        contentColor = TextPrimary,
+        color = HorizonColors.navChrome,
+        contentColor = HorizonColors.textMain,
         modifier = modifier
             .widthIn(min = HorizonDimens.NavRailWidth)
             .fillMaxHeight()
     ) {
         NavigationRail(
-            containerColor = HorizonColors.NavChrome,
-            contentColor = TextPrimary,
+            containerColor = HorizonColors.navChrome,
+            contentColor = HorizonColors.textMain,
             windowInsets = WindowInsets(0, 0, 0, 0),
             modifier = Modifier
                 .fillMaxHeight()
@@ -4060,11 +3651,11 @@ private fun WorkspaceNavigationRail(
                 .testTag("workspace_nav_rail")
         ) {
             val railColors = NavigationRailItemDefaults.colors(
-                selectedIconColor = HorizonColors.Emerald,
-                selectedTextColor = HorizonColors.Emerald,
-                indicatorColor = HorizonColors.SurfaceElevated,
-                unselectedIconColor = TextSecondary,
-                unselectedTextColor = TextSecondary
+                selectedIconColor = HorizonColors.accent,
+                selectedTextColor = HorizonColors.accent,
+                indicatorColor = HorizonColors.surfaceWell,
+                unselectedIconColor = HorizonColors.textSub,
+                unselectedTextColor = HorizonColors.textSub
             )
             Column(
                 modifier = Modifier
@@ -4201,7 +3792,7 @@ private fun WorkspaceBottomNavigationBar(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = HorizonColors.NavChrome,
+        color = HorizonColors.navChrome,
         contentColor = HorizonColors.textMain,
         modifier = modifier.fillMaxWidth()
     ) {
@@ -4224,8 +3815,8 @@ private fun WorkspaceBottomNavigationBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val navColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = HorizonColors.Emerald,
-                    selectedTextColor = HorizonColors.Emerald,
+                    selectedIconColor = HorizonColors.accent,
+                    selectedTextColor = HorizonColors.accent,
                     indicatorColor = HorizonColors.surfaceWell,
                     unselectedIconColor = HorizonColors.textSub,
                     unselectedTextColor = HorizonColors.textSub
@@ -4368,6 +3959,7 @@ internal fun ActiveTracerouteBanner(
         )
     }
 
+    val traceAccent = HorizonColors.accent
     val traceFlash = rememberLiveUpdateFlashState(
         updateKey = listOf(
             traceroute.packetId,
@@ -4377,7 +3969,7 @@ internal fun ActiveTracerouteBanner(
             traceroute.hasReturnPath
         ),
         identityKey = "active_traceroute_banner",
-        accentColor = HorizonColors.Cyan
+        accentColor = traceAccent
     )
     val traceP = traceFlash.progress.coerceIn(0f, 1f)
 
@@ -4401,7 +3993,7 @@ internal fun ActiveTracerouteBanner(
                     val rPx = 12.dp.toPx()
                     val padPx = 3.dp.toPx()
                     drawRoundRect(
-                        color = HorizonColors.Cyan.copy(alpha = 0.28f * traceP),
+                        color = traceAccent.copy(alpha = 0.28f * traceP),
                         topLeft = Offset(-padPx, -padPx),
                         size = Size(size.width + padPx * 2f, size.height + padPx * 2f),
                         cornerRadius = CornerRadius(rPx + padPx, rPx + padPx),
@@ -4417,7 +4009,7 @@ internal fun ActiveTracerouteBanner(
                 .fillMaxWidth()
                 .drawBehind {
                     if (traceP > 0.005f) {
-                        drawRect(color = HorizonColors.Cyan.copy(alpha = 0.14f * traceP))
+                        drawRect(color = traceAccent.copy(alpha = 0.14f * traceP))
                     }
                 }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -4436,7 +4028,7 @@ internal fun ActiveTracerouteBanner(
                     Icon(
                         imageVector = Icons.Filled.Route,
                         contentDescription = null,
-                        tint = HorizonColors.Cyan,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -4449,9 +4041,9 @@ internal fun ActiveTracerouteBanner(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Surface(
-                        color = HorizonColors.Cyan.copy(alpha = 0.14f + 0.14f * traceP),
+                        color = HorizonColors.accent.copy(alpha = 0.14f + 0.14f * traceP),
                         shape = HorizonShapes.ControlShape,
-                        border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.4f + 0.6f * traceP))
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.4f + 0.6f * traceP))
                     ) {
                         val hopsLabel = buildString {
                             append("${traceroute.forwardHops.size} fwd")
@@ -4465,13 +4057,13 @@ internal fun ActiveTracerouteBanner(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = if (traceFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
-                            color = HorizonColors.Cyan,
+                            color = HorizonColors.accent,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                     LiveUpdateBadgePill(
                         visible = traceFlash.showBadge,
-                        accentColor = HorizonColors.Cyan,
+                        accentColor = HorizonColors.accent,
                         testTag = "traceroute_banner_updated_pill"
                     )
                 }
@@ -4548,10 +4140,10 @@ internal fun ActiveTracerouteBanner(
                             onClick = onOpenTracerouteHistory,
                             shape = HorizonShapes.ControlShape,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.55f)),
+                            border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.55f)),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = HorizonColors.surfaceWell,
-                                contentColor = HorizonColors.Cyan
+                                contentColor = HorizonColors.accent
                             ),
                             modifier = Modifier
                                 .heightIn(min = 36.dp)
@@ -4650,14 +4242,14 @@ internal fun ActiveTracerouteBanner(
                     Icon(
                         imageVector = Icons.Filled.Warning,
                         contentDescription = null,
-                        tint = HorizonColors.Amber,
+                        tint = HorizonColors.snrMarginal,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = "Missing GPS on relay ${missingGpsRelayIds.joinToString(", ")}",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
-                        color = HorizonColors.Amber,
+                        color = HorizonColors.snrMarginal,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -4688,14 +4280,14 @@ internal fun ActiveTracerouteBanner(
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = if (option == TraceroutePathFilter.RETURN_ONLY) {
-                                HorizonColors.Amber.copy(alpha = 0.22f)
+                                HorizonColors.snrMarginal.copy(alpha = 0.22f)
                             } else {
-                                HorizonColors.Cyan.copy(alpha = 0.20f)
+                                HorizonColors.accent.copy(alpha = 0.20f)
                             },
                             selectedLabelColor = if (option == TraceroutePathFilter.RETURN_ONLY) {
-                                HorizonColors.Amber
+                                HorizonColors.snrMarginal
                             } else {
-                                HorizonColors.Cyan
+                                HorizonColors.accent
                             },
                             containerColor = HorizonColors.surfaceWell,
                             labelColor = HorizonColors.textSub
@@ -4705,9 +4297,9 @@ internal fun ActiveTracerouteBanner(
                             selected = selected,
                             borderColor = HorizonColors.borderCard,
                             selectedBorderColor = if (option == TraceroutePathFilter.RETURN_ONLY) {
-                                HorizonColors.Amber
+                                HorizonColors.snrMarginal
                             } else {
-                                HorizonColors.Cyan
+                                HorizonColors.accent
                             }
                         ),
                         modifier = Modifier.testTag(tag)
@@ -4725,10 +4317,10 @@ internal fun ActiveTracerouteBanner(
                             onClick = onExportCard,
                             shape = HorizonShapes.ControlShape,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            border = BorderStroke(1.5.dp, HorizonColors.Emerald),
+                            border = BorderStroke(1.5.dp, HorizonColors.snrStrong),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = HorizonColors.surfaceWell,
-                                contentColor = HorizonColors.Emerald
+                                contentColor = HorizonColors.snrStrong
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -4756,10 +4348,10 @@ internal fun ActiveTracerouteBanner(
                             onClick = onCompareInRfBench,
                             shape = HorizonShapes.ControlShape,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.65f)),
+                            border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.65f)),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = HorizonColors.Cyan.copy(alpha = 0.14f),
-                                contentColor = HorizonColors.Cyan
+                                containerColor = HorizonColors.accent.copy(alpha = 0.14f),
+                                contentColor = HorizonColors.accent
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -4815,7 +4407,7 @@ fun OverlappingNodesQuickSelectStrip(
                     Icon(
                         imageVector = Icons.Filled.Hub,
                         contentDescription = null,
-                        tint = HorizonColors.Cyan,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -4853,7 +4445,7 @@ fun OverlappingNodesQuickSelectStrip(
                     val nodeAccent = Color(node.effectiveColorInt)
                     val isVirtual = node.isManual
                     val badgeLabel = if (isVirtual) "Virtual" else "Live"
-                    val badgeColor = if (isVirtual) HorizonColors.Cyan else HorizonColors.Emerald
+                    val badgeColor = if (isVirtual) HorizonColors.accent else HorizonColors.snrStrong
                     val ageText = SpiderfyController.formatLastHeardAgeShort(node.lastHeard)
                     val snrText = node.snr?.let {
                         String.format(java.util.Locale.US, " • %+.1fdB", it)
@@ -4971,27 +4563,14 @@ private fun TacticalWorkspaceDrawerHost(
     onDetentChange: (TacticalDrawerDetent) -> Unit,
     availableHeight: Dp,
     isWideScreen: Boolean,
-    wideRailWidth: Dp = 360.dp,
+    wideRailWidth: Dp = 340.dp,
     onVisibleHeightChanged: (Dp) -> Unit,
-    meshState: NodeMapUiState,
     viewshedState: ViewshedUiState,
     bridgeState: BridgeUiState,
     lidarState: LidarStreetUiState,
     viewshedRangePreset: ViewshedRangePreset,
     onSelectViewshedRangePreset: (ViewshedRangePreset) -> Unit,
-    activeFilterCount: Int,
-    layersBadgeCount: Int,
-    hasFilteredSubset: Boolean,
     plottedGpsNodes: List<MeshNode>,
-    displayAllNodes: List<MeshNode> = meshState.allNodes,
-    displayFilteredNodes: List<MeshNode> = meshState.filteredMapNodes,
-    bleSyncState: BleSyncUiState = BleSyncUiState(),
-    bleLiveNodeLastHeardMs: Map<Int, Long> = emptyMap(),
-    liveTravelTelemetry: LiveTravelTelemetry = LiveTravelTelemetry(),
-    surveyTrailState: SurveyTrailState = SurveyTrailState(),
-    rangeTestState: RangeTestState = RangeTestState(),
-    activeTraceroute: DecodedTraceroute? = null,
-    tracerouteHistoryCount: Int = 0,
     offlineDemState: OfflineDemUiState,
     connectedRadioRfProfile: ConnectedRadioRfProfile,
     activeStudySession: ActiveStudySessionState,
@@ -5000,8 +4579,6 @@ private fun TacticalWorkspaceDrawerHost(
     viewshedActions: ViewshedModeActions,
     bridgeActions: BridgeModeActions,
     lidarActions: LidarStreetModeActions,
-    onOpenFilters: () -> Unit,
-    onOpenLayers: () -> Unit,
     onOpenOfflineMaps: () -> Unit,
     onOpenSaveLayerDialog: () -> Unit,
     onOpenBridgeExport: () -> Unit,
@@ -5009,25 +4586,12 @@ private fun TacticalWorkspaceDrawerHost(
     onEditStudyRx: () -> Unit,
     onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)?,
     onAlignCandidate: (RelayCandidate) -> Unit,
-    onOpenInspector: (MeshNode) -> Unit,
-    onClearActiveTraceroute: () -> Unit = {},
-    onFitTracerouteOnMap: () -> Unit = {},
-    onExportActiveTraceroute: () -> Unit = {},
-    onOpenTracerouteHistory: () -> Unit = {},
-    onClearDriveTestTrail: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalTacticalPalette.current
     val coroutineScope = rememberCoroutineScope()
     val isExpanded = isWideScreen || detent != TacticalDrawerDetent.PEEK
-    val bridgeObstructions = remember(bridgeState.currentResult, bridgeState.selectedCandidateIndex, bridgeState.liveDirectHop) {
-        val solved = bridgeState.currentResult
-        if (solved != null) {
-            RelayBridgeEngine.buildObstructionList(solved, bridgeState.selectedCandidateIndex)
-        } else {
-            RelayBridgeEngine.buildDirectObstructionList(bridgeState.liveDirectHop)
-        }
-    }
+    @Suppress("UNUSED_VARIABLE")
+    val unusedOfflineState = offlineDemState
 
     TacticalBottomDrawer(
         detent = detent,
@@ -5039,81 +4603,6 @@ private fun TacticalWorkspaceDrawerHost(
         modifier = modifier,
         peekHeader = {
             when (activeMode) {
-                WorkspaceMode.MESH -> {
-                    val meshTitle = when {
-                        meshState.isAddNodeMode -> "Add Node Mode"
-                        meshState.isLosMode -> "LoS & Fresnel Tool"
-                        meshState.isMeasureMode -> "RF Link Ruler"
-                        else -> "Mesh Controls & Search"
-                    }
-                    val meshSummary = when {
-                        meshState.isAddNodeMode -> "Tap map or pick center coordinate"
-                        meshState.isLosMode -> "${meshState.losPointA?.label ?: "Point A"} → ${meshState.losPointB?.label ?: "Point B"}"
-                        meshState.isMeasureMode -> "${meshState.measureAnchorA?.displayShortName ?: "Anchor A"} ↔ ${meshState.measureAnchorB?.displayShortName ?: "Anchor B"}"
-                        meshState.totalCount > 0 -> "${meshState.plottedGpsCount} GPS • ${meshState.rfCount} RF • ${meshState.totalCount} nodes"
-                        else -> "Standby • Tap handle for search & tools"
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(enabled = !isWideScreen) {
-                                    onDetentChange(
-                                        if (detent == TacticalDrawerDetent.PEEK) TacticalDrawerDetent.HALF
-                                        else TacticalDrawerDetent.PEEK
-                                    )
-                                }
-                                .padding(vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = meshTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = formatMetricAnnotatedString(meshSummary, unitColor = palette.textUnitSuffix),
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 12.sp,
-                                style = MaterialTheme.typography.labelSmall.tnum(),
-                                color = if (meshState.isAddNodeMode || meshState.isLosMode || meshState.isMeasureMode) {
-                                    HorizonColors.Cyan
-                                } else {
-                                    palette.textSecondary
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (!isWideScreen) {
-                            IconButton(
-                                onClick = {
-                                    onDetentChange(
-                                        if (detent == TacticalDrawerDetent.PEEK) TacticalDrawerDetent.HALF
-                                        else TacticalDrawerDetent.PEEK
-                                    )
-                                },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("mesh_drawer_toggle")
-                            ) {
-                                Icon(
-                                    imageVector = if (isExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                                    contentDescription = "Toggle mesh controls",
-                                    tint = palette.textSecondary
-                                )
-                            }
-                        }
-                    }
-                }
                 WorkspaceMode.VIEWSHED -> {
                     if (viewshedRangePreset.isLidar) {
                         LidarDrawerHeader(
@@ -5163,323 +4652,12 @@ private fun TacticalWorkspaceDrawerHost(
                         showExpandToggle = !isWideScreen
                     )
                 }
-                WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
             }
         },
         drawerBody = { _ ->
             var draggingSliders by remember { mutableStateOf(emptySet<String>()) }
             when (activeMode) {
-                WorkspaceMode.MESH -> {
-                    val meshListState = rememberLazyListState()
-                    val nowMs = remember(bleLiveNodeLastHeardMs, displayFilteredNodes) {
-                        System.currentTimeMillis()
-                    }
-                    val referenceOrigin = remember(
-                        displayAllNodes,
-                        meshState.selfNode,
-                        bleSyncState,
-                        liveTravelTelemetry,
-                        viewshedState,
-                        bridgeState
-                    ) {
-                        resolveDirectoryReferenceOrigin(
-                            allNodes = displayAllNodes,
-                            selfNode = meshState.selfNode,
-                            bleSyncState = bleSyncState,
-                            liveTravelTelemetry = liveTravelTelemetry,
-                            viewshedState = viewshedState,
-                            bridgeState = bridgeState
-                        )
-                    }
-                    val dockNodes = remember(
-                        displayFilteredNodes,
-                        meshState.selectedNode,
-                        bleLiveNodeLastHeardMs
-                    ) {
-                        displayFilteredNodes.sortedWith(
-                            compareByDescending<MeshNode> { it.isSelf }
-                                .thenByDescending { meshState.selectedNode?.stableKey == it.stableKey }
-                                .thenByDescending { it.hasValidGps }
-                                .thenByDescending { resolveEffectiveLastHeardMs(it, bleLiveNodeLastHeardMs) }
-                                .thenBy { it.displayLongName.lowercase() }
-                        )
-                    }
-                    LazyColumn(
-                        state = meshListState,
-                        userScrollEnabled = draggingSliders.isEmpty(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = true)
-                            .testTag("mesh_drawer_scroll_list")
-                    ) {
-                        if (meshState.isAddNodeMode || meshState.isLosMode || meshState.isMeasureMode) {
-                            item(key = "mesh_active_tool_banner") {
-                                when {
-                                    meshState.isAddNodeMode -> AddNodeModeBanner(
-                                        isPickingForExistingDraft = meshState.editingDraft?.isPickingCoordinateOnMap == true,
-                                        onUseMapCenter = {
-                                            val center = activeMapView?.mapCenter
-                                            meshActions.onOpenNewNodeEditor(center?.latitude, center?.longitude)
-                                        },
-                                        onOpenManualForm = { meshActions.onOpenNewNodeEditor(null, null) },
-                                        onDone = meshActions.onToggleAddNodeMode,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        showCardChrome = false
-                                    )
-                                    meshState.isLosMode -> LosProfileDrawer(
-                                        pointA = meshState.losPointA,
-                                        pointB = meshState.losPointB,
-                                        selfNode = meshState.selfNode,
-                                        txHeightText = meshState.losTxHeightText,
-                                        rxHeightText = meshState.losRxHeightText,
-                                        frequencyText = meshState.losFrequencyText,
-                                        result = meshState.losResult,
-                                        isLoading = meshState.isLosLoading,
-                                        errorMessage = meshState.losErrorMessage,
-                                        isExpanded = meshState.isLosDrawerExpanded,
-                                        onToggleExpanded = meshActions.onToggleLosDrawerExpanded,
-                                        onTxHeightChange = meshActions.onLosTxHeightChange,
-                                        onRxHeightChange = meshActions.onLosRxHeightChange,
-                                        onFrequencyChange = meshActions.onLosFrequencyChange,
-                                        onUseSelfAsPointA = meshActions.onUseSelfAsLosPointA,
-                                        onSwapEndpoints = meshActions.onSwapLosEndpoints,
-                                        onClearEndpoints = meshActions.onClearLosEndpoints,
-                                        onRetryElevation = meshActions.onRetryLosElevation,
-                                        onUseFlatFallback = meshActions.onUseFlatTerrainFallback,
-                                        onDone = meshActions.onToggleLosMode,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        txPowerText = meshState.losTxPowerText,
-                                        txGainText = meshState.losTxGainText,
-                                        rxGainText = meshState.losRxGainText,
-                                        sensitivityText = meshState.losSensitivityText,
-                                        onTxPowerChange = meshActions.onLosTxPowerChange,
-                                        onTxGainChange = meshActions.onLosTxGainChange,
-                                        onRxGainChange = meshActions.onLosRxGainChange,
-                                        onSensitivityChange = meshActions.onLosSensitivityChange,
-                                        onApplyMastFix = meshActions.onApplyLosMastFix,
-                                        isOfflineTileMissing = meshState.isLosOfflineTileMissing,
-                                        onOpenOfflineMaps = onOpenOfflineMaps,
-                                        observedDiagnostic = meshState.losObservedDiagnostic,
-                                        fadeMarginPreset = meshState.fadeMarginPreset,
-                                        onSelectFadeMarginPreset = onSelectFadeMarginPreset,
-                                        showCardChrome = false,
-                                        connectedRfProfile = connectedRadioRfProfile
-                                    )
-                                    meshState.isMeasureMode -> RfLinkRulerBar(
-                                        anchorA = meshState.measureAnchorA,
-                                        anchorB = meshState.measureAnchorB,
-                                        selfNode = meshState.selfNode,
-                                        onUseSelfAsAnchorA = meshActions.onUseSelfAsAnchorA,
-                                        onInspectAnchorB = onOpenInspector,
-                                        onAnalyzeLos = {
-                                            val a = meshState.measureAnchorA
-                                            val b = meshState.measureAnchorB
-                                            if (a != null && b != null) meshActions.onAnalyzeLosBetweenNodes(a, b)
-                                        },
-                                        onOpenDirectLinksSheet = meshActions.onOpenDirectLinksSheet,
-                                        onClear = meshActions.onClearMeasureAnchors,
-                                        onDone = meshActions.onToggleMeasureMode,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        showCardChrome = false
-                                    )
-                                }
-                            }
-                        }
-
-                        item(key = "mesh_search_status_card") {
-                            TacticalStatusCard(
-                                statusBarColor = HorizonColors.Emerald,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    UnifiedMeshTopCardBody(
-                                        searchQuery = meshState.searchQuery,
-                                        activeFilterCount = activeFilterCount,
-                                        onSearchQueryChange = meshActions.onSearchQueryChange,
-                                        onOpenFilters = onOpenFilters,
-                                        showStandbyActions = !meshState.hasDatasetOrCustomNodes,
-                                        showAddNodeButton = true,
-                                        onLoadJsonClick = meshActions.onLoadJsonClick,
-                                        onToggleAddNodeMode = meshActions.onToggleAddNodeMode,
-                                        hasFilteredSubset = hasFilteredSubset,
-                                        filteredCount = meshState.filteredMapNodes.size,
-                                        plottedGpsCount = meshState.plottedGpsCount,
-                                        onResetFilters = meshActions.onResetAllFilters,
-                                        savedLayersActiveCount = layersBadgeCount,
-                                        onOpenLayers = onOpenLayers,
-                                        isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
-                                        isOfflineDownloading = offlineDemState.activeDownload != null,
-                                        onOpenOfflineMaps = onOpenOfflineMaps
-                                    )
-                                }
-                            }
-                        }
-
-                        item(key = "mesh_quick_actions_row_1") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                DrawerQuickActionButton(
-                                    icon = Icons.Default.Terrain,
-                                    label = "LoS",
-                                    active = meshState.isLosMode,
-                                    accentColor = HorizonColors.Cyan,
-                                    onClick = meshActions.onToggleLosMode,
-                                    testTag = "mesh_drawer_los_button",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                DrawerQuickActionButton(
-                                    icon = Icons.Default.Straighten,
-                                    label = "Ruler",
-                                    active = meshState.isMeasureMode,
-                                    accentColor = HorizonColors.Amber,
-                                    onClick = meshActions.onToggleMeasureMode,
-                                    testTag = "mesh_drawer_measure_button",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                DrawerQuickActionButton(
-                                    icon = Icons.Default.AddLocationAlt,
-                                    label = "Add",
-                                    active = meshState.isAddNodeMode,
-                                    accentColor = HorizonColors.Emerald,
-                                    onClick = meshActions.onToggleAddNodeMode,
-                                    testTag = "mesh_drawer_add_node_button",
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-
-                        item(key = "mesh_quick_actions_row_2") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                DrawerQuickActionButton(
-                                    icon = Icons.Default.Hub,
-                                    label = "Links (${meshState.directRfLinksWithGps.size})",
-                                    active = false,
-                                    accentColor = HorizonColors.Emerald,
-                                    onClick = meshActions.onOpenDirectLinksSheet,
-                                    testTag = "mesh_drawer_direct_links_button",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                DrawerQuickActionButton(
-                                    icon = Icons.Default.GpsOff,
-                                    label = "No-GPS (${meshState.noGpsCount})",
-                                    active = false,
-                                    accentColor = HorizonColors.Amber,
-                                    onClick = meshActions.onOpenNoGpsSheet,
-                                    testTag = "mesh_drawer_no_gps_button",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (meshState.plottedGpsCount > 0) {
-                                    DrawerQuickActionButton(
-                                        icon = Icons.Default.FitScreen,
-                                        label = "Fit",
-                                        active = false,
-                                        accentColor = HorizonColors.Cyan,
-                                        onClick = meshActions.onFitBounds,
-                                        testTag = "mesh_drawer_fit_bounds_button",
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-
-                        if (isWideScreen) {
-                            item(key = "mesh_trace_and_breadcrumb_summary") {
-                                MeshTraceAndBreadcrumbSummaryCard(
-                                    activeTraceroute = activeTraceroute,
-                                    tracerouteHistoryCount = tracerouteHistoryCount,
-                                    allNodes = displayAllNodes,
-                                    selfNode = meshState.selfNode,
-                                    surveyTrailState = surveyTrailState,
-                                    rangeTestState = rangeTestState,
-                                    onFitTracerouteOnMap = onFitTracerouteOnMap,
-                                    onExportTracerouteCard = onExportActiveTraceroute,
-                                    onClearActiveTraceroute = onClearActiveTraceroute,
-                                    onOpenTracerouteHistory = onOpenTracerouteHistory,
-                                    onClearDriveTestTrail = onClearDriveTestTrail
-                                )
-                            }
-
-                            item(key = "mesh_live_nodes_header") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 2.dp)
-                                        .testTag("mesh_dock_nodes_header"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.mesh_dock_nodes_header_fmt, dockNodes.size),
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.labelMedium.tnum(),
-                                        color = palette.textSecondary
-                                    )
-                                    Text(
-                                        text = if (hasFilteredSubset) "Filtered" else "Monotonic",
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 12.sp,
-                                        color = HorizonColors.Cyan
-                                    )
-                                }
-                            }
-
-                            if (dockNodes.isEmpty()) {
-                                item(key = "mesh_dock_empty_hint") {
-                                    Surface(
-                                        color = palette.level1CardSurface,
-                                        shape = HorizonShapes.CardShape,
-                                        border = BorderStroke(palette.cardBorderWidth, palette.cardBorder),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("mesh_dock_empty_nodes")
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.mesh_dock_empty_nodes),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = palette.textSecondary,
-                                            modifier = Modifier.padding(12.dp)
-                                        )
-                                    }
-                                }
-                            } else {
-                                items(
-                                    items = dockNodes,
-                                    key = { it.stableKey }
-                                ) { node ->
-                                    val isNodeViewshedTx = viewshedState.sourceNode?.stableKey == node.stableKey
-                                    val isNodeViewshedRx = viewshedState.rxNode?.stableKey == node.stableKey
-                                    UnfoldedMeshDockNodeCard(
-                                        node = node,
-                                        referenceOrigin = referenceOrigin,
-                                        effectiveLastHeardMs = resolveEffectiveLastHeardMs(node, bleLiveNodeLastHeardMs),
-                                        nowMs = nowMs,
-                                        isSelected = meshState.selectedNode?.stableKey == node.stableKey,
-                                        isViewshedTx = isNodeViewshedTx,
-                                        isViewshedRx = isNodeViewshedRx,
-                                        onSetTx = {
-                                            meshActions.onAssignViewshedFromNode(node)
-                                            meshActions.onAssignBridgeA(node)
-                                        },
-                                        onSetRx = {
-                                            meshActions.onAssignViewshedRx(node)
-                                            meshActions.onAssignBridgeB(node)
-                                        },
-                                        onInspect = { onOpenInspector(node) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
                 WorkspaceMode.VIEWSHED -> {
                     val viewshedListState = rememberLazyListState()
                     val drawerScrollState = rememberScrollState()
@@ -5524,23 +4702,6 @@ private fun TacticalWorkspaceDrawerHost(
                                         txSiteConfig = lidarState.txSiteConfig,
                                         onEditTx = onEditStudyTx
                                     )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        HeaderSavedLayersButton(
-                                            savedLayersActiveCount = viewshedState.savedLayers.count { it.isEnabled },
-                                            layersTestTag = "viewshed_layers_button",
-                                            layersIconTintActive = true,
-                                            onOpenLayers = onOpenLayers
-                                        )
-                                        HeaderOfflineDemButton(
-                                            isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
-                                            isOfflineDownloading = offlineDemState.activeDownload != null,
-                                            onOpenOfflineMaps = onOpenOfflineMaps
-                                        )
-                                    }
                                     LidarStreetControlsContent(
                                         uiState = lidarState,
                                         plottedNodes = plottedGpsNodes,
@@ -5597,23 +4758,6 @@ private fun TacticalWorkspaceDrawerHost(
                                         onEditTx = onEditStudyTx,
                                         onEditRx = onEditStudyRx
                                     )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        HeaderSavedLayersButton(
-                                            savedLayersActiveCount = viewshedState.savedLayers.count { it.isEnabled },
-                                            layersTestTag = "viewshed_layers_button",
-                                            layersIconTintActive = true,
-                                            onOpenLayers = onOpenLayers
-                                        )
-                                        HeaderOfflineDemButton(
-                                            isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
-                                            isOfflineDownloading = offlineDemState.activeDownload != null,
-                                            onOpenOfflineMaps = onOpenOfflineMaps
-                                        )
-                                    }
                                     ViewshedControlsContent(
                                         uiState = viewshedState,
                                         plottedNodes = plottedGpsNodes,
@@ -5737,23 +4881,6 @@ private fun TacticalWorkspaceDrawerHost(
                                     onEditTx = onEditStudyTx,
                                     onEditRx = onEditStudyRx
                                 )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    HeaderSavedLayersButton(
-                                        savedLayersActiveCount = viewshedState.savedLayers.count { it.isEnabled },
-                                        layersTestTag = "chip_saved_layers",
-                                        layersIconTintActive = viewshedState.savedLayers.any { it.isEnabled },
-                                        onOpenLayers = onOpenLayers
-                                    )
-                                    HeaderOfflineDemButton(
-                                        isOfflineOnlyMode = offlineDemState.isOfflineOnlyMode,
-                                        isOfflineDownloading = offlineDemState.activeDownload != null,
-                                        onOpenOfflineMaps = onOpenOfflineMaps
-                                    )
-                                }
                                 when (bridgeState.activeDrawerTab) {
                                     BridgeDrawerTab.RESULTS -> {
                                         BridgeControlsContent(
@@ -5874,57 +5001,8 @@ private fun TacticalWorkspaceDrawerHost(
                         }
                     }
                 }
-                WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
             }
         }
     )
-}
-
-@Composable
-private fun DrawerQuickActionButton(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    accentColor: Color,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalTacticalPalette.current
-    Surface(
-        onClick = onClick,
-        color = if (active) accentColor.copy(alpha = 0.18f) else palette.level2MetricWell,
-        shape = HorizonShapes.ControlShape,
-        border = BorderStroke(
-            width = if (active) 1.5.dp else 1.dp,
-            color = if (active) accentColor else palette.wellBorder
-        ),
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .testTag(testTag)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (active) accentColor else palette.textSecondary,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = label,
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 12.sp,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                style = MaterialTheme.typography.labelSmall.tnum(),
-                color = if (active) accentColor else palette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
 }

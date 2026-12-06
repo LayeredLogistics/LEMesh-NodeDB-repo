@@ -124,11 +124,7 @@ import us.lemesh.nodedb.data.TimeUtils
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeFavoritePurple
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.time.Instant
@@ -344,7 +340,7 @@ fun NodeTelemetryStatsScreen(
                                 onSelect = { idx ->
                                     activeTab = if (idx == 1) TelemetryWorkspaceTab.CHARTS else TelemetryWorkspaceTab.LIVE
                                 },
-                                accentColor = HorizonColors.Cyan,
+                                accentColor = HorizonColors.accent,
                                 testTagPrefix = "telemetry_tab",
                                 testTags = listOf("telemetry_tab_live", "telemetry_tab_charts")
                             )
@@ -433,7 +429,7 @@ fun NodeTelemetryStatsScreen(
                             onSelect = { idx ->
                                 activeTab = TelemetryWorkspaceTab.entries.getOrElse(idx) { TelemetryWorkspaceTab.LIVE }
                             },
-                            accentColor = HorizonColors.Cyan,
+                            accentColor = HorizonColors.accent,
                             testTagPrefix = "telemetry_tab",
                             testTags = listOf("telemetry_tab_live", "telemetry_tab_charts", "telemetry_tab_map")
                         )
@@ -696,7 +692,7 @@ internal fun ScrubbableTelemetryChartCard(
                         if (w <= 0f || h <= 0f) return@Canvas
 
                         // Horizontal tactical grid lines
-                        val gridColor = Color(0xFF1E293B)
+                        val gridColor = palette.wellBorder.copy(alpha = 0.45f)
                         for (g in 0..3) {
                             val gy = h * (g / 3f)
                             drawLine(
@@ -826,7 +822,7 @@ internal fun ChannelUtilizationChartCard(
     }
 
     TacticalStatusCard(
-        statusBarColor = HorizonColors.Amber,
+        statusBarColor = HorizonColors.snrMarginal,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("chart_ch_util_pct")
@@ -862,7 +858,7 @@ internal fun ChannelUtilizationChartCard(
                         text = formatMetricAnnotatedString("$primaryStr • $timeStr", palette.textUnitSuffix, 12.sp),
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
-                        color = HorizonColors.Amber
+                        color = HorizonColors.snrMarginal
                     )
                 }
             }
@@ -892,16 +888,16 @@ internal fun ChannelUtilizationChartCard(
                                 ),
                                 style = MaterialTheme.typography.labelSmall.tnum(),
                                 fontFamily = JetBrainsMonoFontFamily,
-                                color = HorizonColors.Cyan
+                                color = HorizonColors.accent
                             )
                         }
                     }
                     Surface(
-                        color = if (showAirTxOverlay) HorizonColors.Cyan.copy(alpha = 0.16f) else palette.level2MetricWell,
+                        color = if (showAirTxOverlay) HorizonColors.accent.copy(alpha = 0.16f) else palette.level2MetricWell,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(
                             width = 1.dp,
-                            color = if (showAirTxOverlay) HorizonColors.Cyan else palette.wellBorder
+                            color = if (showAirTxOverlay) HorizonColors.accent else palette.wellBorder
                         ),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -914,7 +910,7 @@ internal fun ChannelUtilizationChartCard(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (showAirTxOverlay) HorizonColors.Cyan else palette.textMuted,
+                            color = if (showAirTxOverlay) HorizonColors.accent else palette.textMuted,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                         )
                     }
@@ -938,6 +934,9 @@ internal fun ChannelUtilizationChartCard(
                     .background(palette.level0Backdrop)
                     .border(1.dp, palette.wellBorder, RoundedCornerShape(10.dp))
             ) {
+                val warnColor = HorizonColors.snrMarginal
+                val critColor = HorizonColors.snrWeak
+                val airTxColor = HorizonColors.accent
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -973,14 +972,14 @@ internal fun ChannelUtilizationChartCard(
                     val critY = h - ((25f - scaleMin) / scaleSpan).coerceIn(0f, 1f) * h
 
                     drawLine(
-                        color = HorizonColors.Amber.copy(alpha = 0.65f),
+                        color = warnColor.copy(alpha = 0.65f),
                         start = Offset(0f, warnY),
                         end = Offset(w, warnY),
                         strokeWidth = 1.3.dp.toPx(),
                         pathEffect = dashEffect
                     )
                     drawLine(
-                        color = HorizonColors.Crimson.copy(alpha = 0.72f),
+                        color = critColor.copy(alpha = 0.72f),
                         start = Offset(0f, critY),
                         end = Offset(w, critY),
                         strokeWidth = 1.3.dp.toPx(),
@@ -1030,10 +1029,10 @@ internal fun ChannelUtilizationChartCard(
                     }
 
                     if (chUtilPoints.isNotEmpty()) {
-                        plotSeries(chUtilPoints, HorizonColors.Amber, fillArea = true)
+                        plotSeries(chUtilPoints, warnColor, fillArea = true)
                     }
                     if (showAirTxOverlay && airUtilTxPoints.isNotEmpty()) {
-                        plotSeries(airUtilTxPoints, HorizonColors.Cyan, fillArea = chUtilPoints.isEmpty())
+                        plotSeries(airUtilTxPoints, airTxColor, fillArea = chUtilPoints.isEmpty())
                     }
 
                     val highlightIdx = scrubbedIndex.takeIf { it in primaryPoints.indices } ?: primaryPoints.lastIndex
@@ -1047,7 +1046,7 @@ internal fun ChannelUtilizationChartCard(
                         strokeWidth = 1.5f
                     )
                     drawCircle(color = palette.level0Backdrop, radius = 5.5.dp.toPx(), center = Offset(fx, fy))
-                    drawCircle(color = HorizonColors.Amber, radius = 3.8.dp.toPx(), center = Offset(fx, fy))
+                    drawCircle(color = warnColor, radius = 3.8.dp.toPx(), center = Offset(fx, fy))
                 }
 
                 Row(
@@ -1073,7 +1072,7 @@ internal fun ChannelUtilizationChartCard(
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
-                        color = HorizonColors.Amber
+                        color = HorizonColors.snrMarginal
                     )
                 }
             }
@@ -1189,7 +1188,7 @@ internal fun CombinedDualSeriesChartCard(
                     val h = size.height
                     if (w <= 0f || h <= 0f) return@Canvas
 
-                    val gridColor = Color(0xFF1E293B)
+                    val gridColor = palette.wellBorder.copy(alpha = 0.45f)
                     for (g in 0..3) {
                         val gy = h * (g / 3f)
                         drawLine(
@@ -1283,7 +1282,7 @@ internal fun CombinedEnvironmentChartCard(
     val activePoint = primarySeries.getOrNull(scrubbedIndex) ?: primarySeries.lastOrNull()
 
     TacticalStatusCard(
-        statusBarColor = NodeSelfAmber,
+        statusBarColor = HorizonColors.snrMarginal,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("chart_env_temp_humidity")
@@ -1325,7 +1324,7 @@ internal fun CombinedEnvironmentChartCard(
                         text = formatMetricAnnotatedString(summary, palette.textUnitSuffix, 12.sp),
                         style = MaterialTheme.typography.labelSmall.tnum(),
                         fontFamily = JetBrainsMonoFontFamily,
-                        color = NodeSelfAmber,
+                        color = HorizonColors.snrMarginal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1370,6 +1369,8 @@ internal fun CombinedEnvironmentChartCard(
                     .background(palette.level0Backdrop)
                     .border(1.dp, palette.wellBorder, RoundedCornerShape(10.dp))
             ) {
+                val tempColor = HorizonColors.snrMarginal
+                val humColor = HorizonColors.accent
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1398,7 +1399,7 @@ internal fun CombinedEnvironmentChartCard(
                     val h = size.height
                     if (w <= 0f || h <= 0f) return@Canvas
 
-                    val gridColor = Color(0xFF1E293B)
+                    val gridColor = palette.wellBorder.copy(alpha = 0.45f)
                     for (g in 0..3) {
                         val gy = h * (g / 3f)
                         drawLine(
@@ -1451,8 +1452,8 @@ internal fun CombinedEnvironmentChartCard(
                         }
                     }
 
-                    if (tempPoints.isNotEmpty()) drawNormalized(tempPoints, NodeSelfAmber, fillArea = true)
-                    if (humPoints.isNotEmpty()) drawNormalized(humPoints, NodeMultiHopSky, fillArea = tempPoints.isEmpty())
+                    if (tempPoints.isNotEmpty()) drawNormalized(tempPoints, tempColor, fillArea = true)
+                    if (humPoints.isNotEmpty()) drawNormalized(humPoints, humColor, fillArea = tempPoints.isEmpty())
                     if (showPressureOverlay && pressurePoints.isNotEmpty()) {
                         drawNormalized(pressurePoints, NodeFavoritePurple, fillArea = false)
                     }
@@ -1465,8 +1466,8 @@ internal fun CombinedEnvironmentChartCard(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (tempPoints.isNotEmpty()) HeatLegendDot(NodeSelfAmber, "Temp °F")
-                    if (humPoints.isNotEmpty()) HeatLegendDot(NodeMultiHopSky, "Hum %")
+                    if (tempPoints.isNotEmpty()) HeatLegendDot(HorizonColors.snrMarginal, "Temp °F")
+                    if (humPoints.isNotEmpty()) HeatLegendDot(HorizonColors.accent, "Hum %")
                     if (showPressureOverlay && pressurePoints.isNotEmpty()) HeatLegendDot(NodeFavoritePurple, "hPa")
                 }
             }
@@ -1534,7 +1535,7 @@ private fun GpsTrackHeatmapPane(
                         Icon(
                             imageVector = Icons.Default.LocationOn,
                             contentDescription = null,
-                            tint = NodeMultiHopSky,
+                            tint = HorizonColors.accent,
                             modifier = Modifier.size(18.dp)
                         )
                         val distanceMiles = MeshGeoUtils.kmToMiles(totalDistanceKm)
@@ -1581,7 +1582,7 @@ private fun GpsTrackHeatmapPane(
                         Icon(
                             imageVector = Icons.Default.Layers,
                             contentDescription = null,
-                            tint = if (showHeatmap) NodeSelfAmber else palette.textSecondary,
+                            tint = if (showHeatmap) HorizonColors.snrMarginal else palette.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -1594,8 +1595,8 @@ private fun GpsTrackHeatmapPane(
                             checked = showHeatmap,
                             onCheckedChange = onToggleHeatmap,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = TacticalCanvas,
-                                checkedTrackColor = NodeSelfAmber
+                                checkedThumbColor = HorizonColors.onAccent,
+                                checkedTrackColor = HorizonColors.snrMarginal
                             )
                         )
                     }
@@ -1612,7 +1613,7 @@ private fun GpsTrackHeatmapPane(
                         Icon(
                             imageVector = Icons.Default.PinDrop,
                             contentDescription = null,
-                            tint = if (isPinnedOnMainMap) NodeDirectGreen else palette.textSecondary,
+                            tint = if (isPinnedOnMainMap) HorizonColors.snrStrong else palette.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -1626,8 +1627,8 @@ private fun GpsTrackHeatmapPane(
                             onCheckedChange = { if (activeNode != null) onTogglePinToMainMap() },
                             enabled = activeNode != null,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = TacticalCanvas,
-                                checkedTrackColor = NodeDirectGreen
+                                checkedThumbColor = HorizonColors.onAccent,
+                                checkedTrackColor = HorizonColors.snrStrong
                             )
                         )
                     }

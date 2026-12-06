@@ -2,8 +2,6 @@ package us.lemesh.nodedb.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,41 +19,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.SolarPower
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material.icons.rounded.Timeline
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -83,9 +67,7 @@ import us.lemesh.nodedb.data.TimeUtils
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -243,6 +225,16 @@ fun chUtilTierColor(percent: Double?): Color {
     }
 }
 
+@Composable
+fun chUtilTierThemeColor(percent: Double?): Color {
+    if (percent == null || !percent.isFinite()) return HorizonColors.textDim
+    return when {
+        percent < 15.0 -> HorizonColors.snrStrong
+        percent <= 25.0 -> HorizonColors.snrMarginal
+        else -> HorizonColors.snrWeak
+    }
+}
+
 fun hasDirectoryEnvOrSolarSection(node: MeshNode): Boolean {
     val env = node.environmentMetrics
     val hasEnv = env != null && (
@@ -264,12 +256,12 @@ fun NodeDirectoryCard(
     effectiveLastHeardMs: Long,
     referenceOrigin: DirectoryReferenceOrigin?,
     onToggleFavorite: (MeshNode, Boolean) -> Unit,
-    onMapClick: (MeshNode) -> Unit,
-    onSetTxClick: (MeshNode) -> Unit,
-    onSetRxClick: (MeshNode) -> Unit,
-    onLockedActionTap: (MeshNode) -> Unit,
-    onDmClick: (MeshNode) -> Unit,
-    onStatsClick: (MeshNode) -> Unit,
+    onMapClick: (MeshNode) -> Unit = {},
+    onSetTxClick: (MeshNode) -> Unit = {},
+    onSetRxClick: (MeshNode) -> Unit = {},
+    onLockedActionTap: (MeshNode) -> Unit = {},
+    onDmClick: (MeshNode) -> Unit = {},
+    onStatsClick: (MeshNode) -> Unit = {},
     modifier: Modifier = Modifier,
     nowMsOverride: Long? = null,
     onTracerouteClick: ((MeshNode) -> Unit)? = null,
@@ -279,6 +271,22 @@ fun NodeDirectoryCard(
     tracerouteCooldownSec: Int = 0,
     onSelectCard: ((MeshNode) -> Unit)? = null
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val unusedSetTx = onSetTxClick
+    @Suppress("UNUSED_VARIABLE")
+    val unusedSetRx = onSetRxClick
+    @Suppress("UNUSED_VARIABLE")
+    val unusedLockedTap = onLockedActionTap
+    @Suppress("UNUSED_VARIABLE")
+    val unusedDm = onDmClick
+    @Suppress("UNUSED_VARIABLE")
+    val unusedTrace = onTracerouteClick
+    @Suppress("UNUSED_VARIABLE")
+    val unusedPoll = onPollTelemetryClick
+    @Suppress("UNUSED_VARIABLE")
+    val unusedAdmin = onRemoteAdminClick
+    @Suppress("UNUSED_VARIABLE")
+    val unusedCooldown = tracerouteCooldownSec
     val liveNowMs by produceState(
         initialValue = nowMsOverride ?: System.currentTimeMillis(),
         key1 = effectiveLastHeardMs,
@@ -369,8 +377,8 @@ fun NodeDirectoryCard(
         statusBarColor = freshnessColor,
         updateKey = telemetrySignature,
         identityKey = node.stableKey,
-        updateAccentColor = HorizonColors.Emerald,
-        onClick = onSelectCard?.let { cb -> { cb(node) } },
+        updateAccentColor = HorizonColors.snrStrong,
+        onClick = { (onSelectCard ?: onMapClick).invoke(node) },
         modifier = modifier
             .fillMaxWidth()
             .testTag("node_directory_card_${node.stableKey}")
@@ -427,7 +435,7 @@ fun NodeDirectoryCard(
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = "Site configuration locked",
-                                tint = HorizonColors.Amber,
+                                tint = HorizonColors.snrMarginal,
                                 modifier = Modifier
                                     .size(14.dp)
                                     .testTag("directory_card_lock_${node.stableKey}")
@@ -435,7 +443,7 @@ fun NodeDirectoryCard(
                         }
                         LiveUpdateBadgePill(
                             visible = cardFlash?.showBadge == true,
-                            accentColor = HorizonColors.Emerald,
+                            accentColor = HorizonColors.snrStrong,
                             testTag = "directory_card_updated_${node.stableKey}"
                         )
                     }
@@ -455,8 +463,8 @@ fun NodeDirectoryCard(
                         if (hw != null) {
                             DirectoryMetaTag(
                                 text = hw,
-                                textColor = HorizonColors.Cyan,
-                                borderColor = HorizonColors.Cyan.copy(alpha = 0.35f)
+                                textColor = HorizonColors.accent,
+                                borderColor = HorizonColors.accent.copy(alpha = 0.35f)
                             )
                         }
                         val role = node.role?.trim()?.takeIf { it.isNotEmpty() }
@@ -480,78 +488,9 @@ fun NodeDirectoryCard(
                         contentDescription = stringResource(
                             if (node.isFavorite) R.string.favorite_remove_cd else R.string.favorite_add_cd
                         ),
-                        tint = if (node.isFavorite) NodeSelfAmber else palette.textMuted,
+                        tint = if (node.isFavorite) HorizonColors.snrMarginal else palette.textMuted,
                         modifier = Modifier.size(20.dp)
                     )
-                }
-
-                if (onTracerouteClick != null || onPollTelemetryClick != null || onRemoteAdminClick != null) {
-                    var probeMenuExpanded by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(
-                            onClick = { probeMenuExpanded = true },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("directory_card_more_${node.stableKey}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(R.string.probe_overflow_cd),
-                                tint = palette.textSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = probeMenuExpanded,
-                            onDismissRequest = { probeMenuExpanded = false }
-                        ) {
-                            onTracerouteClick?.let { cb ->
-                                val traceEnabled = !node.isSelf && peerNumericId != null && peerNumericId > 0L && tracerouteCooldownSec <= 0
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = if (tracerouteCooldownSec > 0) {
-                                                stringResource(R.string.traceroute_trace_cooldown_fmt, tracerouteCooldownSec)
-                                            } else {
-                                                stringResource(R.string.probe_traceroute)
-                                            },
-                                            style = MaterialTheme.typography.bodySmall.tnum()
-                                        )
-                                    },
-                                    enabled = traceEnabled,
-                                    onClick = {
-                                        probeMenuExpanded = false
-                                        cb(node)
-                                    },
-                                    modifier = Modifier
-                                        .alpha(if (tracerouteCooldownSec > 0) 0.45f else 1f)
-                                        .testTag("directory_menu_traceroute_${node.stableKey}")
-                                )
-                            }
-                            onPollTelemetryClick?.let { cb ->
-                                DropdownMenuItem(
-                                    text = { Text("Poll Telemetry Now") },
-                                    enabled = peerNumericId != null && peerNumericId > 0L,
-                                    onClick = {
-                                        probeMenuExpanded = false
-                                        cb(node, TelemetryPollType.DEVICE)
-                                    },
-                                    modifier = Modifier.testTag("directory_menu_poll_${node.stableKey}")
-                                )
-                            }
-                            onRemoteAdminClick?.let { cb ->
-                                DropdownMenuItem(
-                                    text = { Text("Remote Admin") },
-                                    enabled = peerNumericId != null && peerNumericId > 0L,
-                                    onClick = {
-                                        probeMenuExpanded = false
-                                        cb(node)
-                                    },
-                                    modifier = Modifier.testTag("directory_menu_admin_${node.stableKey}")
-                                )
-                            }
-                        }
-                    }
                 }
             }
 
@@ -560,21 +499,21 @@ fun NodeDirectoryCard(
             val lastHeardFlash = rememberLiveUpdateFlashState(
                 updateKey = effectiveLastHeardMs,
                 identityKey = "${node.stableKey}_last_heard",
-                accentColor = HorizonColors.Cyan,
+                accentColor = HorizonColors.accent,
                 durationMs = LIVE_METRIC_WELL_FLASH_DURATION_MS,
                 peakScale = 1.0f
             )
             val snrFlash = rememberLiveUpdateFlashState(
                 updateKey = node.snr to effectiveLastHeardMs,
                 identityKey = "${node.stableKey}_snr",
-                accentColor = HorizonColors.Cyan,
+                accentColor = HorizonColors.accent,
                 durationMs = LIVE_METRIC_WELL_FLASH_DURATION_MS,
                 peakScale = 1.0f
             )
             MetricWell(
                 updateKey = rfBandUpdateKey,
                 identityKey = "${node.stableKey}_band2",
-                updateAccentColor = HorizonColors.Cyan,
+                updateAccentColor = HorizonColors.accent,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -594,7 +533,7 @@ fun NodeDirectoryCard(
                             fontSize = 12.sp,
                             fontWeight = if (lastHeardFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = lerp(freshnessColor, HorizonColors.Cyan, 0.75f * lastHeardFlash.progress),
+                            color = lerp(freshnessColor, HorizonColors.accent, 0.75f * lastHeardFlash.progress),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -605,7 +544,7 @@ fun NodeDirectoryCard(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = HorizonColors.Cyan,
+                            color = HorizonColors.accent,
                             maxLines = 1
                         )
                     }
@@ -626,9 +565,9 @@ fun NodeDirectoryCard(
                         }
                         val snrColor = when {
                             node.snr == null -> palette.textMuted
-                            node.snr >= 0.0 -> HorizonColors.Emerald
-                            node.snr >= -8.0 -> HorizonColors.Amber
-                            else -> HorizonColors.Crimson
+                            node.snr >= 0.0 -> HorizonColors.snrStrong
+                            node.snr >= -8.0 -> HorizonColors.snrMarginal
+                            else -> HorizonColors.snrWeak
                         }
                         Text(
                             text = formatMetricAnnotatedString(snrText, palette.textUnitSuffix, 12.sp),
@@ -636,7 +575,7 @@ fun NodeDirectoryCard(
                             fontSize = 12.sp,
                             fontWeight = if (snrFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = lerp(snrColor, HorizonColors.Cyan, 0.75f * snrFlash.progress),
+                            color = lerp(snrColor, HorizonColors.accent, 0.75f * snrFlash.progress),
                             maxLines = 1
                         )
                         Text(
@@ -644,7 +583,7 @@ fun NodeDirectoryCard(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = lerp(palette.textSecondary, Color.White, snrFlash.progress),
+                            color = lerp(palette.textSecondary, palette.textPrimary, snrFlash.progress),
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.weight(1f))
@@ -654,7 +593,7 @@ fun NodeDirectoryCard(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = if (node.hopsAway == 0 && !node.viaMqtt) HorizonColors.Emerald else palette.textPrimary,
+                            color = if (node.hopsAway == 0 && !node.viaMqtt) HorizonColors.snrStrong else palette.textPrimary,
                             maxLines = 1
                         )
                     }
@@ -672,15 +611,15 @@ fun NodeDirectoryCard(
             val voltText = dm?.voltage?.let { String.format(Locale.US, "%.2fV", it) } ?: "—V"
             val battColor = when {
                 battLevel == null -> palette.textMuted
-                battLevel > 100 -> HorizonColors.Cyan
-                battLevel < 25 -> HorizonColors.Crimson
-                battLevel < 50 -> HorizonColors.Amber
-                else -> HorizonColors.Emerald
+                battLevel > 100 -> HorizonColors.accent
+                battLevel < 25 -> HorizonColors.snrWeak
+                battLevel < 50 -> HorizonColors.snrMarginal
+                else -> HorizonColors.snrStrong
             }
             val chUtil = dm?.channelUtilization
             val airUtil = dm?.airUtilTx
-            val chUtilColor = chUtilTierColor(chUtil)
-            val airUtilColor = chUtilTierColor(airUtil)
+            val chUtilColor = chUtilTierThemeColor(chUtil)
+            val airUtilColor = chUtilTierThemeColor(airUtil)
             val chUtilText = chUtil?.let { String.format(Locale.US, "Ch %.1f%%", it) } ?: "Ch —%"
             val airUtilText = airUtil?.let { String.format(Locale.US, "Air %.1f%%", it) } ?: "Air —%"
             val uptimeText = "Up ${formatUptimeCompact(dm?.uptimeSeconds)}"
@@ -689,14 +628,14 @@ fun NodeDirectoryCard(
             val battFlash = rememberLiveUpdateFlashState(
                 updateKey = battLevel to dm?.voltage,
                 identityKey = "${node.stableKey}_batt",
-                accentColor = HorizonColors.Emerald,
+                accentColor = HorizonColors.snrStrong,
                 durationMs = LIVE_METRIC_WELL_FLASH_DURATION_MS,
                 peakScale = 1.0f
             )
             val chAirFlash = rememberLiveUpdateFlashState(
                 updateKey = chUtil to airUtil,
                 identityKey = "${node.stableKey}_chutil",
-                accentColor = HorizonColors.Emerald,
+                accentColor = HorizonColors.snrStrong,
                 durationMs = LIVE_METRIC_WELL_FLASH_DURATION_MS,
                 peakScale = 1.0f
             )
@@ -704,7 +643,7 @@ fun NodeDirectoryCard(
             MetricWell(
                 updateKey = band3UpdateKey,
                 identityKey = "${node.stableKey}_band3",
-                updateAccentColor = HorizonColors.Emerald,
+                updateAccentColor = HorizonColors.snrStrong,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -726,7 +665,7 @@ fun NodeDirectoryCard(
                             Icon(
                                 imageVector = if ((battLevel ?: 0) > 100) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
                                 contentDescription = null,
-                                tint = lerp(battColor, HorizonColors.Emerald, 0.7f * battFlash.progress),
+                                tint = lerp(battColor, HorizonColors.snrStrong, 0.7f * battFlash.progress),
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
@@ -735,7 +674,7 @@ fun NodeDirectoryCard(
                                 fontSize = 12.sp,
                                 fontWeight = if (battFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
-                                color = lerp(battColor, HorizonColors.Emerald, 0.7f * battFlash.progress),
+                                color = lerp(battColor, HorizonColors.snrStrong, 0.7f * battFlash.progress),
                                 maxLines = 1
                             )
                         }
@@ -745,7 +684,7 @@ fun NodeDirectoryCard(
                             fontSize = 12.sp,
                             fontWeight = if (chAirFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = lerp(chUtilColor, HorizonColors.Emerald, 0.7f * chAirFlash.progress),
+                            color = lerp(chUtilColor, HorizonColors.snrStrong, 0.7f * chAirFlash.progress),
                             maxLines = 1
                         )
                         Text(
@@ -754,7 +693,7 @@ fun NodeDirectoryCard(
                             fontSize = 12.sp,
                             fontWeight = if (chAirFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = lerp(airUtilColor, HorizonColors.Emerald, 0.7f * chAirFlash.progress),
+                            color = lerp(airUtilColor, HorizonColors.snrStrong, 0.7f * chAirFlash.progress),
                             maxLines = 1
                         )
                         Text(
@@ -809,7 +748,7 @@ fun NodeDirectoryCard(
                                     Icon(
                                         imageVector = Icons.Rounded.Sensors,
                                         contentDescription = null,
-                                        tint = HorizonColors.Cyan,
+                                        tint = HorizonColors.accent,
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Text(
@@ -865,15 +804,15 @@ fun NodeDirectoryCard(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 12.sp,
                                     style = MaterialTheme.typography.labelSmall.tnum(),
-                                    color = HorizonColors.Amber,
+                                    color = HorizonColors.snrMarginal,
                                     maxLines = 1
                                 )
                             }
                             if (solarAutonomy != null) {
                                 val tierColor = when (solarAutonomy.tier) {
-                                    AutonomyTier.WINTER_PROOF -> HorizonColors.Emerald
-                                    AutonomyTier.MARGINAL -> HorizonColors.Amber
-                                    AutonomyTier.DEFICIT -> HorizonColors.Crimson
+                                    AutonomyTier.WINTER_PROOF -> HorizonColors.snrStrong
+                                    AutonomyTier.MARGINAL -> HorizonColors.snrMarginal
+                                    AutonomyTier.DEFICIT -> HorizonColors.snrWeak
                                 }
                                 Surface(
                                     color = tierColor.copy(alpha = 0.14f),
@@ -984,87 +923,8 @@ fun NodeDirectoryCard(
                 }
                 DirectoryMetaTag(
                     text = posSource,
-                    textColor = if (posSource == "Locked / Manual") HorizonColors.Amber else palette.textSecondary,
-                    borderColor = if (posSource == "Locked / Manual") HorizonColors.Amber.copy(alpha = 0.5f) else palette.wellBorder
-                )
-            }
-
-            val txRxLocked = node.isConfigLocked
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DirectoryActionButton(
-                    label = stringResource(R.string.directory_action_map),
-                    accentColor = HorizonColors.Emerald,
-                    enabled = node.hasValidGps,
-                    showLock = false,
-                    onClick = { onMapClick(node) },
-                    testTag = "directory_card_map_${node.stableKey}",
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    DirectoryActionButton(
-                        label = stringResource(R.string.directory_action_set_tx),
-                        accentColor = HorizonColors.Cyan,
-                        enabled = !txRxLocked && node.hasValidGps,
-                        showLock = txRxLocked,
-                        onClick = { onSetTxClick(node) },
-                        testTag = "directory_card_set_tx_${node.stableKey}",
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (txRxLocked) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .pointerInput(node.stableKey, txRxLocked) {
-                                    detectTapGestures { onLockedActionTap(node) }
-                                }
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    DirectoryActionButton(
-                        label = stringResource(R.string.directory_action_set_rx),
-                        accentColor = HorizonColors.Cyan,
-                        enabled = !txRxLocked && node.hasValidGps,
-                        showLock = txRxLocked,
-                        onClick = { onSetRxClick(node) },
-                        testTag = "directory_card_set_rx_${node.stableKey}",
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (txRxLocked) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .pointerInput(node.stableKey, txRxLocked) {
-                                    detectTapGestures { onLockedActionTap(node) }
-                                }
-                        )
-                    }
-                }
-                DirectoryActionButton(
-                    label = stringResource(R.string.directory_action_dm),
-                    accentColor = HorizonColors.Amber,
-                    enabled = peerNumericId != null && peerNumericId > 0L,
-                    showLock = false,
-                    onClick = { onDmClick(node) },
-                    testTag = "directory_card_dm_${node.stableKey}",
-                    modifier = Modifier.weight(1f)
-                )
-                DirectoryActionButton(
-                    label = stringResource(R.string.directory_action_stats),
-                    accentColor = TextPrimary,
-                    enabled = peerNumericId != null && peerNumericId > 0L,
-                    showLock = false,
-                    onClick = { onStatsClick(node) },
-                    testTag = "directory_card_stats_${node.stableKey}",
-                    modifier = Modifier.weight(1f)
+                    textColor = if (posSource == "Locked / Manual") HorizonColors.snrMarginal else palette.textSecondary,
+                    borderColor = if (posSource == "Locked / Manual") HorizonColors.snrMarginal.copy(alpha = 0.5f) else palette.wellBorder
                 )
             }
         }
@@ -1092,62 +952,6 @@ private fun DirectoryMetaTag(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-        )
-    }
-}
-
-@Composable
-private fun DirectoryActionButton(
-    label: String,
-    accentColor: Color,
-    enabled: Boolean,
-    showLock: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalTacticalPalette.current
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(8.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
-        border = BorderStroke(
-            1.dp,
-            when {
-                showLock -> HorizonColors.Amber.copy(alpha = 0.45f)
-                enabled -> accentColor.copy(alpha = 0.65f)
-                else -> palette.wellBorder
-            }
-        ),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = palette.level2MetricWell,
-            contentColor = accentColor,
-            disabledContainerColor = palette.level2MetricWell.copy(alpha = 0.55f),
-            disabledContentColor = if (showLock) HorizonColors.Amber.copy(alpha = 0.65f) else palette.textMuted
-        ),
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .semantics {
-                contentDescription = if (showLock) "$label (Locked)" else label
-            }
-            .testTag(testTag)
-    ) {
-        if (showLock) {
-            Icon(
-                imageVector = Icons.Rounded.Lock,
-                contentDescription = null,
-                modifier = Modifier.size(11.dp)
-            )
-            Spacer(modifier = Modifier.width(2.dp))
-        }
-        Text(
-            text = label,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Clip
         )
     }
 }

@@ -1,15 +1,186 @@
 package us.lemesh.nodedb.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+enum class ThemeMode(val id: String, val label: String) {
+    SYSTEM("system", "System"),
+    DARK("dark", "Dark"),
+    LIGHT("light", "Light");
+
+    companion object {
+        fun fromId(raw: String?): ThemeMode = entries.firstOrNull { it.id == raw } ?: DARK
+    }
+}
+
+enum class AccentPreset(val id: String, val label: String) {
+    CYAN("cyan", "Cyan"),
+    EMERALD("emerald", "Emerald"),
+    AMBER("amber", "Amber"),
+    TACTICAL_ORANGE("tactical_orange", "Orange");
+
+    companion object {
+        fun fromId(raw: String?): AccentPreset = entries.firstOrNull { it.id == raw } ?: CYAN
+    }
+}
+
+enum class FlashIntensity(val id: String, val label: String) {
+    FULL("full", "Full"),
+    SUBTLE("subtle", "Subtle"),
+    OFF("off", "Off");
+
+    companion object {
+        fun fromId(raw: String?): FlashIntensity = entries.firstOrNull { it.id == raw } ?: FULL
+    }
+}
+
+@Immutable
+data class HorizonColorScheme(
+    val isDark: Boolean,
+    val oledBlack: Boolean,
+    val themeMode: ThemeMode,
+    val accentPreset: AccentPreset,
+    val backdrop: Color,
+    val cardSurface: Color,
+    val recessedWell: Color,
+    val hudScrim: Color,
+    val border: Color,
+    val hudBorder: Color,
+    val wellBorder: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textMuted: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val snrStrong: Color,
+    val snrMarginal: Color,
+    val snrWeak: Color,
+    val navChrome: Color,
+    val terrainFill: Color,
+    val raySlate: Color
+)
+
+fun AccentPreset.darkAccentColor(): Color = when (this) {
+    AccentPreset.CYAN -> Color(0xFF00E5FF)
+    AccentPreset.EMERALD -> Color(0xFF00E676)
+    AccentPreset.AMBER -> Color(0xFFFFB300)
+    AccentPreset.TACTICAL_ORANGE -> Color(0xFFFF6D00)
+}
+
+fun AccentPreset.lightAccentColor(): Color = when (this) {
+    AccentPreset.CYAN -> Color(0xFF0284C7)
+    AccentPreset.EMERALD -> Color(0xFF15803D)
+    AccentPreset.AMBER -> Color(0xFFB45309)
+    AccentPreset.TACTICAL_ORANGE -> Color(0xFFC2410C)
+}
+
+fun AccentPreset.swatchColor(isDark: Boolean): Color =
+    if (isDark) darkAccentColor() else lightAccentColor()
+
+fun darkHorizonColors(
+    accentPreset: AccentPreset = AccentPreset.CYAN,
+    oledBlack: Boolean = false,
+    highContrastCabMode: Boolean = false,
+    themeMode: ThemeMode = ThemeMode.DARK
+): HorizonColorScheme = HorizonColorScheme(
+    isDark = true,
+    oledBlack = oledBlack,
+    themeMode = themeMode,
+    accentPreset = accentPreset,
+    backdrop = when {
+        oledBlack -> Color(0xFF000000)
+        highContrastCabMode -> Color(0xFF05080C)
+        else -> Color(0xFF070B10)
+    },
+    cardSurface = if (highContrastCabMode) Color(0xFF1B2736) else Color(0xFF151E29),
+    recessedWell = if (highContrastCabMode) Color(0xFF0F1722) else Color(0xFF0D141D),
+    hudScrim = when {
+        oledBlack -> Color(0xEB000000)
+        highContrastCabMode -> Color(0xFC0E1620)
+        else -> Color(0xEB070B10)
+    },
+    border = if (highContrastCabMode) Color(0xFF4B627D) else Color(0xFF334458),
+    hudBorder = if (highContrastCabMode) Color(0xFF4B627D) else Color(0xFF3B4E66),
+    wellBorder = if (highContrastCabMode) Color(0xFF3A4E66) else Color(0xFF263547),
+    textPrimary = Color(0xFFFFFFFF),
+    textSecondary = Color(0xFFD8E2EE),
+    textMuted = Color(0xFFD8E2EE),
+    accent = accentPreset.darkAccentColor(),
+    onAccent = Color(0xFF070B10),
+    snrStrong = Color(0xFF00E676),
+    snrMarginal = Color(0xFFFFB300),
+    snrWeak = Color(0xFFFF3D5A),
+    navChrome = if (oledBlack) Color(0xFF000000) else Color(0xFF0B1118),
+    terrainFill = Color(0xFF1E293B),
+    raySlate = Color(0xFFD8E2EE)
+)
+
+fun lightHorizonColors(
+    accentPreset: AccentPreset = AccentPreset.CYAN,
+    highContrastCabMode: Boolean = false,
+    themeMode: ThemeMode = ThemeMode.LIGHT
+): HorizonColorScheme = HorizonColorScheme(
+    isDark = false,
+    oledBlack = false,
+    themeMode = themeMode,
+    accentPreset = accentPreset,
+    backdrop = Color(0xFFF1F5F9),
+    cardSurface = Color(0xFFFFFFFF),
+    recessedWell = Color(0xFFE2E8F0),
+    hudScrim = Color(0xF2F8FAFC),
+    border = if (highContrastCabMode) Color(0xFF94A3B8) else Color(0xFFCBD5E1),
+    hudBorder = if (highContrastCabMode) Color(0xFF64748B) else Color(0xFFCBD5E1),
+    wellBorder = if (highContrastCabMode) Color(0xFF64748B) else Color(0xFF94A3B8),
+    textPrimary = Color(0xFF0F172A),
+    textSecondary = if (highContrastCabMode) Color(0xFF1E293B) else Color(0xFF475569),
+    textMuted = if (highContrastCabMode) Color(0xFF334155) else Color(0xFF475569),
+    accent = accentPreset.lightAccentColor(),
+    onAccent = Color(0xFFFFFFFF),
+    snrStrong = Color(0xFF15803D),
+    snrMarginal = Color(0xFFB45309),
+    snrWeak = Color(0xFFDC2626),
+    navChrome = Color(0xFFF8FAFC),
+    terrainFill = Color(0xFFCBD5E1),
+    raySlate = Color(0xFF475569)
+)
+
+val LocalHorizonColors = staticCompositionLocalOf {
+    darkHorizonColors(accentPreset = AccentPreset.CYAN, oledBlack = false)
+}
+
+val LocalFlashIntensity = staticCompositionLocalOf { FlashIntensity.FULL }
+
+val LocalHighContrastCabMode = staticCompositionLocalOf { false }
+
+object HorizonTheme {
+    val colors: HorizonColorScheme
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current
+
+    val flashIntensity: FlashIntensity
+        @Composable @ReadOnlyComposable get() = LocalFlashIntensity.current
+
+    val isHighContrastCabMode: Boolean
+        @Composable @ReadOnlyComposable get() = LocalHighContrastCabMode.current
+
+    val minTouchTarget: Dp
+        @Composable @ReadOnlyComposable get() = if (LocalHighContrastCabMode.current) 52.dp else 48.dp
+
+    val minFontSp: Float
+        @Composable @ReadOnlyComposable get() = if (LocalHighContrastCabMode.current) 14f else 12f
+}
+
 /**
- * Unified dark tactical RF instrumentation design tokens for LEMesh Horizon.
+ * Dual-theme RF instrumentation design tokens for LEMesh Horizon.
+ * Static vals are kept for non-@Composable callers and legacy unit tests;
+ * lowercase/semantic properties resolve dynamically from [LocalHorizonColors] / [LocalTacticalPalette].
  */
 object HorizonColors {
     val Canvas: Color = TacticalCanvas
@@ -28,6 +199,8 @@ object HorizonColors {
     val TerrainFill: Color = TerrainSilhouetteFill
     val RayLight: Color = LosRaySlate
 
+    val isDark: Boolean
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current.isDark
     val backdrop: Color
         @Composable @ReadOnlyComposable get() = LocalTacticalPalette.current.level0Backdrop
     val surfaceCard: Color
@@ -36,6 +209,8 @@ object HorizonColors {
         @Composable @ReadOnlyComposable get() = LocalTacticalPalette.current.level2MetricWell
     val surfaceHud: Color
         @Composable @ReadOnlyComposable get() = LocalTacticalPalette.current.level3FloatingHud
+    val hudScrim: Color
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current.hudScrim
     val borderCard: Color
         @Composable @ReadOnlyComposable get() = LocalTacticalPalette.current.cardBorder
     val borderHud: Color
@@ -54,6 +229,22 @@ object HorizonColors {
         @Composable @ReadOnlyComposable get() = LocalTacticalPalette.current.textUnitSuffix
     val textDim: Color
         @Composable @ReadOnlyComposable get() = LocalTacticalPalette.current.textMuted
+    val accent: Color
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current.accent
+    val onAccent: Color
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current.onAccent
+    val snrStrong: Color
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current.snrStrong
+    val snrMarginal: Color
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current.snrMarginal
+    val snrWeak: Color
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current.snrWeak
+    val navChrome: Color
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current.navChrome
+    val terrainFill: Color
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current.terrainFill
+    val rayLight: Color
+        @Composable @ReadOnlyComposable get() = LocalHorizonColors.current.raySlate
 }
 
 object HorizonShapes {
@@ -70,19 +261,35 @@ object HorizonDimens {
     val TickerHeight = 26.dp
     val TopHudHeight = 52.dp
     val TopSubBarHeight = 48.dp
-    val NavRailWidth = 76.dp
+    val NavRailWidth = 68.dp
     val BottomNavHeight = 56.dp
 }
 
 fun TextStyle.tnum(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 @Composable
+fun resolveIsDarkTheme(themeMode: ThemeMode): Boolean = when (themeMode) {
+    ThemeMode.DARK -> true
+    ThemeMode.LIGHT -> false
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+}
+
+@Composable
 fun HorizonTheme(
     highContrastCabMode: Boolean = false,
+    themeMode: ThemeMode = ThemeMode.DARK,
+    accentPreset: AccentPreset = AccentPreset.CYAN,
+    oledBlack: Boolean = false,
+    flashIntensity: FlashIntensity = FlashIntensity.FULL,
     content: @Composable () -> Unit
 ) {
     LEMeshTheme(
         highContrastCabMode = highContrastCabMode,
+        themeMode = themeMode,
+        accentPreset = accentPreset,
+        oledBlack = oledBlack,
+        flashIntensity = flashIntensity,
         content = content
     )
 }
+

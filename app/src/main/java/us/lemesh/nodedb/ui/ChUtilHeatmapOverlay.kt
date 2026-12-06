@@ -43,9 +43,6 @@ import us.lemesh.nodedb.data.PlannedNodeEntity
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonDimens
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -182,10 +179,11 @@ object ChUtilHeatmapMath {
         else -> 0xFFEF4444.toInt()
     }
 
+    @Composable
     fun badgeColorForChUtil(pct: Double): Color = when {
-        pct < 15.0 -> HorizonColors.Emerald
-        pct <= 25.0 -> HorizonColors.Amber
-        else -> HorizonColors.Crimson
+        pct < 15.0 -> HorizonColors.snrStrong
+        pct <= 25.0 -> HorizonColors.snrMarginal
+        else -> HorizonColors.snrWeak
     }
 
     fun zoomAlphaMultiplier(zoom: Double): Float {
@@ -343,7 +341,7 @@ fun ChUtilHeatmapLegendPill(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = HorizonColors.Cyan,
+                    color = HorizonColors.accent,
                     maxLines = 1
                 )
                 Text(
@@ -383,7 +381,7 @@ fun ChUtilHeatmapLegendPill(
                     label = ChUtilHeatmapMetric.CH_UTIL.label,
                     selected = metric == ChUtilHeatmapMetric.CH_UTIL,
                     onClick = { onSelectMetric(ChUtilHeatmapMetric.CH_UTIL) },
-                    accentColor = HorizonColors.Amber,
+                    accentColor = HorizonColors.snrMarginal,
                     testTag = "chutil_legend_metric_chutil",
                     modifier = Modifier.weight(1f)
                 )
@@ -391,7 +389,7 @@ fun ChUtilHeatmapLegendPill(
                     label = ChUtilHeatmapMetric.AIR_UTIL_TX.label,
                     selected = metric == ChUtilHeatmapMetric.AIR_UTIL_TX,
                     onClick = { onSelectMetric(ChUtilHeatmapMetric.AIR_UTIL_TX) },
-                    accentColor = HorizonColors.Cyan,
+                    accentColor = HorizonColors.accent,
                     testTag = "chutil_legend_metric_airutil",
                     modifier = Modifier.weight(1f)
                 )
@@ -406,7 +404,7 @@ fun ChUtilHeatmapLegendPill(
                     label = ChUtilHeatmapTimeMode.LIVE.label,
                     selected = timeMode == ChUtilHeatmapTimeMode.LIVE,
                     onClick = { onSelectTimeMode(ChUtilHeatmapTimeMode.LIVE) },
-                    accentColor = HorizonColors.Emerald,
+                    accentColor = HorizonColors.snrStrong,
                     testTag = "chutil_legend_time_live",
                     modifier = Modifier.weight(1f)
                 )
@@ -414,7 +412,7 @@ fun ChUtilHeatmapLegendPill(
                     label = ChUtilHeatmapTimeMode.PEAK_1H.label,
                     selected = timeMode == ChUtilHeatmapTimeMode.PEAK_1H,
                     onClick = { onSelectTimeMode(ChUtilHeatmapTimeMode.PEAK_1H) },
-                    accentColor = HorizonColors.Amber,
+                    accentColor = HorizonColors.snrMarginal,
                     testTag = "chutil_legend_time_peak1h",
                     modifier = Modifier.weight(1f)
                 )

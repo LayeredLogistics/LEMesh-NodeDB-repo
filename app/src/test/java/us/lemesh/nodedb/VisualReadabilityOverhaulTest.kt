@@ -238,7 +238,7 @@ class VisualReadabilityOverhaulTest {
         composeRule.onNodeWithTag("context_menu_trigger").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("context_menu_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("top_menu_sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("context_menu_cab_mode_row").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("context_menu_cab_mode_toggle")
             .assertIsDisplayed()
@@ -248,6 +248,65 @@ class VisualReadabilityOverhaulTest {
 
         assertTrue(cabMode)
         composeRule.onNodeWithTag("context_menu_cab_mode_toggle").assertIsOn()
+    }
+
+    @Test
+    fun notificationPrefsRepository_persistsMapVisibilityFiltersAndGpxExportBuildsValidXml(): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefsFile = File(context.filesDir, "test_map_filters_${System.nanoTime()}.preferences_pb")
+        prefsFile.delete()
+
+        val scope1 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val ds1 = PreferenceDataStoreFactory.create(scope = scope1) { prefsFile }
+        val repo1 = NotificationPrefsRepository(dataStore = ds1, scope = scope1)
+
+        assertFalse(repo1.mapFilterRfOnly.value)
+        assertFalse(repo1.mapFilterFavoritesOnly.value)
+        assertFalse(repo1.mapFilterActive24hOnly.value)
+
+        repo1.updateMapFilterRfOnly(true)
+        repo1.updateMapFilterFavoritesOnly(true)
+        repo1.updateMapFilterActive24hOnly(true)
+        assertTrue(repo1.mapFilterRfOnlyFlow.first())
+        assertTrue(repo1.mapFilterFavoritesOnlyFlow.first())
+        assertTrue(repo1.mapFilterActive24hOnlyFlow.first())
+        scope1.coroutineContext[Job]?.cancelAndJoin()
+
+        val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val ds2 = PreferenceDataStoreFactory.create(scope = scope2) { prefsFile }
+        val repo2 = NotificationPrefsRepository(dataStore = ds2, scope = scope2)
+        assertTrue(repo2.mapFilterRfOnlyFlow.first())
+        assertTrue(repo2.mapFilterFavoritesOnlyFlow.first())
+        assertTrue(repo2.mapFilterActive24hOnlyFlow.first())
+        scope2.coroutineContext[Job]?.cancelAndJoin()
+        prefsFile.delete()
+
+        val gpx = us.lemesh.nodedb.data.MapExportEngine.buildSurveyTrailGpx(
+            listOf(
+                us.lemesh.nodedb.data.SurveyTrailPoint(
+                    latitude = 42.14,
+                    longitude = -80.08,
+                    altitudeMeters = 220,
+                    snrDb = 8.5,
+                    rssiDbm = -80,
+                    timestampMs = 1_750_000_000_000L,
+                    nodeLabel = "ALFA"
+                ),
+                us.lemesh.nodedb.data.SurveyTrailPoint(
+                    latitude = 42.15,
+                    longitude = -80.07,
+                    altitudeMeters = 235,
+                    snrDb = -3.0,
+                    rssiDbm = -108,
+                    timestampMs = 1_750_000_060_000L,
+                    nodeLabel = "BRVO"
+                )
+            )
+        )
+        assertTrue(gpx.contains("""<gpx version="1.1""""))
+        assertTrue(gpx.contains("""<trkpt lat="42.140000" lon="-80.080000">"""))
+        assertTrue(gpx.contains("<ele>220</ele>"))
+        assertTrue(gpx.contains("<snrDb>8.5</snrDb>"))
     }
 
     @Test
@@ -438,9 +497,9 @@ class VisualReadabilityOverhaulTest {
         cabMode = true
         step = 1
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("kpi_temp_card").assertIsDisplayed()
-        composeRule.onNodeWithText("71.6°F").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Avg", substring = true).onFirst().assertIsDisplayed()
+        composeRule.onNodeWithTag("kpi_temp_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("71.6°F").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Avg", substring = true).onFirst().performScrollTo().assertIsDisplayed()
 
         // Verify Comms chat bubbles render incoming & outgoing ACKed bubbles cleanly in Cab Mode
         step = 2

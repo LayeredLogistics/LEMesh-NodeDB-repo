@@ -44,8 +44,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import us.lemesh.nodedb.data.MeshtasticChannelUrlCodec
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonShapes
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
+import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import java.util.concurrent.Executors
 
 @Composable
@@ -65,12 +64,13 @@ internal fun LiveQrScannerDialog(
         }
     }
 
+    val palette = LocalTacticalPalette.current
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            color = HorizonColors.SurfaceHud,
-            contentColor = TextPrimary,
+            color = palette.level3FloatingHud,
+            contentColor = palette.textPrimary,
             shape = HorizonShapes.CardShape,
-            border = BorderStroke(1.dp, HorizonColors.BorderHairline),
+            border = BorderStroke(palette.hudBorderWidth, palette.hudBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("live_qr_scanner_dialog")
@@ -91,7 +91,7 @@ internal fun LiveQrScannerDialog(
                         Icon(
                             imageVector = Icons.Rounded.QrCodeScanner,
                             contentDescription = null,
-                            tint = HorizonColors.Cyan
+                            tint = HorizonColors.accent
                         )
                         Text(
                             text = "Scan Meshtastic Channel QR",
@@ -106,7 +106,7 @@ internal fun LiveQrScannerDialog(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Close scanner",
-                            tint = TextSecondary
+                            tint = palette.textSecondary
                         )
                     }
                 }
@@ -184,12 +184,12 @@ internal fun LiveQrScannerDialog(
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall,
-                        color = HorizonColors.Crimson
+                        color = HorizonColors.snrWeak
                     )
                 } ?: Text(
                     text = "Point camera at a Meshtastic https://meshtastic.org/e/#... QR code.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
             }
         }

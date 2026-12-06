@@ -27,21 +27,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import us.lemesh.nodedb.R
+import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 
 enum class TacticalDrawerDetent {
@@ -57,8 +69,9 @@ fun TacticalDrawerDetent.nextCycleDetent(): TacticalDrawerDetent = when (this) {
 }
 
 /**
- * Unified 3-state snapping tactical drawer for compact screens (`PEEK` 76.dp, `HALF` ~45%,
- * `FULL` ~85% height) and docked `360.dp` left side rail for wide/foldable layouts (`>= 600.dp`).
+ * Unified 3-state snapping tactical drawer for compact screens (`PEEK` 96.dp, `HALF` ~45%,
+ * `FULL` ~85% height) and collapsible `340.dp` floating left overlay card for wide/foldable
+ * layouts (`>= 600.dp`).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -68,7 +81,7 @@ fun TacticalBottomDrawer(
     availableHeight: Dp,
     isWideScreen: Boolean,
     modifier: Modifier = Modifier,
-    wideRailWidth: Dp = 360.dp,
+    wideRailWidth: Dp = 340.dp,
     onVisibleHeightChanged: (Dp) -> Unit = {},
     dragEnabled: Boolean = true,
     peekHeader: @Composable () -> Unit,
@@ -78,27 +91,70 @@ fun TacticalBottomDrawer(
 
     if (isWideScreen) {
         SideEffect { onVisibleHeightChanged(0.dp) }
-        Surface(
-            color = palette.level3FloatingHud,
-            contentColor = palette.textPrimary,
-            shape = RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp),
-            border = BorderStroke(palette.hudBorderWidth, palette.hudBorder),
-            tonalElevation = 6.dp,
-            shadowElevation = 10.dp,
-            modifier = modifier
-                .width(wideRailWidth)
-                .fillMaxHeight()
-                .testTag("tactical_wide_side_rail")
+        var isPanelCollapsed by rememberSaveable { mutableStateOf(false) }
+
+        Row(
+            modifier = modifier.fillMaxHeight(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(
+            if (!isPanelCollapsed) {
+                Surface(
+                    color = palette.level3FloatingHud,
+                    contentColor = palette.textPrimary,
+                    shape = HorizonShapes.CardShape,
+                    border = BorderStroke(palette.hudBorderWidth, palette.hudBorder),
+                    tonalElevation = 6.dp,
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .width(wideRailWidth)
+                        .fillMaxHeight()
+                        .testTag("tactical_wide_side_rail")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        peekHeader()
+                        HorizontalDivider(thickness = 1.dp, color = palette.hudBorder.copy(alpha = 0.7f))
+                        drawerBody(true)
+                    }
+                }
+            }
+
+            val toggleCd = stringResource(
+                if (isPanelCollapsed) R.string.wide_panel_expand_cd else R.string.wide_panel_collapse_cd
+            )
+            Surface(
+                onClick = { isPanelCollapsed = !isPanelCollapsed },
+                color = palette.level3FloatingHud,
+                contentColor = HorizonColors.accent,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(palette.hudBorderWidth, palette.hudBorder),
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .size(48.dp)
+                    .semantics { contentDescription = toggleCd }
+                    .testTag("tactical_wide_collapse_tab")
             ) {
-                peekHeader()
-                HorizontalDivider(thickness = 1.dp, color = palette.hudBorder.copy(alpha = 0.7f))
-                drawerBody(true)
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPanelCollapsed) {
+                            Icons.Rounded.ChevronRight
+                        } else {
+                            Icons.Rounded.ChevronLeft
+                        },
+                        contentDescription = null,
+                        tint = HorizonColors.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
         return

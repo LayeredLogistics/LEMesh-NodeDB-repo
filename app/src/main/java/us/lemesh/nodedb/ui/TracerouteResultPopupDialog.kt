@@ -150,7 +150,7 @@ fun TracerouteResultPopupDialog(
     }
 
     val isCompleteRoundTrip = breakdown.isCompleteRoundTrip
-    val accentColor = if (isCompleteRoundTrip) HorizonColors.Emerald else HorizonColors.Amber
+    val accentColor = if (isCompleteRoundTrip) HorizonColors.snrStrong else HorizonColors.snrMarginal
     val fwdHopCount = decoded?.forwardHops?.size ?: 0
     val retHopCount = decoded?.returnHops?.size ?: 0
     val hopsMetricText = "$fwdHopCount Out • $retHopCount Back"
@@ -161,7 +161,7 @@ fun TracerouteResultPopupDialog(
         String.format(Locale.US, "%+.1f dB", snr)
     } ?: "--"
     val weakestSnrColor = if (breakdown.weakestSnrDb != null) {
-        tracerouteSnrSemanticColor(breakdown.weakestSnrDb)
+        rememberTracerouteSnrThemeColor(breakdown.weakestSnrDb)
     } else {
         palette.textSecondary
     }
@@ -289,10 +289,11 @@ fun TracerouteResultPopupDialog(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
+                            val gradeColor = breakdown.linkGrade.themeColor()
                             Surface(
-                                color = breakdown.linkGrade.color.copy(alpha = 0.16f),
+                                color = gradeColor.copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, breakdown.linkGrade.color.copy(alpha = 0.78f)),
+                                border = BorderStroke(1.dp, gradeColor.copy(alpha = 0.78f)),
                                 modifier = Modifier.testTag("traceroute_popup_link_grade_pill")
                             ) {
                                 Text(
@@ -300,7 +301,7 @@ fun TracerouteResultPopupDialog(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = breakdown.linkGrade.color,
+                                    color = gradeColor,
                                     maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
@@ -351,16 +352,16 @@ fun TracerouteResultPopupDialog(
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = HorizonColors.Cyan,
+                                        color = HorizonColors.accent,
                                         maxLines = 1,
                                         modifier = Modifier.testTag("traceroute_popup_distance_text")
                                     )
                                 }
                                 if (asymmetricText != null) {
                                     Surface(
-                                        color = HorizonColors.Amber.copy(alpha = 0.16f),
+                                        color = HorizonColors.snrMarginal.copy(alpha = 0.16f),
                                         shape = RoundedCornerShape(6.dp),
-                                        border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.78f)),
+                                        border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.78f)),
                                         modifier = Modifier.testTag("traceroute_popup_asymmetric_badge")
                                     ) {
                                         Text(
@@ -369,7 +370,7 @@ fun TracerouteResultPopupDialog(
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = HorizonColors.Amber,
+                                            color = HorizonColors.snrMarginal,
                                             maxLines = 1,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                         )
@@ -404,7 +405,7 @@ fun TracerouteResultPopupDialog(
                     TracerouteSummaryMetricWell(
                         label = stringResource(R.string.traceroute_popup_metric_round_trip),
                         value = rttMetricText,
-                        valueColor = HorizonColors.Cyan,
+                        valueColor = HorizonColors.accent,
                         modifier = Modifier.weight(0.95f)
                     )
                     TracerouteSummaryMetricWell(
@@ -448,14 +449,14 @@ fun TracerouteResultPopupDialog(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp,
-                                color = HorizonColors.Cyan
+                                color = HorizonColors.accent
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 breakdown.outboundHops.forEachIndexed { idx, hop ->
                                     TraceroutePopupHopRow(
                                         hop = hop,
                                         isChainStart = idx == 0,
-                                        accentColor = HorizonColors.Cyan
+                                        accentColor = HorizonColors.accent
                                     )
                                 }
                             }
@@ -469,7 +470,7 @@ fun TracerouteResultPopupDialog(
                                 text = stringResource(R.string.traceroute_history_no_reply_note),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontSize = 12.sp,
-                                color = HorizonColors.Amber
+                                color = HorizonColors.snrMarginal
                             )
                         }
 
@@ -483,14 +484,14 @@ fun TracerouteResultPopupDialog(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp,
-                                color = HorizonColors.Emerald
+                                color = HorizonColors.snrStrong
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 breakdown.returnHops.forEachIndexed { idx, hop ->
                                     TraceroutePopupHopRow(
                                         hop = hop,
                                         isChainStart = idx == 0,
-                                        accentColor = HorizonColors.Emerald
+                                        accentColor = HorizonColors.snrStrong
                                     )
                                 }
                             }
@@ -532,10 +533,10 @@ fun TracerouteResultPopupDialog(
                         OutlinedButton(
                             onClick = { onExportCard(record) },
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.5.dp, HorizonColors.Emerald),
+                            border = BorderStroke(1.5.dp, HorizonColors.snrStrong),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = palette.level2MetricWell,
-                                contentColor = HorizonColors.Emerald
+                                contentColor = HorizonColors.snrStrong
                             ),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                             modifier = Modifier
@@ -565,8 +566,8 @@ fun TracerouteResultPopupDialog(
                         enabled = decoded != null,
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = HorizonColors.Cyan,
-                            contentColor = Color(0xFF070B10),
+                            containerColor = HorizonColors.accent,
+                            contentColor = HorizonColors.onAccent,
                             disabledContainerColor = palette.level2MetricWell,
                             disabledContentColor = palette.textMuted
                         ),
@@ -706,8 +707,8 @@ private fun TraceroutePopupHopRow(
 ) {
     val palette = LocalTacticalPalette.current
     val badgeColor = when {
-        hop.isOrigin -> HorizonColors.Cyan
-        hop.isTarget -> HorizonColors.Emerald
+        hop.isOrigin -> HorizonColors.accent
+        hop.isTarget -> HorizonColors.snrStrong
         else -> accentColor
     }
     val snrLabel: String
@@ -723,7 +724,7 @@ private fun TraceroutePopupHopRow(
         }
         hop.snrDb != null -> {
             snrLabel = String.format(Locale.US, "%+.1f dB", hop.snrDb)
-            snrColor = tracerouteSnrSemanticColor(hop.snrDb)
+            snrColor = rememberTracerouteSnrThemeColor(hop.snrDb)
         }
         else -> {
             snrLabel = "? dB"
@@ -770,7 +771,7 @@ private fun TraceroutePopupHopRow(
                     .width(34.dp)
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0xFF070B10))
+                    .background(palette.level0Backdrop)
                     .testTag("traceroute_hop_snr_bar")
             ) {
                 Box(

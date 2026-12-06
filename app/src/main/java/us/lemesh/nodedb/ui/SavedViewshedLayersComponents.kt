@@ -79,13 +79,9 @@ import us.lemesh.nodedb.data.LAYER_TINT_PALETTE
 import us.lemesh.nodedb.data.LayerRenderMode
 import us.lemesh.nodedb.data.SavedViewshedLayer
 import us.lemesh.nodedb.ui.state.OverlayContinuityMode
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -112,7 +108,7 @@ fun SaveViewshedLayerDialog(
                 Icon(
                     imageVector = Icons.Default.Layers,
                     contentDescription = null,
-                    tint = NodeDirectGreen,
+                    tint = HorizonColors.snrStrong,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -134,7 +130,7 @@ fun SaveViewshedLayerDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = palette.level1CardSurface,
                         unfocusedContainerColor = palette.level1CardSurface,
-                        focusedBorderColor = NodeDirectGreen,
+                        focusedBorderColor = HorizonColors.snrStrong,
                         unfocusedBorderColor = palette.cardBorder
                     ),
                     modifier = Modifier
@@ -174,10 +170,17 @@ fun SaveViewshedLayerDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isSelected) {
+                                    val checkTint = if (
+                                        (swatchColor.red * 0.299f + swatchColor.green * 0.587f + swatchColor.blue * 0.114f) > 0.5f
+                                    ) {
+                                        Color(0xFF070B10)
+                                    } else {
+                                        Color.White
+                                    }
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = "Selected color",
-                                        tint = TacticalCanvas,
+                                        tint = checkTint,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -235,8 +238,8 @@ fun SaveViewshedLayerDialog(
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = palette.level2MetricWell,
                                 labelColor = palette.textSecondary,
-                                selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.22f),
-                                selectedLabelColor = NodeMultiHopSky
+                                selectedContainerColor = HorizonColors.accent.copy(alpha = 0.22f),
+                                selectedLabelColor = HorizonColors.accent
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -251,8 +254,8 @@ fun SaveViewshedLayerDialog(
                 onClick = { onConfirmSave(name.trim(), selectedTint, selectedMode) },
                 enabled = name.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NodeDirectGreen,
-                    contentColor = TacticalCanvas
+                    containerColor = HorizonColors.snrStrong,
+                    contentColor = palette.onAccent
                 ),
                 modifier = Modifier.testTag("confirm_save_layer_button")
             ) {
@@ -346,7 +349,7 @@ fun SavedViewshedLayersSheet(
                     Icon(
                         imageVector = Icons.Default.Layers,
                         contentDescription = null,
-                        tint = NodeMultiHopSky,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -360,7 +363,7 @@ fun SavedViewshedLayersSheet(
                             text = "$enabledCount of ${layers.size} active on map",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = if (enabledCount > 0) NodeDirectGreen else palette.textSecondary
+                            color = if (enabledCount > 0) HorizonColors.snrStrong else palette.textSecondary
                         )
                     }
                 }
@@ -395,7 +398,7 @@ fun SavedViewshedLayersSheet(
                         .fillMaxWidth()
                         .border(
                             palette.cardBorderWidth,
-                            if (neighborLinksEnabled) NodeDirectGreen.copy(alpha = 0.55f) else palette.cardBorder,
+                            if (neighborLinksEnabled) HorizonColors.snrStrong.copy(alpha = 0.55f) else palette.cardBorder,
                             RoundedCornerShape(12.dp)
                         )
                         .clickable(onClick = onToggleNeighborLinks)
@@ -424,8 +427,8 @@ fun SavedViewshedLayersSheet(
                             checked = neighborLinksEnabled,
                             onCheckedChange = { onToggleNeighborLinks() },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = TacticalCanvas,
-                                checkedTrackColor = NodeDirectGreen
+                                checkedThumbColor = palette.onAccent,
+                                checkedTrackColor = HorizonColors.snrStrong
                             )
                         )
                     }
@@ -456,8 +459,8 @@ fun SavedViewshedLayersSheet(
                         onValueChange = onOpacityChange,
                         valueRange = 0.1f..0.95f,
                         colors = SliderDefaults.colors(
-                            thumbColor = NodeDirectGreen,
-                            activeTrackColor = NodeDirectGreen,
+                            thumbColor = HorizonColors.snrStrong,
+                            activeTrackColor = HorizonColors.snrStrong,
                             inactiveTrackColor = palette.cardBorder
                         ),
                         modifier = Modifier
@@ -548,8 +551,8 @@ private fun OverlayContinuityCard(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = palette.level2MetricWell,
                         labelColor = palette.textSecondary,
-                        selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
-                        selectedLabelColor = NodeDirectGreen
+                        selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.22f),
+                        selectedLabelColor = HorizonColors.snrStrong
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -570,8 +573,8 @@ private fun OverlayContinuityCard(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = palette.level2MetricWell,
                         labelColor = palette.textSecondary,
-                        selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.22f),
-                        selectedLabelColor = NodeMultiHopSky
+                        selectedContainerColor = HorizonColors.accent.copy(alpha = 0.22f),
+                        selectedLabelColor = HorizonColors.accent
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -599,7 +602,7 @@ private fun AggregateCoverageControlCard(
             .fillMaxWidth()
             .border(
                 width = palette.cardBorderWidth,
-                color = if (isActive) NodeDirectGreen.copy(alpha = 0.65f) else palette.cardBorder,
+                color = if (isActive) HorizonColors.snrStrong.copy(alpha = 0.65f) else palette.cardBorder,
                 shape = RoundedCornerShape(12.dp)
             )
             .testTag("aggregate_coverage_card")
@@ -621,7 +624,7 @@ private fun AggregateCoverageControlCard(
                     Icon(
                         imageVector = Icons.Default.Waves,
                         contentDescription = null,
-                        tint = if (isActive) NodeDirectGreen else NodeMultiHopSky,
+                        tint = if (isActive) HorizonColors.snrStrong else HorizonColors.accent,
                         modifier = Modifier.size(18.dp)
                     )
                     Column {
@@ -647,8 +650,8 @@ private fun AggregateCoverageControlCard(
                     checked = isActive,
                     onCheckedChange = { config.onToggleEnabled() },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = TacticalCanvas,
-                        checkedTrackColor = NodeDirectGreen,
+                        checkedThumbColor = palette.onAccent,
+                        checkedTrackColor = HorizonColors.snrStrong,
                         uncheckedThumbColor = palette.textSecondary,
                         uncheckedTrackColor = palette.level0Backdrop
                     ),
@@ -670,14 +673,14 @@ private fun AggregateCoverageControlCard(
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
-                            color = NodeDirectGreen,
+                            color = HorizonColors.snrStrong,
                             strokeWidth = 2.dp
                         )
                         Text(
                             text = "${stringResource(R.string.aggregate_coverage_computing)} ${config.progressDone}/${config.progressTotal}",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = NodeDirectGreen
+                            color = HorizonColors.snrStrong
                         )
                     }
                     TextButton(
@@ -694,8 +697,8 @@ private fun AggregateCoverageControlCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(AlertErrorRed.copy(alpha = 0.16f))
-                        .border(1.dp, AlertErrorRed.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .background(HorizonColors.snrWeak.copy(alpha = 0.16f))
+                        .border(1.dp, HorizonColors.snrWeak.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -738,7 +741,7 @@ private fun AggregateCoverageControlCard(
                     ),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
-                    color = if (config.isStale) NodeSelfAmber else NodeDirectGreen
+                    color = if (config.isStale) HorizonColors.snrMarginal else HorizonColors.snrStrong
                 )
             }
 
@@ -746,7 +749,7 @@ private fun AggregateCoverageControlCard(
                 Text(
                     text = stringResource(R.string.aggregate_coverage_stale_hint),
                     style = MaterialTheme.typography.labelSmall,
-                    color = NodeSelfAmber
+                    color = HorizonColors.snrMarginal
                 )
             }
 
@@ -778,8 +781,8 @@ private fun AggregateCoverageControlCard(
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = palette.level2MetricWell,
                             labelColor = palette.textSecondary,
-                            selectedContainerColor = NodeMultiHopSky.copy(alpha = 0.22f),
-                            selectedLabelColor = NodeMultiHopSky
+                            selectedContainerColor = HorizonColors.accent.copy(alpha = 0.22f),
+                            selectedLabelColor = HorizonColors.accent
                         ),
                         modifier = Modifier.testTag("aggregate_radius_chip_$km")
                     )
@@ -820,8 +823,8 @@ private fun AggregateCoverageControlCard(
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = palette.level2MetricWell,
                                 labelColor = palette.textSecondary,
-                                selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
-                                selectedLabelColor = NodeDirectGreen
+                                selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.22f),
+                                selectedLabelColor = HorizonColors.snrStrong
                             ),
                             modifier = Modifier.testTag("aggregate_mast_chip_$labelInt")
                         )
@@ -842,14 +845,14 @@ private fun AggregateCoverageControlCard(
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = stringResource(R.string.aggregate_coverage_refresh),
-                            tint = NodeMultiHopSky,
+                            tint = HorizonColors.accent,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.aggregate_coverage_refresh),
                             style = MaterialTheme.typography.labelSmall,
-                            color = NodeMultiHopSky
+                            color = HorizonColors.accent
                         )
                     }
                 }
@@ -940,8 +943,8 @@ private fun SavedLayerCard(
                     checked = layer.isEnabled,
                     onCheckedChange = { onToggleEnabled() },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = TacticalCanvas,
-                        checkedTrackColor = NodeDirectGreen,
+                        checkedThumbColor = palette.onAccent,
+                        checkedTrackColor = HorizonColors.snrStrong,
                         uncheckedThumbColor = palette.textSecondary,
                         uncheckedTrackColor = palette.level2MetricWell
                     ),
@@ -975,8 +978,8 @@ private fun SavedLayerCard(
                     },
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = palette.level2MetricWell,
-                        labelColor = NodeMultiHopSky,
-                        iconColor = NodeMultiHopSky,
+                        labelColor = HorizonColors.accent,
+                        iconColor = HorizonColors.accent,
                         selectedContainerColor = tintColor.copy(alpha = 0.2f),
                         selectedLabelColor = tintColor,
                         selectedLeadingIconColor = tintColor
@@ -995,7 +998,7 @@ private fun SavedLayerCard(
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = "Delete layer ${layer.name}",
-                        tint = AlertErrorRed
+                        tint = HorizonColors.snrWeak
                     )
                 }
             }
@@ -1065,8 +1068,8 @@ private fun DeleteLayerConfirmationDialog(
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AlertErrorRed,
-                    contentColor = palette.textPrimary
+                    containerColor = HorizonColors.snrWeak,
+                    contentColor = HorizonColors.onAccent
                 ),
                 modifier = Modifier.testTag("confirm_delete_layer_button")
             ) {

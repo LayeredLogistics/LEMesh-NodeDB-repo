@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -88,16 +89,8 @@ import us.lemesh.nodedb.data.MeshUnreadBadgeState
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonDimens
 import us.lemesh.nodedb.ui.theme.HorizonShapes
+import us.lemesh.nodedb.ui.theme.HorizonTheme
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.tnum
 
 /**
@@ -112,7 +105,7 @@ internal fun UnifiedHorizonTopCard(
     modifier: Modifier = Modifier,
     isWideLayout: Boolean = false,
     wideInlineSummary: String? = null,
-    wideInlineSummaryColor: Color = TextSecondary,
+    wideInlineSummaryColor: Color = Color.Unspecified,
     wideCenterControls: (@Composable RowScope.() -> Unit)? = null,
     wideRightAction: (@Composable () -> Unit)? = null,
     savedLayersActiveCount: Int = 0,
@@ -173,7 +166,7 @@ internal fun UnifiedHorizonTopCard(
                         modifier = Modifier
                             .size(22.dp)
                             .clip(CircleShape)
-                            .border(1.dp, HorizonColors.Emerald.copy(alpha = 0.65f), CircleShape)
+                            .border(1.dp, HorizonColors.snrStrong.copy(alpha = 0.65f), CircleShape)
                             .testTag("toolbar_lemesh_emblem")
                     )
 
@@ -191,32 +184,17 @@ internal fun UnifiedHorizonTopCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextPrimary,
+                            color = HorizonColors.textMain,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    if (isWideLayout && !wideInlineSummary.isNullOrBlank()) {
-                        Text(
-                            text = "•",
-                            fontSize = 12.sp,
-                            color = TextMuted
-                        )
-                        Text(
-                            text = wideInlineSummary,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
-                            style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = wideInlineSummaryColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .testTag("wide_header_site_summary")
-                        )
-                    }
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedWideSummary = wideInlineSummary
+                    @Suppress("UNUSED_VARIABLE")
+                    val unusedWideSummaryColor = wideInlineSummaryColor
                 }
 
                 if (isWideLayout && wideCenterControls != null) {
@@ -303,7 +281,7 @@ internal fun NodeDirectoryToolbarPill(
         color = HorizonColors.surfaceWell,
         border = BorderStroke(
             width = HorizonColors.borderWidthCard,
-            color = if (totalNodeCount > 0) HorizonColors.Emerald.copy(alpha = 0.55f) else HorizonColors.borderCard
+            color = if (totalNodeCount > 0) HorizonColors.snrStrong.copy(alpha = 0.55f) else HorizonColors.borderCard
         ),
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -319,7 +297,7 @@ internal fun NodeDirectoryToolbarPill(
             Icon(
                 imageVector = Icons.Rounded.Hub,
                 contentDescription = null,
-                tint = HorizonColors.Emerald,
+                tint = HorizonColors.snrStrong,
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
@@ -329,9 +307,16 @@ internal fun NodeDirectoryToolbarPill(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (totalNodeCount > 0) HorizonColors.Emerald else HorizonColors.textSub,
+                color = if (totalNodeCount > 0) HorizonColors.snrStrong else HorizonColors.textSub,
                 maxLines = 1,
                 softWrap = false
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = HorizonColors.textSub,
+                modifier = Modifier.size(13.dp)
             )
         }
     }
@@ -348,11 +333,11 @@ internal fun TopBarContextMenuTrigger(
     Surface(
         onClick = onToggleExpanded,
         shape = HorizonShapes.ControlShape,
-        color = if (isExpanded) HorizonColors.Emerald.copy(alpha = 0.16f) else HorizonColors.surfaceWell,
+        color = if (isExpanded) HorizonColors.snrStrong.copy(alpha = 0.16f) else HorizonColors.surfaceWell,
         contentColor = HorizonColors.textMain,
         border = BorderStroke(
             width = HorizonColors.borderWidthCard,
-            color = if (active) HorizonColors.Emerald.copy(alpha = 0.7f) else HorizonColors.borderCard
+            color = if (active) HorizonColors.snrStrong.copy(alpha = 0.7f) else HorizonColors.borderCard
         ),
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -367,7 +352,7 @@ internal fun TopBarContextMenuTrigger(
             Icon(
                 imageVector = Icons.Rounded.Tune,
                 contentDescription = stringResource(R.string.context_menu_trigger_cd),
-                tint = if (active) HorizonColors.Emerald else HorizonColors.textMain,
+                tint = if (active) HorizonColors.snrStrong else HorizonColors.textMain,
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
@@ -376,7 +361,7 @@ internal fun TopBarContextMenuTrigger(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (isExpanded) HorizonColors.Emerald else HorizonColors.textMain,
+                color = if (isExpanded) HorizonColors.snrStrong else HorizonColors.textMain,
                 maxLines = 1,
                 softWrap = false
             )
@@ -391,7 +376,7 @@ internal fun MeshCommsToolbarButton(
     modifier: Modifier = Modifier
 ) {
     val hasUnread = unreadBadge.totalUnread > 0
-    val badgeColor = if (unreadBadge.hasUnreadDm) HorizonColors.Amber else HorizonColors.Emerald
+    val badgeColor = if (unreadBadge.hasUnreadDm) HorizonColors.snrMarginal else HorizonColors.snrStrong
     val buttonTint = if (hasUnread) badgeColor else HorizonColors.textSub
     Surface(
         onClick = onClick,
@@ -439,7 +424,7 @@ internal fun MeshCommsToolbarButton(
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
-                        color = TacticalCanvas,
+                        color = HorizonTheme.colors.onAccent,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -459,11 +444,11 @@ internal fun HeaderSavedLayersButton(
 ) {
     Surface(
         onClick = onOpenLayers,
-        color = if (savedLayersActiveCount > 0) HorizonColors.Emerald.copy(alpha = 0.16f) else HorizonColors.surfaceWell,
+        color = if (savedLayersActiveCount > 0) HorizonColors.snrStrong.copy(alpha = 0.16f) else HorizonColors.surfaceWell,
         shape = HorizonShapes.ControlShape,
         border = BorderStroke(
             1.dp,
-            if (savedLayersActiveCount > 0) HorizonColors.Emerald.copy(alpha = 0.7f) else HorizonColors.borderCard
+            if (savedLayersActiveCount > 0) HorizonColors.snrStrong.copy(alpha = 0.7f) else HorizonColors.borderCard
         ),
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -478,7 +463,7 @@ internal fun HeaderSavedLayersButton(
             Icon(
                 imageVector = Icons.Default.Layers,
                 contentDescription = stringResource(R.string.saved_layers_title),
-                tint = if (layersIconTintActive) HorizonColors.Emerald else HorizonColors.textSub,
+                tint = if (layersIconTintActive) HorizonColors.snrStrong else HorizonColors.textSub,
                 modifier = Modifier.size(16.dp)
             )
             if (savedLayersActiveCount > 0) {
@@ -486,7 +471,7 @@ internal fun HeaderSavedLayersButton(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(HorizonColors.Emerald)
+                        .background(HorizonColors.snrStrong)
                         .padding(horizontal = 5.dp, vertical = 1.dp)
                 ) {
                     Text(
@@ -495,7 +480,7 @@ internal fun HeaderSavedLayersButton(
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
-                        color = TacticalCanvas
+                        color = HorizonTheme.colors.onAccent
                     )
                 }
             }
@@ -511,23 +496,23 @@ internal fun HeaderOfflineDemButton(
     modifier: Modifier = Modifier
 ) {
     val offlineTint = when {
-        isOfflineOnlyMode -> HorizonColors.Amber
-        isOfflineDownloading -> HorizonColors.Emerald
+        isOfflineOnlyMode -> HorizonColors.snrMarginal
+        isOfflineDownloading -> HorizonColors.snrStrong
         else -> HorizonColors.textSub
     }
     Surface(
         onClick = onOpenOfflineMaps,
         color = when {
-            isOfflineOnlyMode -> HorizonColors.Amber.copy(alpha = 0.16f)
-            isOfflineDownloading -> HorizonColors.Emerald.copy(alpha = 0.16f)
+            isOfflineOnlyMode -> HorizonColors.snrMarginal.copy(alpha = 0.16f)
+            isOfflineDownloading -> HorizonColors.snrStrong.copy(alpha = 0.16f)
             else -> HorizonColors.surfaceWell
         },
         shape = HorizonShapes.ControlShape,
         border = BorderStroke(
             1.dp,
             when {
-                isOfflineOnlyMode -> HorizonColors.Amber.copy(alpha = 0.7f)
-                isOfflineDownloading -> HorizonColors.Emerald.copy(alpha = 0.65f)
+                isOfflineOnlyMode -> HorizonColors.snrMarginal.copy(alpha = 0.7f)
+                isOfflineDownloading -> HorizonColors.snrStrong.copy(alpha = 0.65f)
                 else -> HorizonColors.borderCard
             }
         ),
@@ -578,7 +563,7 @@ private fun CompactLiveSyncBadge(
         val pulseTransition = rememberInfiniteTransition(label = "compact_ble_reconnect_pulse")
         val animated by pulseTransition.animateColor(
             initialValue = BleReconnectCrimson,
-            targetValue = HorizonColors.Amber,
+            targetValue = HorizonColors.snrMarginal,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 750),
                 repeatMode = RepeatMode.Reverse
@@ -587,16 +572,16 @@ private fun CompactLiveSyncBadge(
         )
         animated
     } else {
-        HorizonColors.Amber
+        HorizonColors.snrMarginal
     }
 
     val syncAccent = when {
-        bleIsConnected -> HorizonColors.Emerald
-        bleIsSyncing -> HorizonColors.Cyan
+        bleIsConnected -> HorizonColors.snrStrong
+        bleIsSyncing -> HorizonColors.accent
         bleIsReconnecting -> reconnectingPulseColor
-        liveSyncStatus == LiveSyncStatus.CONNECTED -> HorizonColors.Emerald
-        liveSyncStatus == LiveSyncStatus.RECONNECTING -> HorizonColors.Amber
-        else -> TextSecondary
+        liveSyncStatus == LiveSyncStatus.CONNECTED -> HorizonColors.snrStrong
+        liveSyncStatus == LiveSyncStatus.RECONNECTING -> HorizonColors.snrMarginal
+        else -> HorizonColors.textSub
     }
     val syncLabel = when {
         bleIsConnected -> {
@@ -618,10 +603,10 @@ private fun CompactLiveSyncBadge(
     }
     val isSyncHighlighted = bleHighlightActive || liveSyncStatus != LiveSyncStatus.OFFLINE
     val borderAccent = when {
-        bleIsConnected || liveSyncStatus == LiveSyncStatus.CONNECTED -> HorizonColors.Emerald.copy(alpha = 0.65f)
-        bleIsSyncing -> HorizonColors.Cyan.copy(alpha = 0.7f)
+        bleIsConnected || liveSyncStatus == LiveSyncStatus.CONNECTED -> HorizonColors.snrStrong.copy(alpha = 0.65f)
+        bleIsSyncing -> HorizonColors.accent.copy(alpha = 0.7f)
         bleIsReconnecting -> reconnectingPulseColor.copy(alpha = 0.85f)
-        liveSyncStatus == LiveSyncStatus.RECONNECTING -> HorizonColors.Amber.copy(alpha = 0.7f)
+        liveSyncStatus == LiveSyncStatus.RECONNECTING -> HorizonColors.snrMarginal.copy(alpha = 0.7f)
         else -> HorizonColors.borderCard
     }
     val pillClick = if (bleIsReconnecting) (onRetryBleNow ?: onOpenLiveSync) else onOpenLiveSync
@@ -693,7 +678,7 @@ internal fun MergedHorizonStatusPill(
         val pulseTransition = rememberInfiniteTransition(label = "merged_ble_reconnect_pulse")
         val animated by pulseTransition.animateColor(
             initialValue = BleReconnectCrimson,
-            targetValue = NodeSelfAmber,
+            targetValue = HorizonColors.snrMarginal,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 750),
                 repeatMode = RepeatMode.Reverse
@@ -702,16 +687,16 @@ internal fun MergedHorizonStatusPill(
         )
         animated
     } else {
-        NodeSelfAmber
+        HorizonColors.snrMarginal
     }
 
     val syncAccent = when {
-        bleIsConnected -> NodeDirectGreen
-        bleIsSyncing -> NodeMultiHopSky
+        bleIsConnected -> HorizonColors.snrStrong
+        bleIsSyncing -> HorizonColors.accent
         bleIsReconnecting -> reconnectingPulseColor
-        liveSyncStatus == LiveSyncStatus.CONNECTED -> NodeDirectGreen
-        liveSyncStatus == LiveSyncStatus.RECONNECTING -> NodeSelfAmber
-        else -> TextSecondary
+        liveSyncStatus == LiveSyncStatus.CONNECTED -> HorizonColors.snrStrong
+        liveSyncStatus == LiveSyncStatus.RECONNECTING -> HorizonColors.snrMarginal
+        else -> HorizonColors.textSub
     }
     val syncLabel = when {
         bleIsConnected -> {
@@ -733,17 +718,17 @@ internal fun MergedHorizonStatusPill(
     }
     val isSyncHighlighted = bleHighlightActive || liveSyncStatus != LiveSyncStatus.OFFLINE
     val offlineTint = when {
-        isOfflineOnlyMode -> NodeSelfAmber
-        isOfflineDownloading -> NodeDirectGreen
-        else -> TextSecondary
+        isOfflineOnlyMode -> HorizonColors.snrMarginal
+        isOfflineDownloading -> HorizonColors.snrStrong
+        else -> HorizonColors.textSub
     }
     val borderAccent = when {
-        bleIsConnected || liveSyncStatus == LiveSyncStatus.CONNECTED -> NodeDirectGreen.copy(alpha = 0.65f)
-        bleIsSyncing -> NodeMultiHopSky.copy(alpha = 0.7f)
+        bleIsConnected || liveSyncStatus == LiveSyncStatus.CONNECTED -> HorizonColors.snrStrong.copy(alpha = 0.65f)
+        bleIsSyncing -> HorizonColors.accent.copy(alpha = 0.7f)
         bleIsReconnecting -> reconnectingPulseColor.copy(alpha = 0.85f)
-        isOfflineOnlyMode || liveSyncStatus == LiveSyncStatus.RECONNECTING -> NodeSelfAmber.copy(alpha = 0.7f)
-        isOfflineDownloading -> NodeDirectGreen.copy(alpha = 0.65f)
-        else -> TacticalOutline
+        isOfflineOnlyMode || liveSyncStatus == LiveSyncStatus.RECONNECTING -> HorizonColors.snrMarginal.copy(alpha = 0.7f)
+        isOfflineDownloading -> HorizonColors.snrStrong.copy(alpha = 0.65f)
+        else -> HorizonColors.borderCard
     }
 
     Surface(
@@ -765,9 +750,9 @@ internal fun MergedHorizonStatusPill(
                         .heightIn(min = 36.dp)
                         .background(
                             when {
-                                isOfflineOnlyMode -> NodeSelfAmber.copy(alpha = 0.16f)
-                                isOfflineDownloading -> NodeDirectGreen.copy(alpha = 0.16f)
-                                else -> TacticalSurfaceElevated.copy(alpha = 0f)
+                                isOfflineOnlyMode -> HorizonColors.snrMarginal.copy(alpha = 0.16f)
+                                isOfflineDownloading -> HorizonColors.snrStrong.copy(alpha = 0.16f)
+                                else -> Color.Transparent
                             }
                         )
                         .clickable(onClick = onOpenOfflineMaps)
@@ -800,7 +785,7 @@ internal fun MergedHorizonStatusPill(
                         .heightIn(min = 36.dp)
                         .background(
                             if (!isSyncHighlighted) {
-                                TacticalSurfaceElevated.copy(alpha = 0f)
+                                Color.Transparent
                             } else {
                                 syncAccent.copy(alpha = if (bleIsReconnecting) 0.24f else 0.16f)
                             }
@@ -880,7 +865,7 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
         Icon(
             imageVector = Icons.Default.Search,
             contentDescription = null,
-            tint = TextSecondary,
+            tint = HorizonColors.textSub,
             modifier = Modifier.size(17.dp)
         )
 
@@ -894,7 +879,7 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
                 Text(
                     text = stringResource(R.string.search_placeholder),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
+                    color = HorizonColors.textDim,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -905,9 +890,9 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                     fontFamily = JetBrainsMonoFontFamily,
-                    color = TextPrimary
+                    color = HorizonColors.textMain
                 ),
-                cursorBrush = SolidColor(HorizonColors.Emerald),
+                cursorBrush = SolidColor(HorizonColors.snrStrong),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("map_search_input")
@@ -922,7 +907,7 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = stringResource(R.string.action_clear_search),
-                    tint = TextSecondary,
+                    tint = HorizonColors.textSub,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -948,11 +933,11 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
         if (showFiltersButton) {
             Surface(
                 onClick = onOpenFilters,
-                color = if (activeFilterCount > 0) HorizonColors.Cyan.copy(alpha = 0.16f) else HorizonColors.surfaceWell,
+                color = if (activeFilterCount > 0) HorizonColors.accent.copy(alpha = 0.16f) else HorizonColors.surfaceWell,
                 shape = HorizonShapes.ControlShape,
                 border = BorderStroke(
                     1.dp,
-                    if (activeFilterCount > 0) HorizonColors.Cyan.copy(alpha = 0.7f) else HorizonColors.borderCard
+                    if (activeFilterCount > 0) HorizonColors.accent.copy(alpha = 0.7f) else HorizonColors.borderCard
                 ),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -966,19 +951,19 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
                     Icon(
                         imageVector = Icons.Default.Tune,
                         contentDescription = stringResource(R.string.map_filters_tools_title),
-                        tint = if (activeFilterCount > 0) HorizonColors.Cyan else TextPrimary,
+                        tint = if (activeFilterCount > 0) HorizonColors.accent else HorizonColors.textMain,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = stringResource(R.string.map_filters_short),
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (activeFilterCount > 0) HorizonColors.Cyan else TextPrimary
+                        color = if (activeFilterCount > 0) HorizonColors.accent else HorizonColors.textMain
                     )
                     if (activeFilterCount > 0) {
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(HorizonColors.Cyan)
+                                .background(HorizonColors.accent)
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
                             Text(
@@ -987,7 +972,7 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 style = MaterialTheme.typography.labelSmall.tnum(),
-                                color = TacticalCanvas
+                                color = HorizonTheme.colors.onAccent
                             )
                         }
                     }
@@ -999,7 +984,7 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
     if (showStandbyActions) {
         HorizontalDivider(
             thickness = HorizonDimens.BorderWidth,
-            color = HorizonColors.BorderHairline
+            color = HorizonColors.borderCard
         )
         Row(
             modifier = Modifier
@@ -1013,8 +998,8 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
                 shape = HorizonShapes.ControlShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = HorizonColors.Emerald,
-                    contentColor = TacticalCanvas
+                    containerColor = HorizonColors.snrStrong,
+                    contentColor = HorizonTheme.colors.onAccent
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -1041,10 +1026,10 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
                     onClick = onToggleAddNodeMode,
                     shape = HorizonShapes.ControlShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = HorizonColors.SurfaceElevated,
-                        contentColor = HorizonColors.Cyan
+                        containerColor = HorizonColors.surfaceWell,
+                        contentColor = HorizonColors.accent
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -1072,7 +1057,7 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
     if (hasFilteredSubset) {
         HorizontalDivider(
             thickness = HorizonDimens.BorderWidth,
-            color = HorizonColors.BorderHairline
+            color = HorizonColors.borderCard
         )
         Row(
             modifier = Modifier
@@ -1090,12 +1075,12 @@ internal fun ColumnScope.UnifiedMeshTopCardBody(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.labelSmall.tnum(),
-                color = HorizonColors.Cyan
+                color = HorizonColors.accent
             )
             Text(
                 text = stringResource(R.string.filters_reset_all),
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                color = HorizonColors.textSub,
                 fontWeight = FontWeight.SemiBold
             )
         }

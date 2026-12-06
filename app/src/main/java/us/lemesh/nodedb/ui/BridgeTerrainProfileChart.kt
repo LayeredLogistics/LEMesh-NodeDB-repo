@@ -61,19 +61,9 @@ import us.lemesh.nodedb.data.BridgeObstructionItem
 import us.lemesh.nodedb.data.BridgeProfileMode
 import us.lemesh.nodedb.data.BridgeProfileSample
 import us.lemesh.nodedb.data.ViewshedPointStatus
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceBright
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -200,7 +190,7 @@ fun BridgeTerrainProfileChart(
                     text = stringResource(R.string.bridge_profile_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    color = palette.textPrimary
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -210,7 +200,7 @@ fun BridgeTerrainProfileChart(
                         label = stringResource(R.string.bridge_profile_mode_direct),
                         selected = selectedMode == BridgeProfileMode.DIRECT || !hasRelayCandidate,
                         enabled = true,
-                        accentColor = NodeSelfAmber,
+                        accentColor = HorizonColors.snrMarginal,
                         testTag = "bridge_profile_mode_direct",
                         onClick = { onSelectMode(BridgeProfileMode.DIRECT) }
                     )
@@ -218,7 +208,7 @@ fun BridgeTerrainProfileChart(
                         label = stringResource(R.string.bridge_profile_mode_relay),
                         selected = selectedMode == BridgeProfileMode.RELAY && hasRelayCandidate,
                         enabled = hasRelayCandidate,
-                        accentColor = NodeDirectGreen,
+                        accentColor = HorizonColors.snrStrong,
                         testTag = "bridge_profile_mode_relay",
                         onClick = { onSelectMode(BridgeProfileMode.RELAY) }
                     )
@@ -230,19 +220,19 @@ fun BridgeTerrainProfileChart(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(TacticalSurfaceElevated)
+                        .background(palette.level2MetricWell)
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.bridge_profile_loading),
                         style = MaterialTheme.typography.bodySmall,
-                        color = NodeMultiHopSky
+                        color = HorizonColors.accent
                     )
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
-                        color = NodeMultiHopSky,
-                        trackColor = TacticalSurfaceBright
+                        color = HorizonColors.accent,
+                        trackColor = palette.wellBorder
                     )
                 }
             } else if (errorMessage != null && profile == null) {
@@ -250,15 +240,15 @@ fun BridgeTerrainProfileChart(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(AlertErrorRed.copy(alpha = 0.14f))
-                        .border(1.dp, AlertErrorRed.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                        .background(HorizonColors.snrWeak.copy(alpha = 0.14f))
+                        .border(1.dp, HorizonColors.snrWeak.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = errorMessage,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
@@ -279,7 +269,7 @@ fun BridgeTerrainProfileChart(
                                 Text(
                                     text = stringResource(R.string.offline_missing_cta),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = NodeMultiHopSky
+                                    color = HorizonColors.accent
                                 )
                             }
                         }
@@ -296,9 +286,9 @@ fun BridgeTerrainProfileChart(
                 ) {
                     if (scrubbedSample != null) {
                         val scrubColor = when (scrubbedSample.status) {
-                            ViewshedPointStatus.OBSTRUCTED -> AlertErrorRed
-                            ViewshedPointStatus.GRAZING -> NodeSelfAmber
-                            ViewshedPointStatus.CLEAR -> NodeMultiHopSky
+                            ViewshedPointStatus.OBSTRUCTED -> HorizonColors.snrWeak
+                            ViewshedPointStatus.GRAZING -> HorizonColors.snrMarginal
+                            ViewshedPointStatus.CLEAR -> HorizonColors.accent
                         }
                         Text(
                             text = formatMetricAnnotatedString(
@@ -340,9 +330,9 @@ fun BridgeTerrainProfileChart(
                     } else if (activeObs != null) {
                         val obsDist = distanceAlongCompositeProfileKm(profile, activeObs)
                         val obsColor = when (activeObs.point.status) {
-                            ViewshedPointStatus.OBSTRUCTED -> AlertErrorRed
-                            ViewshedPointStatus.GRAZING -> NodeSelfAmber
-                            ViewshedPointStatus.CLEAR -> NodeDirectGreen
+                            ViewshedPointStatus.OBSTRUCTED -> HorizonColors.snrWeak
+                            ViewshedPointStatus.GRAZING -> HorizonColors.snrMarginal
+                            ViewshedPointStatus.CLEAR -> HorizonColors.snrStrong
                         }
                         Text(
                             text = formatMetricAnnotatedString(
@@ -371,11 +361,11 @@ fun BridgeTerrainProfileChart(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ProfileLegendDot("Terrain (4/3 Re)", Color(0xFF94A3B8))
-                            ProfileLegendDot("Blocked", AlertErrorRed)
-                            ProfileLegendDot("60% F1", NodeMultiHopSky)
+                            ProfileLegendDot("Terrain (4/3 Re)", palette.textMuted)
+                            ProfileLegendDot("Blocked", HorizonColors.snrWeak)
+                            ProfileLegendDot("60% F1", HorizonColors.accent)
                             if (profile.mode == BridgeProfileMode.RELAY) {
-                                ProfileLegendDot("Relay", NodeDirectGreen)
+                                ProfileLegendDot("Relay", HorizonColors.snrStrong)
                             }
                         }
                     }
@@ -392,7 +382,7 @@ fun BridgeTerrainProfileChart(
                 Text(
                     text = stringResource(R.string.bridge_profile_tap_hint),
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted
+                    color = palette.textMuted
                 )
             }
         }
@@ -417,6 +407,15 @@ private fun BridgeProfileCanvasBox(
     val currentOnScrubSample by rememberUpdatedState(onScrubSample)
 
     val palette = LocalTacticalPalette.current
+    val isDarkTheme = HorizonColors.isDark
+    val accentColor = HorizonColors.accent
+    val strongColor = HorizonColors.snrStrong
+    val marginalColor = HorizonColors.snrMarginal
+    val weakColor = HorizonColors.snrWeak
+    val chartBackdrop = palette.level0Backdrop
+    val terrainFillTop = if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.78f) else palette.textMuted.copy(alpha = 0.38f)
+    val terrainFillBottom = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.94f) else HorizonColors.terrainFill.copy(alpha = 0.78f)
+    val terrainRidgeColor = if (isDarkTheme) Color(0xFF94A3B8) else palette.textSecondary
     val axisTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontSize = 12.sp,
@@ -426,7 +425,7 @@ private fun BridgeProfileCanvasBox(
         fontFamily = JetBrainsMonoFontFamily,
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
-        color = TacticalCanvas
+        color = Color.White
     )
 
     Box(
@@ -500,7 +499,7 @@ private fun BridgeProfileCanvasBox(
                 val elev = bounds.yMin + frac * bounds.yRange
                 val y = topPad + plotH * (1f - frac)
                 drawLine(
-                    color = Color(0xFF1E293B),
+                    color = palette.wellBorder.copy(alpha = 0.7f),
                     start = Offset(leftPad, y),
                     end = Offset(leftPad + plotW, y),
                     strokeWidth = 1.dp.toPx()
@@ -550,7 +549,7 @@ private fun BridgeProfileCanvasBox(
             }
             drawPath(
                 path = fresnelEnvelope,
-                color = NodeMultiHopSky.copy(alpha = 0.14f)
+                color = accentColor.copy(alpha = 0.14f)
             )
 
             val fresnelUpper = Path()
@@ -570,12 +569,12 @@ private fun BridgeProfileCanvasBox(
             val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
             drawPath(
                 path = fresnelUpper,
-                color = NodeMultiHopSky.copy(alpha = 0.6f),
+                color = accentColor.copy(alpha = 0.6f),
                 style = Stroke(width = 1.1.dp.toPx(), pathEffect = dashEffect)
             )
             drawPath(
                 path = fresnelLower,
-                color = NodeMultiHopSky.copy(alpha = 0.85f),
+                color = accentColor.copy(alpha = 0.85f),
                 style = Stroke(width = 1.3.dp.toPx(), pathEffect = dashEffect)
             )
 
@@ -592,8 +591,8 @@ private fun BridgeProfileCanvasBox(
                 path = terrainFill,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF475569).copy(alpha = 0.78f),
-                        Color(0xFF0F172A).copy(alpha = 0.94f)
+                        terrainFillTop,
+                        terrainFillBottom
                     ),
                     startY = topPad,
                     endY = topPad + plotH
@@ -617,7 +616,7 @@ private fun BridgeProfileCanvasBox(
                         lineTo(bx, yForElev(b.rayElevationMeters))
                         close()
                     }
-                    drawPath(path = blockedPatch, color = AlertErrorRed.copy(alpha = 0.34f))
+                    drawPath(path = blockedPatch, color = weakColor.copy(alpha = 0.34f))
                 } else if (a.effectiveTerrainMeters > a.fresnel60LowerMeters || b.effectiveTerrainMeters > b.fresnel60LowerMeters) {
                     val clipTopA = max(a.effectiveTerrainMeters, a.fresnel60LowerMeters)
                     val clipTopB = max(b.effectiveTerrainMeters, b.fresnel60LowerMeters)
@@ -628,7 +627,7 @@ private fun BridgeProfileCanvasBox(
                         lineTo(bx, yForElev(b.fresnel60LowerMeters))
                         close()
                     }
-                    drawPath(path = grazingPatch, color = NodeSelfAmber.copy(alpha = 0.25f))
+                    drawPath(path = grazingPatch, color = marginalColor.copy(alpha = 0.25f))
                 }
             }
 
@@ -642,7 +641,7 @@ private fun BridgeProfileCanvasBox(
             }
             drawPath(
                 path = terrainStroke,
-                color = Color(0xFF94A3B8),
+                color = terrainRidgeColor,
                 style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
             )
 
@@ -652,9 +651,9 @@ private fun BridgeProfileCanvasBox(
                 val blocked = interior.any { it.clearanceMeters < 0.0 }
                 val grazing = interior.any { it.fresnelRatio < 0.60 }
                 return when {
-                    blocked -> AlertErrorRed
-                    grazing -> NodeSelfAmber
-                    else -> NodeDirectGreen
+                    blocked -> weakColor
+                    grazing -> marginalColor
+                    else -> strongColor
                 }
             }
 
@@ -667,7 +666,7 @@ private fun BridgeProfileCanvasBox(
                 // Vertical dashed Relay tower separator
                 val rx = xForDist(hingeSample.distanceFromStartKm)
                 drawLine(
-                    color = NodeDirectGreen.copy(alpha = 0.45f),
+                    color = strongColor.copy(alpha = 0.45f),
                     start = Offset(rx, topPad),
                     end = Offset(rx, topPad + plotH),
                     strokeWidth = 1.dp.toPx(),
@@ -689,13 +688,13 @@ private fun BridgeProfileCanvasBox(
 
                 // Relay mast stem
                 drawLine(
-                    color = NodeDirectGreen,
+                    color = strongColor,
                     start = Offset(rx, yForElev(hingeSample.effectiveTerrainMeters)),
                     end = Offset(rx, yForElev(hingeSample.rayElevationMeters)),
                     strokeWidth = 2.6.dp.toPx()
                 )
                 drawCircle(
-                    color = NodeDirectGreen,
+                    color = strongColor,
                     radius = 3.5.dp.toPx(),
                     center = Offset(rx, yForElev(hingeSample.rayElevationMeters))
                 )
@@ -711,26 +710,26 @@ private fun BridgeProfileCanvasBox(
             // TX & RX mast stems
             val txX = xForDist(samples.first().distanceFromStartKm)
             drawLine(
-                color = NodeSelfAmber,
+                color = marginalColor,
                 start = Offset(txX, yForElev(samples.first().effectiveTerrainMeters)),
                 end = Offset(txX, yForElev(samples.first().rayElevationMeters)),
                 strokeWidth = 2.6.dp.toPx()
             )
             drawCircle(
-                color = NodeSelfAmber,
+                color = marginalColor,
                 radius = 3.2.dp.toPx(),
                 center = Offset(txX, yForElev(samples.first().rayElevationMeters))
             )
 
             val rxEndX = xForDist(samples.last().distanceFromStartKm)
             drawLine(
-                color = NodeMultiHopSky,
+                color = accentColor,
                 start = Offset(rxEndX, yForElev(samples.last().effectiveTerrainMeters)),
                 end = Offset(rxEndX, yForElev(samples.last().rayElevationMeters)),
                 strokeWidth = 2.6.dp.toPx()
             )
             drawCircle(
-                color = NodeMultiHopSky,
+                color = accentColor,
                 radius = 3.2.dp.toPx(),
                 center = Offset(rxEndX, yForElev(samples.last().rayElevationMeters))
             )
@@ -742,9 +741,9 @@ private fun BridgeProfileCanvasBox(
             interactivePeaks.forEachIndexed { idx, obs ->
                 val isSelected = obs.id == selectedObstructionId
                 val peakColor = when (obs.point.status) {
-                    ViewshedPointStatus.OBSTRUCTED -> AlertErrorRed
-                    ViewshedPointStatus.GRAZING -> NodeSelfAmber
-                    ViewshedPointStatus.CLEAR -> NodeDirectGreen
+                    ViewshedPointStatus.OBSTRUCTED -> weakColor
+                    ViewshedPointStatus.GRAZING -> marginalColor
+                    ViewshedPointStatus.CLEAR -> strongColor
                 }
                 val px = xForDist(distanceAlongCompositeProfileKm(profile, obs))
                 val py = yForElev(obs.point.effectiveTerrainMeters)
@@ -769,7 +768,7 @@ private fun BridgeProfileCanvasBox(
                 }
                 if (isSelected) {
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = palette.textPrimary.copy(alpha = 0.9f),
                         radius = halfDiag + 3.dp.toPx(),
                         center = Offset(px, py),
                         style = Stroke(width = 1.6.dp.toPx())
@@ -778,11 +777,16 @@ private fun BridgeProfileCanvasBox(
                 drawPath(path = diamond, color = peakColor)
                 drawPath(
                     path = diamond,
-                    color = TacticalCanvas,
+                    color = chartBackdrop,
                     style = Stroke(width = 1.2.dp.toPx())
                 )
 
-                val badgeLayout = textMeasurer.measure("${idx + 1}", peakNumberStyle)
+                val badgeColor = if (isDarkTheme && obs.point.status != ViewshedPointStatus.OBSTRUCTED) {
+                    chartBackdrop
+                } else {
+                    Color.White
+                }
+                val badgeLayout = textMeasurer.measure("${idx + 1}", peakNumberStyle.copy(color = badgeColor))
                 drawText(
                     textLayoutResult = badgeLayout,
                     topLeft = Offset(
@@ -797,18 +801,18 @@ private fun BridgeProfileCanvasBox(
                 val sx = xForDist(sample.distanceFromStartKm)
                 val sy = yForElev(sample.effectiveTerrainMeters)
                 drawLine(
-                    color = NodeMultiHopSky.copy(alpha = 0.85f),
+                    color = accentColor.copy(alpha = 0.85f),
                     start = Offset(sx, topPad),
                     end = Offset(sx, topPad + plotH),
                     strokeWidth = 1.3.dp.toPx()
                 )
                 drawCircle(
-                    color = Color.White,
+                    color = palette.level1CardSurface,
                     radius = 5.5.dp.toPx(),
                     center = Offset(sx, sy)
                 )
                 drawCircle(
-                    color = NodeMultiHopSky,
+                    color = accentColor,
                     radius = 4.dp.toPx(),
                     center = Offset(sx, sy)
                 )
@@ -826,6 +830,7 @@ private fun ProfileModeChip(
     testTag: String,
     onClick: () -> Unit
 ) {
+    val palette = LocalTacticalPalette.current
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -834,12 +839,12 @@ private fun ProfileModeChip(
             .background(
                 when {
                     selected -> accentColor.copy(alpha = 0.20f)
-                    else -> TacticalSurfaceElevated
+                    else -> palette.level2MetricWell
                 }
             )
             .border(
-                width = if (selected) 1.dp else 1.dp,
-                color = if (selected) accentColor.copy(alpha = 0.8f) else TacticalOutline,
+                width = 1.dp,
+                color = if (selected) accentColor.copy(alpha = 0.8f) else palette.wellBorder,
                 shape = RoundedCornerShape(8.dp)
             )
             .alpha(if (enabled) 1f else 0.4f)
@@ -852,7 +857,7 @@ private fun ProfileModeChip(
             fontFamily = JetBrainsMonoFontFamily,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) accentColor else LocalTacticalPalette.current.textSecondary,
+            color = if (selected) accentColor else palette.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -872,7 +877,7 @@ private fun ProfileLegendDot(label: String, color: Color) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary
+            color = LocalTacticalPalette.current.textSecondary
         )
     }
 }

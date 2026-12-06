@@ -74,20 +74,9 @@ import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleRepository
 import us.lemesh.nodedb.data.PersistentNotificationConfig
 import us.lemesh.nodedb.data.SurveyTrailState
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 
@@ -173,9 +162,9 @@ internal fun BleConnectionAndAlertsContent(
     }
 
     val statusAccent = when (bleState.status) {
-        BleConnectionStatus.CONNECTED -> NodeDirectGreen
-        BleConnectionStatus.SYNCING, BleConnectionStatus.CONNECTING, BleConnectionStatus.SCANNING -> NodeMultiHopSky
-        BleConnectionStatus.RECONNECTING -> NodeSelfAmber
+        BleConnectionStatus.CONNECTED -> HorizonColors.snrStrong
+        BleConnectionStatus.SYNCING, BleConnectionStatus.CONNECTING, BleConnectionStatus.SCANNING -> HorizonColors.accent
+        BleConnectionStatus.RECONNECTING -> HorizonColors.snrMarginal
         BleConnectionStatus.OFFLINE -> palette.textSecondary
     }
     val statusIcon = when (bleState.status) {
@@ -341,8 +330,8 @@ internal fun BleConnectionAndAlertsContent(
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = AlertErrorRed,
-                                    contentColor = TacticalCanvas
+                                    containerColor = HorizonColors.snrWeak,
+                                    contentColor = Color.White
                                 ),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
@@ -379,7 +368,7 @@ internal fun BleConnectionAndAlertsContent(
                             BleVitalsCell(
                                 label = "ID",
                                 value = hexNodeId ?: "—",
-                                accent = HorizonColors.Cyan,
+                                accent = HorizonColors.accent,
                                 modifier = Modifier.weight(1f)
                             )
                             BleVitalsCell(
@@ -393,9 +382,9 @@ internal fun BleConnectionAndAlertsContent(
                                 value = batteryPct?.let { "$it%" } ?: "—",
                                 accent = when {
                                     batteryPct == null -> palette.textSecondary
-                                    batteryPct > 35 -> NodeDirectGreen
-                                    batteryPct > 15 -> NodeSelfAmber
-                                    else -> AlertErrorRed
+                                    batteryPct > 35 -> HorizonColors.snrStrong
+                                    batteryPct > 15 -> HorizonColors.snrMarginal
+                                    else -> HorizonColors.snrWeak
                                 },
                                 modifier = Modifier.weight(0.85f)
                             )
@@ -404,9 +393,9 @@ internal fun BleConnectionAndAlertsContent(
                                 value = rssiText,
                                 accent = when {
                                     rssiValue == null -> palette.textSecondary
-                                    rssiValue >= -70 -> NodeDirectGreen
-                                    rssiValue >= -85 -> NodeSelfAmber
-                                    else -> AlertErrorRed
+                                    rssiValue >= -70 -> HorizonColors.snrStrong
+                                    rssiValue >= -85 -> HorizonColors.snrMarginal
+                                    else -> HorizonColors.snrWeak
                                 },
                                 modifier = Modifier.weight(0.95f)
                             )
@@ -443,8 +432,8 @@ internal fun BleConnectionAndAlertsContent(
                             checked = bleState.shouldAutoReconnect,
                             onCheckedChange = actions.onSetAutoReconnectEnabled,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = palette.level0Backdrop,
-                                checkedTrackColor = NodeDirectGreen,
+                                checkedThumbColor = HorizonColors.onAccent,
+                                checkedTrackColor = HorizonColors.snrStrong,
                                 uncheckedThumbColor = palette.textSecondary,
                                 uncheckedTrackColor = palette.level1CardSurface
                             ),
@@ -458,10 +447,10 @@ internal fun BleConnectionAndAlertsContent(
                         OutlinedButton(
                             onClick = onOpenPacketFirehose,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.75f)),
+                            border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.75f)),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = palette.level2MetricWell,
-                                contentColor = HorizonColors.Cyan
+                                contentColor = HorizonColors.accent
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -489,13 +478,13 @@ internal fun BleConnectionAndAlertsContent(
                         BleVitalsCell(
                             label = "Nodes synced",
                             value = bleState.nodesSyncedCount.toString(),
-                            accent = NodeDirectGreen,
+                            accent = HorizonColors.snrStrong,
                             modifier = Modifier.weight(1f)
                         )
                         BleVitalsCell(
                             label = "Packets received",
                             value = bleState.packetsReceivedCount.toString(),
-                            accent = NodeMultiHopSky,
+                            accent = HorizonColors.accent,
                             modifier = Modifier.weight(1f)
                         )
                         val ageText = bleState.lastPacketEpochSeconds?.let {
@@ -504,7 +493,7 @@ internal fun BleConnectionAndAlertsContent(
                         BleVitalsCell(
                             label = "Last packet age",
                             value = ageText,
-                            accent = TextPrimary,
+                            accent = palette.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -519,8 +508,8 @@ internal fun BleConnectionAndAlertsContent(
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = NodeSelfAmber,
-                                    contentColor = TacticalCanvas
+                                    containerColor = HorizonColors.snrMarginal,
+                                    contentColor = HorizonColors.onAccent
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -545,8 +534,8 @@ internal fun BleConnectionAndAlertsContent(
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = AlertErrorRed,
-                                    contentColor = TacticalCanvas
+                                    containerColor = HorizonColors.snrWeak,
+                                    contentColor = Color.White
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -580,12 +569,12 @@ internal fun BleConnectionAndAlertsContent(
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (hasGps) NodeDirectGreen.copy(alpha = 0.75f) else TacticalOutline
+                                if (hasGps) HorizonColors.snrStrong.copy(alpha = 0.75f) else palette.cardBorder
                             ),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (hasGps) NodeDirectGreen.copy(alpha = 0.12f) else TacticalSurface,
-                                contentColor = if (hasGps) NodeDirectGreen else TextMuted,
-                                disabledContentColor = TextMuted
+                                containerColor = if (hasGps) HorizonColors.snrStrong.copy(alpha = 0.12f) else palette.level1CardSurface,
+                                contentColor = if (hasGps) HorizonColors.snrStrong else palette.textMuted,
+                                disabledContentColor = palette.textMuted
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -629,7 +618,7 @@ internal fun BleConnectionAndAlertsContent(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(
                         palette.cardBorderWidth,
-                        if (bleState.autoConnectTimedOut) NodeSelfAmber.copy(alpha = 0.65f) else palette.cardBorder
+                        if (bleState.autoConnectTimedOut) HorizonColors.snrMarginal.copy(alpha = 0.65f) else palette.cardBorder
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -655,7 +644,7 @@ internal fun BleConnectionAndAlertsContent(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = NodeMultiHopSky
+                                    color = HorizonColors.accent
                                 )
                                 Text(
                                     text = buildString {
@@ -665,7 +654,7 @@ internal fun BleConnectionAndAlertsContent(
                                         }
                                     },
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = TextPrimary,
+                                    color = palette.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -673,7 +662,7 @@ internal fun BleConnectionAndAlertsContent(
                                     text = savedRadio.address,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 12.sp,
-                                    color = TextSecondary
+                                    color = palette.textSecondary
                                 )
                             }
                             IconButton(
@@ -685,7 +674,7 @@ internal fun BleConnectionAndAlertsContent(
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,
                                     contentDescription = stringResource(R.string.ble_forget_saved),
-                                    tint = TextSecondary
+                                    tint = palette.textSecondary
                                 )
                             }
                         }
@@ -695,7 +684,7 @@ internal fun BleConnectionAndAlertsContent(
                                 text = "Radio wasn't in range during launch auto-connect. Tap Reconnect once powered on nearby.",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontSize = 12.sp,
-                                color = NodeSelfAmber
+                                color = HorizonColors.snrMarginal
                             )
                         }
 
@@ -703,8 +692,8 @@ internal fun BleConnectionAndAlertsContent(
                             onClick = { runWithBlePermission(BleActionPendingPermission.ReconnectSaved) },
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = NodeDirectGreen,
-                                contentColor = TacticalCanvas
+                                containerColor = HorizonColors.snrStrong,
+                                contentColor = HorizonColors.onAccent
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -736,10 +725,10 @@ internal fun BleConnectionAndAlertsContent(
                 },
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (bleState.isScanning) TacticalSurfaceElevated else NodeMultiHopSky,
-                    contentColor = if (bleState.isScanning) NodeMultiHopSky else TacticalCanvas
+                    containerColor = if (bleState.isScanning) palette.level2MetricWell else HorizonColors.accent,
+                    contentColor = if (bleState.isScanning) HorizonColors.accent else HorizonColors.onAccent
                 ),
-                border = if (bleState.isScanning) BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)) else null,
+                border = if (bleState.isScanning) BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)) else null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -749,7 +738,7 @@ internal fun BleConnectionAndAlertsContent(
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = NodeMultiHopSky
+                        color = HorizonColors.accent
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -831,7 +820,7 @@ internal fun BleConnectionAndAlertsContent(
 
             // 1-Tap Global Mute Alerts Card
             TacticalStatusCard(
-                statusBarColor = if (bleAlertPrefs.muteAllAlerts) HorizonColors.Crimson else HorizonColors.Emerald,
+                statusBarColor = if (bleAlertPrefs.muteAllAlerts) HorizonColors.snrWeak else HorizonColors.snrStrong,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("ble_mute_all_alerts_card")
@@ -847,7 +836,7 @@ internal fun BleConnectionAndAlertsContent(
                     Icon(
                         imageVector = Icons.Default.NotificationsOff,
                         contentDescription = null,
-                        tint = if (bleAlertPrefs.muteAllAlerts) HorizonColors.Crimson else palette.textSecondary,
+                        tint = if (bleAlertPrefs.muteAllAlerts) HorizonColors.snrWeak else palette.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -869,8 +858,8 @@ internal fun BleConnectionAndAlertsContent(
                         checked = bleAlertPrefs.muteAllAlerts,
                         onCheckedChange = bleAlertActions.onSetMuteAllAlerts,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = palette.level0Backdrop,
-                            checkedTrackColor = HorizonColors.Crimson,
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = HorizonColors.snrWeak,
                             uncheckedThumbColor = palette.textSecondary,
                             uncheckedTrackColor = palette.level2MetricWell
                         ),
@@ -916,7 +905,7 @@ internal fun FavoriteWatchdogSettingsCard(
 ) {
     val palette = LocalTacticalPalette.current
     TacticalStatusCard(
-        statusBarColor = if (config.enabled) HorizonColors.Amber else palette.textMuted,
+        statusBarColor = if (config.enabled) HorizonColors.snrMarginal else palette.textMuted,
         modifier = modifier
             .fillMaxWidth()
             .testTag("favorite_watchdog_card")
@@ -937,14 +926,14 @@ internal fun FavoriteWatchdogSettingsCard(
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(
-                            if (config.enabled) HorizonColors.Amber.copy(alpha = 0.18f) else palette.level2MetricWell
+                            if (config.enabled) HorizonColors.snrMarginal.copy(alpha = 0.18f) else palette.level2MetricWell
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Shield,
                         contentDescription = null,
-                        tint = if (config.enabled) HorizonColors.Amber else palette.textMuted,
+                        tint = if (config.enabled) HorizonColors.snrMarginal else palette.textMuted,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -967,8 +956,8 @@ internal fun FavoriteWatchdogSettingsCard(
                     checked = config.enabled,
                     onCheckedChange = actions.onSetEnabled,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = palette.level0Backdrop,
-                        checkedTrackColor = HorizonColors.Amber,
+                        checkedThumbColor = HorizonColors.onAccent,
+                        checkedTrackColor = HorizonColors.snrMarginal,
                         uncheckedThumbColor = palette.textSecondary,
                         uncheckedTrackColor = palette.level2MetricWell
                     ),
@@ -1012,8 +1001,8 @@ internal fun FavoriteWatchdogSettingsCard(
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = palette.level2MetricWell,
                                     labelColor = palette.textSecondary,
-                                    selectedContainerColor = HorizonColors.Amber.copy(alpha = 0.22f),
-                                    selectedLabelColor = HorizonColors.Amber
+                                    selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.22f),
+                                    selectedLabelColor = HorizonColors.snrMarginal
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -1044,8 +1033,8 @@ internal fun FavoriteWatchdogSettingsCard(
                             checked = config.lowVoltageAlertEnabled,
                             onCheckedChange = actions.onSetLowVoltageEnabled,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = palette.level0Backdrop,
-                                checkedTrackColor = HorizonColors.Amber,
+                                checkedThumbColor = HorizonColors.onAccent,
+                                checkedTrackColor = HorizonColors.snrMarginal,
                                 uncheckedThumbColor = palette.textSecondary,
                                 uncheckedTrackColor = palette.level1CardSurface
                             ),
@@ -1079,8 +1068,8 @@ internal fun FavoriteWatchdogSettingsCard(
                                     colors = FilterChipDefaults.filterChipColors(
                                         containerColor = palette.level2MetricWell,
                                         labelColor = palette.textSecondary,
-                                        selectedContainerColor = HorizonColors.Amber.copy(alpha = 0.22f),
-                                        selectedLabelColor = HorizonColors.Amber
+                                        selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.22f),
+                                        selectedLabelColor = HorizonColors.snrMarginal
                                     ),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
@@ -1111,8 +1100,8 @@ internal fun FavoriteWatchdogSettingsCard(
                             checked = config.highChUtilAlertEnabled,
                             onCheckedChange = actions.onSetHighChUtilEnabled,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = palette.level0Backdrop,
-                                checkedTrackColor = HorizonColors.Crimson,
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = HorizonColors.snrWeak,
                                 uncheckedThumbColor = palette.textSecondary,
                                 uncheckedTrackColor = palette.level1CardSurface
                             ),
@@ -1173,7 +1162,7 @@ private fun BleDiscoveredDeviceCard(
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(
             palette.cardBorderWidth,
-            if (isConnected) NodeDirectGreen.copy(alpha = 0.7f) else palette.cardBorder
+            if (isConnected) HorizonColors.snrStrong.copy(alpha = 0.7f) else palette.cardBorder
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -1219,8 +1208,8 @@ private fun BleDiscoveredDeviceCard(
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isConnected) AlertErrorRed else NodeDirectGreen,
-                    contentColor = TacticalCanvas
+                    containerColor = if (isConnected) HorizonColors.snrWeak else HorizonColors.snrStrong,
+                    contentColor = if (isConnected) Color.White else HorizonColors.onAccent
                 ),
                 modifier = Modifier
                     .heightIn(min = 48.dp)

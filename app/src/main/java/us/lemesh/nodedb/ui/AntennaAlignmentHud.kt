@@ -63,12 +63,9 @@ import us.lemesh.nodedb.data.DeviceLocationResolver
 import us.lemesh.nodedb.data.DeviceLocationResolver.DeviceLocationFix
 import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshNode
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
+import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -168,10 +165,10 @@ fun AntennaAlignmentHudOverlay(
 
     val isOnTarget = relativeTurnDeg != null && abs(relativeTurnDeg) <= 5.0
     val aimAccent = when {
-        target == null -> NodeMultiHopSky
-        isOnTarget -> NodeDirectGreen
-        relativeTurnDeg != null && abs(relativeTurnDeg) <= 20.0 -> NodeSelfAmber
-        else -> NodeMultiHopSky
+        target == null -> HorizonColors.accent
+        isOnTarget -> HorizonColors.snrStrong
+        relativeTurnDeg != null && abs(relativeTurnDeg) <= 20.0 -> HorizonColors.snrMarginal
+        else -> HorizonColors.accent
     }
 
     Surface(
@@ -289,6 +286,11 @@ fun AntennaAlignmentHudOverlay(
                         trueHeadingDeg = trueHeadingDeg,
                         targetAzimuthDeg = targetAzimuthDeg,
                         accentColor = aimAccent,
+                        bezelColor = palette.wellBorder,
+                        cardinalTickColor = palette.textPrimary,
+                        minorTickColor = palette.textMuted,
+                        northTickColor = HorizonColors.snrWeak,
+                        lubberColor = palette.textPrimary,
                         modifier = Modifier.fillMaxSize()
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -367,7 +369,7 @@ fun AntennaAlignmentHudOverlay(
                             value = verticalTiltDeg?.let {
                                 String.format(Locale.US, "%+.1f°", it)
                             } ?: "N/A",
-                            valueColor = NodeMultiHopSky,
+                            valueColor = HorizonColors.accent,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -407,7 +409,7 @@ fun AntennaAlignmentHudOverlay(
                     Icon(
                         imageVector = if (sensorAccuracyLow || !hasCompassSensor) Icons.Default.Warning else Icons.Default.GpsFixed,
                         contentDescription = null,
-                        tint = if (sensorAccuracyLow || !hasCompassSensor) NodeSelfAmber else NodeDirectGreen,
+                        tint = if (sensorAccuracyLow || !hasCompassSensor) HorizonColors.snrMarginal else HorizonColors.snrStrong,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
@@ -417,7 +419,7 @@ fun AntennaAlignmentHudOverlay(
                         },
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
-                        color = if (sensorAccuracyLow) NodeSelfAmber else palette.textMuted,
+                        color = if (sensorAccuracyLow) HorizonColors.snrMarginal else palette.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -469,6 +471,11 @@ private fun CompassDialCanvas(
     trueHeadingDeg: Double?,
     targetAzimuthDeg: Double?,
     accentColor: Color,
+    bezelColor: Color,
+    cardinalTickColor: Color,
+    minorTickColor: Color,
+    northTickColor: Color,
+    lubberColor: Color,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
@@ -477,7 +484,7 @@ private fun CompassDialCanvas(
 
         // Outer compass bezel ring
         drawCircle(
-            color = Color(0xFF334155),
+            color = bezelColor,
             radius = radius,
             center = center,
             style = Stroke(width = 2.dp.toPx())
@@ -499,7 +506,7 @@ private fun CompassDialCanvas(
                 y = center.y + radius * sin(relRad).toFloat()
             )
             drawLine(
-                color = if (deg == 0) AlertErrorRed else if (isCardinal) Color(0xFFE2E8F0) else Color(0xFF475569),
+                color = if (deg == 0) northTickColor else if (isCardinal) cardinalTickColor else minorTickColor,
                 start = start,
                 end = end,
                 strokeWidth = if (deg == 0) 2.5.dp.toPx() else if (isCardinal) 1.8.dp.toPx() else 1.dp.toPx(),
@@ -514,7 +521,7 @@ private fun CompassDialCanvas(
             lineTo(center.x + 5.dp.toPx(), center.y - radius + 5.dp.toPx())
             close()
         }
-        drawPath(lubberPath, color = Color(0xFFF8FAFC))
+        drawPath(lubberPath, color = lubberColor)
 
         // Target bearing vector arrow
         if (targetAzimuthDeg != null) {

@@ -50,7 +50,6 @@ import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -198,8 +197,8 @@ internal fun BridgeFinderHeaderCard(
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = HorizonColors.Emerald,
-                    contentColor = TacticalCanvas,
+                    containerColor = HorizonColors.snrStrong,
+                    contentColor = HorizonColors.onAccent,
                     disabledContainerColor = palette.level2MetricWell,
                     disabledContentColor = palette.textMuted
                 ),
@@ -224,11 +223,11 @@ internal fun BridgeFinderHeaderCard(
                 contentPadding = PaddingValues(0.dp),
                 border = BorderStroke(
                     width = palette.cardBorderWidth,
-                    color = if (uiState.areBothEndpointsSet) HorizonColors.Cyan.copy(alpha = 0.85f) else palette.cardBorder
+                    color = if (uiState.areBothEndpointsSet) HorizonColors.accent.copy(alpha = 0.85f) else palette.cardBorder
                 ),
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = palette.level2MetricWell,
-                    contentColor = HorizonColors.Cyan,
+                    contentColor = HorizonColors.accent,
                     disabledContainerColor = palette.level2MetricWell.copy(alpha = 0.55f),
                     disabledContentColor = palette.textMuted
                 ),
@@ -274,7 +273,7 @@ internal fun BridgeViewSwitcher(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
-    val activeFill = if (palette.isHighContrastCabMode) Color(0xFF194252) else Color(0xFF13313D)
+    val activeFill = HorizonColors.accent.copy(alpha = if (palette.isHighContrastCabMode) 0.24f else 0.16f)
     val clampedCount = candidateCount.coerceIn(0, 5)
     val fresnelFull = stringResource(R.string.bridge_tab_fresnel_full)
     val fresnelShort = stringResource(R.string.bridge_tab_fresnel_short)
@@ -358,7 +357,7 @@ private fun BridgeSegmentButton(
             .background(if (selected) activeFill else Color.Transparent)
             .then(
                 if (selected) {
-                    Modifier.border(1.dp, HorizonColors.Cyan, RoundedCornerShape(8.dp))
+                    Modifier.border(1.dp, HorizonColors.accent, RoundedCornerShape(8.dp))
                 } else {
                     Modifier
                 }
@@ -371,7 +370,7 @@ private fun BridgeSegmentButton(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (selected) HorizonColors.Cyan else palette.textSecondary,
+            tint = if (selected) HorizonColors.accent else palette.textSecondary,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))

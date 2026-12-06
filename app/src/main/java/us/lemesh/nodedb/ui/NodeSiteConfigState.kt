@@ -250,9 +250,9 @@ internal fun LiveRadioRfTelemetryPill(
     testTag: String = "live_radio_rf_telemetry_pill"
 ) {
     val palette = LocalTacticalPalette.current
-    val dotColor = if (profile.isLiveConnected) HorizonColors.Emerald else palette.textMuted
+    val dotColor = if (profile.isLiveConnected) HorizonColors.snrStrong else palette.textMuted
     val borderColor = if (profile.isLiveConnected) {
-        HorizonColors.Emerald.copy(alpha = 0.42f)
+        HorizonColors.snrStrong.copy(alpha = 0.42f)
     } else {
         palette.wellBorder
     }
@@ -291,7 +291,7 @@ internal fun LiveRadioRfTelemetryPill(
             Icon(
                 imageVector = Icons.Rounded.Sensors,
                 contentDescription = statusText,
-                tint = if (profile.isLiveConnected) HorizonColors.Emerald else HorizonColors.Cyan,
+                tint = if (profile.isLiveConnected) HorizonColors.snrStrong else HorizonColors.accent,
                 modifier = Modifier.size(15.dp)
             )
             Text(
@@ -310,7 +310,7 @@ internal fun LiveRadioRfTelemetryPill(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (profile.isLiveConnected) HorizonColors.Emerald else palette.textSecondary,
+                color = if (profile.isLiveConnected) HorizonColors.snrStrong else palette.textSecondary,
                 maxLines = 1
             )
         }

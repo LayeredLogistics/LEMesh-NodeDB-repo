@@ -58,15 +58,11 @@ import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleParser
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonDimens
+import us.lemesh.nodedb.ui.theme.HorizonTheme
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.tnum
 
-private val TickerSurfaceColor = Color(0xFF090E14)
-private val TickerDividerColor = Color(0xFF263547)
-private val TickerIdleDotColor = Color(0xFF475569)
 private val TickerReconnectCrimson = Color(0xFFB91C1C)
 
 internal fun resolveTickerNodeShortLabel(
@@ -218,6 +214,14 @@ internal fun TopBleFirehoseTicker(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
+    val horizonColors = HorizonTheme.colors
+    val tickerSurfaceColor = when {
+        horizonColors.oledBlack -> Color(0xFF000000)
+        horizonColors.isDark -> Color(0xFF090E14)
+        else -> palette.level2MetricWell
+    }
+    val tickerDividerColor = palette.wellBorder
+    val tickerIdleDotColor = palette.mutedBar
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(Unit) {
@@ -272,7 +276,7 @@ internal fun TopBleFirehoseTicker(
         val transition = rememberInfiniteTransition(label = "top_ticker_reconnect_pulse")
         val animated by transition.animateColor(
             initialValue = TickerReconnectCrimson,
-            targetValue = HorizonColors.Amber,
+            targetValue = horizonColors.snrMarginal,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 700),
                 repeatMode = RepeatMode.Reverse
@@ -281,14 +285,14 @@ internal fun TopBleFirehoseTicker(
         )
         animated
     } else {
-        HorizonColors.Amber
+        horizonColors.snrMarginal
     }
 
     val liveDotPulseAlpha = if (isConnected) {
         val transition = rememberInfiniteTransition(label = "top_ticker_live_pulse")
         val animated by transition.animateColor(
-            initialValue = HorizonColors.Emerald,
-            targetValue = HorizonColors.Emerald.copy(alpha = 0.45f),
+            initialValue = horizonColors.snrStrong,
+            targetValue = horizonColors.snrStrong.copy(alpha = 0.45f),
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 1_100),
                 repeatMode = RepeatMode.Reverse
@@ -297,7 +301,7 @@ internal fun TopBleFirehoseTicker(
         )
         animated
     } else {
-        TickerIdleDotColor
+        tickerIdleDotColor
     }
 
     val burstAlpha = flashProgress.value
@@ -305,11 +309,11 @@ internal fun TopBleFirehoseTicker(
     val elapsedSinceLastMs = lastPacketTimestampMs?.let { (nowMs - it).coerceAtLeast(0L) }
 
     val dotColor = when {
-        isFreshBurst -> lerp(HorizonColors.Emerald, HorizonColors.Cyan, burstAlpha)
+        isFreshBurst -> lerp(horizonColors.snrStrong, horizonColors.accent, burstAlpha)
         isReconnecting -> reconnectingDotColor
-        isConnected && elapsedSinceLastMs != null && elapsedSinceLastMs > 60_000L -> HorizonColors.Amber
+        isConnected && elapsedSinceLastMs != null && elapsedSinceLastMs > 60_000L -> horizonColors.snrMarginal
         isConnected -> liveDotPulseAlpha
-        else -> TickerIdleDotColor
+        else -> tickerIdleDotColor
     }
 
     val timerLabel = when {
@@ -330,12 +334,12 @@ internal fun TopBleFirehoseTicker(
     }
 
     val bottomBorderWidth = (1f + burstAlpha).dp
-    val bottomBorderColor = lerp(TickerDividerColor, HorizonColors.Cyan, burstAlpha)
+    val bottomBorderColor = lerp(tickerDividerColor, horizonColors.accent, burstAlpha)
     val streamTextColor = when {
-        isFreshBurst -> lerp(TextSecondary, TextPrimary, burstAlpha)
-        isReconnecting -> HorizonColors.Amber
-        !isConnected -> TextSecondary
-        else -> TextSecondary
+        isFreshBurst -> lerp(palette.textSecondary, palette.textPrimary, burstAlpha)
+        isReconnecting -> horizonColors.snrMarginal
+        !isConnected -> palette.textSecondary
+        else -> palette.textSecondary
     }
     val streamFontWeight = if (burstAlpha > 0.25f) FontWeight.ExtraBold else FontWeight.Medium
     val packetCountLabel = "${packetFirehose.size} pkts"
@@ -343,7 +347,7 @@ internal fun TopBleFirehoseTicker(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(TickerSurfaceColor)
+            .background(tickerSurfaceColor)
             .clickable(
                 role = Role.Button,
                 onClickLabel = "Open Live BLE Packet Firehose",
@@ -376,7 +380,7 @@ internal fun TopBleFirehoseTicker(
                                 .size(9.dp)
                                 .scale(dotPulseScale.value)
                                 .clip(CircleShape)
-                                .background(HorizonColors.Cyan.copy(alpha = 0.35f * burstAlpha))
+                                .background(horizonColors.accent.copy(alpha = 0.35f * burstAlpha))
                         )
                     }
                     Box(
@@ -395,9 +399,9 @@ internal fun TopBleFirehoseTicker(
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelSmall.tnum(),
                     color = when {
-                        isFreshBurst -> HorizonColors.Cyan
-                        isReconnecting -> HorizonColors.Amber
-                        isConnected && timerLabel == "LIVE" -> HorizonColors.Emerald
+                        isFreshBurst -> horizonColors.accent
+                        isReconnecting -> horizonColors.snrMarginal
+                        isConnected && timerLabel == "LIVE" -> horizonColors.snrStrong
                         else -> palette.textPrimary
                     },
                     maxLines = 1,
@@ -409,7 +413,7 @@ internal fun TopBleFirehoseTicker(
             Box(
                 modifier = Modifier
                     .size(width = 1.dp, height = 12.dp)
-                    .background(TickerDividerColor)
+                    .background(tickerDividerColor)
             )
 
             Text(
@@ -432,14 +436,14 @@ internal fun TopBleFirehoseTicker(
             ) {
                 Surface(
                     color = if (isFreshBurst) {
-                        HorizonColors.Cyan.copy(alpha = 0.22f)
+                        horizonColors.accent.copy(alpha = 0.22f)
                     } else {
-                        palette.level2MetricWell
+                        palette.level1CardSurface
                     },
                     shape = RoundedCornerShape(5.dp),
                     border = BorderStroke(
                         width = 1.dp,
-                        color = if (isFreshBurst) HorizonColors.Cyan else TickerDividerColor
+                        color = if (isFreshBurst) horizonColors.accent else tickerDividerColor
                     ),
                     modifier = Modifier.testTag("top_ticker_count_badge")
                 ) {
@@ -449,7 +453,7 @@ internal fun TopBleFirehoseTicker(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.labelSmall.tnum(),
-                        color = if (isFreshBurst) TextPrimary else TextSecondary,
+                        color = if (isFreshBurst) palette.textPrimary else palette.textSecondary,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                     )
@@ -458,7 +462,7 @@ internal fun TopBleFirehoseTicker(
                 Icon(
                     imageVector = Icons.Rounded.ExpandMore,
                     contentDescription = "Expand Live BLE Packet Firehose",
-                    tint = if (isFreshBurst) HorizonColors.Cyan else TextSecondary,
+                    tint = if (isFreshBurst) horizonColors.accent else palette.textSecondary,
                     modifier = Modifier
                         .size(16.dp)
                         .testTag("top_ticker_expand_chevron")

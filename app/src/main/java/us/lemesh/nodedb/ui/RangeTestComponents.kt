@@ -58,8 +58,6 @@ import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -91,7 +89,7 @@ internal fun ConfirmRangeTestTxDialog(
             Icon(
                 imageVector = Icons.Filled.Warning,
                 contentDescription = null,
-                tint = HorizonColors.Amber
+                tint = HorizonColors.snrMarginal
             )
         },
         title = {
@@ -109,14 +107,14 @@ internal fun ConfirmRangeTestTxDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 Surface(
-                    color = HorizonColors.Amber.copy(alpha = 0.12f),
+                    color = HorizonColors.snrMarginal.copy(alpha = 0.12f),
                     shape = HorizonShapes.ControlShape,
-                    border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.45f))
+                    border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.45f))
                 ) {
                     Text(
                         text = stringResource(R.string.range_test_dialog_warning),
                         style = MaterialTheme.typography.bodySmall,
-                        color = HorizonColors.Amber,
+                        color = HorizonColors.snrMarginal,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
@@ -125,14 +123,14 @@ internal fun ConfirmRangeTestTxDialog(
                     Text(
                         text = "Connect a Meshtastic radio via BLE to transmit beacons.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = HorizonColors.Crimson
+                        color = HorizonColors.snrWeak
                     )
                 }
 
                 Text(
                     text = "TX Interval",
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -150,8 +148,8 @@ internal fun ConfirmRangeTestTxDialog(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = HorizonColors.Amber.copy(alpha = 0.24f),
-                                selectedLabelColor = HorizonColors.Amber
+                                selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.24f),
+                                selectedLabelColor = HorizonColors.snrMarginal
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -163,7 +161,7 @@ internal fun ConfirmRangeTestTxDialog(
                 Text(
                     text = "Hop Limit (Hard-capped ≤ 1)",
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -181,8 +179,8 @@ internal fun ConfirmRangeTestTxDialog(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = HorizonColors.Cyan.copy(alpha = 0.22f),
-                                selectedLabelColor = HorizonColors.Cyan
+                                selectedContainerColor = HorizonColors.accent.copy(alpha = 0.22f),
+                                selectedLabelColor = HorizonColors.accent
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -194,7 +192,7 @@ internal fun ConfirmRangeTestTxDialog(
                 Text(
                     text = "Auto-Stop Packet Cap",
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -212,8 +210,8 @@ internal fun ConfirmRangeTestTxDialog(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = HorizonColors.Amber.copy(alpha = 0.24f),
-                                selectedLabelColor = HorizonColors.Amber
+                                selectedContainerColor = HorizonColors.snrMarginal.copy(alpha = 0.24f),
+                                selectedLabelColor = HorizonColors.snrMarginal
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -236,8 +234,8 @@ internal fun ConfirmRangeTestTxDialog(
                 },
                 enabled = isBleConnected,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = HorizonColors.Crimson,
-                    contentColor = Color.White
+                    containerColor = HorizonColors.snrWeak,
+                    contentColor = HorizonColors.onAccent
                 ),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
@@ -249,12 +247,12 @@ internal fun ConfirmRangeTestTxDialog(
         dismissButton = {
             OutlinedButton(
                 onClick = onDismiss,
-                border = BorderStroke(1.dp, HorizonColors.BorderHairline),
+                border = BorderStroke(1.dp, palette.cardBorder),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("range_test_cancel_button")
             ) {
-                Text(stringResource(R.string.range_test_cancel), color = TextPrimary)
+                Text(stringResource(R.string.range_test_cancel), color = palette.textPrimary)
             }
         }
     )
@@ -268,8 +266,8 @@ internal fun ActiveRangeTestBanner(
 ) {
     val transition = rememberInfiniteTransition(label = "range_test_pulse")
     val borderColor by transition.animateColor(
-        initialValue = HorizonColors.Amber,
-        targetValue = HorizonColors.Crimson,
+        initialValue = HorizonColors.snrMarginal,
+        targetValue = HorizonColors.snrWeak,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 850),
             repeatMode = RepeatMode.Reverse
@@ -279,7 +277,7 @@ internal fun ActiveRangeTestBanner(
     val packetFlash = rememberLiveUpdateFlashState(
         updateKey = state.sentCount to state.overallPdrPct,
         identityKey = "active_range_test_banner",
-        accentColor = HorizonColors.Emerald
+        accentColor = HorizonColors.snrStrong
     )
     val palette = LocalTacticalPalette.current
     val resolvedBorderColor = packetFlash.borderColor(borderColor)
@@ -327,14 +325,14 @@ internal fun ActiveRangeTestBanner(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = if (packetFlash.isFlashing) FontWeight.Black else FontWeight.Bold,
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     LiveUpdateBadgePill(
                         visible = packetFlash.showBadge,
-                        accentColor = HorizonColors.Emerald,
+                        accentColor = HorizonColors.snrStrong,
                         testTag = "range_test_updated_pill"
                     )
                 }
@@ -342,11 +340,11 @@ internal fun ActiveRangeTestBanner(
                 state.overallPdrPct?.let { pdr ->
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(
-                        color = HorizonColors.Emerald.copy(alpha = 0.2f + (0.16f * packetFlash.progress)),
+                        color = HorizonColors.snrStrong.copy(alpha = 0.2f + (0.16f * packetFlash.progress)),
                         shape = HorizonShapes.ControlShape,
                         border = BorderStroke(
                             width = packetFlash.borderWidth(1.dp, 2.dp),
-                            color = HorizonColors.Emerald.copy(alpha = 0.5f + 0.5f * packetFlash.progress)
+                            color = HorizonColors.snrStrong.copy(alpha = 0.5f + 0.5f * packetFlash.progress)
                         )
                     ) {
                         Text(
@@ -355,7 +353,7 @@ internal fun ActiveRangeTestBanner(
                             fontSize = 12.sp,
                             fontWeight = if (packetFlash.isFlashing) FontWeight.Black else FontWeight.Bold,
                             style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = HorizonColors.Emerald,
+                            color = HorizonColors.snrStrong,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -365,10 +363,10 @@ internal fun ActiveRangeTestBanner(
                 OutlinedButton(
                     onClick = onStop,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    border = BorderStroke(1.dp, HorizonColors.Crimson.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, HorizonColors.snrWeak.copy(alpha = 0.7f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = HorizonColors.Crimson.copy(alpha = 0.2f),
-                        contentColor = HorizonColors.Crimson
+                        containerColor = HorizonColors.snrWeak.copy(alpha = 0.2f),
+                        contentColor = HorizonColors.snrWeak
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()

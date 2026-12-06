@@ -99,10 +99,7 @@ import us.lemesh.nodedb.data.TimeUtils
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
 import us.lemesh.nodedb.ui.theme.NodeFavoritePurple
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.time.Instant
@@ -133,7 +130,7 @@ internal fun TelemetryPinnedNodeHeader(
 
     val classification = activeMeshNode?.linkClassification
     val badgeAccentColor = activeMeshNode?.effectiveColor
-        ?: if (activeNode != null) NodeMultiHopSky else palette.textMuted
+        ?: if (activeNode != null) HorizonColors.accent else palette.textMuted
     val activeNodeNum = activeNode?.nodeNum
     val isFavorite = activeMeshNode?.isFavorite ?: activeNode?.isFavorite ?: false
 
@@ -178,10 +175,10 @@ internal fun TelemetryPinnedNodeHeader(
                         StatusBadge(text = "TELEMETRY", color = badgeAccentColor)
                     }
                     activeMeshNode?.role?.takeIf { it.isNotBlank() }?.let { role ->
-                        StatusBadge(text = role.uppercase(Locale.US), color = HorizonColors.Cyan)
+                        StatusBadge(text = role.uppercase(Locale.US), color = HorizonColors.accent)
                     }
                     if (activeMeshNode?.isConfigLocked == true) {
-                        StatusBadge(text = "LOCKED", color = HorizonColors.Amber)
+                        StatusBadge(text = "LOCKED", color = HorizonColors.snrMarginal)
                     }
                     if (activeNode != null && headerHeardMs > 0L) {
                         StatusBadge(
@@ -232,7 +229,7 @@ internal fun TelemetryPinnedNodeHeader(
                         contentDescription = stringResource(
                             if (isFavorite) R.string.favorite_remove_cd else R.string.favorite_add_cd
                         ),
-                        tint = if (isFavorite) NodeSelfAmber else palette.textSecondary
+                        tint = if (isFavorite) HorizonColors.snrMarginal else palette.textSecondary
                     )
                 }
             }
@@ -249,10 +246,10 @@ internal fun TelemetryPinnedNodeHeader(
                     enabled = onSwitchNodeClick != null || onOpenNodeDirectory != null || nodeOptions.isNotEmpty(),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    border = BorderStroke(1.dp, HorizonColors.Emerald.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.7f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = HorizonColors.Emerald.copy(alpha = 0.12f),
-                        contentColor = HorizonColors.Emerald
+                        containerColor = HorizonColors.snrStrong.copy(alpha = 0.12f),
+                        contentColor = HorizonColors.snrStrong
                     ),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -304,11 +301,12 @@ internal fun TelemetryPinnedNodeHeader(
     }
 }
 
+@Composable
 internal fun noiseFloorAccentColor(noiseFloorDbm: Float?): Color = when {
-    noiseFloorDbm == null -> NodeMultiHopSky
-    noiseFloorDbm <= -105f -> HorizonColors.Emerald
-    noiseFloorDbm <= -95f -> HorizonColors.Amber
-    else -> HorizonColors.Crimson
+    noiseFloorDbm == null -> HorizonColors.accent
+    noiseFloorDbm <= -105f -> HorizonColors.snrStrong
+    noiseFloorDbm <= -95f -> HorizonColors.snrMarginal
+    else -> HorizonColors.snrWeak
 }
 
 /**
@@ -434,9 +432,9 @@ internal fun TelemetryLivePane(
     val snrLatestText = snrLatestVal?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "--"
     val snrColor = when {
         snrLatestVal == null -> null
-        snrLatestVal >= 0f -> HorizonColors.Emerald
-        snrLatestVal >= -8f -> HorizonColors.Amber
-        else -> HorizonColors.Crimson
+        snrLatestVal >= 0f -> HorizonColors.snrStrong
+        snrLatestVal >= -8f -> HorizonColors.snrMarginal
+        else -> HorizonColors.snrWeak
     }
     val snrSubText = formatWindowSubText(
         summary = resolvedUiState.snrDb,
@@ -470,10 +468,10 @@ internal fun TelemetryLivePane(
     }
     val battColor = when {
         battLatestVal == null -> null
-        battLatestVal > 100 -> HorizonColors.Cyan
-        battLatestVal < 25 -> HorizonColors.Crimson
-        battLatestVal < 50 -> HorizonColors.Amber
-        else -> HorizonColors.Emerald
+        battLatestVal > 100 -> HorizonColors.accent
+        battLatestVal < 25 -> HorizonColors.snrWeak
+        battLatestVal < 50 -> HorizonColors.snrMarginal
+        else -> HorizonColors.snrStrong
     }
     val battSubText = formatWindowSubText(
         summary = resolvedUiState.batteryPct,
@@ -496,7 +494,7 @@ internal fun TelemetryLivePane(
     val chUtilLatestVal = resolvedUiState.chUtilPct.latestValue
     val chUtilLatestText = chUtilLatestVal?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"
     val chUtilAccent = chUtilLatestVal?.let { ChUtilHeatmapMath.badgeColorForChUtil(it.toDouble()) }
-        ?: HorizonColors.Amber
+        ?: HorizonColors.snrMarginal
     val chUtilSubText = formatWindowSubText(
         summary = resolvedUiState.chUtilPct,
         formatAvg = { String.format(Locale.US, "%.1f%%", it) },
@@ -635,8 +633,8 @@ internal fun TelemetryLivePane(
         InspectorSectionCard(
             title = stringResource(R.string.telemetry_card_rf_link_title),
             icon = Icons.Default.Radar,
-            accentColor = NodeMultiHopSky,
-            updateAccentColor = HorizonColors.Cyan,
+            accentColor = HorizonColors.accent,
+            updateAccentColor = HorizonColors.accent,
             updateKey = rfUpdateKey,
             identityKey = selectedNodeNum,
             showBody = hasRfLinkData || isProbingNoise || isTraceroutePending,
@@ -654,7 +652,7 @@ internal fun TelemetryLivePane(
                         InspectorCardHeaderPillButton(
                             label = traceLabel,
                             icon = Icons.Rounded.Timeline,
-                            accentColor = HorizonColors.Emerald,
+                            accentColor = HorizonColors.snrStrong,
                             enabled = traceEnabled,
                             isCooldown = tracerouteCooldownSec > 0 && !isTraceroutePending,
                             isSpinning = isTraceroutePending,
@@ -674,7 +672,7 @@ internal fun TelemetryLivePane(
                         InspectorCardHeaderPillButton(
                             label = nfLabel,
                             icon = Icons.Default.Radar,
-                            accentColor = NodeMultiHopSky,
+                            accentColor = HorizonColors.accent,
                             enabled = nfEnabled,
                             isCooldown = noiseCooldownSec > 0 && !isProbingNoise,
                             isSpinning = isProbingNoise,
@@ -713,7 +711,7 @@ internal fun TelemetryLivePane(
                                 subValue = snrSubText,
                                 freshnessText = snrFreshness,
                                 icon = Icons.Default.Sensors,
-                                accentColor = snrColor ?: NodeMultiHopSky,
+                                accentColor = snrColor ?: HorizonColors.accent,
                                 valueColor = snrColor,
                                 testTag = "kpi_snr_card",
                                 containerColor = palette.level2MetricWell,
@@ -734,7 +732,7 @@ internal fun TelemetryLivePane(
                                     liveNowMs
                                 ),
                                 icon = Icons.Rounded.Router,
-                                accentColor = HorizonColors.Cyan,
+                                accentColor = HorizonColors.accent,
                                 testTag = "kpi_rssi_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = Triple(rssiVal, linkMarginDb, resolvedUiState.rssiDbm.latestTimestampMs),
@@ -756,7 +754,7 @@ internal fun TelemetryLivePane(
                                 subValue = if (activeMeshNode?.viaMqtt == true) "Via MQTT" else "Over RF",
                                 freshnessText = "",
                                 icon = Icons.Default.Timeline,
-                                accentColor = if (hopsVal == 0) HorizonColors.Emerald else HorizonColors.Amber,
+                                accentColor = if (hopsVal == 0) HorizonColors.snrStrong else HorizonColors.snrMarginal,
                                 testTag = "kpi_hops_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = hopsVal to activeMeshNode?.viaMqtt,
@@ -778,7 +776,7 @@ internal fun TelemetryLivePane(
                 if (hasRfLinkData) Spacer(modifier = Modifier.height(8.dp))
                 InspectorPendingBanner(
                     text = stringResource(R.string.traceroute_awaiting_reply),
-                    accentColor = NodeSelfAmber,
+                    accentColor = HorizonColors.snrMarginal,
                     testTag = "telemetry_traceroute_pending_badge"
                 )
             }
@@ -786,7 +784,7 @@ internal fun TelemetryLivePane(
                 if (hasRfLinkData || isTraceroutePending) Spacer(modifier = Modifier.height(8.dp))
                 InspectorPendingBanner(
                     text = stringResource(R.string.probe_probing_signal_nf),
-                    accentColor = NodeMultiHopSky,
+                    accentColor = HorizonColors.accent,
                     testTag = "telemetry_signal_nf_pending_badge"
                 )
             }
@@ -816,8 +814,8 @@ internal fun TelemetryLivePane(
         InspectorSectionCard(
             title = stringResource(R.string.telemetry_card_device_title),
             icon = Icons.Default.BatteryChargingFull,
-            accentColor = battColor ?: NodeDirectGreen,
-            updateAccentColor = HorizonColors.Emerald,
+            accentColor = battColor ?: HorizonColors.snrStrong,
+            updateAccentColor = HorizonColors.snrStrong,
             updateKey = deviceUpdateKey,
             identityKey = selectedNodeNum,
             showBody = hasDeviceData || isPollingDevice,
@@ -834,7 +832,7 @@ internal fun TelemetryLivePane(
                     InspectorCardHeaderPillButton(
                         label = pollLabel,
                         icon = Icons.Rounded.Sync,
-                        accentColor = HorizonColors.Emerald,
+                        accentColor = HorizonColors.snrStrong,
                         enabled = pollEnabled,
                         isCooldown = deviceCooldownSec > 0 && !isPollingDevice,
                         isSpinning = isPollingDevice,
@@ -856,7 +854,7 @@ internal fun TelemetryLivePane(
                                 subValue = battSubText,
                                 freshnessText = battFreshness,
                                 icon = Icons.Default.BatteryChargingFull,
-                                accentColor = battColor ?: NodeDirectGreen,
+                                accentColor = battColor ?: HorizonColors.snrStrong,
                                 valueColor = battColor,
                                 testTag = "kpi_battery_card",
                                 containerColor = palette.level2MetricWell,
@@ -874,7 +872,7 @@ internal fun TelemetryLivePane(
                                 subValue = voltSubText,
                                 freshnessText = voltFreshness,
                                 icon = Icons.Default.Speed,
-                                accentColor = NodeDirectGreen,
+                                accentColor = HorizonColors.snrStrong,
                                 testTag = "kpi_voltage_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = voltLatestVal to resolvedUiState.voltageV.latestTimestampMs,
@@ -909,7 +907,7 @@ internal fun TelemetryLivePane(
                                 subValue = airUtilSubText,
                                 freshnessText = airUtilFreshness,
                                 icon = Icons.Default.Sensors,
-                                accentColor = HorizonColors.Cyan,
+                                accentColor = HorizonColors.accent,
                                 testTag = "kpi_airutil_tx_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = airUtilLatestVal to resolvedUiState.airUtilTxPct.latestTimestampMs,
@@ -926,7 +924,7 @@ internal fun TelemetryLivePane(
                                 subValue = "Device runtime",
                                 freshnessText = "",
                                 icon = Icons.Rounded.History,
-                                accentColor = HorizonColors.Emerald,
+                                accentColor = HorizonColors.snrStrong,
                                 testTag = "kpi_uptime_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = uptimeSeconds,
@@ -943,7 +941,7 @@ internal fun TelemetryLivePane(
                                 subValue = inaSubText,
                                 freshnessText = inaFreshness,
                                 icon = Icons.Default.BatteryChargingFull,
-                                accentColor = HorizonColors.Cyan,
+                                accentColor = HorizonColors.accent,
                                 testTag = "kpi_ina219_power_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = Triple(
@@ -983,7 +981,7 @@ internal fun TelemetryLivePane(
                                 text = "INA219 Power Rails",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = HorizonColors.Cyan
+                                color = HorizonColors.accent
                             )
                             rails.chunked(2).forEach { pair ->
                                 Row(
@@ -999,7 +997,7 @@ internal fun TelemetryLivePane(
                                             subValue = subText,
                                             freshnessText = "",
                                             icon = Icons.Default.BatteryChargingFull,
-                                            accentColor = HorizonColors.Cyan,
+                                            accentColor = HorizonColors.accent,
                                             testTag = "kpi_ina219_ch$ch",
                                             containerColor = palette.level2MetricWell,
                                             changeTrigger = v to i,
@@ -1018,7 +1016,7 @@ internal fun TelemetryLivePane(
                 if (hasDeviceData) Spacer(modifier = Modifier.height(8.dp))
                 InspectorPendingBanner(
                     text = "${stringResource(R.string.probe_polling_sensors)} (${telemetryPollState.pollType.shortLabel})",
-                    accentColor = HorizonColors.Cyan,
+                    accentColor = HorizonColors.accent,
                     testTag = "telemetry_poll_pending_badge"
                 )
             }
@@ -1047,8 +1045,8 @@ internal fun TelemetryLivePane(
         InspectorSectionCard(
             title = stringResource(R.string.telemetry_card_environment_title),
             icon = Icons.Default.DeviceThermostat,
-            accentColor = NodeSelfAmber,
-            updateAccentColor = HorizonColors.Amber,
+            accentColor = HorizonColors.snrMarginal,
+            updateAccentColor = HorizonColors.snrMarginal,
             updateKey = envUpdateKey,
             identityKey = selectedNodeNum,
             showBody = hasEnvironmentData || isPollingEnvironment,
@@ -1065,7 +1063,7 @@ internal fun TelemetryLivePane(
                     InspectorCardHeaderPillButton(
                         label = pollLabel,
                         icon = Icons.Rounded.Sync,
-                        accentColor = HorizonColors.Amber,
+                        accentColor = HorizonColors.snrMarginal,
                         enabled = pollEnabled,
                         isCooldown = envCooldownSec > 0 && !isPollingEnvironment,
                         isSpinning = isPollingEnvironment,
@@ -1087,7 +1085,7 @@ internal fun TelemetryLivePane(
                                 subValue = tempSubText,
                                 freshnessText = tempFreshness,
                                 icon = Icons.Default.DeviceThermostat,
-                                accentColor = NodeSelfAmber,
+                                accentColor = HorizonColors.snrMarginal,
                                 testTag = "kpi_temp_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = tempLatestVal to resolvedUiState.temperatureF.latestTimestampMs,
@@ -1104,7 +1102,7 @@ internal fun TelemetryLivePane(
                                 subValue = humSubText,
                                 freshnessText = humFreshness,
                                 icon = Icons.Default.WaterDrop,
-                                accentColor = NodeMultiHopSky,
+                                accentColor = HorizonColors.accent,
                                 testTag = "kpi_humidity_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = humLatestVal to resolvedUiState.humidityPct.latestTimestampMs,
@@ -1138,7 +1136,7 @@ internal fun TelemetryLivePane(
                                 subValue = luxSubText,
                                 freshnessText = luxFreshness,
                                 icon = Icons.Default.LightMode,
-                                accentColor = NodeSelfAmber,
+                                accentColor = HorizonColors.snrMarginal,
                                 testTag = "kpi_lux_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = luxLatestVal to resolvedUiState.lux.latestTimestampMs,
@@ -1155,7 +1153,7 @@ internal fun TelemetryLivePane(
                                 subValue = iaqDescriptor(iaqVal),
                                 freshnessText = "",
                                 icon = Icons.Rounded.Air,
-                                accentColor = HorizonColors.Emerald,
+                                accentColor = HorizonColors.snrStrong,
                                 testTag = "kpi_iaq_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = iaqVal,
@@ -1173,7 +1171,7 @@ internal fun TelemetryLivePane(
                                 subValue = windDirVal?.let { "Dir ${it}°" } ?: String.format(Locale.US, "%.1f m/s", windSpeedVal),
                                 freshnessText = "",
                                 icon = Icons.Rounded.Air,
-                                accentColor = NodeMultiHopSky,
+                                accentColor = HorizonColors.accent,
                                 testTag = "kpi_wind_card",
                                 containerColor = palette.level2MetricWell,
                                 changeTrigger = windSpeedVal to windDirVal,
@@ -1189,7 +1187,7 @@ internal fun TelemetryLivePane(
                 if (hasEnvironmentData) Spacer(modifier = Modifier.height(8.dp))
                 InspectorPendingBanner(
                     text = "${stringResource(R.string.probe_polling_sensors)} (${telemetryPollState.pollType.shortLabel})",
-                    accentColor = HorizonColors.Amber,
+                    accentColor = HorizonColors.snrMarginal,
                     testTag = "telemetry_poll_pending_badge"
                 )
             }
@@ -1219,7 +1217,7 @@ internal fun TelemetryLivePane(
 
         // Clickable Received Telemetry Records summary bar -> TelemetryRecordsSheet
         TacticalStatusCard(
-            statusBarColor = HorizonColors.Cyan,
+            statusBarColor = HorizonColors.accent,
             onClick = onOpenRecordsSheet,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1241,7 +1239,7 @@ internal fun TelemetryLivePane(
                     Icon(
                         imageVector = Icons.Rounded.History,
                         contentDescription = null,
-                        tint = HorizonColors.Cyan,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(17.dp)
                     )
                     Text(
@@ -1257,7 +1255,7 @@ internal fun TelemetryLivePane(
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = "Open raw telemetry records",
-                    tint = HorizonColors.Cyan,
+                    tint = HorizonColors.accent,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -1403,14 +1401,14 @@ internal fun TelemetryChartsPane(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = palette.level2MetricWell,
                         labelColor = palette.textSecondary,
-                        selectedContainerColor = NodeDirectGreen.copy(alpha = 0.22f),
-                        selectedLabelColor = NodeDirectGreen
+                        selectedContainerColor = HorizonColors.snrStrong.copy(alpha = 0.22f),
+                        selectedLabelColor = HorizonColors.snrStrong
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = selected,
                         borderColor = palette.wellBorder,
-                        selectedBorderColor = NodeDirectGreen.copy(alpha = 0.7f)
+                        selectedBorderColor = HorizonColors.snrStrong.copy(alpha = 0.7f)
                     ),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -1425,8 +1423,8 @@ internal fun TelemetryChartsPane(
                 enabled = selectedNodeNum != null && (samples.isNotEmpty() || !gpsPointsEmpty),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.65f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeMultiHopSky),
+                border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.65f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("telemetry_export_csv_button")
@@ -1445,8 +1443,8 @@ internal fun TelemetryChartsPane(
                 enabled = selectedNodeNum != null && (samples.isNotEmpty() || !gpsPointsEmpty),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                border = BorderStroke(1.dp, NodeSelfAmber.copy(alpha = 0.65f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeSelfAmber),
+                border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.65f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrMarginal),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("telemetry_export_json_button")
@@ -1474,9 +1472,9 @@ internal fun TelemetryChartsPane(
 
         if (snrPoints.isNotEmpty()) {
             val latestSnrColor = when {
-                snrPoints.last().value >= 0f -> HorizonColors.Emerald
-                snrPoints.last().value >= -8f -> HorizonColors.Amber
-                else -> HorizonColors.Crimson
+                snrPoints.last().value >= 0f -> HorizonColors.snrStrong
+                snrPoints.last().value >= -8f -> HorizonColors.snrMarginal
+                else -> HorizonColors.snrWeak
             }
             ScrubbableTelemetryChartCard(
                 title = "SNR Signal Stability (dB)",
@@ -1501,12 +1499,12 @@ internal fun TelemetryChartsPane(
                 title = "Voltage (V) & Battery (%) History",
                 primarySeries = voltPoints,
                 primaryLabel = "V",
-                primaryColor = NodeDirectGreen,
+                primaryColor = HorizonColors.snrStrong,
                 primaryDecimals = 2,
                 primaryUnit = "V",
                 secondarySeries = batteryPoints,
                 secondaryLabel = "Batt",
-                secondaryColor = HorizonColors.Cyan,
+                secondaryColor = HorizonColors.accent,
                 secondaryDecimals = 0,
                 secondaryUnit = "%",
                 testTag = "chart_power_voltage_battery"
@@ -1695,7 +1693,7 @@ internal fun NoiseFloorHistoryChartCard(
                         InspectorCardHeaderPillButton(
                             label = nfLabel,
                             icon = Icons.Default.Radar,
-                            accentColor = NodeMultiHopSky,
+                            accentColor = HorizonColors.accent,
                             enabled = canProbeNoise && !isProbingNoise && noiseCooldownSec <= 0,
                             isCooldown = noiseCooldownSec > 0 && !isProbingNoise,
                             isSpinning = isProbingNoise,
@@ -1712,13 +1710,16 @@ internal fun NoiseFloorHistoryChartCard(
                 val paddedMin = (rawMin - 3f).coerceAtMost(-120f)
                 val paddedMax = (rawMax + 3f).coerceAtLeast(-85f)
                 val paddedSpan = (paddedMax - paddedMin).coerceAtLeast(10f)
+                val strongThresholdColor = HorizonColors.snrStrong
+                val weakThresholdColor = HorizonColors.snrWeak
+                val dotCenterColor = palette.level1CardSurface
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(144.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(palette.level0Backdrop)
+                        .background(palette.level2MetricWell)
                         .border(1.dp, palette.wellBorder, RoundedCornerShape(10.dp))
                 ) {
                     Canvas(
@@ -1757,14 +1758,14 @@ internal fun NoiseFloorHistoryChartCard(
                         // Reference threshold dashed lines: -105 dBm (Clean) & -95 dBm (Noisy)
                         val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
                         drawLine(
-                            color = HorizonColors.Emerald.copy(alpha = 0.45f),
+                            color = strongThresholdColor.copy(alpha = 0.45f),
                             start = Offset(0f, yForDbm(-105f)),
                             end = Offset(w, yForDbm(-105f)),
                             strokeWidth = 1.5f,
                             pathEffect = dashEffect
                         )
                         drawLine(
-                            color = HorizonColors.Crimson.copy(alpha = 0.45f),
+                            color = weakThresholdColor.copy(alpha = 0.45f),
                             start = Offset(0f, yForDbm(-95f)),
                             end = Offset(w, yForDbm(-95f)),
                             strokeWidth = 1.5f,
@@ -1816,7 +1817,7 @@ internal fun NoiseFloorHistoryChartCard(
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
                         )
                         drawCircle(color = lineColor, radius = 5.dp.toPx(), center = pt)
-                        drawCircle(color = Color.White, radius = 2.2.dp.toPx(), center = pt)
+                        drawCircle(color = dotCenterColor, radius = 2.2.dp.toPx(), center = pt)
                     }
 
                     // Reference guide legend
@@ -1830,13 +1831,13 @@ internal fun NoiseFloorHistoryChartCard(
                             text = "≤ -105 Clean",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = HorizonColors.Emerald.copy(alpha = 0.85f)
+                            color = HorizonColors.snrStrong.copy(alpha = 0.85f)
                         )
                         Text(
                             text = "≥ -95 Noisy",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            color = HorizonColors.Crimson.copy(alpha = 0.85f)
+                            color = HorizonColors.snrWeak.copy(alpha = 0.85f)
                         )
                     }
                 }
@@ -1863,7 +1864,7 @@ internal fun NoiseFloorHistoryChartCard(
                         InspectorCardHeaderPillButton(
                             label = nfLabel,
                             icon = Icons.Default.Radar,
-                            accentColor = NodeMultiHopSky,
+                            accentColor = HorizonColors.accent,
                             enabled = canProbeNoise && !isProbingNoise && noiseCooldownSec <= 0,
                             isCooldown = noiseCooldownSec > 0 && !isProbingNoise,
                             isSpinning = isProbingNoise,

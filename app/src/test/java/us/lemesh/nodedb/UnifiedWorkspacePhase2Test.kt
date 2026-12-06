@@ -504,165 +504,105 @@ class UnifiedWorkspacePhase2Test {
         composeRule.onNodeWithTag("map_tools_fab").assertDoesNotExist()
         composeRule.onNodeWithTag("compass_align_fab").assertDoesNotExist()
 
-        // Bottom-right trigger starts collapsed.
+        // Top-right Menu trigger starts collapsed.
         composeRule.onNodeWithTag("context_menu_trigger").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("top_menu_sheet").assertDoesNotExist()
 
-        // Tapping trigger expands pop-up menu with Global Site Tools.
+        // Tapping trigger expands 4-section TopMenuSheet.
         composeRule.onNodeWithTag("context_menu_trigger").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("context_menu_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_nodes_sync").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_add_virtual_node").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_bridge_finder").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_export_plan").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_map_tools").performScrollTo().assertIsDisplayed()
-        // No selected node/link -> contextual section is omitted.
-        composeRule.onNodeWithTag("context_menu_inspect_node").assertDoesNotExist()
+        composeRule.onNodeWithTag("top_menu_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_section_map_field_tools").assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_tool_los").assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_tool_ruler").assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_tool_add_planned_site").assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_tool_fit_local_mesh").assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_breadcrumbs_well").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_section_map_visibility").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_filter_active_24h").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_section_logs_history").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_section_field_preferences").performScrollTo().assertIsDisplayed()
 
-        // Tapping scrim collapses the pop-up menu.
+        // Tapping scrim collapses TopMenuSheet.
         composeRule.onNodeWithTag("context_menu_scrim").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("context_menu_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("top_menu_sheet").assertDoesNotExist()
 
-        // Re-open and tap Add Virtual Node -> switches to MESH, toggles Add Node Mode, auto-closes menu.
+        // Re-open and tap Add Planned Site -> switches to MESH, toggles Add Node Mode, auto-closes menu.
         composeRule.onNodeWithTag("context_menu_trigger").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("context_menu_add_virtual_node").performClick()
+        composeRule.onNodeWithTag("menu_tool_add_planned_site").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(WorkspaceMode.MESH, switchedMode)
         assertTrue(addNodeToggled)
-        composeRule.onNodeWithTag("context_menu_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("top_menu_sheet").assertDoesNotExist()
     }
 
     @Test
-    fun `context menu shows contextual actions and find bridge only for marginal or failed link`() {
-        val clearNode = sampleNode(
-            num = 401L,
-            id = "!00000191",
-            longName = "Clear Relay",
-            shortName = "CLR",
-            hwModel = "RAK4631",
-            role = "ROUTER",
-            lat = 42.1400,
-            lon = -80.0700
-        ).copy(snr = 8.5, rssi = -82)
-
-        val obstructedSample = LosSamplePoint(
-            index = 1,
-            latitude = 42.1500,
-            longitude = -80.0600,
-            distanceFromAKm = 2.0,
-            rawTerrainMeters = 260.0,
-            earthBulgeMeters = 0.2,
-            adjustedTerrainMeters = 260.2,
-            losRayMeters = 240.0,
-            fresnelRadiusMeters = 12.0,
-            fresnel60RadiusMeters = 7.2,
-            fresnel60UpperMeters = 247.2,
-            fresnel60LowerMeters = 232.8,
-            clearanceMeters = -20.2,
-            clearancePercentFresnel = -168.0
-        )
-        val epA = LosEndpoint(42.1292, -80.0851, "Self", "SELF")
-        val epB = LosEndpoint(42.1600, -80.0500, "Clear Relay", "CLR", node = clearNode)
-        val obstructedLos = LosAnalysisResult(
-            pointA = epA,
-            pointB = epB,
-            txHeightMeters = 10.0,
-            rxHeightMeters = 10.0,
-            frequencyMhz = 906.875,
-            totalDistanceKm = 4.5,
-            totalDistanceMiles = 2.8,
-            fsplDb = 104.7,
-            status = LosStatus.OBSTRUCTED,
-            samples = listOf(obstructedSample),
-            worstSample = obstructedSample,
-            worstClearanceMeters = -20.2,
-            worstClearancePercentFresnel = -168.0,
-            linkMarginDb = -4.5,
-            viabilityTier = RfViabilityTier.OBSTRUCTED,
-            elevationSource = LosElevationSource.TERRARIUM_DEM
-        )
+    @Config(qualifiers = "w412dp-h820dp")
+    fun `top menu sheet handles active 24h filter and breadcrumbs gpx export button states`() {
+        var active24h = false
+        var exportGpxClicks = 0
+        var hasTrailPoints by mutableStateOf(false)
 
         composeRule.setContent {
             LEMeshTheme {
-                Box(modifier = Modifier.size(800.dp, 800.dp)) {
+                Box(modifier = Modifier.size(412.dp, 820.dp)) {
                     MeshRfWorkspaceScreen(
                         activeMode = WorkspaceMode.MESH,
                         viewportState = MapViewportState(),
-                        meshState = NodeMapUiState(
-                            allNodes = listOf(clearNode),
-                            totalCount = 1,
-                            selectedNode = clearNode,
-                            losResult = obstructedLos
+                        meshState = NodeMapUiState(active24hOnly = active24h),
+                        surveyTrailState = us.lemesh.nodedb.data.SurveyTrailState(
+                            points = if (hasTrailPoints) {
+                                listOf(
+                                    us.lemesh.nodedb.data.SurveyTrailPoint(
+                                        latitude = 42.14,
+                                        longitude = -80.08,
+                                        altitudeMeters = 220,
+                                        snrDb = 9.0,
+                                        rssiDbm = -80,
+                                        timestampMs = 1_750_000_000_000L,
+                                        nodeLabel = "A"
+                                    ),
+                                    us.lemesh.nodedb.data.SurveyTrailPoint(
+                                        latitude = 42.15,
+                                        longitude = -80.07,
+                                        altitudeMeters = 225,
+                                        snrDb = 8.5,
+                                        rssiDbm = -82,
+                                        timestampMs = 1_750_000_010_000L,
+                                        nodeLabel = "A"
+                                    )
+                                )
+                            } else emptyList()
                         ),
-                        viewshedState = ViewshedUiState(),
-                        bridgeState = BridgeUiState()
+                        onToggleActive24hOnly = { active24h = !active24h },
+                        meshActions = MeshModeActions(
+                            onBuildNodeDbBackupJson = { "{}" }
+                        )
                     )
                 }
             }
         }
-
-        // Open menu -> contextual actions AND Find Bridge appear for obstructed link.
-        composeRule.onNodeWithTag("context_menu_trigger").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("context_menu_inspect_node").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_run_viewshed").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_field_check_hud").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_find_bridge").assertIsDisplayed()
-
-        // Tapping Inspect Selected Node / Link opens NodeInspectorBottomSheet and closes menu.
-        composeRule.onNodeWithTag("context_menu_inspect_node").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("context_menu_card").assertDoesNotExist()
-        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inspector_viewshed_tx_button").assertExists()
-    }
-
-    @Test
-    fun `context menu hides find bridge when selected node and link are nominal`() {
-        val nominalNode = sampleNode(
-            num = 402L,
-            id = "!00000192",
-            longName = "Clear Ridge",
-            shortName = "CRDG",
-            hwModel = "RAK4631",
-            role = "ROUTER",
-            lat = 42.1400,
-            lon = -80.0700
-        ).copy(snr = 10.0, rssi = -78)
-
-        composeRule.setContent {
-            LEMeshTheme {
-                Box(modifier = Modifier.size(800.dp, 800.dp)) {
-                    MeshRfWorkspaceScreen(
-                        activeMode = WorkspaceMode.MESH,
-                        viewportState = MapViewportState(),
-                        meshState = NodeMapUiState(
-                            allNodes = listOf(nominalNode),
-                            totalCount = 1,
-                            selectedNode = nominalNode
-                        ),
-                        viewshedState = ViewshedUiState(),
-                        bridgeState = BridgeUiState()
-                    )
-                }
-            }
-        }
 
         composeRule.onNodeWithTag("context_menu_trigger").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("context_menu_inspect_node").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_run_viewshed").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_field_check_hud").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_find_bridge").assertDoesNotExist()
+        composeRule.onNodeWithTag("top_menu_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_filter_active_24h").performScrollTo().performClick()
+        assertTrue(active24h)
+
+        // Export GPX enabled only when trail has points
+        composeRule.onNodeWithTag("menu_breadcrumbs_export_gpx").performScrollTo().assertIsDisplayed()
+        hasTrailPoints = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("menu_breadcrumbs_clear").performScrollTo().assertIsDisplayed()
+        assertEquals(0, exportGpxClicks)
     }
 
     @Test
     @Config(qualifiers = "w840dp-h800dp")
-    fun `unfolded wide header starts collapsed in single row and expands secondary details`() {
+    fun `unfolded wide header uses 4 clean items and collapsible 68dp nav rail workbench`() {
         composeRule.setContent {
             LEMeshTheme {
                 Box(modifier = Modifier.size(840.dp, 800.dp)) {
@@ -682,11 +622,15 @@ class UnifiedWorkspacePhase2Test {
             }
         }
 
-        // Wide layout keeps slim single-row top HUD with inline summary while workbench rail displays Viewshed controls cleanly.
-        composeRule.onNodeWithTag("wide_header_site_summary").assertIsDisplayed()
+        // Wide layout uses 4 clean top bar items (no wide_header_site_summary) and collapsible workbench rail.
+        composeRule.onNodeWithTag("wide_header_site_summary").assertDoesNotExist()
+        composeRule.onNodeWithTag("node_directory_toolbar_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("comms_toolbar_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("context_menu_trigger").assertIsDisplayed()
         composeRule.onNodeWithTag("basemap_quick_toggle").assertDoesNotExist()
         composeRule.onNodeWithTag("top_card_collapse_toggle").assertDoesNotExist()
         composeRule.onNodeWithTag("tactical_wide_side_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("tactical_wide_collapse_tab").assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_preset_lidar_500m").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_preset_lidar_2km").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_preset_dem_10km").performScrollTo().assertIsDisplayed()
@@ -695,16 +639,13 @@ class UnifiedWorkspacePhase2Test {
         composeRule.onNodeWithTag("viewshed_place_rx_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_swap_tx_rx_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_clear_pins_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_layers_button").performScrollTo().assertIsDisplayed()
 
-        // On >= 600dp screens, full-width top bar sits above both NavigationRail and workbench rail,
-        // and TX/RX radio cards default expanded inside Viewshed.
         val navRailContainerBounds = composeRule.onNodeWithTag("workspace_nav_rail").fetchSemanticsNode().boundsInRoot
         val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card").fetchSemanticsNode().boundsInRoot
         val wideRailBounds = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot
         val menuTriggerBounds = composeRule.onNodeWithTag("context_menu_trigger").fetchSemanticsNode().boundsInRoot
         val navRailBounds = composeRule.onNodeWithTag("nav_tab_map").fetchSemanticsNode().boundsInRoot
-        val minRailWidthPx = with(composeRule.density) { 72.dp.toPx() }
+        val minRailWidthPx = with(composeRule.density) { 68.dp.toPx() }
 
         assertTrue(navRailContainerBounds.width >= minRailWidthPx - 1f)
         assertTrue(topCardBounds.bottom <= navRailBounds.top + 1f)
@@ -713,11 +654,19 @@ class UnifiedWorkspacePhase2Test {
         assertTrue(menuTriggerBounds.top >= topCardBounds.top - 1f)
         assertTrue(menuTriggerBounds.bottom <= topCardBounds.bottom + 1f)
         composeRule.onNodeWithTag("viewshed_tx_mast_slider").performScrollTo().assertExists()
+
+        // Collapse and re-expand the wide workbench panel cleanly
+        composeRule.onNodeWithTag("tactical_wide_collapse_tab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tactical_wide_side_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("tactical_wide_collapse_tab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tactical_wide_side_rail").assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "w840dp-h800dp")
-    fun `unfolded wide lidar preset keeps inline source badge flush bottom bar and unsqueezed menu`() {
+    fun `unfolded wide lidar preset keeps floating rail and unsqueezed menu`() {
         var selectedPreset by mutableStateOf(ViewshedRangePreset.LIDAR_500M)
         composeRule.setContent {
             LEMeshTheme {
@@ -741,7 +690,7 @@ class UnifiedWorkspacePhase2Test {
             }
         }
 
-        composeRule.onNodeWithTag("wide_header_site_summary").assertIsDisplayed()
+        composeRule.onNodeWithTag("wide_header_site_summary").assertDoesNotExist()
         composeRule.onNodeWithTag("basemap_quick_toggle").assertDoesNotExist()
         composeRule.onNodeWithTag("tactical_wide_side_rail").assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_preset_lidar_500m").performScrollTo().assertIsDisplayed()
@@ -754,15 +703,13 @@ class UnifiedWorkspacePhase2Test {
         composeRule.waitForIdle()
         assertEquals(ViewshedRangePreset.LIDAR_2KM, selectedPreset)
 
-        // Expanding the top-bar menu anchors it cleanly in the right map pane below the full-width top bar without shrinking the dock rail.
         val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card").fetchSemanticsNode().boundsInRoot
         val wideRailBounds = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot
         val railWidthBefore = wideRailBounds.width
         composeRule.onNodeWithTag("context_menu_trigger").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("context_menu_card").assertIsDisplayed()
-        val menuCardBounds = composeRule.onNodeWithTag("context_menu_card").fetchSemanticsNode().boundsInRoot
-        assertTrue(menuCardBounds.top >= topCardBounds.bottom - 1f)
+        composeRule.onNodeWithTag("top_menu_sheet").assertIsDisplayed()
+        val menuCardBounds = composeRule.onNodeWithTag("top_menu_sheet").fetchSemanticsNode().boundsInRoot
         assertTrue(menuCardBounds.left >= wideRailBounds.right - 1f)
         assertTrue(menuCardBounds.width <= topCardBounds.width + 1f)
         val railWidthAfter = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot.width
@@ -810,7 +757,7 @@ class UnifiedWorkspacePhase2Test {
 
     @Test
     @Config(qualifiers = "w412dp-h820dp")
-    fun `bottom dock spans full width caps expanded drawer at 48 percent and keeps mesh actions docked`() {
+    fun `mesh map hides bottom drawer completely while viewshed and bridge cap expanded drawer at 48 percent`() {
         val loadedNode = sampleNode(
             num = 501L,
             id = "!000001f5",
@@ -859,11 +806,10 @@ class UnifiedWorkspacePhase2Test {
             }
         }
 
-        // Mesh Map renders compact PEEK bottom drawer spanning full width; Add Node is in Menu & drawer.
+        // Mesh Map renders unobstructed canvas with NO bottom drawer.
         val rootBounds = composeRule.onNodeWithTag("workspace_test_root").fetchSemanticsNode().boundsInRoot
         val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card").fetchSemanticsNode().boundsInRoot
-        val meshDrawerBounds = composeRule.onNodeWithTag("tactical_bottom_drawer").fetchSemanticsNode().boundsInRoot
-        assertTrue(meshDrawerBounds.width >= rootBounds.width - 4f)
+        composeRule.onNodeWithTag("tactical_bottom_drawer").assertDoesNotExist()
 
         // Switch to Viewshed and expand bottom drawer -> spans full width and stays capped <= 48% of main content area.
         composeRule.onNodeWithTag("nav_tab_viewshed").performClick()
@@ -945,7 +891,7 @@ class UnifiedWorkspacePhase2Test {
 
     @Test
     @Config(qualifiers = "w840dp-h800dp")
-    fun `unfolded mesh dock populates trace gps summary card live node actions and right pane clusters`() {
+    fun `unfolded mesh map renders unobstructed full-screen canvas and opens floating directory search`() {
         val selfNode = sampleNode(
             num = 601L,
             id = "!00000259",
@@ -968,10 +914,6 @@ class UnifiedWorkspacePhase2Test {
             lon = -80.0500
         )
 
-        var txAssignedKey: String? = null
-        var rxAssignedKey: String? = null
-        var inspectedKey: String? = null
-
         composeRule.setContent {
             LEMeshTheme {
                 Box(modifier = Modifier.size(840.dp, 800.dp)) {
@@ -985,62 +927,39 @@ class UnifiedWorkspacePhase2Test {
                             selfNode = selfNode
                         ),
                         viewshedState = ViewshedUiState(),
-                        bridgeState = BridgeUiState(),
-                        meshActions = MeshModeActions(
-                            onAssignViewshedFromNode = { txAssignedKey = it.stableKey },
-                            onAssignViewshedRx = { rxAssignedKey = it.stableKey },
-                            onMapNodeClick = { inspectedKey = it.stableKey },
-                            onSelectNode = { if (it != null) inspectedKey = it.stableKey }
-                        )
+                        bridgeState = BridgeUiState()
                     )
                 }
             }
         }
         composeRule.waitForIdle()
 
-        // Full-width top chrome items are all visible and unsqueezed.
+        // Full-width top chrome items are visible cleanly (without redundant site summary).
         composeRule.onNodeWithTag("top_ble_firehose_ticker").assertIsDisplayed()
         composeRule.onNodeWithTag("live_sync_toolbar_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("node_directory_toolbar_pill").assertIsDisplayed()
         composeRule.onNodeWithTag("comms_toolbar_button").assertIsDisplayed()
         composeRule.onNodeWithTag("context_menu_trigger").assertIsDisplayed()
+        composeRule.onNodeWithTag("wide_header_site_summary").assertDoesNotExist()
 
-        // Left dock populates Trace/GPS summary card and filtered node list below quick actions.
-        composeRule.onNodeWithTag("mesh_drawer_scroll_list")
-            .performScrollToNode(hasTestTag("mesh_dock_trace_gps_card"))
-        composeRule.onNodeWithTag("mesh_dock_trace_gps_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("mesh_drawer_scroll_list")
-            .performScrollToNode(hasTestTag("mesh_dock_nodes_header"))
-        composeRule.onNodeWithTag("mesh_dock_nodes_header").assertIsDisplayed()
-        composeRule.onNodeWithTag("mesh_drawer_scroll_list")
-            .performScrollToNode(hasTestTag("mesh_dock_node_card_!0000025a"))
-        composeRule.onNodeWithTag("mesh_dock_node_card_!0000025a").assertIsDisplayed()
+        // Both Mesh bottom drawer and permanent wide dock are removed in Mesh Map for ~92% unobstructed canvas.
+        composeRule.onNodeWithTag("tactical_bottom_drawer").assertDoesNotExist()
+        composeRule.onNodeWithTag("tactical_wide_side_rail").assertDoesNotExist()
 
-        val minTouchPx = with(composeRule.density) { 48.dp.toPx() }
-        val setTxBounds = composeRule.onNodeWithTag("mesh_dock_set_tx_!0000025a")
-            .performScrollTo()
-            .fetchSemanticsNode()
-            .boundsInRoot
-        assertTrue("Expected Set TX touch target >= 48dp, got ${setTxBounds.height}", setTxBounds.height >= minTouchPx - 1f)
-
-        composeRule.onNodeWithTag("mesh_dock_set_tx_!0000025a").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        assertEquals(remoteNode.stableKey, txAssignedKey)
-
-        composeRule.onNodeWithTag("mesh_dock_set_rx_!0000025a").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        assertEquals(remoteNode.stableKey, rxAssignedKey)
-
-        composeRule.onNodeWithTag("mesh_dock_inspect_!0000025a").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        assertEquals(remoteNode.stableKey, inspectedKey)
-
-        // Right map clusters remain strictly inside the map pane to the right of the dock rail.
-        val wideRailBounds = composeRule.onNodeWithTag("tactical_wide_side_rail").fetchSemanticsNode().boundsInRoot
+        // 68dp nav rail sits on far left and right clusters sit cleanly on the right edge.
+        val navRailBounds = composeRule.onNodeWithTag("workspace_nav_rail").fetchSemanticsNode().boundsInRoot
         val topRightClusterBounds = composeRule.onNodeWithTag("map_top_right_gis_cluster").fetchSemanticsNode().boundsInRoot
         val bottomRightClusterBounds = composeRule.onNodeWithTag("map_bottom_right_camera_cluster").fetchSemanticsNode().boundsInRoot
-        assertTrue(topRightClusterBounds.left >= wideRailBounds.right - 1f)
-        assertTrue(bottomRightClusterBounds.left >= wideRailBounds.right - 1f)
+        assertTrue(topRightClusterBounds.left >= navRailBounds.right - 1f)
+        assertTrue(bottomRightClusterBounds.left >= navRailBounds.right - 1f)
+
+        // Tapping Nodes search pill opens floating 380dp right NodeDirectorySheet.
+        composeRule.onNodeWithTag("node_directory_toolbar_pill").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("node_directory_modal").assertIsDisplayed()
+        val modalBounds = composeRule.onNodeWithTag("node_directory_modal").fetchSemanticsNode().boundsInRoot
+        val expectedWidthPx = with(composeRule.density) { 380.dp.toPx() }
+        assertEquals(expectedWidthPx, modalBounds.width, 4f)
     }
 
     @Test

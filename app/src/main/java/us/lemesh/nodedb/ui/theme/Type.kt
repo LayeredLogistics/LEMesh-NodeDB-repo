@@ -104,3 +104,25 @@ val Typography = Typography(
         fontFeatureSettings = "tnum"
     )
 )
+
+fun scaledTypography(highContrastCabMode: Boolean): Typography {
+    if (!highContrastCabMode) return Typography
+    fun TextStyle.cabScaled(): TextStyle {
+        val bumpedSize = fontSize.value.coerceAtLeast(14f).sp
+        val bumpedLine = lineHeight.value.coerceAtLeast(bumpedSize.value + 4f).sp
+        return copy(fontSize = bumpedSize, lineHeight = bumpedLine)
+    }
+    return Typography(
+        headlineSmall = Typography.headlineSmall.cabScaled(),
+        titleLarge = Typography.titleLarge.cabScaled(),
+        titleMedium = Typography.titleMedium.cabScaled(),
+        titleSmall = Typography.titleSmall.cabScaled(),
+        bodyLarge = Typography.bodyLarge.cabScaled(),
+        bodyMedium = Typography.bodyMedium.cabScaled(),
+        bodySmall = Typography.bodySmall.cabScaled(),
+        labelLarge = Typography.labelLarge.cabScaled(),
+        labelMedium = Typography.labelMedium.cabScaled(),
+        labelSmall = Typography.labelSmall.cabScaled()
+    )
+}
+

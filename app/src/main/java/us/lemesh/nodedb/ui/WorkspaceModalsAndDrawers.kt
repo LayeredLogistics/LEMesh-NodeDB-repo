@@ -106,17 +106,11 @@ import us.lemesh.nodedb.ui.state.MapViewportState
 import us.lemesh.nodedb.ui.state.OverlayContinuityMode
 import us.lemesh.nodedb.ui.state.ViewshedRangePreset
 import us.lemesh.nodedb.ui.state.WorkspaceMode
-import us.lemesh.nodedb.ui.theme.AlertErrorRed
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonDimens
 import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -196,10 +190,7 @@ internal fun WorkspaceTopFloatingOverlay(
         WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> layersBadgeCount
         WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE -> viewshedEnabledLayersCount
     }
-    val headerLayersTestTag = when (activeMode) {
-        WorkspaceMode.VIEWSHED -> "viewshed_layers_button"
-        else -> "chip_saved_layers"
-    }
+    val headerLayersTestTag = "chip_saved_layers"
 
     val wideInlineSummary = when (activeMode) {
         WorkspaceMode.MESH, WorkspaceMode.TELEMETRY -> when {
@@ -237,14 +228,14 @@ internal fun WorkspaceTopFloatingOverlay(
         }
     }
     val wideInlineSummaryColor = when (activeMode) {
-        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY -> if (hasFilteredSubset) HorizonColors.Cyan else TextSecondary
-        WorkspaceMode.TECH -> HorizonColors.Cyan
+        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY -> if (hasFilteredSubset) HorizonColors.accent else palette.textSecondary
+        WorkspaceMode.TECH -> HorizonColors.accent
         WorkspaceMode.VIEWSHED -> if (viewshedRangePreset.isLidar) {
-            if (lidarState.hasTxSet) HorizonColors.Amber else TextSecondary
+            if (lidarState.hasTxSet) HorizonColors.snrMarginal else palette.textSecondary
         } else {
-            if (viewshedState.hasTxSet) HorizonColors.Amber else TextSecondary
+            if (viewshedState.hasTxSet) HorizonColors.snrMarginal else palette.textSecondary
         }
-        WorkspaceMode.BRIDGE -> if (bridgeState.areBothEndpointsSet) HorizonColors.Emerald else HorizonColors.Amber
+        WorkspaceMode.BRIDGE -> if (bridgeState.areBothEndpointsSet) HorizonColors.snrStrong else HorizonColors.snrMarginal
     }
 
     val horizontalCutoutModifier = if (isWideScreen) {
@@ -374,7 +365,7 @@ internal fun WorkspaceTopFloatingOverlay(
                         if (isWideScreen && !renderFloatingContent) {
                             androidx.compose.material3.HorizontalDivider(
                                 thickness = HorizonDimens.BorderWidth,
-                                color = HorizonColors.BorderHairline
+                                color = HorizonColors.borderCard
                             )
                         }
                     }
@@ -477,7 +468,7 @@ internal fun WorkspaceTopFloatingOverlay(
                     Surface(
                         color = palette.level3FloatingHud,
                         shape = HorizonShapes.CardShape,
-                        border = BorderStroke(palette.hudBorderWidth, HorizonColors.Emerald.copy(alpha = 0.6f)),
+                        border = BorderStroke(palette.hudBorderWidth, HorizonColors.snrStrong.copy(alpha = 0.6f)),
                         modifier = Modifier.testTag("aggregate_progress_pill")
                     ) {
                         Row(
@@ -485,7 +476,7 @@ internal fun WorkspaceTopFloatingOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            CircularProgressIndicator(Modifier.size(15.dp), color = HorizonColors.Emerald, strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.size(15.dp), color = HorizonColors.snrStrong, strokeWidth = 2.dp)
                             Text(
                                 text = "${stringResource(R.string.aggregate_coverage_computing)} ${meshState.aggregateCoverageProgressDone}/${meshState.aggregateCoverageProgressTotal}",
                                 fontFamily = JetBrainsMonoFontFamily,
@@ -510,7 +501,7 @@ internal fun WorkspaceTopFloatingOverlay(
                     Surface(
                         color = palette.level3FloatingHud,
                         shape = HorizonShapes.CardShape,
-                        border = BorderStroke(palette.hudBorderWidth, HorizonColors.Cyan.copy(alpha = 0.6f)),
+                        border = BorderStroke(palette.hudBorderWidth, HorizonColors.accent.copy(alpha = 0.6f)),
                         modifier = Modifier.testTag("fresnel_sightlines_progress_pill")
                     ) {
                         Row(
@@ -518,7 +509,7 @@ internal fun WorkspaceTopFloatingOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            CircularProgressIndicator(Modifier.size(14.dp), color = HorizonColors.Cyan, strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.size(14.dp), color = HorizonColors.accent, strokeWidth = 2.dp)
                             Text(
                                 text = stringResource(R.string.fresnel_sightlines_solving, meshState.sightlinesSolvedCount, meshState.sightlinesTotalCount),
                                 fontFamily = JetBrainsMonoFontFamily,
@@ -619,10 +610,10 @@ internal fun ViewshedRangePresetStrip(
             Surface(
                 onClick = { onSelectPreset(preset) },
                 shape = HorizonShapes.ControlShape,
-                color = if (selected) HorizonColors.Cyan.copy(alpha = 0.18f) else palette.level2MetricWell,
+                color = if (selected) HorizonColors.accent.copy(alpha = 0.18f) else palette.level2MetricWell,
                 border = BorderStroke(
                     1.dp,
-                    if (selected) HorizonColors.Cyan else palette.wellBorder
+                    if (selected) HorizonColors.accent else palette.wellBorder
                 ),
                 modifier = Modifier
                     .heightIn(min = 36.dp)
@@ -634,7 +625,7 @@ internal fun ViewshedRangePresetStrip(
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     style = MaterialTheme.typography.labelMedium.tnum(),
-                    color = if (selected) HorizonColors.Cyan else palette.textSecondary,
+                    color = if (selected) HorizonColors.accent else palette.textSecondary,
                     maxLines = 1,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                 )
@@ -1338,18 +1329,7 @@ internal fun WorkspaceModalsHost(
         )
     }
 
-    if (meshState.showNoGpsSheet) {
-        NoGpsNodesBottomSheet(
-            nodes = meshState.filteredNoGpsNodes,
-            searchQuery = meshState.noGpsSearchQuery,
-            onSearchQueryChange = onNoGpsSearchQueryChange,
-            onNodeClick = { node ->
-                onCloseNoGpsSheet()
-                onOpenNodeInspector(node)
-            },
-            onDismiss = onCloseNoGpsSheet
-        )
-    }
+    // No-GPS node discovery is consolidated inside NodeDirectorySheet (No-GPS quick filter chip).
 
     val activeInspectorNode = if (showNodeInspector) {
         meshState.selectedNode ?: inspectorFallbackNode
@@ -1505,7 +1485,7 @@ internal fun WorkspaceModalsHost(
                             Checkbox(
                                 checked = alsoClearManualNodes,
                                 onCheckedChange = { alsoClearManualNodes = it },
-                                colors = CheckboxDefaults.colors(checkedColor = AlertErrorRed, uncheckedColor = palette.textSecondary)
+                                colors = CheckboxDefaults.colors(checkedColor = HorizonColors.snrWeak, uncheckedColor = palette.textSecondary)
                             )
                             Text("Also delete ${meshState.manualNodeCount} manual node(s)", style = MaterialTheme.typography.bodySmall, color = palette.textPrimary)
                         }
@@ -1518,7 +1498,7 @@ internal fun WorkspaceModalsHost(
                         showClearConfirmDialog = false
                         if (alsoClearManualNodes && onClearAllWithManualClick != null) onClearAllWithManualClick() else onClearJsonClick()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AlertErrorRed, contentColor = palette.textPrimary),
+                    colors = ButtonDefaults.buttonColors(containerColor = HorizonColors.snrWeak, contentColor = androidx.compose.ui.graphics.Color.White),
                     modifier = Modifier.testTag("confirm_clear_json_button")
                 ) {
                     Text(stringResource(R.string.action_clear_confirm), fontWeight = FontWeight.Bold)
@@ -1553,7 +1533,7 @@ internal fun WorkspaceModalsHost(
                     )
                     Button(
                         onClick = onConfirmPendingImportMerge,
-                        colors = ButtonDefaults.buttonColors(containerColor = NodeDirectGreen, contentColor = TacticalCanvas),
+                        colors = ButtonDefaults.buttonColors(containerColor = HorizonColors.snrStrong, contentColor = palette.onAccent),
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
@@ -1563,8 +1543,8 @@ internal fun WorkspaceModalsHost(
                     }
                     OutlinedButton(
                         onClick = onConfirmPendingImportReplace,
-                        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NodeMultiHopSky),
+                        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.accent),
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()

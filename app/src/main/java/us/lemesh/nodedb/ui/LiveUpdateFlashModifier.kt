@@ -42,8 +42,11 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import us.lemesh.nodedb.ui.theme.FlashIntensity
 import us.lemesh.nodedb.ui.theme.HorizonColors
+import us.lemesh.nodedb.ui.theme.HorizonTheme
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
+import us.lemesh.nodedb.ui.theme.LocalFlashIntensity
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
 import us.lemesh.nodedb.ui.theme.tnum
 
@@ -80,29 +83,36 @@ class LiveUpdateFlashState internal constructor(
  * Tracks incoming updates for [updateKey] safely:
  * - Never triggers on initial composition.
  * - Resets cleanly without flashing when [identityKey] changes (e.g. LazyColumn recycling or node switching).
- * - Animates border/halo flash from `1.0f` to `0.0f` over [durationMs], pulses scale to [peakScale],
- *   and holds [LiveUpdateFlashState.showBadge] for [badgeDurationMs].
+ * - Respects [LocalFlashIntensity] (`FULL`, `SUBTLE`, `OFF`).
  */
 @Composable
 fun rememberLiveUpdateFlashState(
     updateKey: Any?,
     identityKey: Any? = Unit,
-    accentColor: Color = HorizonColors.Cyan,
+    accentColor: Color = HorizonColors.accent,
     durationMs: Int = LIVE_FLASH_DURATION_MS,
     badgeDurationMs: Int = LIVE_FLASH_BADGE_DURATION_MS,
     peakScale: Float = 1.018f
 ): LiveUpdateFlashState {
+    val flashIntensity = LocalFlashIntensity.current
     val flashAnim = remember(identityKey) { Animatable(0f) }
     val scaleAnim = remember(identityKey) { Animatable(1f) }
     var lastObservedKey by remember(identityKey) { mutableStateOf(updateKey) }
     var showBadge by remember(identityKey) { mutableStateOf(false) }
 
-    LaunchedEffect(identityKey, updateKey) {
-        if (updateKey != null && updateKey != lastObservedKey) {
+    LaunchedEffect(identityKey, updateKey, flashIntensity) {
+        if (flashIntensity == FlashIntensity.OFF) {
             lastObservedKey = updateKey
+            showBadge = false
+            flashAnim.snapTo(0f)
+            scaleAnim.snapTo(1f)
+        } else if (updateKey != null && updateKey != lastObservedKey) {
+            lastObservedKey = updateKey
+            val targetPeak = if (flashIntensity == FlashIntensity.SUBTLE) 0.4f else 1f
+            val effectiveScale = if (flashIntensity == FlashIntensity.SUBTLE) 1f else peakScale
             showBadge = true
             val decayJob = launch {
-                flashAnim.snapTo(1f)
+                flashAnim.snapTo(targetPeak)
                 flashAnim.animateTo(
                     targetValue = 0f,
                     animationSpec = tween(
@@ -112,10 +122,10 @@ fun rememberLiveUpdateFlashState(
                 )
             }
             val scaleJob = launch {
-                if (peakScale > 1.0001f) {
+                if (effectiveScale > 1.0001f) {
                     scaleAnim.snapTo(1f)
                     scaleAnim.animateTo(
-                        targetValue = peakScale,
+                        targetValue = effectiveScale,
                         animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
                     )
                     scaleAnim.animateTo(
@@ -142,7 +152,7 @@ fun rememberLiveUpdateFlashState(
     return LiveUpdateFlashState(
         progress = flashAnim.value,
         scale = scaleAnim.value,
-        showBadge = showBadge,
+        showBadge = showBadge && flashIntensity != FlashIntensity.OFF,
         accentColor = accentColor
     )
 }
@@ -153,7 +163,7 @@ fun rememberLiveUpdateFlashState(
  */
 fun Modifier.liveUpdateFlash(
     updateKey: Any?,
-    accentColor: Color = HorizonColors.Cyan,
+    accentColor: Color? = null,
     cornerRadius: Dp = 14.dp,
     identityKey: Any? = Unit,
     baseBorderColor: Color? = null,
@@ -163,11 +173,12 @@ fun Modifier.liveUpdateFlash(
     drawBorderStroke: Boolean = true
 ): Modifier = composed {
     val palette = LocalTacticalPalette.current
+    val resolvedAccent = accentColor ?: HorizonTheme.colors.accent
     val resolvedBaseBorder = baseBorderColor ?: palette.cardBorder
     val flashState = rememberLiveUpdateFlashState(
         updateKey = updateKey,
         identityKey = identityKey,
-        accentColor = accentColor,
+        accentColor = resolvedAccent,
         peakScale = peakScale
     )
     this.liveUpdateFlashDecoration(
@@ -246,6 +257,7 @@ fun LiveUpdateBadgePill(
     label: String = "UPDATED",
     testTag: String = "live_update_badge_pill"
 ) {
+    val onAccentColor = HorizonTheme.colors.onAccent
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(durationMillis = 150)) + scaleIn(
@@ -266,7 +278,7 @@ fun LiveUpdateBadgePill(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 style = MaterialTheme.typography.labelSmall.tnum(),
-                color = Color(0xFF070B10),
+                color = onAccentColor,
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
             )

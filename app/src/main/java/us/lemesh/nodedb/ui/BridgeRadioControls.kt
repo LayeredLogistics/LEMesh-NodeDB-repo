@@ -73,14 +73,6 @@ import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -220,7 +212,7 @@ fun SiteRadioAndMastCard(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = if (isPlacementArmed) accentColor else Color.Transparent,
-                            contentColor = if (isPlacementArmed) TacticalCanvas else accentColor
+                            contentColor = if (isPlacementArmed) HorizonColors.onAccent else accentColor
                         ),
                         border = BorderStroke(
                             1.dp,
@@ -234,7 +226,7 @@ fun SiteRadioAndMastCard(
                             text = "Place $role",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isPlacementArmed) TacticalCanvas else accentColor,
+                            color = if (isPlacementArmed) HorizonColors.onAccent else accentColor,
                             maxLines = 1
                         )
                     }
@@ -245,7 +237,7 @@ fun SiteRadioAndMastCard(
                         onClick = { pickerExpanded = !pickerExpanded },
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        border = BorderStroke(1.dp, if (pickerExpanded) accentColor else TacticalOutline),
+                        border = BorderStroke(1.dp, if (pickerExpanded) accentColor else palette.cardBorder),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag(pickNodeTestTag)
@@ -277,7 +269,7 @@ fun SiteRadioAndMastCard(
                             contentDescription = stringResource(
                                 if (isConfigLocked) R.string.site_unlock_button_cd else R.string.site_lock_button_cd
                             ),
-                            tint = if (isConfigLocked) HorizonColors.Amber else TextSecondary
+                            tint = if (isConfigLocked) HorizonColors.snrMarginal else palette.textSecondary
                         )
                     }
                 }
@@ -298,9 +290,9 @@ fun SiteRadioAndMastCard(
 
             if (isConfigLocked) {
                 Surface(
-                    color = HorizonColors.Amber.copy(alpha = 0.14f),
+                    color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
                     shape = HorizonShapes.ControlShape,
-                    border = BorderStroke(1.dp, HorizonColors.Amber.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.65f)),
                     modifier = Modifier.testTag("${tagPrefix}_locked_badge")
                 ) {
                     Row(
@@ -311,7 +303,7 @@ fun SiteRadioAndMastCard(
                         Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
-                            tint = HorizonColors.Amber,
+                            tint = HorizonColors.snrMarginal,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
@@ -319,7 +311,7 @@ fun SiteRadioAndMastCard(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = HorizonColors.Amber
+                            color = HorizonColors.snrMarginal
                         )
                     }
                 }
@@ -347,18 +339,18 @@ fun SiteRadioAndMastCard(
                 if (onToggleFollowMe != null) {
                     val followEnabled = isFollowMeEnabled && !isConfigLocked
                     val pillAccent = when {
-                        isConfigLocked -> HorizonColors.Amber.copy(alpha = 0.7f)
-                        followEnabled -> HorizonColors.Cyan
+                        isConfigLocked -> HorizonColors.snrMarginal.copy(alpha = 0.7f)
+                        followEnabled -> HorizonColors.accent
                         else -> palette.textSecondary
                     }
                     val pillBg = when {
                         isConfigLocked -> palette.level2MetricWell.copy(alpha = 0.55f)
-                        followEnabled -> HorizonColors.Cyan.copy(alpha = 0.18f)
+                        followEnabled -> HorizonColors.accent.copy(alpha = 0.18f)
                         else -> palette.level2MetricWell
                     }
                     val pillBorder = when {
-                        isConfigLocked -> HorizonColors.Amber.copy(alpha = 0.35f)
-                        followEnabled -> HorizonColors.Cyan
+                        isConfigLocked -> HorizonColors.snrMarginal.copy(alpha = 0.35f)
+                        followEnabled -> HorizonColors.accent
                         else -> palette.wellBorder
                     }
                     val cdText = when {
@@ -403,13 +395,13 @@ fun SiteRadioAndMastCard(
             }
 
             if (onToggleFollowMe != null && isFollowMeEnabled && !isConfigLocked && onToggleRibbonPreview != null) {
-                val previewAccent = if (isRibbonPreviewEnabled) HorizonColors.Emerald else palette.textSecondary
+                val previewAccent = if (isRibbonPreviewEnabled) HorizonColors.snrStrong else palette.textSecondary
                 val previewBg = if (isRibbonPreviewEnabled) {
-                    HorizonColors.Emerald.copy(alpha = 0.18f)
+                    HorizonColors.snrStrong.copy(alpha = 0.18f)
                 } else {
                     palette.level2MetricWell
                 }
-                val previewBorder = if (isRibbonPreviewEnabled) HorizonColors.Emerald else palette.wellBorder
+                val previewBorder = if (isRibbonPreviewEnabled) HorizonColors.snrStrong else palette.wellBorder
                 val previewCd = stringResource(R.string.follow_me_preview_ribbon_cd)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -483,7 +475,7 @@ fun SiteRadioAndMastCard(
                             Text(
                                 text = node.displayLongName,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextPrimary,
+                                color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -533,6 +525,7 @@ fun BridgeRelayRadioCard(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
+    val relayGreen = HorizonColors.snrStrong
     var rfExpanded by rememberSaveable(tagPrefix, initialExpanded) { mutableStateOf(initialExpanded) }
 
     Surface(
@@ -540,7 +533,7 @@ fun BridgeRelayRadioCard(
         shape = HorizonShapes.CardShape,
         modifier = modifier
             .fillMaxWidth()
-            .border(palette.cardBorderWidth, NodeDirectGreen.copy(alpha = 0.5f), HorizonShapes.CardShape)
+            .border(palette.cardBorderWidth, relayGreen.copy(alpha = 0.5f), HorizonShapes.CardShape)
     ) {
         Column(
             modifier = Modifier
@@ -565,7 +558,7 @@ fun BridgeRelayRadioCard(
                     Icon(
                         imageVector = Icons.Default.SettingsInputAntenna,
                         contentDescription = null,
-                        tint = NodeDirectGreen,
+                        tint = relayGreen,
                         modifier = Modifier.size(16.dp)
                     )
                     Column {
@@ -573,7 +566,7 @@ fun BridgeRelayRadioCard(
                             text = stringResource(R.string.bridge_relay_rf_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = NodeDirectGreen,
+                            color = relayGreen,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -602,14 +595,14 @@ fun BridgeRelayRadioCard(
                 Icon(
                     imageVector = if (rfExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = "Toggle relay radio parameters",
-                    tint = NodeDirectGreen
+                    tint = relayGreen
                 )
             }
 
             AnimatedVisibility(visible = rfExpanded) {
                 SiteRadioParamsGrid(
                     roleLabel = "Relay",
-                    accentColor = NodeDirectGreen,
+                    accentColor = relayGreen,
                     mastHeightMeters = relayHeightMeters,
                     antennaGainDbi = relayAntennaGainDbi,
                     powerDbm = relayPowerDbm,
@@ -845,7 +838,7 @@ internal fun HybridRfNumericRow(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
-                    color = if (enabled) TextPrimary else TextMuted,
+                    color = if (enabled) palette.textPrimary else palette.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -855,7 +848,7 @@ internal fun HybridRfNumericRow(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         style = MaterialTheme.typography.labelSmall.tnum(),
-                        color = if (enabled) palette.textSecondary else TextMuted,
+                        color = if (enabled) palette.textSecondary else palette.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -903,8 +896,8 @@ internal fun HybridRfNumericRow(
                     unfocusedContainerColor = palette.level0Backdrop,
                     disabledContainerColor = palette.level0Backdrop.copy(alpha = 0.6f),
                     focusedBorderColor = accentColor,
-                    unfocusedBorderColor = TacticalOutline,
-                    disabledBorderColor = TacticalOutline.copy(alpha = 0.5f)
+                    unfocusedBorderColor = palette.wellBorder,
+                    disabledBorderColor = palette.wellBorder.copy(alpha = 0.5f)
                 ),
                 modifier = Modifier
                     .width(96.dp)
@@ -942,7 +935,7 @@ internal fun HybridRfNumericRow(
                 colors = SliderDefaults.colors(
                     thumbColor = accentColor,
                     activeTrackColor = accentColor,
-                    inactiveTrackColor = TacticalOutline
+                    inactiveTrackColor = palette.wellBorder
                 ),
                 modifier = Modifier
                     .height(28.dp)

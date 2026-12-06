@@ -39,6 +39,7 @@ data class NodeInventoryState(
     val showMqtt: Boolean = true,
     val showRfSightlines: Boolean = true,
     val favoritesOnly: Boolean = false,
+    val active24hOnly: Boolean = false,
     val pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL,
     val selectedRoles: Set<String> = emptySet(),
     val selectedNode: MeshNode? = null,
@@ -59,6 +60,7 @@ data class NodeInventoryState(
             allNodes = allNodes,
             showMqtt = showMqtt,
             favoritesOnly = favoritesOnly,
+            active24hOnly = active24hOnly,
             searchQuery = searchQuery,
             selectedRoles = selectedRoles,
             pinFilterMode = pinFilterMode
@@ -69,6 +71,7 @@ data class NodeInventoryState(
             allNodes = allNodes,
             showMqtt = showMqtt,
             favoritesOnly = favoritesOnly,
+            active24hOnly = active24hOnly,
             noGpsSearchQuery = noGpsSearchQuery,
             selectedRoles = selectedRoles,
             pinFilterMode = pinFilterMode
@@ -92,18 +95,38 @@ data class NodeInventoryState(
                 } == true
             }
 
+        private const val ACTIVE_24H_WINDOW_MS = 86_400_000L
+
+        private fun isNodeActiveWithin24h(
+            node: MeshNode,
+            bleLiveNodeLastHeardMs: Map<Int, Long>,
+            nowMs: Long
+        ): Boolean {
+            val nodeMs = us.lemesh.nodedb.data.PlannedNodeEntity.normalizeTimestampMs(node.lastHeard) ?: 0L
+            val liveKey = node.num?.toInt() ?: node.id.removePrefix("!").toLongOrNull(16)?.toInt()
+            val liveMs = if (liveKey != null) bleLiveNodeLastHeardMs[liveKey] ?: 0L else 0L
+            val effectiveMs = maxOf(nodeMs, liveMs)
+            if (effectiveMs <= 0L) return false
+            val ageMs = nowMs - effectiveMs
+            return ageMs in -60_000L..ACTIVE_24H_WINDOW_MS
+        }
+
         fun filterNodesForMap(
             allNodes: List<MeshNode>,
             showMqtt: Boolean,
             favoritesOnly: Boolean,
             searchQuery: String,
             selectedRoles: Set<String> = emptySet(),
-            pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL
+            pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL,
+            active24hOnly: Boolean = false,
+            bleLiveNodeLastHeardMs: Map<Int, Long> = emptyMap(),
+            nowMs: Long = System.currentTimeMillis()
         ): List<MeshNode> {
             return allNodes.filter { node ->
                 node.hasValidGps &&
                     (showMqtt || !node.viaMqtt) &&
                     (!favoritesOnly || node.isFavorite) &&
+                    (!active24hOnly || isNodeActiveWithin24h(node, bleLiveNodeLastHeardMs, nowMs)) &&
                     matchesPinFilter(node, pinFilterMode) &&
                     (selectedRoles.isEmpty() || (node.role?.trim() in selectedRoles)) &&
                     node.matchesQuery(searchQuery)
@@ -116,12 +139,16 @@ data class NodeInventoryState(
             favoritesOnly: Boolean,
             noGpsSearchQuery: String,
             selectedRoles: Set<String> = emptySet(),
-            pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL
+            pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL,
+            active24hOnly: Boolean = false,
+            bleLiveNodeLastHeardMs: Map<Int, Long> = emptyMap(),
+            nowMs: Long = System.currentTimeMillis()
         ): List<MeshNode> {
             return allNodes.filter { node ->
                 !node.hasValidGps &&
                     (showMqtt || !node.viaMqtt) &&
                     (!favoritesOnly || node.isFavorite) &&
+                    (!active24hOnly || isNodeActiveWithin24h(node, bleLiveNodeLastHeardMs, nowMs)) &&
                     matchesPinFilter(node, pinFilterMode) &&
                     (selectedRoles.isEmpty() || (node.role?.trim() in selectedRoles)) &&
                     node.matchesQuery(noGpsSearchQuery)
@@ -423,6 +450,10 @@ class NodeInventoryStateHolder {
         _state.update { it.copy(searchQuery = query) }
     }
 
+    fun setShowMqtt(show: Boolean) {
+        _state.update { it.copy(showMqtt = show) }
+    }
+
     fun toggleShowMqtt() {
         _state.update { it.copy(showMqtt = !it.showMqtt) }
     }
@@ -431,8 +462,20 @@ class NodeInventoryStateHolder {
         _state.update { it.copy(showRfSightlines = !it.showRfSightlines) }
     }
 
+    fun setFavoritesOnly(enabled: Boolean) {
+        _state.update { it.copy(favoritesOnly = enabled) }
+    }
+
     fun toggleFavoritesOnly() {
         _state.update { it.copy(favoritesOnly = !it.favoritesOnly) }
+    }
+
+    fun setActive24hOnly(enabled: Boolean) {
+        _state.update { it.copy(active24hOnly = enabled) }
+    }
+
+    fun toggleActive24hOnly() {
+        _state.update { it.copy(active24hOnly = !it.active24hOnly) }
     }
 
     fun setPinFilterMode(mode: MapPinFilterMode) {
@@ -459,6 +502,7 @@ class NodeInventoryStateHolder {
                 showMqtt = true,
                 showRfSightlines = true,
                 favoritesOnly = false,
+                active24hOnly = false,
                 pinFilterMode = MapPinFilterMode.ALL,
                 selectedRoles = emptySet()
             )

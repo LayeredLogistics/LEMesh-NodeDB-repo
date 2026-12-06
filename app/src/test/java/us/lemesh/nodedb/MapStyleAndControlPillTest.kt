@@ -481,8 +481,8 @@ class MapStyleAndControlPillTest {
         composeRule.mainClock.advanceTimeBy(300L)
         composeRule.waitForIdle()
 
-        // Idle Mesh Map has collapsed PEEK bottom drawer, NO Place TX/RX bar, and NO travel telemetry pill
-        composeRule.onNodeWithTag("tactical_bottom_drawer").assertIsDisplayed()
+        // Idle Mesh Map has NO bottom drawer, NO Place TX/RX bar, and NO travel telemetry pill
+        composeRule.onNodeWithTag("tactical_bottom_drawer").assertDoesNotExist()
         composeRule.onNodeWithTag("viewshed_place_tx_button").assertDoesNotExist()
         composeRule.onNodeWithTag("bridge_place_tx_button").assertDoesNotExist()
         composeRule.onNodeWithTag("mesh_travel_telemetry_pill").assertDoesNotExist()

@@ -96,9 +96,9 @@ fun TechLoraBenchCard(
         LoraBenchEngine.evaluateSfSweep(config, packVoltage = packVoltage)
     }
     val marginColor = when (result.marginTier) {
-        BenchMarginTier.STRONG -> HorizonColors.Emerald
-        BenchMarginTier.MARGINAL -> HorizonColors.Amber
-        BenchMarginTier.DEFICIT -> HorizonColors.Crimson
+        BenchMarginTier.STRONG -> HorizonColors.snrStrong
+        BenchMarginTier.MARGINAL -> HorizonColors.snrMarginal
+        BenchMarginTier.DEFICIT -> HorizonColors.snrWeak
     }
 
     TacticalStatusCard(
@@ -156,9 +156,9 @@ fun TechLoraBenchSummaryCard(
     onClearMeasuredOverAirLink: () -> Unit = {}
 ) {
     val marginColor = when (result.marginTier) {
-        BenchMarginTier.STRONG -> HorizonColors.Emerald
-        BenchMarginTier.MARGINAL -> HorizonColors.Amber
-        BenchMarginTier.DEFICIT -> HorizonColors.Crimson
+        BenchMarginTier.STRONG -> HorizonColors.snrStrong
+        BenchMarginTier.MARGINAL -> HorizonColors.snrMarginal
+        BenchMarginTier.DEFICIT -> HorizonColors.snrWeak
     }
     TacticalStatusCard(
         statusBarColor = marginColor,
@@ -198,9 +198,9 @@ private fun TechLoraBenchSummaryBody(
     val palette = LocalTacticalPalette.current
     val hasActiveMapLink = bridgeState.areBothEndpointsSet || viewshedState.areBothEndpointsSet
     val marginColor = when (result.marginTier) {
-        BenchMarginTier.STRONG -> HorizonColors.Emerald
-        BenchMarginTier.MARGINAL -> HorizonColors.Amber
-        BenchMarginTier.DEFICIT -> HorizonColors.Crimson
+        BenchMarginTier.STRONG -> HorizonColors.snrStrong
+        BenchMarginTier.MARGINAL -> HorizonColors.snrMarginal
+        BenchMarginTier.DEFICIT -> HorizonColors.snrWeak
     }
             // Card Header + Pull Map Link
             Row(
@@ -218,7 +218,7 @@ private fun TechLoraBenchSummaryBody(
                     Icon(
                         imageVector = Icons.Rounded.GraphicEq,
                         contentDescription = null,
-                        tint = HorizonColors.Cyan,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -256,11 +256,11 @@ private fun TechLoraBenchSummaryBody(
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (hasActiveMapLink) HorizonColors.Cyan.copy(alpha = 0.75f)
+                        if (hasActiveMapLink) HorizonColors.accent.copy(alpha = 0.75f)
                         else palette.cardBorder
                     ),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = HorizonColors.Cyan,
+                        contentColor = HorizonColors.accent,
                         disabledContentColor = palette.textSecondary
                     ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -285,9 +285,9 @@ private fun TechLoraBenchSummaryBody(
 
             if (measuredOverAirLink != null) {
                 Surface(
-                    color = HorizonColors.Cyan.copy(alpha = 0.12f),
+                    color = HorizonColors.accent.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, HorizonColors.Cyan.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("tech_lora_measured_link_banner")
@@ -308,7 +308,7 @@ private fun TechLoraBenchSummaryBody(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = HorizonColors.Cyan
+                                color = HorizonColors.accent
                             )
                             Text(
                                 text = formatMetricAnnotatedString(
@@ -390,7 +390,7 @@ private fun TechLoraBenchSummaryBody(
                             result.tPreambleMs,
                             result.tPayloadMs
                         ),
-                        accentColor = HorizonColors.Cyan,
+                        accentColor = HorizonColors.accent,
                         testTag = "tech_lora_kpi_toa",
                         modifier = Modifier.weight(1f)
                     )
@@ -403,7 +403,7 @@ private fun TechLoraBenchSummaryBody(
                             result.requiredSnrDb,
                             config.noiseFigureDb
                         ),
-                        accentColor = HorizonColors.Amber,
+                        accentColor = HorizonColors.snrMarginal,
                         testTag = "tech_lora_kpi_sensitivity",
                         modifier = Modifier.weight(1f)
                     )
@@ -422,7 +422,7 @@ private fun TechLoraBenchSummaryBody(
                             config.txAntennaGainDbi + config.rxAntennaGainDbi,
                             config.txCableLossDb + config.rxCableLossDb
                         ),
-                        accentColor = HorizonColors.Emerald,
+                        accentColor = HorizonColors.snrStrong,
                         testTag = "tech_lora_kpi_mapl",
                         modifier = Modifier.weight(1f)
                     )
@@ -461,14 +461,14 @@ private fun TechLoraBenchSummaryBody(
                         LoraOpsMetricCell(
                             label = "BITRATE",
                             value = String.format(Locale.US, "%.0f bps", result.effectiveBitrateBps),
-                            accent = HorizonColors.Cyan,
+                            accent = HorizonColors.accent,
                             modifier = Modifier.weight(1f),
                             testTag = "tech_lora_ops_bitrate"
                         )
                         LoraOpsMetricCell(
                             label = "MAX LOS",
                             value = String.format(Locale.US, "%.1f km", result.maxTheoreticalLosKm),
-                            accent = HorizonColors.Emerald,
+                            accent = HorizonColors.snrStrong,
                             modifier = Modifier.weight(1f),
                             testTag = "tech_lora_ops_los"
                         )
@@ -485,7 +485,7 @@ private fun TechLoraBenchSummaryBody(
                                 result.txChargeMicroAh,
                                 result.txEnergyMwh
                             ),
-                            accent = HorizonColors.Amber,
+                            accent = HorizonColors.snrMarginal,
                             modifier = Modifier.weight(1f),
                             testTag = "tech_lora_ops_energy"
                         )
@@ -536,7 +536,7 @@ fun TechLoraBenchParametersContent(
                     LoraSegmentedChip(
                         label = crOpt.label,
                         selected = selected,
-                        accentColor = HorizonColors.Amber,
+                        accentColor = HorizonColors.snrMarginal,
                         modifier = Modifier.weight(1f),
                         testTag = "tech_lora_cr_${crOpt.denom}",
                         onClick = {
@@ -559,7 +559,7 @@ fun TechLoraBenchParametersContent(
                 step = 1f,
                 unitSuffix = "B",
                 isDecimal = false,
-                accentColor = HorizonColors.Cyan,
+                accentColor = HorizonColors.accent,
                 sliderTestTag = "tech_lora_slider_payload",
                 inputTestTag = "tech_lora_input_payload",
                 tickValues = listOf(64f, 128f, 192f),
@@ -576,7 +576,7 @@ fun TechLoraBenchParametersContent(
                 step = 1f,
                 unitSuffix = "sym",
                 isDecimal = false,
-                accentColor = HorizonColors.Cyan,
+                accentColor = HorizonColors.accent,
                 sliderTestTag = "tech_lora_slider_preamble",
                 inputTestTag = "tech_lora_input_preamble",
                 tickValues = listOf(16f, 32f, 48f),
@@ -604,7 +604,7 @@ fun TechLoraBenchParametersContent(
                     LoraSegmentedChip(
                         label = if (config.crcEnabled) "CRC: On" else "CRC: Off",
                         selected = config.crcEnabled,
-                        accentColor = HorizonColors.Emerald,
+                        accentColor = HorizonColors.snrStrong,
                         modifier = Modifier.weight(1f),
                         testTag = "tech_lora_toggle_crc",
                         onClick = { onConfigChange(config.copy(crcEnabled = !config.crcEnabled)) }
@@ -612,7 +612,7 @@ fun TechLoraBenchParametersContent(
                     LoraSegmentedChip(
                         label = if (config.implicitHeader) "Header: Implicit" else "Header: Explicit",
                         selected = !config.implicitHeader,
-                        accentColor = HorizonColors.Cyan,
+                        accentColor = HorizonColors.accent,
                         modifier = Modifier.weight(1f),
                         testTag = "tech_lora_toggle_header",
                         onClick = { onConfigChange(config.copy(implicitHeader = !config.implicitHeader)) }
@@ -627,7 +627,7 @@ fun TechLoraBenchParametersContent(
                         LoraSegmentedChip(
                             label = "LDRO: ${mode.label}",
                             selected = selected,
-                            accentColor = HorizonColors.Amber,
+                            accentColor = HorizonColors.snrMarginal,
                             modifier = Modifier.weight(1f),
                             testTag = "tech_lora_ldro_${mode.name.lowercase(Locale.US)}",
                             onClick = { onConfigChange(config.copy(lowDataRateMode = mode)) }
@@ -646,7 +646,7 @@ fun TechLoraBenchParametersContent(
                 step = HardwarePowerDefaults.TX_POWER_STEP_DBM,
                 unitSuffix = "dBm",
                 isDecimal = false,
-                accentColor = HorizonColors.Emerald,
+                accentColor = HorizonColors.snrStrong,
                 sliderTestTag = "tech_lora_slider_tx_power",
                 inputTestTag = "tech_lora_input_tx_power",
                 tickValues = HardwarePowerDefaults.TX_POWER_NOTCHES_DBM,
@@ -663,7 +663,7 @@ fun TechLoraBenchParametersContent(
                 step = 0.1f,
                 unitSuffix = "dBi",
                 isDecimal = true,
-                accentColor = HorizonColors.Emerald,
+                accentColor = HorizonColors.snrStrong,
                 sliderTestTag = "tech_lora_slider_tx_gain",
                 inputTestTag = "tech_lora_input_tx_gain",
                 tickValues = listOf(0f) + HardwarePowerDefaults.ANTENNA_GAIN_NOTCHES_DBI,
@@ -679,7 +679,7 @@ fun TechLoraBenchParametersContent(
                 step = 0.1f,
                 unitSuffix = "dB",
                 isDecimal = true,
-                accentColor = HorizonColors.Amber,
+                accentColor = HorizonColors.snrMarginal,
                 sliderTestTag = "tech_lora_slider_tx_loss",
                 inputTestTag = "tech_lora_input_tx_loss",
                 tickValues = HardwarePowerDefaults.CABLE_LOSS_NOTCHES_DB,
@@ -695,7 +695,7 @@ fun TechLoraBenchParametersContent(
                 step = 0.1f,
                 unitSuffix = "dBi",
                 isDecimal = true,
-                accentColor = HorizonColors.Emerald,
+                accentColor = HorizonColors.snrStrong,
                 sliderTestTag = "tech_lora_slider_rx_gain",
                 inputTestTag = "tech_lora_input_rx_gain",
                 tickValues = listOf(0f) + HardwarePowerDefaults.ANTENNA_GAIN_NOTCHES_DBI,
@@ -711,7 +711,7 @@ fun TechLoraBenchParametersContent(
                 step = 0.1f,
                 unitSuffix = "dB",
                 isDecimal = true,
-                accentColor = HorizonColors.Amber,
+                accentColor = HorizonColors.snrMarginal,
                 sliderTestTag = "tech_lora_slider_rx_loss",
                 inputTestTag = "tech_lora_input_rx_loss",
                 tickValues = HardwarePowerDefaults.CABLE_LOSS_NOTCHES_DB,
@@ -727,7 +727,7 @@ fun TechLoraBenchParametersContent(
                 step = 0.5f,
                 unitSuffix = "dB",
                 isDecimal = true,
-                accentColor = HorizonColors.Cyan,
+                accentColor = HorizonColors.accent,
                 sliderTestTag = "tech_lora_slider_nf",
                 inputTestTag = "tech_lora_input_nf",
                 tickValues = listOf(4f, 6f, 8f, 10f),
@@ -743,7 +743,7 @@ fun TechLoraBenchParametersContent(
                 step = 0.1f,
                 unitSuffix = "km",
                 isDecimal = true,
-                accentColor = HorizonColors.Cyan,
+                accentColor = HorizonColors.accent,
                 sliderTestTag = "tech_lora_slider_distance",
                 inputTestTag = "tech_lora_input_distance",
                 tickValues = listOf(10f, 25f, 50f, 100f),
@@ -759,7 +759,7 @@ fun TechLoraBenchParametersContent(
                 step = 5f,
                 unitSuffix = "mA",
                 isDecimal = false,
-                accentColor = HorizonColors.Amber,
+                accentColor = HorizonColors.snrMarginal,
                 sliderTestTag = "tech_lora_slider_tx_current",
                 inputTestTag = "tech_lora_input_tx_current",
                 tickValues = listOf(140f, 350f, 600f, 900f),
@@ -776,7 +776,7 @@ fun TechLoraBenchSfMatrixCard(
     modifier: Modifier = Modifier
 ) {
     TacticalStatusCard(
-        statusBarColor = HorizonColors.Cyan,
+        statusBarColor = HorizonColors.accent,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -868,16 +868,16 @@ private fun TechLoraBenchSfMatrixBody(
                 sfMatrixRows.forEach { row ->
                     val isSelected = row.spreadingFactor == config.spreadingFactor
                     val rowMarginColor = when (row.marginTier) {
-                        BenchMarginTier.STRONG -> HorizonColors.Emerald
-                        BenchMarginTier.MARGINAL -> HorizonColors.Amber
-                        BenchMarginTier.DEFICIT -> HorizonColors.Crimson
+                        BenchMarginTier.STRONG -> HorizonColors.snrStrong
+                        BenchMarginTier.MARGINAL -> HorizonColors.snrMarginal
+                        BenchMarginTier.DEFICIT -> HorizonColors.snrWeak
                     }
                     Surface(
-                        color = if (isSelected) HorizonColors.Emerald.copy(alpha = 0.14f) else palette.level2MetricWell,
+                        color = if (isSelected) HorizonColors.snrStrong.copy(alpha = 0.14f) else palette.level2MetricWell,
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(
                             width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) HorizonColors.Emerald else palette.wellBorder
+                            color = if (isSelected) HorizonColors.snrStrong else palette.wellBorder
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -896,7 +896,7 @@ private fun TechLoraBenchSfMatrixBody(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isSelected) HorizonColors.Emerald else palette.textPrimary,
+                                color = if (isSelected) HorizonColors.snrStrong else palette.textPrimary,
                                 modifier = Modifier.weight(0.7f)
                             )
                             Text(

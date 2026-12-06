@@ -47,7 +47,9 @@ data class TacticalColorPalette(
     val amber: Color = NodeSelfAmber,
     val crimson: Color = AlertErrorRed,
     val cyan: Color = SightlineMultiHopCyan,
-    val mutedBar: Color = Color(0xFF475569)
+    val mutedBar: Color = Color(0xFF475569),
+    val isDark: Boolean = true,
+    val onAccent: Color = Color(0xFF070B10)
 )
 
 val StandardTacticalPalette = TacticalColorPalette(
@@ -93,6 +95,66 @@ val HighContrastCabTacticalPalette = TacticalColorPalette(
     chatOutgoingBorder = Color(0xFF2E6B82),
     chatReceiptPillBg = Color(0xFF0A1018)
 )
+
+fun HorizonColorScheme.toTacticalPalette(highContrastCabMode: Boolean): TacticalColorPalette {
+    if (isDark && accentPreset == AccentPreset.CYAN && !oledBlack) {
+        return if (highContrastCabMode) HighContrastCabTacticalPalette else StandardTacticalPalette
+    }
+    return if (isDark) {
+        val base = if (highContrastCabMode) HighContrastCabTacticalPalette else StandardTacticalPalette
+        base.copy(
+            level0Backdrop = backdrop,
+            level1CardSurface = cardSurface,
+            level2MetricWell = recessedWell,
+            level3FloatingHud = if (oledBlack) Color(0xFA05080C) else base.level3FloatingHud,
+            cardBorder = border,
+            hudBorder = hudBorder,
+            wellBorder = wellBorder,
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            textUnitSuffix = textSecondary,
+            textMuted = textMuted,
+            emerald = snrStrong,
+            amber = snrMarginal,
+            crimson = snrWeak,
+            cyan = accent,
+            chatOutgoingContainer = accent.copy(alpha = 0.16f),
+            chatOutgoingBorder = accent.copy(alpha = 0.55f),
+            chatReceiptPillBg = recessedWell,
+            isDark = true,
+            onAccent = onAccent
+        )
+    } else {
+        TacticalColorPalette(
+            isHighContrastCabMode = highContrastCabMode,
+            level0Backdrop = backdrop,
+            level1CardSurface = cardSurface,
+            level2MetricWell = recessedWell,
+            level3FloatingHud = hudScrim,
+            cardBorder = border,
+            hudBorder = hudBorder,
+            wellBorder = wellBorder,
+            cardBorderWidth = if (highContrastCabMode) 2.dp else 1.5.dp,
+            hudBorderWidth = if (highContrastCabMode) 2.dp else 1.5.dp,
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            textUnitSuffix = textSecondary,
+            textMuted = textMuted,
+            chatIncomingContainer = cardSurface,
+            chatIncomingBorder = border,
+            chatOutgoingContainer = accent.copy(alpha = 0.12f),
+            chatOutgoingBorder = accent.copy(alpha = 0.45f),
+            chatReceiptPillBg = recessedWell,
+            emerald = snrStrong,
+            amber = snrMarginal,
+            crimson = snrWeak,
+            cyan = accent,
+            mutedBar = Color(0xFF64748B),
+            isDark = false,
+            onAccent = onAccent
+        )
+    }
+}
 
 val LocalTacticalPalette = staticCompositionLocalOf { StandardTacticalPalette }
 

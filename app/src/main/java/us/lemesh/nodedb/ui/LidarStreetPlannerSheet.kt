@@ -88,20 +88,11 @@ import us.lemesh.nodedb.data.LidarDataSource
 import us.lemesh.nodedb.data.LidarViewshedEngine
 import us.lemesh.nodedb.data.LidarViewshedResult
 import us.lemesh.nodedb.data.MeshNode
+import androidx.compose.ui.graphics.takeOrElse
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
-import us.lemesh.nodedb.ui.theme.NodeDirectGreen
-import us.lemesh.nodedb.ui.theme.NodeMultiHopSky
-import us.lemesh.nodedb.ui.theme.NodeSelfAmber
-import us.lemesh.nodedb.ui.theme.TacticalCanvas
-import us.lemesh.nodedb.ui.theme.TacticalOutline
-import us.lemesh.nodedb.ui.theme.TacticalSurface
-import us.lemesh.nodedb.ui.theme.TacticalSurfaceElevated
-import us.lemesh.nodedb.ui.theme.TextMuted
-import us.lemesh.nodedb.ui.theme.TextPrimary
-import us.lemesh.nodedb.ui.theme.TextSecondary
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -142,7 +133,7 @@ internal fun ColumnScope.UnifiedLidarTopCardBody(
                     },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = NodeSelfAmber,
+                    color = HorizonColors.snrMarginal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -348,7 +339,7 @@ internal fun LidarStreetModeSidePanel(
             onCalculateViewshed = onCalculateViewshed,
             onToggleExpanded = {}
         )
-        HorizontalDivider(color = TacticalOutline.copy(alpha = 0.6f))
+        HorizontalDivider(color = HorizonColors.borderCard.copy(alpha = 0.6f))
         LidarStreetControlsContent(
             uiState = uiState,
             plottedNodes = plottedNodes,
@@ -406,14 +397,14 @@ internal fun LidarDrawerHeader(
                 Icon(
                     imageVector = Icons.Default.Terrain,
                     contentDescription = null,
-                    tint = NodeDirectGreen,
+                    tint = HorizonColors.snrStrong,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = stringResource(R.string.lidar_street_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
+                    color = HorizonColors.textMain,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -437,7 +428,7 @@ internal fun LidarDrawerHeader(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 12.sp,
                 style = MaterialTheme.typography.labelSmall.tnum(),
-                color = if (result != null) NodeDirectGreen else TextSecondary,
+                color = if (result != null) HorizonColors.snrStrong else HorizonColors.textSub,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -453,8 +444,8 @@ internal fun LidarDrawerHeader(
                 shape = HorizonShapes.ControlShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = HorizonColors.Emerald,
-                    contentColor = TacticalCanvas
+                    containerColor = HorizonColors.snrStrong,
+                    contentColor = HorizonColors.onAccent
                 ),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -476,7 +467,7 @@ internal fun LidarDrawerHeader(
                     Icon(
                         imageVector = if (controlsExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
                         contentDescription = if (controlsExpanded) "Collapse LiDAR drawer" else "Expand LiDAR drawer",
-                        tint = TextSecondary
+                        tint = HorizonColors.textSub
                     )
                 }
             }
@@ -541,7 +532,7 @@ internal fun LidarStreetControlsContent(
         lon = uiState.txLon,
         groundElevationMeters = uiState.groundElevationMeters,
         isElevLoading = uiState.isGroundElevLoading,
-        accentColor = NodeSelfAmber,
+        accentColor = HorizonColors.snrMarginal,
         plottedNodes = plottedNodes,
         pickNodeTestTag = "select_lidar_tx_node_button",
         onSelectNode = onSelectTxNode,
@@ -564,7 +555,7 @@ internal fun LidarStreetControlsContent(
         tickValues = listOf(10f, 20f, 30f, 40f),
         textValue = uiState.txHeightText,
         unitSuffix = "ft",
-        accentColor = NodeSelfAmber,
+        accentColor = HorizonColors.snrMarginal,
         sliderTag = "lidar_tx_height_slider",
         inputTag = "lidar_tx_height_input",
         onDragStateChange = { onSliderDragChange("lidar_tx_height", it) },
@@ -586,7 +577,7 @@ internal fun LidarStreetControlsContent(
         tickValues = listOf(2f, 5f, 8f),
         textValue = uiState.rxHeightText,
         unitSuffix = "ft",
-        accentColor = NodeMultiHopSky,
+        accentColor = HorizonColors.accent,
         sliderTag = "lidar_rx_height_slider",
         inputTag = "lidar_rx_height_input",
         onDragStateChange = { onSliderDragChange("lidar_rx_height", it) },
@@ -608,7 +599,7 @@ internal fun LidarStreetControlsContent(
         tickValues = listOf(500f, 1000f, 1500f),
         textValue = uiState.radiusText,
         unitSuffix = "m",
-        accentColor = NodeDirectGreen,
+        accentColor = HorizonColors.snrStrong,
         sliderTag = "lidar_radius_slider",
         inputTag = "lidar_radius_input",
         onDragStateChange = { onSliderDragChange("lidar_radius", it) },
@@ -644,8 +635,8 @@ internal fun LidarStreetControlsContent(
         enabled = uiState.hasTxSet && !uiState.isCalculating && !uiState.isExportingGeoTiff,
         shape = HorizonShapes.ControlShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = NodeDirectGreen,
-            contentColor = TacticalCanvas
+            containerColor = HorizonColors.snrStrong,
+            contentColor = HorizonColors.onAccent
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -671,10 +662,10 @@ internal fun LidarStreetControlsContent(
             onClick = onImportLocalLidar,
             enabled = !uiState.isCalculating && !uiState.isExportingGeoTiff,
             shape = HorizonShapes.ControlShape,
-            border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.7f)),
+            border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.7f)),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = TacticalSurfaceElevated,
-                contentColor = NodeMultiHopSky
+                containerColor = HorizonColors.surfaceWell,
+                contentColor = HorizonColors.accent
             ),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
@@ -702,11 +693,11 @@ internal fun LidarStreetControlsContent(
             shape = HorizonShapes.ControlShape,
             border = BorderStroke(
                 1.dp,
-                if (canExportGeoTiff) NodeSelfAmber.copy(alpha = 0.75f) else TacticalOutline
+                if (canExportGeoTiff) HorizonColors.snrMarginal.copy(alpha = 0.75f) else HorizonColors.borderCard
             ),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = TacticalSurfaceElevated,
-                contentColor = NodeSelfAmber
+                containerColor = HorizonColors.surfaceWell,
+                contentColor = HorizonColors.snrMarginal
             ),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
@@ -717,7 +708,7 @@ internal fun LidarStreetControlsContent(
             if (uiState.isExportingGeoTiff) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(15.dp),
-                    color = NodeSelfAmber,
+                    color = HorizonColors.snrMarginal,
                     strokeWidth = 2.dp
                 )
             } else {
@@ -740,9 +731,9 @@ internal fun LidarStreetControlsContent(
 
     if (uiState.exportStatusMessage != null) {
         Surface(
-            color = NodeDirectGreen.copy(alpha = 0.12f),
+            color = HorizonColors.snrStrong.copy(alpha = 0.12f),
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.55f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("lidar_export_status_banner")
@@ -758,7 +749,7 @@ internal fun LidarStreetControlsContent(
                     text = uiState.exportStatusMessage,
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
-                    color = NodeDirectGreen,
+                    color = HorizonColors.snrStrong,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -772,7 +763,7 @@ internal fun LidarStreetControlsContent(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Dismiss GeoTIFF export status",
-                        tint = TextSecondary,
+                        tint = HorizonColors.textSub,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -814,7 +805,7 @@ internal fun LidarStreetControlsContent(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Dismiss LiDAR error",
-                        tint = TextSecondary,
+                        tint = HorizonColors.textSub,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -824,9 +815,9 @@ internal fun LidarStreetControlsContent(
 
     if (uiState.importedFileName != null) {
         Surface(
-            color = NodeDirectGreen.copy(alpha = 0.12f),
+            color = HorizonColors.snrStrong.copy(alpha = 0.12f),
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, NodeDirectGreen.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.55f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -840,7 +831,7 @@ internal fun LidarStreetControlsContent(
                     text = "Local DSM/DTM: ${uiState.importedFileName}",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
-                    color = NodeDirectGreen,
+                    color = HorizonColors.snrStrong,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -854,7 +845,7 @@ internal fun LidarStreetControlsContent(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Clear imported local LiDAR grid",
-                        tint = TextSecondary,
+                        tint = HorizonColors.textSub,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -866,9 +857,9 @@ internal fun LidarStreetControlsContent(
 @Composable
 private fun LidarSx1262SpecPill() {
     Surface(
-        color = NodeMultiHopSky.copy(alpha = 0.10f),
+        color = HorizonColors.accent.copy(alpha = 0.10f),
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, NodeMultiHopSky.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("lidar_sx1262_spec_pill")
@@ -883,7 +874,7 @@ private fun LidarSx1262SpecPill() {
             Icon(
                 imageVector = Icons.Default.Sensors,
                 contentDescription = null,
-                tint = NodeMultiHopSky,
+                tint = HorizonColors.accent,
                 modifier = Modifier.size(16.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -891,7 +882,7 @@ private fun LidarSx1262SpecPill() {
                     text = "Semtech SX1262 RX Baseline (Fixed)",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = NodeMultiHopSky,
+                    color = HorizonColors.accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -951,7 +942,7 @@ private fun LidarCoverageScorecard(result: LidarViewshedResult) {
                     label = "Covered Area",
                     primary = String.format(Locale.US, "%.2f ac", result.coveredAreaAcres),
                     secondary = String.format(Locale.US, "%,.0f m²", result.coveredAreaSqMeters),
-                    accentColor = NodeDirectGreen,
+                    accentColor = HorizonColors.snrStrong,
                     modifier = Modifier.weight(1f)
                 )
                 LidarMetricTile(
@@ -962,7 +953,7 @@ private fun LidarCoverageScorecard(result: LidarViewshedResult) {
                         "%.0f ft",
                         result.maxClearRangeMeters * LidarViewshedEngine.METERS_TO_FEET
                     ),
-                    accentColor = NodeMultiHopSky,
+                    accentColor = HorizonColors.accent,
                     modifier = Modifier.weight(1f)
                 )
                 LidarMetricTile(
@@ -974,7 +965,7 @@ private fun LidarCoverageScorecard(result: LidarViewshedResult) {
                         result.params.txHeightFt,
                         result.params.rxHeightFt
                     ),
-                    accentColor = NodeSelfAmber,
+                    accentColor = HorizonColors.snrMarginal,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1192,7 +1183,7 @@ private fun LidarHybridNumericSliderRow(
                     colors = SliderDefaults.colors(
                         thumbColor = accentColor,
                         activeTrackColor = accentColor,
-                        inactiveTrackColor = TacticalOutline
+                        inactiveTrackColor = palette.cardBorder
                     ),
                     modifier = Modifier
                         .height(28.dp)
@@ -1246,7 +1237,7 @@ private fun LidarRadioAccordion(
                     Icon(
                         imageVector = Icons.Default.Tune,
                         contentDescription = null,
-                        tint = NodeMultiHopSky,
+                        tint = HorizonColors.accent,
                         modifier = Modifier.size(16.dp)
                     )
                     Column {
@@ -1301,7 +1292,7 @@ private fun LidarRadioAccordion(
                         valueRange = HardwarePowerDefaults.MIN_TX_POWER_DBM..HardwarePowerDefaults.MAX_TX_POWER_DBM,
                         step = HardwarePowerDefaults.TX_POWER_STEP_DBM,
                         tickValues = HardwarePowerDefaults.TX_POWER_NOTCHES_DBM,
-                        accentColor = NodeDirectGreen,
+                        accentColor = HorizonColors.snrStrong,
                         sliderTestTag = "lidar_tx_power_slider",
                         onDragStateChange = { onSliderDragChange("lidar_tx_power", it) },
                         onValueChange = onTxPowerChange
@@ -1319,7 +1310,7 @@ private fun LidarRadioAccordion(
                                 valueRange = -3f..12f,
                                 step = HardwarePowerDefaults.ANTENNA_GAIN_STEP_DBI,
                                 tickValues = listOf(0f) + HardwarePowerDefaults.ANTENNA_GAIN_NOTCHES_DBI,
-                                accentColor = NodeDirectGreen,
+                                accentColor = HorizonColors.snrStrong,
                                 sliderTestTag = "lidar_gain_slider",
                                 onDragStateChange = { onSliderDragChange("lidar_gain", it) },
                                 onValueChange = onAntennaGainChange
@@ -1333,7 +1324,7 @@ private fun LidarRadioAccordion(
                                 valueRange = 0f..6f,
                                 step = HardwarePowerDefaults.CABLE_LOSS_STEP_DB,
                                 tickValues = HardwarePowerDefaults.CABLE_LOSS_NOTCHES_DB + listOf(4.0f, 5.0f),
-                                accentColor = NodeSelfAmber,
+                                accentColor = HorizonColors.snrMarginal,
                                 sliderTestTag = "lidar_cable_loss_slider",
                                 onDragStateChange = { onSliderDragChange("lidar_loss", it) },
                                 onValueChange = onCableLossChange
@@ -1348,7 +1339,7 @@ private fun LidarRadioAccordion(
                         valueRange = 0.15f..0.95f,
                         step = 0.05f,
                         tickValues = listOf(0.25f, 0.5f, 0.75f),
-                        accentColor = NodeMultiHopSky,
+                        accentColor = HorizonColors.accent,
                         sliderTestTag = "lidar_opacity_slider",
                         onDragStateChange = { onSliderDragChange("lidar_opacity", it) },
                         onValueChange = onOpacityChange
@@ -1363,14 +1354,15 @@ private fun LidarRadioAccordion(
 internal fun LidarSourceBadge(
     source: LidarDataSource,
     label: String,
-    accentColor: Color = lidarDataSourceColor(source),
+    accentColor: Color = Color.Unspecified,
     modifier: Modifier = Modifier
 ) {
+    val resolvedAccent = accentColor.takeOrElse { lidarDataSourceColor(source) }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(accentColor.copy(alpha = 0.16f))
-            .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+            .background(resolvedAccent.copy(alpha = 0.16f))
+            .border(1.dp, resolvedAccent.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .testTag("lidar_source_badge"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1380,23 +1372,24 @@ internal fun LidarSourceBadge(
             modifier = Modifier
                 .size(6.dp)
                 .clip(CircleShape)
-                .background(accentColor)
+                .background(resolvedAccent)
         )
         Text(
             text = label,
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
-            color = accentColor,
+            color = resolvedAccent,
             maxLines = 1
         )
     }
 }
 
+@Composable
 internal fun lidarDataSourceColor(source: LidarDataSource): Color = when (source) {
     LidarDataSource.USGS_3DEP_1M,
     LidarDataSource.LOCAL_GEOTIFF,
-    LidarDataSource.LOCAL_ASCII_GRID -> NodeDirectGreen
-    LidarDataSource.CACHED_3DEP_1M -> NodeMultiHopSky
-    LidarDataSource.TERRARIUM_10M_FALLBACK -> NodeSelfAmber
+    LidarDataSource.LOCAL_ASCII_GRID -> HorizonColors.snrStrong
+    LidarDataSource.CACHED_3DEP_1M -> HorizonColors.accent
+    LidarDataSource.TERRARIUM_10M_FALLBACK -> HorizonColors.snrMarginal
 }
