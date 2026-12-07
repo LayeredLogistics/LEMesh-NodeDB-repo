@@ -330,7 +330,7 @@ class TracerouteResultPopupTest {
         composeRule.setContent {
             HorizonTheme {
                 MeshRfWorkspaceScreen(
-                    activeMode = WorkspaceMode.TECH,
+                    activeMode = WorkspaceMode.OPS,
                     onSwitchMode = { switchedToMode = it },
                     autoShowTraceroutePopup = autoPopupEnabled,
                     onToggleAutoShowTraceroutePopup = { autoPopupEnabled = !autoPopupEnabled },
@@ -341,7 +341,7 @@ class TracerouteResultPopupTest {
             }
         }
 
-        // Global partial popup renders right over WorkspaceMode.TECH
+        // Global partial popup renders right over WorkspaceMode.OPS
         composeRule.onNodeWithTag("traceroute_result_popup_dialog").assertIsDisplayed()
         composeRule.onNodeWithText("Traceroute Partial").assertIsDisplayed()
         composeRule.onAllNodesWithText("Far Ridge").onFirst().assertIsDisplayed()

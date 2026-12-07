@@ -6,8 +6,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -29,6 +32,12 @@ class MeshCommsRepository(
 
     @Volatile
     private var activeOpenConversationKey: String? = null
+
+    private val _incomingUnreadNotifications = MutableSharedFlow<MeshMessageEntity>(extraBufferCapacity = 32)
+    val incomingUnreadNotifications: SharedFlow<MeshMessageEntity> = _incomingUnreadNotifications.asSharedFlow()
+
+    private val _conversationReadEvents = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    val conversationReadEvents: SharedFlow<String> = _conversationReadEvents.asSharedFlow()
 
     val conversationSummaries: StateFlow<List<MeshConversationSummary>> =
         dao.observeAllMessagesDesc()
@@ -86,17 +95,33 @@ class MeshCommsRepository(
         if (conversationKey != null) {
             scope.launch {
                 dao.markConversationRead(conversationKey)
+                _conversationReadEvents.tryEmit(conversationKey)
             }
         }
     }
 
-    suspend fun markConversationRead(conversationKey: String) {
+    suspend fun markConversationRead(
+        conversationKey: String,
+        emitReadEvent: Boolean = true
+    ) {
         dao.markConversationRead(conversationKey)
+        if (emitReadEvent) {
+            _conversationReadEvents.tryEmit(conversationKey)
+        }
     }
 
     suspend fun clearConversation(conversationKey: String) {
         dao.clearConversation(conversationKey)
+        _conversationReadEvents.tryEmit(conversationKey)
     }
+
+    suspend fun getUnreadIncomingForConversation(
+        conversationKey: String,
+        limit: Int = 8
+    ): List<MeshMessageEntity> = dao.getUnreadIncomingForConversation(conversationKey, limit)
+
+    suspend fun getAllUnreadIncomingMessages(): List<MeshMessageEntity> =
+        dao.getAllUnreadIncomingMessages()
 
     suspend fun sendTextMessage(
         text: String,
@@ -161,6 +186,9 @@ class MeshCommsRepository(
             recipientNodeNum = event.recipientNodeNum,
             isOutgoing = false
         )
+        val myNodeNum = bleRepository.uiState.value.myNodeNum?.let { it and 0xFFFFFFFFL } ?: 0L
+        val normalizedSender = event.senderNodeNum and 0xFFFFFFFFL
+        val isSelfEcho = myNodeNum > 0L && normalizedSender == myNodeNum
         val isOpen = activeOpenConversationKey == conversationKey
         val entity = MeshMessageEntity(
             packetId = event.packetId,
@@ -176,9 +204,12 @@ class MeshCommsRepository(
             rxSnr = event.rxSnr,
             rxRssi = event.rxRssi,
             hopsUsed = event.hopsUsed,
-            isRead = isOpen
+            isRead = isOpen || isSelfEcho
         )
-        dao.insertMessage(entity)
+        val insertedId = dao.insertMessage(entity)
+        if (!isOpen && !isSelfEcho) {
+            _incomingUnreadNotifications.tryEmit(entity.copy(id = insertedId))
+        }
     }
 
     internal suspend fun handleRoutingReceipt(receipt: RoutingReceiptEvent) {

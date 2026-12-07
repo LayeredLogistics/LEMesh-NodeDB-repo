@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.rounded.Shield
@@ -866,6 +867,71 @@ internal fun BleConnectionAndAlertsContent(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("ble_mute_all_alerts_switch")
+                    )
+                }
+            }
+
+            Surface(
+                color = palette.level1CardSurface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(
+                    width = palette.cardBorderWidth,
+                    color = if (bleAlertPrefs.messageNotificationsEnabled && !bleAlertPrefs.muteAllAlerts) {
+                        HorizonColors.accent.copy(alpha = 0.55f)
+                    } else {
+                        palette.cardBorder
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ble_message_notifs_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.NotificationsActive,
+                        contentDescription = null,
+                        tint = if (bleAlertPrefs.messageNotificationsEnabled && !bleAlertPrefs.muteAllAlerts) {
+                            HorizonColors.accent
+                        } else {
+                            palette.textSecondary
+                        },
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.ble_message_notifs_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.ble_message_notifs_sub),
+                            fontSize = 12.sp,
+                            color = palette.textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Switch(
+                        checked = bleAlertPrefs.messageNotificationsEnabled,
+                        enabled = !bleAlertPrefs.muteAllAlerts,
+                        onCheckedChange = bleAlertActions.onSetMessageNotificationsEnabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = HorizonColors.onAccent,
+                            checkedTrackColor = HorizonColors.accent,
+                            uncheckedThumbColor = palette.textSecondary,
+                            uncheckedTrackColor = palette.level2MetricWell
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("ble_message_notifs_switch")
                     )
                 }
             }

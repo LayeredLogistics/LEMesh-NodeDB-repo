@@ -99,7 +99,8 @@ data class BleAlertSettingsActions(
     val onSetBannerEnabled: (Boolean) -> Unit = {},
     val onSetSoundEnabled: (Boolean) -> Unit = {},
     val onSetVibrationEnabled: (Boolean) -> Unit = {},
-    val onSetMuteAllAlerts: (Boolean) -> Unit = {}
+    val onSetMuteAllAlerts: (Boolean) -> Unit = {},
+    val onSetMessageNotificationsEnabled: (Boolean) -> Unit = {}
 )
 
 data class NotificationSettingsActions(

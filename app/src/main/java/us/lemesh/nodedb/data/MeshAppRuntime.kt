@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import us.lemesh.nodedb.feature.rfplanner.bridge.MeshBleForegroundService
+import us.lemesh.nodedb.feature.rfplanner.bridge.MeshMessageNotificationManager
 
 /**
  * Process-wide runtime holder shared between [us.lemesh.nodedb.WorkspaceStateViewModel]
@@ -66,6 +67,9 @@ class MeshAppRuntime private constructor(appContext: Context) {
     )
 
     init {
+        context.getSystemService(android.app.NotificationManager::class.java)?.let { nm ->
+            MeshMessageNotificationManager.ensureNotificationChannel(context, nm)
+        }
         bleRepository.foregroundServiceSyncHandler = { ctx, status ->
             syncServiceFor(ctx, status, notificationPrefsRepository.config.value.enabled)
         }
@@ -210,6 +214,66 @@ class MeshAppRuntime private constructor(appContext: Context) {
                     }
                 }
             }
+        }
+
+        runtimeScope.launch {
+            commsRepository.incomingUnreadNotifications.collect { incoming ->
+                val nm = context.getSystemService(android.app.NotificationManager::class.java) ?: return@collect
+                val alertPrefs = notificationPrefsRepository.bleAlertPreferences.value
+                val unreadForThread = runCatching {
+                    commsRepository.getUnreadIncomingForConversation(incoming.conversationKey)
+                }.getOrDefault(listOf(incoming))
+                val allUnread = runCatching {
+                    commsRepository.getAllUnreadIncomingMessages()
+                }.getOrDefault(unreadForThread)
+                val nodes = runCatching { nodePersistenceRepository.getAllNodesOnce() }.getOrDefault(emptyList())
+                val channels = bleRepository.channels.value
+                MeshMessageNotificationManager.postIncomingMessageNotification(
+                    context = context,
+                    notificationManager = nm,
+                    conversationKey = incoming.conversationKey,
+                    unreadMessagesForConversation = unreadForThread,
+                    allUnreadMessages = allUnread,
+                    nodes = nodes,
+                    channels = channels,
+                    alertPrefs = alertPrefs,
+                    selfDisplayName = bleRepository.uiState.value.connectedShortName
+                )
+            }
+        }
+
+        runtimeScope.launch {
+            commsRepository.conversationReadEvents.collect { conversationKey ->
+                val nm = context.getSystemService(android.app.NotificationManager::class.java) ?: return@collect
+                val remainingUnread = runCatching {
+                    commsRepository.getAllUnreadIncomingMessages()
+                }.getOrDefault(emptyList())
+                val nodes = runCatching { nodePersistenceRepository.getAllNodesOnce() }.getOrDefault(emptyList())
+                val channels = bleRepository.channels.value
+                MeshMessageNotificationManager.cancelConversationNotification(
+                    context = context,
+                    notificationManager = nm,
+                    conversationKey = conversationKey,
+                    remainingUnreadMessages = remainingUnread,
+                    nodes = nodes,
+                    channels = channels
+                )
+            }
+        }
+
+        runtimeScope.launch {
+            notificationPrefsRepository.bleAlertPreferences
+                .map { it.muteAllAlerts || !it.messageNotificationsEnabled }
+                .distinctUntilChanged()
+                .collect { suppressed ->
+                    if (suppressed) {
+                        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+                        if (nm != null) {
+                            val keys = commsRepository.conversationSummaries.value.map { it.conversationKey }
+                            MeshMessageNotificationManager.cancelAllMessageNotifications(nm, keys)
+                        }
+                    }
+                }
         }
     }
 

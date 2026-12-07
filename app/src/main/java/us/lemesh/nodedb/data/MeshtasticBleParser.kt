@@ -67,6 +67,18 @@ data class RoutingReceiptEvent(
     val hopsUsed: Int?
 )
 
+data class MeshProbeReplyEvent(
+    val requestId: Long,
+    val fromNodeNum: Long,
+    val isAck: Boolean,
+    val isError: Boolean,
+    val errorReason: String? = null,
+    val rxSnr: Float? = null,
+    val rxRssi: Int? = null,
+    val hopsUsed: Int? = null,
+    val timestampMs: Long
+)
+
 sealed class ParsedFromRadioEvent {
     data class MyNodeInfoEvent(
         val myNodeNum: Long,
@@ -211,7 +223,8 @@ object MeshtasticBleParser {
     fun buildTelemetryRequestPacket(
         targetNodeNum: Long,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
-        type: TelemetryPollType = TelemetryPollType.DEVICE
+        type: TelemetryPollType = TelemetryPollType.DEVICE,
+        hopLimit: Int = 3
     ): ByteArray {
         val payloadBytes = when (type) {
             TelemetryPollType.DEVICE -> Telemetry.ADAPTER.encode(Telemetry(device_metrics = ProtoDeviceMetrics()))
@@ -224,7 +237,7 @@ object MeshtasticBleParser {
             to = targetNodeNum.toInt(),
             channel = 0,
             id = safePacketId,
-            hop_limit = 3,
+            hop_limit = hopLimit.coerceIn(0, 7),
             want_ack = true,
             decoded = Data(
                 portnum = PortNum.TELEMETRY_APP,
@@ -663,6 +676,7 @@ object MeshtasticBleParser {
             val decodedTraceroute = decodeTracerouteFromPacket(packet, myNodeNum, nowMs)
             val incomingTextMessage = decodeIncomingTextMessage(packet, nowMs)
             val routingReceipt = decodeRoutingReceipt(packet)
+            val probeReply = decodeProbeReply(packet, routingReceipt, nowMs)
             val rangeTestRx = decodeRangeTestRx(packet, nowMs)
             val adminResponse = decodeAdminResponse(packet)
             val updates = parseMeshPacket(packet, myNodeNum, nowEpochSeconds)
@@ -695,6 +709,7 @@ object MeshtasticBleParser {
                 decodedTraceroute = decodedTraceroute,
                 incomingTextMessage = incomingTextMessage,
                 routingReceipt = routingReceipt,
+                probeReply = probeReply,
                 rangeTestRx = rangeTestRx,
                 adminResponse = adminResponse
             )
@@ -863,6 +878,55 @@ object MeshtasticBleParser {
             rxSnr = rxSnr,
             rxRssi = rxRssi,
             hopsUsed = hopsUsed
+        )
+    }
+
+    internal fun decodeProbeReply(
+        packet: MeshPacket,
+        routingReceipt: RoutingReceiptEvent?,
+        nowMs: Long = System.currentTimeMillis()
+    ): MeshProbeReplyEvent? {
+        if (routingReceipt != null) {
+            return MeshProbeReplyEvent(
+                requestId = routingReceipt.requestId,
+                fromNodeNum = routingReceipt.fromNodeNum,
+                isAck = routingReceipt.isNoneError,
+                isError = !routingReceipt.isNoneError,
+                errorReason = if (routingReceipt.isNoneError) null else routingReceipt.errorReason,
+                rxSnr = routingReceipt.rxSnr,
+                rxRssi = routingReceipt.rxRssi,
+                hopsUsed = routingReceipt.hopsUsed,
+                timestampMs = nowMs
+            )
+        }
+        val decoded = packet.decoded ?: return null
+        if (decoded.request_id == 0) return null
+        if (decoded.portnum != PortNum.TELEMETRY_APP &&
+            decoded.portnum != PortNum.POSITION_APP &&
+            decoded.portnum != PortNum.NODEINFO_APP &&
+            decoded.portnum != PortNum.ADMIN_APP
+        ) {
+            return null
+        }
+        val rxRssi = packet.rx_rssi.takeIf { it != 0 }
+        val rxSnr = packet.rx_snr.takeIf {
+            it.isFinite() && (packet.rx_snr != 0f || rxRssi != null)
+        }
+        val hopsUsed = if (packet.hop_start > 0 && packet.hop_start >= packet.hop_limit) {
+            (packet.hop_start - packet.hop_limit).coerceAtLeast(0)
+        } else {
+            null
+        }
+        return MeshProbeReplyEvent(
+            requestId = unsignedNodeNum(decoded.request_id),
+            fromNodeNum = unsignedNodeNum(packet.from),
+            isAck = true,
+            isError = false,
+            errorReason = null,
+            rxSnr = rxSnr,
+            rxRssi = rxRssi,
+            hopsUsed = hopsUsed,
+            timestampMs = nowMs
         )
     }
 

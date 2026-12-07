@@ -75,7 +75,8 @@ data class BleAlertPreferences(
     val disconnectBannerEnabled: Boolean = true,
     val disconnectSoundEnabled: Boolean = true,
     val disconnectVibrationEnabled: Boolean = true,
-    val muteAllAlerts: Boolean = false
+    val muteAllAlerts: Boolean = false,
+    val messageNotificationsEnabled: Boolean = true
 ) {
     val activePreset: BleAlertPreset?
         get() = when {
@@ -485,6 +486,7 @@ class NotificationPrefsRepository(
             prefs[KEY_BLE_DISCONNECT_SOUND] = next.disconnectSoundEnabled
             prefs[KEY_BLE_DISCONNECT_VIBRATION] = next.disconnectVibrationEnabled
             prefs[KEY_BLE_MUTE_ALL_ALERTS] = next.muteAllAlerts
+            prefs[KEY_MESSAGE_NOTIFICATIONS_ENABLED] = next.messageNotificationsEnabled
         }
     }
 
@@ -551,6 +553,10 @@ class NotificationPrefsRepository(
 
     fun setMuteAllAlerts(muted: Boolean) {
         scope.launch { updateBleAlertPreferences { it.copy(muteAllAlerts = muted) } }
+    }
+
+    fun setMessageNotificationsEnabled(enabled: Boolean) {
+        scope.launch { updateBleAlertPreferences { it.copy(messageNotificationsEnabled = enabled) } }
     }
 
     fun setWatchdogEnabled(enabled: Boolean) {
@@ -760,7 +766,8 @@ class NotificationPrefsRepository(
             disconnectBannerEnabled = this[KEY_BLE_DISCONNECT_BANNER] ?: true,
             disconnectSoundEnabled = this[KEY_BLE_DISCONNECT_SOUND] ?: true,
             disconnectVibrationEnabled = this[KEY_BLE_DISCONNECT_VIBRATION] ?: true,
-            muteAllAlerts = this[KEY_BLE_MUTE_ALL_ALERTS] ?: false
+            muteAllAlerts = this[KEY_BLE_MUTE_ALL_ALERTS] ?: false,
+            messageNotificationsEnabled = this[KEY_MESSAGE_NOTIFICATIONS_ENABLED] ?: true
         )
     }
 
@@ -800,6 +807,7 @@ class NotificationPrefsRepository(
         private val KEY_BLE_DISCONNECT_SOUND = booleanPreferencesKey("ble_disconnect_sound_enabled")
         private val KEY_BLE_DISCONNECT_VIBRATION = booleanPreferencesKey("ble_disconnect_vibration_enabled")
         private val KEY_BLE_MUTE_ALL_ALERTS = booleanPreferencesKey("ble_mute_all_alerts")
+        private val KEY_MESSAGE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("mesh_message_notifications_enabled")
         private val KEY_WATCHDOG_ENABLED = booleanPreferencesKey("watchdog_enabled")
         private val KEY_WATCHDOG_OVERDUE_MINUTES = intPreferencesKey("watchdog_overdue_minutes")
         private val KEY_WATCHDOG_LOW_VOLTAGE_ENABLED = booleanPreferencesKey("watchdog_low_voltage_enabled")

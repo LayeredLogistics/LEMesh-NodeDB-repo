@@ -145,7 +145,7 @@ fun resolveCenterOnNodeOrGpsTarget(
             listOf(viewshedTxLat to viewshedTxLon, lidarTxLat to lidarTxLon, bridgeTxLat to bridgeTxLon)
         }
         WorkspaceMode.BRIDGE -> listOf(bridgeTxLat to bridgeTxLon, viewshedTxLat to viewshedTxLon, lidarTxLat to lidarTxLon)
-        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH ->
+        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS ->
             listOf(viewshedTxLat to viewshedTxLon, bridgeTxLat to bridgeTxLon, lidarTxLat to lidarTxLon)
     }
 

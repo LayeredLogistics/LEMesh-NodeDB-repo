@@ -20,6 +20,7 @@ import us.lemesh.nodedb.data.DecodedTraceroute
 import us.lemesh.nodedb.data.DeviceLocationResolver
 import us.lemesh.nodedb.data.DirectRfLink
 import us.lemesh.nodedb.data.DirectedNeighborEdgeUi
+import us.lemesh.nodedb.data.DriveTestPingInterval
 import us.lemesh.nodedb.data.ElevationRepository
 import us.lemesh.nodedb.data.FadeMarginPreset
 import us.lemesh.nodedb.data.FavoriteWatchdogConfig
@@ -58,6 +59,7 @@ import us.lemesh.nodedb.data.NodeOverride
 import us.lemesh.nodedb.data.NodePersistenceRepository
 import us.lemesh.nodedb.data.NodeTemplateEntity
 import us.lemesh.nodedb.data.NodeTelemetryUiState
+import us.lemesh.nodedb.data.NodeVoltageSampleRow
 import us.lemesh.nodedb.data.OfflineDemPackManager
 import us.lemesh.nodedb.data.OfflineTileMissingException
 import us.lemesh.nodedb.data.OutreachContactConfig
@@ -69,6 +71,8 @@ import us.lemesh.nodedb.data.RangeTestConfig
 import us.lemesh.nodedb.data.RangeTestState
 import us.lemesh.nodedb.data.RelayBridgeEngine
 import us.lemesh.nodedb.data.RemoteAdminUiState
+import us.lemesh.nodedb.data.RfBenchStressState
+import us.lemesh.nodedb.data.RfBenchStressTester
 import us.lemesh.nodedb.data.RfEnvironmentStateHolder
 import us.lemesh.nodedb.data.SignalFilter
 import us.lemesh.nodedb.data.SolarHardwareConfig
@@ -86,7 +90,6 @@ import us.lemesh.nodedb.ui.state.NodeInventoryState
 import us.lemesh.nodedb.ui.state.NodeInventoryStateHolder
 import us.lemesh.nodedb.ui.state.OverlayContinuityMode
 import us.lemesh.nodedb.ui.state.RfWorkspaceCoordinator
-import us.lemesh.nodedb.ui.state.TechSubTab
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 import us.lemesh.nodedb.ui.theme.AccentPreset
 import us.lemesh.nodedb.ui.theme.FlashIntensity
@@ -398,19 +401,6 @@ class NodeMapViewModel @JvmOverloads constructor(
     private val _uiState = MutableStateFlow(NodeMapUiState())
     val uiState: StateFlow<NodeMapUiState> = _uiState.asStateFlow()
 
-    val selectedTechSubTab: StateFlow<us.lemesh.nodedb.ui.state.TechSubTab> =
-        coordinator.state
-            .map { it.selectedTechSubTab }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.Eagerly,
-                initialValue = coordinator.state.value.selectedTechSubTab
-            )
-
-    fun selectTechSubTab(subTab: us.lemesh.nodedb.ui.state.TechSubTab) {
-        coordinator.selectTechSubTab(subTab)
-    }
-
     private val _selectedMapStyle = MutableStateFlow(
         MapBaseStyle.fromBaseLayer(viewportHolder.state.value.baseLayer)
     )
@@ -696,6 +686,69 @@ class NodeMapViewModel @JvmOverloads constructor(
                 started = SharingStarted.WhileSubscribed(5_000L),
                 initialValue = emptyMap()
             ) ?: emptyNodeAverages.asStateFlow()
+
+    private val emptyVoltageHistory6h = MutableStateFlow<Map<Int, List<NodeVoltageSampleRow>>>(emptyMap())
+
+    val voltageHistory6hByNodeNum: StateFlow<Map<Int, List<NodeVoltageSampleRow>>> =
+        telemetryHistoryRepo?.observeVoltageHistoryLast6h()
+            ?.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyMap()
+            ) ?: emptyVoltageHistory6h.asStateFlow()
+
+    private val _driveTestPingInterval = MutableStateFlow(DriveTestPingInterval.PASSIVE)
+    val driveTestPingInterval: StateFlow<DriveTestPingInterval> = _driveTestPingInterval.asStateFlow()
+    private var driveTestPingJob: Job? = null
+
+    fun setDriveTestPingInterval(interval: DriveTestPingInterval) {
+        _driveTestPingInterval.value = interval
+    }
+
+    fun setDriveTestTargetNodeNum(targetNodeNum: Long?) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).surveyTrailRecorder.setTargetNodeFilter(targetNodeNum)
+        }
+    }
+
+    fun setDriveTestPlotOnMap(enabled: Boolean) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).surveyTrailRecorder.setPlotOnMap(enabled)
+        }
+    }
+
+    fun toggleDriveTestRecording(): Boolean {
+        return runCatching {
+            MeshAppRuntime.get(getApplication()).surveyTrailRecorder.toggleSurvey()
+        }.getOrDefault(false)
+    }
+
+    private val rfBenchTester: RfBenchStressTester = RfBenchStressTester(
+        scope = viewModelScope,
+        probeReplies = bleRepository?.probeReplies ?: flowOf(),
+        sendProbe = { targetNodeNum, packetId ->
+            bleRepository?.sendOpsProbePacket(
+                targetNodeNum = targetNodeNum,
+                packetId = packetId
+            ) == true
+        }
+    )
+
+    val rfBenchStressState: StateFlow<RfBenchStressState> = rfBenchTester.state
+
+    fun selectRfBenchTargetNode(nodeNum: Long?) {
+        rfBenchTester.selectTargetNode(nodeNum)
+    }
+
+    fun selectRfBenchBurstCount(count: Int) {
+        rfBenchTester.selectBurstCount(count)
+    }
+
+    fun startRfBenchBurstTest(): Boolean = rfBenchTester.startBurst()
+
+    fun abortRfBenchBurstTest() {
+        rfBenchTester.abortBurst()
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val nodeTelemetryUiState: StateFlow<NodeTelemetryUiState> = combine(
@@ -1193,8 +1246,11 @@ class NodeMapViewModel @JvmOverloads constructor(
             hopCount = maxOf(traceroute.forwardHops.size, 1),
             returnSnrDb = returnSnr
         )
-        coordinator.switchMode(WorkspaceMode.TECH)
-        coordinator.selectTechSubTab(TechSubTab.RF_BENCH)
+        val targetNum = MeshtasticBleParser.unsignedNodeNum(traceroute.responderNodeNum)
+        if (targetNum > 0L) {
+            rfBenchTester.selectTargetNode(targetNum)
+        }
+        coordinator.switchMode(WorkspaceMode.OPS)
     }
 
     fun saveCurrentRadioProfile(name: String) {
@@ -1400,6 +1456,23 @@ class NodeMapViewModel @JvmOverloads constructor(
 
     init {
         OfflineDemPackManager.initialize(getApplication())
+        runCatching { MeshAppRuntime.get(getApplication()).surveyTrailRecorder }.getOrNull()?.let { trailRecorder ->
+            driveTestPingJob = viewModelScope.launch {
+                combine(trailRecorder.state, _driveTestPingInterval) { trailState, pingInterval ->
+                    Triple(trailState.isRecording, trailState.targetNodeNumFilter, pingInterval)
+                }.collectLatest { (isRecording, targetNodeNum, pingInterval) ->
+                    val intervalMs = pingInterval.intervalMs
+                    if (!isRecording || intervalMs == null) return@collectLatest
+                    while (true) {
+                        val repo = bleRepository
+                        if (repo != null && repo.uiState.value.status == us.lemesh.nodedb.data.BleConnectionStatus.CONNECTED) {
+                            repo.sendDriveTestPing(targetNodeNum)
+                        }
+                        delay(intervalMs)
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             viewportHolder.state.collectLatest { vp ->
                 _uiState.update { state ->
@@ -4466,6 +4539,8 @@ class NodeMapViewModel @JvmOverloads constructor(
 
     override fun onCleared() {
         tracerouteCooldownJob?.cancel()
+        driveTestPingJob?.cancel()
+        rfBenchTester.dispose()
         super.onCleared()
     }
 

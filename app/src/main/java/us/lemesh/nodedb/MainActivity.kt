@@ -62,6 +62,7 @@ import us.lemesh.nodedb.data.RfEnvironmentStateHolder
 import us.lemesh.nodedb.data.SurveyTrailRecorder
 import us.lemesh.nodedb.data.TelemetryHistoryRepository
 import us.lemesh.nodedb.data.TelemetryTimeframe
+import us.lemesh.nodedb.feature.rfplanner.bridge.MeshMessageNotificationManager
 import us.lemesh.nodedb.ui.BleAlertSettingsActions
 import us.lemesh.nodedb.ui.BleSyncActions
 import us.lemesh.nodedb.ui.BridgeModeActions
@@ -118,6 +119,21 @@ class WorkspaceStateViewModel(application: Application) : AndroidViewModel(appli
 
     private val _pinnedTrackNodeNum = MutableStateFlow<Int?>(null)
     val pinnedTrackNodeNum: StateFlow<Int?> = _pinnedTrackNodeNum.asStateFlow()
+
+    private val _pendingOpenCommsConversationKey = MutableStateFlow<String?>(null)
+    val pendingOpenCommsConversationKey: StateFlow<String?> = _pendingOpenCommsConversationKey.asStateFlow()
+
+    fun requestOpenCommsConversation(conversationKey: String) {
+        if (conversationKey.isNotBlank()) {
+            _pendingOpenCommsConversationKey.value = conversationKey
+        }
+    }
+
+    fun consumePendingOpenCommsConversation(conversationKey: String) {
+        if (_pendingOpenCommsConversationKey.value == conversationKey) {
+            _pendingOpenCommsConversationKey.value = null
+        }
+    }
 
     private val _telemetryTimeframe = MutableStateFlow(TelemetryTimeframe.D7)
     val telemetryTimeframe: StateFlow<TelemetryTimeframe> = _telemetryTimeframe.asStateFlow()
@@ -335,6 +351,7 @@ class MainActivity : ComponentActivity() {
                 val commsChannels by workspaceStateViewModel.commsChannels.collectAsStateWithLifecycle()
                 val commsSummaries by workspaceStateViewModel.commsSummaries.collectAsStateWithLifecycle()
                 val commsUnreadBadge by workspaceStateViewModel.commsUnreadBadge.collectAsStateWithLifecycle()
+                val pendingOpenCommsConversationKey by workspaceStateViewModel.pendingOpenCommsConversationKey.collectAsStateWithLifecycle()
                 val directedNeighborEdges by viewModel.directedNeighborEdges.collectAsStateWithLifecycle()
                 val telemetryPollState by viewModel.telemetryPollState.collectAsStateWithLifecycle()
                 val rangeTestState by viewModel.rangeTestState.collectAsStateWithLifecycle()
@@ -350,6 +367,9 @@ class MainActivity : ComponentActivity() {
                 val nodeTemplates by viewModel.nodeTemplates.collectAsStateWithLifecycle()
                 val connectedRadioRfProfile by workspaceStateViewModel.connectedRadioRfProfile.collectAsStateWithLifecycle()
                 val activeStudySession by workspaceStateViewModel.activeStudySession.collectAsStateWithLifecycle()
+                val voltageHistory6hByNodeNum by viewModel.voltageHistory6hByNodeNum.collectAsStateWithLifecycle()
+                val driveTestPingInterval by viewModel.driveTestPingInterval.collectAsStateWithLifecycle()
+                val rfBenchStressState by viewModel.rfBenchStressState.collectAsStateWithLifecycle()
 
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
@@ -490,8 +510,6 @@ class MainActivity : ComponentActivity() {
                     viewshedRangePreset = coordinatorState.viewshedRangePreset,
                     onSelectViewshedRangePreset = ::handleSelectViewshedRangePreset,
                     onSwitchMode = workspaceStateViewModel.coordinator::switchMode,
-                    selectedTechSubTab = coordinatorState.selectedTechSubTab,
-                    onSelectTechSubTab = workspaceStateViewModel.coordinator::selectTechSubTab,
                     onPinDragStart = workspaceStateViewModel.coordinator::onPinDragStarted,
                     meshActions = buildMeshModeActions(triggerFilePicker = triggerFilePicker),
                     viewshedActions = buildViewshedModeActions(
@@ -564,6 +582,8 @@ class MainActivity : ComponentActivity() {
                     commsSummaries = commsSummaries,
                     commsUnreadBadge = commsUnreadBadge,
                     commsActions = buildMeshCommsActions(),
+                    pendingOpenCommsConversationKey = pendingOpenCommsConversationKey,
+                    onConsumePendingOpenCommsConversation = workspaceStateViewModel::consumePendingOpenCommsConversation,
                     directedNeighborEdges = directedNeighborEdges,
                     telemetryPollState = telemetryPollState,
                     onPollNodeTelemetry = viewModel::pollNodeTelemetry,
@@ -648,7 +668,17 @@ class MainActivity : ComponentActivity() {
                     onToggleActive24hOnly = viewModel::toggleActive24hOnly,
                     onToggleSurveyTrailRecording = {
                         workspaceStateViewModel.surveyTrailRecorder.toggleSurvey()
-                    }
+                    },
+                    voltageHistory6hByNodeNum = voltageHistory6hByNodeNum,
+                    driveTestPingInterval = driveTestPingInterval,
+                    onSelectDriveTestPingInterval = viewModel::setDriveTestPingInterval,
+                    onSelectDriveTestTargetNode = viewModel::setDriveTestTargetNodeNum,
+                    onToggleDriveTestPlotOnMap = viewModel::setDriveTestPlotOnMap,
+                    rfBenchStressState = rfBenchStressState,
+                    onSelectRfBenchTargetNode = viewModel::selectRfBenchTargetNode,
+                    onSelectRfBenchBurstCount = viewModel::selectRfBenchBurstCount,
+                    onStartRfBenchBurstTest = viewModel::startRfBenchBurstTest,
+                    onAbortRfBenchBurstTest = viewModel::abortRfBenchBurstTest
                 )
             }
         }
@@ -1248,7 +1278,8 @@ class MainActivity : ComponentActivity() {
         onSetBannerEnabled = workspaceStateViewModel.notificationPrefsRepository::setDisconnectBannerEnabled,
         onSetSoundEnabled = workspaceStateViewModel.notificationPrefsRepository::setDisconnectSoundEnabled,
         onSetVibrationEnabled = workspaceStateViewModel.notificationPrefsRepository::setDisconnectVibrationEnabled,
-        onSetMuteAllAlerts = workspaceStateViewModel.notificationPrefsRepository::setMuteAllAlerts
+        onSetMuteAllAlerts = workspaceStateViewModel.notificationPrefsRepository::setMuteAllAlerts,
+        onSetMessageNotificationsEnabled = workspaceStateViewModel.notificationPrefsRepository::setMessageNotificationsEnabled
     )
 
     private fun buildFavoriteWatchdogActions(): FavoriteWatchdogActions = FavoriteWatchdogActions(
@@ -1295,6 +1326,12 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        val deepLinkConversationKey = intent.getStringExtra(MeshMessageNotificationManager.EXTRA_CONVERSATION_KEY)
+            ?.takeIf { it.isNotBlank() }
+        if (deepLinkConversationKey != null) {
+            workspaceStateViewModel.requestOpenCommsConversation(deepLinkConversationKey)
+            intent.removeExtra(MeshMessageNotificationManager.EXTRA_CONVERSATION_KEY)
+        }
         val clipUri = intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
         val uri: Uri? = when (intent.action) {
             Intent.ACTION_VIEW -> intent.data ?: clipUri

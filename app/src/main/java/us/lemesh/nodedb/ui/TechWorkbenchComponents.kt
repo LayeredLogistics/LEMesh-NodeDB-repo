@@ -92,7 +92,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import us.lemesh.nodedb.R
 import us.lemesh.nodedb.data.MeshNode
-import us.lemesh.nodedb.ui.state.TechSubTab
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonDimens
 import us.lemesh.nodedb.ui.theme.HorizonShapes
@@ -826,82 +825,6 @@ fun TechPinnedTargetHeader(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
-            }
-        }
-    }
-}
-
-@Composable
-fun TechSubTabSwitcher(
-    selectedTab: TechSubTab,
-    onSelectTab: (TechSubTab) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalTacticalPalette.current
-    val entries = TechSubTab.entries
-    SingleChoiceSegmentedButtonRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("tech_subtab_switcher")
-    ) {
-        entries.forEachIndexed { index, tab ->
-            val selected = selectedTab == tab
-            val title = when (tab) {
-                TechSubTab.POWER -> stringResource(R.string.tech_subtab_power)
-                TechSubTab.RF_BENCH -> stringResource(R.string.tech_subtab_rf_bench)
-                TechSubTab.FIELD -> stringResource(R.string.tech_subtab_field)
-            }
-            val sub = when (tab) {
-                TechSubTab.POWER -> stringResource(R.string.tech_subtab_power_sub)
-                TechSubTab.RF_BENCH -> stringResource(R.string.tech_subtab_rf_bench_sub)
-                TechSubTab.FIELD -> stringResource(R.string.tech_subtab_field_sub)
-            }
-            val tag = when (tab) {
-                TechSubTab.POWER -> "tech_subtab_power"
-                TechSubTab.RF_BENCH -> "tech_subtab_rf_bench"
-                TechSubTab.FIELD -> "tech_subtab_field"
-            }
-
-            SegmentedButton(
-                selected = selected,
-                onClick = { onSelectTab(tab) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = entries.size),
-                icon = {},
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = HorizonColors.accent.copy(alpha = 0.18f),
-                    activeContentColor = HorizonColors.accent,
-                    activeBorderColor = HorizonColors.accent,
-                    inactiveContainerColor = palette.level1CardSurface,
-                    inactiveContentColor = palette.textSecondary,
-                    inactiveBorderColor = palette.cardBorder
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .semantics { contentDescription = "$title — $sub" }
-                    .testTag(tag)
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = title,
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = if (selected) HorizonColors.accent else palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = sub,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp,
-                        color = if (selected) HorizonColors.accent.copy(alpha = 0.9f) else palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
         }
     }

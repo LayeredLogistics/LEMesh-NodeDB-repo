@@ -223,6 +223,9 @@ class MeshtasticBleRepository(
     private val _routingReceipts = MutableSharedFlow<RoutingReceiptEvent>(extraBufferCapacity = 64)
     val routingReceipts: SharedFlow<RoutingReceiptEvent> = _routingReceipts.asSharedFlow()
 
+    private val _probeReplies = MutableSharedFlow<MeshProbeReplyEvent>(extraBufferCapacity = 64)
+    val probeReplies: SharedFlow<MeshProbeReplyEvent> = _probeReplies.asSharedFlow()
+
     private val _outgoingSendFailures = MutableSharedFlow<Long>(extraBufferCapacity = 32)
     val outgoingSendFailures: SharedFlow<Long> = _outgoingSendFailures.asSharedFlow()
 
@@ -256,6 +259,7 @@ class MeshtasticBleRepository(
     private val connectionAttemptSeq = AtomicLong(0L)
     private val packetSequence = AtomicLong(0L)
     private val logSequence = AtomicLong(0L)
+    private val driveTestPingSeq = AtomicLong(0L)
     private val knownNodeNames = ConcurrentHashMap<Long, String>()
     private val noiseFloorLock = Any()
     @Volatile
@@ -1266,6 +1270,39 @@ class MeshtasticBleRepository(
             }
         }
         return unsignedPacketId
+    }
+
+    suspend fun sendOpsProbePacket(
+        targetNodeNum: Long,
+        packetId: Int = Random.nextInt(1, Int.MAX_VALUE),
+        hopLimit: Int = 3
+    ): Boolean {
+        if (targetNodeNum <= 0L || targetNodeNum == 0xFFFFFFFFL) return false
+        val payload = MeshtasticBleParser.buildTelemetryRequestPacket(
+            targetNodeNum = targetNodeNum,
+            packetId = packetId,
+            type = TelemetryPollType.DEVICE,
+            hopLimit = hopLimit
+        )
+        return transmitToRadioPayload(payload)
+    }
+
+    suspend fun sendDriveTestPing(targetNodeNum: Long?): Boolean {
+        val resolvedTarget = targetNodeNum?.takeIf { it > 0L && it != 0xFFFFFFFFL }
+        val payload = if (resolvedTarget != null) {
+            MeshtasticBleParser.buildTelemetryRequestPacket(
+                targetNodeNum = resolvedTarget,
+                type = TelemetryPollType.DEVICE,
+                hopLimit = 1
+            )
+        } else {
+            val seq = driveTestPingSeq.incrementAndGet().toInt().coerceAtLeast(1)
+            MeshtasticBleParser.buildRangeTestPacket(
+                sequenceNumber = seq,
+                hopLimit = 1
+            )
+        }
+        return transmitToRadioPayload(payload)
     }
 
     fun startRangeTest(
@@ -2861,6 +2898,9 @@ class MeshtasticBleRepository(
             diagnostic.routingReceipt?.let { receipt ->
                 _routingReceipts.tryEmit(receipt)
             }
+            diagnostic.probeReply?.let { reply ->
+                _probeReplies.tryEmit(reply)
+            }
             if (diagnostic.otaRxRssi != null && diagnostic.otaRxSnr != null) {
                 recordOverTheAirPacketReception(
                     rxSnr = diagnostic.otaRxSnr,
@@ -2972,6 +3012,9 @@ class MeshtasticBleRepository(
         }
         diagnostic.routingReceipt?.let { receipt ->
             _routingReceipts.tryEmit(receipt)
+        }
+        diagnostic.probeReply?.let { reply ->
+            _probeReplies.tryEmit(reply)
         }
         if (diagnostic.otaRxRssi != null && diagnostic.otaRxSnr != null) {
             recordOverTheAirPacketReception(

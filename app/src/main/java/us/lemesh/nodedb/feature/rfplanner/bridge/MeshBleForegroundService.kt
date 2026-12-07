@@ -669,6 +669,7 @@ class MeshBleForegroundService : Service() {
             notificationManager.createNotificationChannels(
                 listOf(liveChannel, chSoundVib, chSoundOnly, chVibOnly, chSilent, chWatchdog)
             )
+            MeshMessageNotificationManager.ensureNotificationChannel(context, notificationManager)
         }
 
         fun evaluateAndDispatchDisconnectBanner(

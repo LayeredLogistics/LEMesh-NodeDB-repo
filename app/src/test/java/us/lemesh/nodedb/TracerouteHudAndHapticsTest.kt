@@ -305,11 +305,13 @@ class TracerouteHudAndHapticsTest {
         assertFalse(vibrateEnabled)
         composeRule.onNodeWithTag("context_menu_vibrate_traceroute_toggle").assertIsOff()
 
-        // Open Node Directory sheet and pop global popup while on TECH mode
-        composeRule.onNodeWithTag("context_menu_node_directory").performScrollTo().performClick()
+        // Close menu drawer and open Node Directory via toolbar pill, then pop global popup while on OPS mode
+        composeRule.onNodeWithTag("top_menu_close_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("node_directory_toolbar_pill").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("node_directory_modal").assertIsDisplayed()
-        activeMode = WorkspaceMode.TECH
+        activeMode = WorkspaceMode.OPS
         popupRecord = record
         composeRule.waitForIdle()
 

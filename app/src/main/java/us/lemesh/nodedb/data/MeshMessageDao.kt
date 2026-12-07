@@ -38,6 +38,25 @@ interface MeshMessageDao {
     suspend fun markConversationRead(conversationKey: String)
 
     @Query(
+        "SELECT * FROM (" +
+            "SELECT * FROM mesh_messages " +
+            "WHERE conversationKey = :conversationKey AND isOutgoing = 0 AND isRead = 0 " +
+            "ORDER BY timestampMs DESC, id DESC LIMIT :limit" +
+            ") ORDER BY timestampMs ASC, id ASC"
+    )
+    suspend fun getUnreadIncomingForConversation(
+        conversationKey: String,
+        limit: Int = 8
+    ): List<MeshMessageEntity>
+
+    @Query(
+        "SELECT * FROM mesh_messages " +
+            "WHERE isOutgoing = 0 AND isRead = 0 " +
+            "ORDER BY timestampMs ASC, id ASC"
+    )
+    suspend fun getAllUnreadIncomingMessages(): List<MeshMessageEntity>
+
+    @Query(
         "UPDATE mesh_messages " +
             "SET deliveryStatus = :deliveryStatus, " +
             "routingError = :routingError, " +

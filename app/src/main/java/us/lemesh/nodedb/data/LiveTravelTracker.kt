@@ -367,7 +367,8 @@ class LiveTravelTracker(
                     fixTimestampSec = accepted.fixTimestampSec,
                     accuracyMeters = accepted.accuracyMeters,
                     sourceType = BreadcrumbSource.PHONE_GPS,
-                    requireAccuracy = true
+                    requireAccuracy = true,
+                    speedMps = nextMotion.lastSpeedMps
                 )
             }
         }
@@ -382,7 +383,8 @@ class LiveTravelTracker(
         fixTimestampSec: Long = TravelBreadcrumbTracker.normalizeFixTimestampSec(null, nowMs),
         accuracyMeters: Float? = null,
         sourceType: BreadcrumbSource = BreadcrumbSource.PHONE_GPS,
-        requireAccuracy: Boolean = (sourceType == BreadcrumbSource.PHONE_GPS)
+        requireAccuracy: Boolean = (sourceType == BreadcrumbSource.PHONE_GPS),
+        speedMps: Float? = null
     ) {
         val bleState = bleRepository.uiState.value
         val localLabel = bleState.connectedDeviceName
@@ -405,7 +407,8 @@ class LiveTravelTracker(
             fixTimestampSec = fixTimestampSec,
             accuracyMeters = accuracyMeters,
             sourceType = sourceType,
-            requireAccuracy = requireAccuracy
+            requireAccuracy = requireAccuracy,
+            speedMps = speedMps
         )
         if (recorded != null) {
             val nodeNumInt = myNodeNum?.toInt()

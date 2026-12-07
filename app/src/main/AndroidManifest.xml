@@ -94,6 +94,10 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice|location" />
 
+        <receiver
+            android:name=".feature.rfplanner.bridge.MeshMessageNotificationReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

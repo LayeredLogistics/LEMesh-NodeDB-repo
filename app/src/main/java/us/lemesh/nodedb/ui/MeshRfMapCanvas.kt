@@ -127,6 +127,7 @@ fun MeshRfMapCanvas(
     lidarResult: LidarViewshedResult? = null,
     isRfPlacementArmed: Boolean = false,
     surveyTrailPoints: List<SurveyTrailPoint> = emptyList(),
+    plotDriveTestOnMap: Boolean = true,
     pinnedGpsTrackPoints: List<GpsTrackPointEntity> = emptyList(),
     activeTraceroute: DecodedTraceroute? = null,
     traceroutePathFilter: TraceroutePathFilter = TraceroutePathFilter.BOTH,
@@ -283,22 +284,22 @@ fun MeshRfMapCanvas(
                             val txLat = when (mode) {
                                 WorkspaceMode.VIEWSHED -> if (isLidarViewshed) lidarTxLat else viewshedTxLat
                                 WorkspaceMode.BRIDGE -> bridgeTxLat
-                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> null
+                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> null
                             }
                             val txLon = when (mode) {
                                 WorkspaceMode.VIEWSHED -> if (isLidarViewshed) lidarTxLon else viewshedTxLon
                                 WorkspaceMode.BRIDGE -> bridgeTxLon
-                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> null
+                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> null
                             }
                             val rxLat = when (mode) {
                                 WorkspaceMode.VIEWSHED -> if (isLidarViewshed) null else viewshedRxLat
                                 WorkspaceMode.BRIDGE -> bridgeRxLat
-                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> null
+                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> null
                             }
                             val rxLon = when (mode) {
                                 WorkspaceMode.VIEWSHED -> if (isLidarViewshed) null else viewshedRxLon
                                 WorkspaceMode.BRIDGE -> bridgeRxLon
-                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> null
+                                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> null
                             }
                             controller.setZoom(if (isLidarViewshed) 16.0 else 10.5)
                             controller.setCenter(resolveInitialRfMapCenter(txLat, txLon, rxLat, rxLon, nodes))
@@ -411,7 +412,7 @@ fun MeshRfMapCanvas(
                             GeoPoint(viewshedRxLat, viewshedRxLon)
                         } else null
                     }
-                    WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> {
+                    WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> {
                         activeTxPoint = null
                         activeRxPoint = null
                     }
@@ -490,7 +491,7 @@ fun MeshRfMapCanvas(
 
                 // Drive-test RF breadcrumb trail & live travel heading cone render strictly beneath
                 // node pins, clusters, spiderfy spokes, sightlines, and TX/RX pins across all map modes.
-                if (surveyTrailPoints.size >= 2) {
+                if (plotDriveTestOnMap && surveyTrailPoints.size >= 2) {
                     mapView.overlays.add(
                         DriveTestTrailOverlay(
                             points = surveyTrailPoints,
@@ -514,7 +515,7 @@ fun MeshRfMapCanvas(
 
                 val activePoolKeys = HashSet<String>()
                 when (mode) {
-                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> {
+                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> {
                         val effectiveZoom = if (mapView.zoomLevelDouble > 0.0) {
                             mapView.zoomLevelDouble
                         } else {

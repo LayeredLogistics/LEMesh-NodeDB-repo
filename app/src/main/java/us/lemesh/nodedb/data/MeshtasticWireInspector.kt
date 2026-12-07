@@ -147,6 +147,7 @@ data class FromRadioDiagnosticResult(
     val decodedTraceroute: DecodedTraceroute? = null,
     val incomingTextMessage: IncomingTextMessageEvent? = null,
     val routingReceipt: RoutingReceiptEvent? = null,
+    val probeReply: MeshProbeReplyEvent? = null,
     val rangeTestRx: RangeTestRxEvent? = null,
     val adminResponse: AdminResponseEvent? = null,
     val fromRadioConfig: org.meshtastic.proto.Config? = null,

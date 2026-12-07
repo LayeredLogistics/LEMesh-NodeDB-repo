@@ -187,7 +187,7 @@ internal fun WorkspaceTopFloatingOverlay(
     val palette = LocalTacticalPalette.current
     val viewshedEnabledLayersCount = viewshedState.savedLayers.count { it.isEnabled }
     val headerLayersCount = when (activeMode) {
-        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> layersBadgeCount
+        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> layersBadgeCount
         WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE -> viewshedEnabledLayersCount
     }
     val headerLayersTestTag = "chip_saved_layers"
@@ -200,7 +200,7 @@ internal fun WorkspaceTopFloatingOverlay(
             meshState.totalCount > 0 -> "${meshState.plottedGpsCount} GPS • ${meshState.totalCount} nodes"
             else -> "No NodeDB loaded"
         }
-        WorkspaceMode.TECH -> "Solar Autonomy • Aiming • Spec Card"
+        WorkspaceMode.OPS -> "Triage • Drive-Test • RF Bench"
         WorkspaceMode.VIEWSHED -> if (viewshedRangePreset.isLidar) {
             val elevStr = lidarState.groundElevationMeters?.let { String.format(Locale.US, "%.0fm", it) }
             if (lidarState.hasTxSet) {
@@ -229,7 +229,7 @@ internal fun WorkspaceTopFloatingOverlay(
     }
     val wideInlineSummaryColor = when (activeMode) {
         WorkspaceMode.MESH, WorkspaceMode.TELEMETRY -> if (hasFilteredSubset) HorizonColors.accent else palette.textSecondary
-        WorkspaceMode.TECH -> HorizonColors.accent
+        WorkspaceMode.OPS -> HorizonColors.accent
         WorkspaceMode.VIEWSHED -> if (viewshedRangePreset.isLidar) {
             if (lidarState.hasTxSet) HorizonColors.snrMarginal else palette.textSecondary
         } else {
@@ -378,12 +378,12 @@ internal fun WorkspaceTopFloatingOverlay(
                 WorkspaceMode.MESH -> viewshedState.placementMode
                 WorkspaceMode.VIEWSHED -> if (viewshedRangePreset.isLidar) lidarState.placementMode else viewshedState.placementMode
                 WorkspaceMode.BRIDGE -> bridgeState.placementMode
-                WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> PinPlacementMode.NONE
+                WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> PinPlacementMode.NONE
             }
             val hasVisibleFloatingItems = tracerouteHudStripContent != null ||
                 (isContextMenuExpanded && contextMenuContent != null) ||
                 activePlacementMode != PinPlacementMode.NONE ||
-                ((activeMode in setOf(WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH)) &&
+                ((activeMode in setOf(WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS)) &&
                     (meshState.isAggregateCoverageLoading || meshState.isSightlinesSolving ||
                         meshState.errorMessage != null || meshState.aggregateCoverageError != null)) ||
                 (activeMode == WorkspaceMode.VIEWSHED &&
@@ -459,11 +459,11 @@ internal fun WorkspaceTopFloatingOverlay(
                     onCancel = onDisarmBridgePlacementMode
                 )
             }
-            WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+            WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> Unit
         }
 
         when (activeMode) {
-            WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> {
+            WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> {
                 AnimatedVisibility(visible = meshState.isAggregateCoverageLoading) {
                     Surface(
                         color = palette.level3FloatingHud,
@@ -1207,7 +1207,7 @@ internal fun WorkspaceModalsHost(
 
     if (showMapToolsSheet) {
         when (activeMode) {
-            WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> {
+            WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> {
                 val savedSummary = if (viewshedState.savedLayers.isNotEmpty() || meshState.isAggregateCoverageEnabled) {
                     "${stringResource(R.string.filter_saved_layers)} ($layersBadgeCount)"
                 } else stringResource(R.string.filter_saved_layers)
@@ -1394,14 +1394,14 @@ internal fun WorkspaceModalsHost(
                 viewshedState.sourceNode?.let { it.id == tappedNode.id && it.num == tappedNode.num } == true
             }
             WorkspaceMode.BRIDGE -> bridgeState.txNode?.let { it.id == tappedNode.id && it.num == tappedNode.num } == true
-            WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> false
+            WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> false
         }
         val isRx = when (activeMode) {
             WorkspaceMode.VIEWSHED -> if (isLidarActive) false else {
                 viewshedState.rxNode?.let { it.id == tappedNode.id && it.num == tappedNode.num } == true
             }
             WorkspaceMode.BRIDGE -> bridgeState.rxNode?.let { it.id == tappedNode.id && it.num == tappedNode.num } == true
-            WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> false
+            WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> false
         }
         RfNodeSiteActionSheet(
             node = tappedNode,
@@ -1411,7 +1411,7 @@ internal fun WorkspaceModalsHost(
                 when (activeMode) {
                     WorkspaceMode.VIEWSHED -> if (isLidarActive) onAssignLidarStreet?.invoke(tappedNode) else onAssignViewshedTx(tappedNode)
                     WorkspaceMode.BRIDGE -> onAssignBridgeTx(tappedNode)
-                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> Unit
                 }
                 onDismissRfNodeSheet()
             },
@@ -1420,7 +1420,7 @@ internal fun WorkspaceModalsHost(
                     when (activeMode) {
                         WorkspaceMode.VIEWSHED -> onAssignViewshedRx(tappedNode)
                         WorkspaceMode.BRIDGE -> onAssignBridgeRx(tappedNode)
-                        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+                        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> Unit
                     }
                     onDismissRfNodeSheet()
                 }
@@ -1570,7 +1570,7 @@ internal fun WorkspaceModalsHost(
 
     val isLidarViewshed = activeMode == WorkspaceMode.VIEWSHED && viewshedRangePreset.isLidar
     val exportPrefix = when (activeMode) {
-        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> "lemesh_map"
+        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> "lemesh_map"
         WorkspaceMode.VIEWSHED -> if (isLidarViewshed) "lemesh_lidar" else "lemesh_viewshed"
         WorkspaceMode.BRIDGE -> "lemesh_bridge"
     }
@@ -1580,7 +1580,7 @@ internal fun WorkspaceModalsHost(
         mapViewProvider = { activeMapView },
         buildGeoJson = {
             when (activeMode) {
-                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> MapExportEngine.buildNodeMapGeoJson(meshState, viewshedState.savedLayers)
+                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> MapExportEngine.buildNodeMapGeoJson(meshState, viewshedState.savedLayers)
                 WorkspaceMode.VIEWSHED -> if (isLidarViewshed) {
                     MapExportEngine.buildLidarGeoJson(lidarState, meshState.baseLayer.displayName)
                 } else {
@@ -1591,7 +1591,7 @@ internal fun WorkspaceModalsHost(
         },
         buildSummary = {
             when (activeMode) {
-                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> MapExportEngine.buildNodeMapSummary(meshState, viewshedState.savedLayers)
+                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> MapExportEngine.buildNodeMapSummary(meshState, viewshedState.savedLayers)
                 WorkspaceMode.VIEWSHED -> if (isLidarViewshed) {
                     MapExportEngine.buildLidarSummary(lidarState, meshState.baseLayer)
                 } else {
@@ -1602,7 +1602,7 @@ internal fun WorkspaceModalsHost(
         },
         buildKml = {
             when (activeMode) {
-                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> MapExportEngine.buildNodeMapKml(meshState, viewshedState.savedLayers)
+                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> MapExportEngine.buildNodeMapKml(meshState, viewshedState.savedLayers)
                 WorkspaceMode.VIEWSHED -> if (isLidarViewshed) {
                     MapExportEngine.buildLidarKml(lidarState, meshState.baseLayer.displayName)
                 } else {

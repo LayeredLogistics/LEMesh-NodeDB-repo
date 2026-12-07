@@ -26,7 +26,9 @@ data class SurveyTrailPoint(
     val rangeTestPdrPct: Float? = null,
     val fixTimestampSec: Long = if (timestampMs > 10_000_000_000L) timestampMs / 1000L else timestampMs,
     val sourceType: BreadcrumbSource = BreadcrumbSource.PHONE_GPS,
-    val accuracyMeters: Float? = null
+    val accuracyMeters: Float? = null,
+    val speedMps: Float? = null,
+    val hopsUsed: Int? = null
 ) {
     val tier: DriveTestSegmentTier
         get() = classifyTier(snrDb = snrDb, elapsedSinceLastPacketMs = elapsedSinceLastPacketMs)
@@ -54,7 +56,9 @@ data class SurveyTrailPoint(
 data class SurveyTrailState(
     val isRecording: Boolean = false,
     val startedAtMs: Long? = null,
-    val points: List<SurveyTrailPoint> = emptyList()
+    val points: List<SurveyTrailPoint> = emptyList(),
+    val targetNodeNumFilter: Long? = null,
+    val plotOnMap: Boolean = true
 )
 
 /**
@@ -96,6 +100,14 @@ class SurveyTrailRecorder {
         }
     }
 
+    fun setTargetNodeFilter(targetNodeNum: Long?) {
+        _state.update { it.copy(targetNodeNumFilter = targetNodeNum) }
+    }
+
+    fun setPlotOnMap(enabled: Boolean) {
+        _state.update { it.copy(plotOnMap = enabled) }
+    }
+
     fun clearTrail() {
         breadcrumbTracker.resetAll()
         _state.update { current ->
@@ -119,7 +131,9 @@ class SurveyTrailRecorder {
         fixTimestampSec: Long? = null,
         accuracyMeters: Float? = null,
         sourceType: BreadcrumbSource = BreadcrumbSource.PHONE_GPS,
-        requireAccuracy: Boolean = false
+        requireAccuracy: Boolean = false,
+        speedMps: Float? = null,
+        targetNodeNumFilter: Long? = _state.value.targetNodeNumFilter
     ): SurveyTrailPoint? {
         if (!TravelBreadcrumbTracker.isValidNonZeroCoordinate(latitude, longitude)) return null
         if (requireSurveyActive && !_state.value.isRecording) return null
@@ -165,7 +179,11 @@ class SurveyTrailRecorder {
         )
         if (ingestion.acceptedFixes.isEmpty()) return null
 
-        val latestRemote = findMostRecentRemotePacket(packetFirehose, myNodeNum)
+        val latestRemote = findMostRecentRemotePacket(
+            packetFirehose = packetFirehose,
+            myNodeNum = myNodeNum,
+            targetNodeNumFilter = targetNodeNumFilter
+        )
         val elapsedSincePacketMs = latestRemote?.let { (nowMs - it.timestampMs).coerceAtLeast(0L) }
         val effectiveSnr = if (latestRemote != null && (elapsedSincePacketMs ?: 0L) <= SurveyTrailPoint.DEAD_ZONE_THRESHOLD_MS) {
             latestRemote.rxSnr?.toDouble()
@@ -174,6 +192,11 @@ class SurveyTrailRecorder {
         }
         val effectiveRssi = if (latestRemote != null && (elapsedSincePacketMs ?: 0L) <= SurveyTrailPoint.DEAD_ZONE_THRESHOLD_MS) {
             latestRemote.rxRssi
+        } else {
+            null
+        }
+        val effectiveHops = if (latestRemote != null && (elapsedSincePacketMs ?: 0L) <= SurveyTrailPoint.DEAD_ZONE_THRESHOLD_MS) {
+            latestRemote.hopsUsed
         } else {
             null
         }
@@ -215,7 +238,9 @@ class SurveyTrailRecorder {
                         rangeTestPdrPct = if (isLast) resolvedPdr else null,
                         fixTimestampSec = accepted.fixTimestampSec,
                         sourceType = sourceType,
-                        accuracyMeters = if (isLast) accuracyMeters else null
+                        accuracyMeters = if (isLast) accuracyMeters else null,
+                        speedMps = if (isLast) speedMps else null,
+                        hopsUsed = if (isLast) effectiveHops else null
                     )
                     mutable.add(candidate)
                     recorded = candidate
@@ -345,14 +370,17 @@ class SurveyTrailRecorder {
 
         fun findMostRecentRemotePacket(
             packetFirehose: List<LivePacketEvent>,
-            myNodeNum: Long?
+            myNodeNum: Long?,
+            targetNodeNumFilter: Long? = null
         ): LivePacketEvent? {
             val myNumInt = myNodeNum?.toInt()
+            val targetInt = targetNodeNumFilter?.toInt()
             return packetFirehose.lastOrNull { evt ->
                 !evt.isSystemAlert &&
                     evt.portName != "MALFORMED" &&
                     evt.fromNodeNum != 0 &&
-                    (myNumInt == null || evt.fromNodeNum != myNumInt)
+                    (myNumInt == null || evt.fromNodeNum != myNumInt) &&
+                    (targetInt == null || evt.fromNodeNum == targetInt)
             }
         }
 

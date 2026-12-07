@@ -15,13 +15,7 @@ enum class WorkspaceMode(val label: String) {
     VIEWSHED("Viewshed"),
     BRIDGE("Bridge Finder"),
     TELEMETRY("Telemetry"),
-    TECH("Tech")
-}
-
-enum class TechSubTab(val label: String, val subtitle: String) {
-    POWER("Power", "Solar & Battery"),
-    RF_BENCH("RF Bench", "PHY & Spectrum"),
-    FIELD("Field", "Compass & Tilt")
+    OPS("Ops")
 }
 
 enum class ViewshedRangePreset(
@@ -70,7 +64,6 @@ data class NodeRfPreset(
 
 data class RfWorkspaceState(
     val activeMode: WorkspaceMode = WorkspaceMode.MESH,
-    val selectedTechSubTab: TechSubTab = TechSubTab.POWER,
     val viewshedRangePreset: ViewshedRangePreset = ViewshedRangePreset.DEM_10KM,
     val lastHandoffSourceNodeKey: String? = null,
     val activeJobCount: Int = 0
@@ -92,14 +85,9 @@ class RfWorkspaceCoordinator {
                 cancelJobsWithPrefix("lidar_transient_")
             }
             WorkspaceMode.BRIDGE -> cancelJobsWithPrefix("bridge_transient_")
-            WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+            WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> Unit
         }
         _state.update { it.copy(activeMode = mode) }
-    }
-
-    fun selectTechSubTab(subTab: TechSubTab) {
-        if (_state.value.selectedTechSubTab == subTab) return
-        _state.update { it.copy(selectedTechSubTab = subTab) }
     }
 
     fun selectViewshedRangePreset(preset: ViewshedRangePreset) {
@@ -130,7 +118,7 @@ class RfWorkspaceCoordinator {
             WorkspaceMode.MESH -> {
                 cancelJobsWithPrefix("mesh_los_")
             }
-            WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+            WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> Unit
         }
     }
 

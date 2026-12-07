@@ -202,9 +202,11 @@ import us.lemesh.nodedb.data.MeshMessageEntity
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshUnreadBadgeState
 import us.lemesh.nodedb.data.MeshtasticWireInspector
+import us.lemesh.nodedb.data.DriveTestPingInterval
 import us.lemesh.nodedb.data.NodeMultiSampleAverages
 import us.lemesh.nodedb.data.NodeTemplateEntity
 import us.lemesh.nodedb.data.NodeTelemetryUiState
+import us.lemesh.nodedb.data.NodeVoltageSampleRow
 import us.lemesh.nodedb.data.OfflineDemPreset
 import us.lemesh.nodedb.data.OfflineDemUiState
 import us.lemesh.nodedb.data.OutreachContactConfig
@@ -217,6 +219,7 @@ import us.lemesh.nodedb.data.RangeTestState
 import us.lemesh.nodedb.data.RelayBridgeEngine
 import us.lemesh.nodedb.data.RelayCandidate
 import us.lemesh.nodedb.data.RemoteAdminUiState
+import us.lemesh.nodedb.data.RfBenchStressState
 import us.lemesh.nodedb.data.RfViabilityTier
 import us.lemesh.nodedb.data.SolarHardwareConfig
 import us.lemesh.nodedb.data.SurveyTrailPoint
@@ -232,7 +235,6 @@ import us.lemesh.nodedb.data.ViewshedPointStatus
 import us.lemesh.nodedb.ui.state.MapPinFilterMode
 import us.lemesh.nodedb.ui.state.MapViewportState
 import us.lemesh.nodedb.ui.state.OverlayContinuityMode
-import us.lemesh.nodedb.ui.state.TechSubTab
 import us.lemesh.nodedb.ui.state.ViewshedRangePreset
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 import kotlin.math.roundToInt
@@ -555,8 +557,8 @@ fun MeshRfWorkspaceScreen(
     commsSummaries: List<MeshConversationSummary> = emptyList(),
     commsUnreadBadge: MeshUnreadBadgeState = MeshUnreadBadgeState(),
     commsActions: MeshCommsActions = MeshCommsActions(),
-    selectedTechSubTab: TechSubTab? = null,
-    onSelectTechSubTab: ((TechSubTab) -> Unit)? = null,
+    pendingOpenCommsConversationKey: String? = null,
+    onConsumePendingOpenCommsConversation: (String) -> Unit = {},
     initialTopCardExpanded: Boolean = false,
     directedNeighborEdges: List<DirectedNeighborEdgeUi> = emptyList(),
     telemetryPollState: TelemetryPollUiState = TelemetryPollUiState(),
@@ -619,6 +621,16 @@ fun MeshRfWorkspaceScreen(
     onUpdateStudyRxConfig: (NodeSiteConfigState) -> Unit = {},
     onToggleActive24hOnly: () -> Unit = {},
     onToggleSurveyTrailRecording: () -> Unit = {},
+    voltageHistory6hByNodeNum: Map<Int, List<NodeVoltageSampleRow>> = emptyMap(),
+    driveTestPingInterval: DriveTestPingInterval = DriveTestPingInterval.PASSIVE,
+    onSelectDriveTestPingInterval: (DriveTestPingInterval) -> Unit = {},
+    onSelectDriveTestTargetNode: (Long?) -> Unit = {},
+    onToggleDriveTestPlotOnMap: (Boolean) -> Unit = {},
+    rfBenchStressState: RfBenchStressState = RfBenchStressState(),
+    onSelectRfBenchTargetNode: (Long?) -> Unit = {},
+    onSelectRfBenchBurstCount: (Int) -> Unit = {},
+    onStartRfBenchBurstTest: () -> Unit = {},
+    onAbortRfBenchBurstTest: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -649,9 +661,6 @@ fun MeshRfWorkspaceScreen(
     var commsInitialChannelIndex by remember { mutableIntStateOf(0) }
     var commsInitialDmPeerNodeNum by remember { mutableStateOf<Long?>(null) }
     var telemetryStatsNodeNum by rememberSaveable { mutableStateOf<Int?>(null) }
-    var localTechSubTab by rememberSaveable { mutableStateOf(TechSubTab.POWER) }
-    val effectiveTechSubTab = selectedTechSubTab ?: localTechSubTab
-    var techSelectedNodeKey by rememberSaveable { mutableStateOf<String?>(null) }
     var techSandboxConfig by remember { mutableStateOf(SolarHardwareConfig.DEFAULT_SANDBOX) }
     var localTechLoraBenchConfig by remember { mutableStateOf(LoraBenchConfig()) }
     val effectiveLoraBenchConfig = loraBenchConfig ?: localTechLoraBenchConfig
@@ -1007,6 +1016,25 @@ fun MeshRfWorkspaceScreen(
         }
     }
 
+    LaunchedEffect(pendingOpenCommsConversationKey) {
+        val convKey = pendingOpenCommsConversationKey ?: return@LaunchedEffect
+        val dmPeer = MeshMessageEntity.parseDmPeerNodeNum(convKey)
+        if (dmPeer != null) {
+            commsInitialTab = CommsThreadTab.DIRECT
+            commsInitialDmPeerNodeNum = dmPeer
+        } else {
+            commsInitialTab = CommsThreadTab.CHANNELS
+            commsInitialChannelIndex = MeshMessageEntity.parseChannelIndex(convKey) ?: 0
+        }
+        isContextMenuExpanded = false
+        showNodeDirectorySheet = false
+        showPacketFirehoseSheet = false
+        showLiveSyncSheet = false
+        showTracerouteHistorySheet = false
+        showMeshCommsSheet = true
+        onConsumePendingOpenCommsConversation(convKey)
+    }
+
     val openRemoteAdminSheetForNode: (MeshNode?) -> Unit = { node ->
         remoteAdminTargetNode = node
         if (node != null) {
@@ -1046,7 +1074,7 @@ fun MeshRfWorkspaceScreen(
                     viewshedState.rxNode ?: viewshedState.sourceNode
                 }
                 WorkspaceMode.BRIDGE -> bridgeState.rxNode ?: bridgeState.txNode
-                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> null
+                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> null
             }
     }
 
@@ -1168,7 +1196,7 @@ fun MeshRfWorkspaceScreen(
                 WorkspaceMode.MESH -> vState.placementMode
                 WorkspaceMode.VIEWSHED -> if (rangePreset.isLidar) lState.placementMode else vState.placementMode
                 WorkspaceMode.BRIDGE -> bState.placementMode
-                WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> PinPlacementMode.NONE
+                WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> PinPlacementMode.NONE
             }
             val isRfPlacementArmed = activePlacementMode != PinPlacementMode.NONE
             val unifiedMapOrNodeTapped: (Double, Double, MeshNode?) -> Unit = { lat, lon, tappedNode ->
@@ -1216,7 +1244,7 @@ fun MeshRfWorkspaceScreen(
                                 curBridgeActions.onMapTap(lat, lon)
                             }
                         }
-                        WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+                        WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> Unit
                     }
                 } else {
                     if (gpsNode != null) {
@@ -1260,7 +1288,7 @@ fun MeshRfWorkspaceScreen(
                 chUtilPeak1hByNodeNum = mState.chUtilPeak1hByNodeNum,
                 savedViewshedLayers = vState.savedLayers,
                 overlayOpacity = when (mode) {
-                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> vState.overlayOpacity
+                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> vState.overlayOpacity
                     WorkspaceMode.VIEWSHED -> if (rangePreset.isLidar) lState.overlayOpacity else vState.overlayOpacity
                     WorkspaceMode.BRIDGE -> bState.overlayOpacity
                 },
@@ -1289,18 +1317,19 @@ fun MeshRfWorkspaceScreen(
                 isTxLocked = when (mode) {
                     WorkspaceMode.VIEWSHED -> if (rangePreset.isLidar) false else vState.txConfigLocked
                     WorkspaceMode.BRIDGE -> bState.txConfigLocked
-                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> false
+                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> false
                 },
                 isRxLocked = when (mode) {
                     WorkspaceMode.VIEWSHED -> if (rangePreset.isLidar) false else vState.rxConfigLocked
                     WorkspaceMode.BRIDGE -> bState.rxConfigLocked
-                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> false
+                    WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> false
                 },
                 lidarTxLat = lState.txLat,
                 lidarTxLon = lState.txLon,
                 lidarRadiusMeters = lState.radiusMeters,
                 lidarResult = lState.currentResult,
                 surveyTrailPoints = props.surveyTrailPoints,
+                plotDriveTestOnMap = props.plotDriveTestOnMap,
                 pinnedGpsTrackPoints = props.pinnedGpsTrackPoints,
                 activeTraceroute = props.activeTraceroute,
                 traceroutePathFilter = props.traceroutePathFilter,
@@ -1374,7 +1403,7 @@ fun MeshRfWorkspaceScreen(
                             curViewshedActions.onTxDragEnd(lat, lon)
                         }
                         WorkspaceMode.BRIDGE -> curBridgeActions.onTxDragEnd(lat, lon)
-                        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+                        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> Unit
                     }
                 },
                 onRxDragEnd = { lat, lon ->
@@ -1383,7 +1412,7 @@ fun MeshRfWorkspaceScreen(
                             curViewshedActions.onRxDragEnd(lat, lon)
                         }
                         WorkspaceMode.BRIDGE -> curBridgeActions.onRxDragEnd(lat, lon)
-                        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+                        WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> Unit
                     }
                 },
                 onEndpointPinTap = { endpoint ->
@@ -1419,7 +1448,7 @@ fun MeshRfWorkspaceScreen(
                                     bState.rxLon?.let { lon -> Triple(lat, lon, bState.rxNode) }
                                 }
                             }
-                            WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> null
+                            WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> null
                         }
                         if (targetTriple != null) {
                             unifiedMapOrNodeTapped(targetTriple.first, targetTriple.second, targetTriple.third)
@@ -1846,83 +1875,37 @@ fun MeshRfWorkspaceScreen(
                         onClose = { onSwitchMode(WorkspaceMode.MESH) }
                     )
                 } else {
-                    if (activeMode == WorkspaceMode.TECH) {
-                        val techSelectedNode = remember(techSelectedNodeKey, meshState.allNodes) {
-                            techSelectedNodeKey?.let { key ->
-                                meshState.allNodes.firstOrNull { it.stableKey == key }
-                            }
+                    if (activeMode == WorkspaceMode.OPS) {
+                        val preselectedBenchNodeNum = (meshState.selectedNode ?: inspectorFallbackNode)?.let { n ->
+                            n.num ?: n.id.removePrefix("!").toLongOrNull(16)
                         }
-                        val techNodeIntNum = remember(techSelectedNode) {
-                            (techSelectedNode?.num ?: techSelectedNode?.id?.removePrefix("!")?.toLongOrNull(16))?.toInt()
-                        }
-                        val techSamplesFlow = remember(telemetryHistoryRepository, techNodeIntNum) {
-                            if (telemetryHistoryRepository != null && techNodeIntNum != null) {
-                                telemetryHistoryRepository.observeTelemetrySamples(techNodeIntNum, TelemetryTimeframe.ALL)
-                            } else {
-                                flowOf(emptyList())
-                            }
-                        }
-                        val techSamples by techSamplesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-                        val techLatestSample: TelemetrySampleEntity? = remember(
-                            techSamples,
-                            techNodeIntNum,
-                            meshState.allNodes,
-                            bleSyncState
-                        ) {
-                            techSamples.lastOrNull() ?: techNodeIntNum?.let { num ->
-                                TelemetryHistoryRepository.buildLiveFallbackSample(
-                                    nodeNum = num,
-                                    allNodes = meshState.allNodes,
-                                    bleState = bleSyncState
-                                )
-                            }
-                        }
-                        val tech24hAveragesFlow = remember(telemetryHistoryRepository, techNodeIntNum) {
-                            if (telemetryHistoryRepository != null && techNodeIntNum != null) {
-                                telemetryHistoryRepository.observeNode24hAverages(techNodeIntNum)
-                            } else {
-                                flowOf(null)
-                            }
-                        }
-                        val tech24hAverages by tech24hAveragesFlow.collectAsStateWithLifecycle(initialValue = null)
-                        TechToolsScreen(
-                            allNodes = meshState.allNodes,
-                            selfNode = meshState.selfNode,
-                            selectedNodeKey = techSelectedNodeKey,
-                            onSelectNodeKey = { techSelectedNodeKey = it },
-                            sandboxConfig = techSandboxConfig,
-                            onUpdateSandboxConfig = { techSandboxConfig = it },
-                            onUpdateNodeSolarConfig = meshActions.onUpdateNodeSolarConfig,
-                            latestMeasuredSample = techLatestSample,
-                            measured24hAverages = tech24hAverages,
-                            node1hAveragesByNum = nodeChUtilAveragesLastHour,
-                            viewshedState = viewshedState,
-                            bridgeState = bridgeState,
+                        OpsTabScreen(
+                            allNodes = displayAllNodes,
                             bleSyncState = bleSyncState,
+                            voltageHistory6hByNodeNum = voltageHistory6hByNodeNum,
+                            bleLiveNodeLastHeardMs = bleLiveNodeLastHeardMs,
+                            surveyTrailState = surveyTrailState,
+                            liveTravelTelemetry = liveTravelTelemetry,
                             packetFirehose = packetFirehose,
-                            topContentPadding = topHudHeightDp,
-                            loraBenchConfig = effectiveLoraBenchConfig,
-                            onUpdateLoraBenchConfig = handleUpdateLoraBenchConfig,
-                            measuredOverAirLink = measuredOverAirLink,
-                            onClearMeasuredOverAirLink = onClearMeasuredOverAirLink ?: {},
-                            selectedSubTab = effectiveTechSubTab,
-                            onSelectSubTab = { subTab ->
-                                localTechSubTab = subTab
-                                onSelectTechSubTab?.invoke(subTab)
-                            },
-                            isTechTabActive = activeMode == WorkspaceMode.TECH,
-                            outreachContactConfig = outreachContactConfig,
-                            onUpdateOutreachContactConfig = onUpdateOutreachContactConfig,
+                            driveTestPingInterval = driveTestPingInterval,
+                            onToggleDriveTest = onToggleSurveyTrailRecording,
+                            onSelectDriveTestTargetNodeNum = onSelectDriveTestTargetNode,
+                            onToggleDriveTestPlotOnMap = onToggleDriveTestPlotOnMap,
+                            onSelectDriveTestPingInterval = onSelectDriveTestPingInterval,
+                            onClearDriveTestTrail = onClearDriveTestTrail,
+                            rfBenchStressState = rfBenchStressState,
+                            preselectedBenchTargetNodeNum = preselectedBenchNodeNum,
+                            onSelectRfBenchTargetNode = onSelectRfBenchTargetNode,
+                            onSelectRfBenchBurstCount = onSelectRfBenchBurstCount,
+                            onStartRfBenchBurstTest = { onStartRfBenchBurstTest() },
+                            onAbortRfBenchBurstTest = onAbortRfBenchBurstTest,
+                            onInspectNode = openInspectorForNode,
                             onShowMessage = { msg ->
                                 coroutineScope.launch {
                                     snackbarHostState.showSnackbar(msg)
                                 }
                             },
-                            connectedRfProfile = connectedRadioRfProfile,
-                            nodeTemplates = nodeTemplates,
-                            onUpdateNodeRfConfig = meshActions.onUpdateNodeRfConfig,
-                            onSaveNodeTemplate = meshActions.onSaveNodeTemplate,
-                            onDeleteNodeTemplate = meshActions.onDeleteNodeTemplate,
+                            topContentPadding = topHudHeightDp,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .zIndex(0f)
@@ -1946,6 +1929,7 @@ fun MeshRfWorkspaceScreen(
                                 lidarActions = lidarActions,
                                 onPinDragStart = onPinDragStart,
                                 surveyTrailPoints = surveyTrailState.points,
+                                plotDriveTestOnMap = surveyTrailState.plotOnMap,
                                 pinnedGpsTrackPoints = pinnedGpsTrackPoints,
                                 activeTraceroute = activeTraceroute,
                                 traceroutePathFilter = traceroutePathFilter,
@@ -2670,8 +2654,11 @@ fun MeshRfWorkspaceScreen(
                         onToggleNodeFavorite = meshActions.onToggleNodeFavorite,
                         onEditInTech = { node ->
                             dismissNodeInspector()
-                            techSelectedNodeKey = node.stableKey
-                            onSwitchMode(WorkspaceMode.TECH)
+                            val targetNum = node.num ?: node.id.removePrefix("!").toLongOrNull(16)
+                            if (targetNum != null && targetNum > 0L) {
+                                onSelectRfBenchTargetNode(targetNum)
+                            }
+                            onSwitchMode(WorkspaceMode.OPS)
                         },
                         onMessageNode = { node ->
                             val peerNum = node.num ?: node.id.removePrefix("!").toLongOrNull(16)
@@ -2734,7 +2721,7 @@ fun MeshRfWorkspaceScreen(
                         connectedRfProfile = connectedRadioRfProfile
                     )
 
-                    if (activeMode != WorkspaceMode.TECH && showAlignmentHud) {
+                    if (activeMode != WorkspaceMode.OPS && showAlignmentHud) {
                         AntennaAlignmentHudOverlay(
                             target = alignmentTarget ?: availableAlignmentTargets.firstOrNull(),
                             availableTargets = availableAlignmentTargets,
@@ -3758,17 +3745,17 @@ private fun WorkspaceNavigationRail(
                         .testTag("nav_tab_telemetry")
                 )
                 NavigationRailItem(
-                    selected = activeMode == WorkspaceMode.TECH,
-                    onClick = { onSelectMode(WorkspaceMode.TECH) },
+                    selected = activeMode == WorkspaceMode.OPS,
+                    onClick = { onSelectMode(WorkspaceMode.OPS) },
                     icon = {
                         Icon(
-                            imageVector = if (activeMode == WorkspaceMode.TECH) Icons.Rounded.Engineering else Icons.Outlined.Engineering,
-                            contentDescription = stringResource(R.string.nav_tech)
+                            imageVector = if (activeMode == WorkspaceMode.OPS) Icons.Rounded.Engineering else Icons.Outlined.Engineering,
+                            contentDescription = stringResource(R.string.nav_ops)
                         )
                     },
                     label = {
                         Text(
-                            text = stringResource(R.string.nav_tech),
+                            text = stringResource(R.string.nav_ops),
                             fontSize = 12.sp,
                             maxLines = 1,
                             softWrap = false,
@@ -3778,7 +3765,7 @@ private fun WorkspaceNavigationRail(
                     colors = railColors,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .testTag("nav_tab_tech")
+                        .testTag("nav_tab_ops")
                 )
             }
         }
@@ -3906,17 +3893,17 @@ private fun WorkspaceBottomNavigationBar(
                     modifier = Modifier.testTag("nav_tab_telemetry")
                 )
                 NavigationBarItem(
-                    selected = activeMode == WorkspaceMode.TECH,
-                    onClick = { onSelectMode(WorkspaceMode.TECH) },
+                    selected = activeMode == WorkspaceMode.OPS,
+                    onClick = { onSelectMode(WorkspaceMode.OPS) },
                     icon = {
                         Icon(
-                            imageVector = if (activeMode == WorkspaceMode.TECH) Icons.Rounded.Engineering else Icons.Outlined.Engineering,
-                            contentDescription = stringResource(R.string.nav_tech)
+                            imageVector = if (activeMode == WorkspaceMode.OPS) Icons.Rounded.Engineering else Icons.Outlined.Engineering,
+                            contentDescription = stringResource(R.string.nav_ops)
                         )
                     },
                     label = {
                         Text(
-                            text = stringResource(R.string.nav_tech),
+                            text = stringResource(R.string.nav_ops),
                             fontSize = 12.sp,
                             maxLines = 1,
                             softWrap = false,
@@ -3924,7 +3911,7 @@ private fun WorkspaceBottomNavigationBar(
                         )
                     },
                     colors = navColors,
-                    modifier = Modifier.testTag("nav_tab_tech")
+                    modifier = Modifier.testTag("nav_tab_ops")
                 )
             }
         }
@@ -4538,6 +4525,7 @@ private data class PersistentMapCanvasProps(
     val lidarActions: LidarStreetModeActions = LidarStreetModeActions(),
     val onPinDragStart: (WorkspaceMode) -> Unit = {},
     val surveyTrailPoints: List<us.lemesh.nodedb.data.SurveyTrailPoint> = emptyList(),
+    val plotDriveTestOnMap: Boolean = true,
     val pinnedGpsTrackPoints: List<GpsTrackPointEntity> = emptyList(),
     val activeTraceroute: DecodedTraceroute? = null,
     val traceroutePathFilter: TraceroutePathFilter = TraceroutePathFilter.BOTH,
@@ -4652,7 +4640,7 @@ private fun TacticalWorkspaceDrawerHost(
                         showExpandToggle = !isWideScreen
                     )
                 }
-                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> Unit
             }
         },
         drawerBody = { _ ->
@@ -5001,7 +4989,7 @@ private fun TacticalWorkspaceDrawerHost(
                         }
                     }
                 }
-                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.TECH -> Unit
+                WorkspaceMode.MESH, WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> Unit
             }
         }
     )

@@ -235,6 +235,12 @@ data class NodeLastHeardRow(
     val lastHeardMs: Long
 )
 
+data class NodeVoltageSampleRow(
+    val nodeNum: Int,
+    val timestampMs: Long,
+    val voltage: Float
+)
+
 @Dao
 interface TelemetryHistoryDao {
 
@@ -595,6 +601,16 @@ interface TelemetryHistoryDao {
 
     @Query(
         """
+        SELECT nodeNum, timestampMs, voltage
+        FROM telemetry_samples
+        WHERE voltage IS NOT NULL AND timestampMs >= :sinceMs
+        ORDER BY nodeNum ASC, timestampMs ASC, id ASC
+        """
+    )
+    fun observeVoltageSamplesSince(sinceMs: Long): Flow<List<NodeVoltageSampleRow>>
+
+    @Query(
+        """
         SELECT nodeNumMasked, MAX(ts) AS lastHeardMs
         FROM (
             SELECT
@@ -881,6 +897,13 @@ class TelemetryHistoryRepository(
     fun observeNode24hAverages(nodeNum: Int): Flow<NodeMultiSampleAverages?> {
         val sinceMs = (nowProvider() - 24L * ONE_HOUR_MS).coerceAtLeast(0L)
         return dao.observeNodeAveragesSince(nodeNum, sinceMs)
+    }
+
+    fun observeVoltageHistoryLast6h(): Flow<Map<Int, List<NodeVoltageSampleRow>>> {
+        val sinceMs = (nowProvider() - 6L * ONE_HOUR_MS).coerceAtLeast(0L)
+        return dao.observeVoltageSamplesSince(sinceMs).map { rows ->
+            rows.groupBy { it.nodeNum }
+        }
     }
 
     suspend fun getTelemetrySamplesOnce(nodeNum: Int, timeframe: TelemetryTimeframe): List<TelemetrySampleEntity> {

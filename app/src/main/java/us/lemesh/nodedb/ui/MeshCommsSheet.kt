@@ -1,5 +1,9 @@
 package us.lemesh.nodedb.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,6 +42,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
@@ -80,6 +85,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -100,6 +106,7 @@ import us.lemesh.nodedb.data.MeshGeoUtils
 import us.lemesh.nodedb.data.MeshMessageEntity
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleParser
+import us.lemesh.nodedb.data.MeshtasticBleRepository
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.HorizonShapes
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
@@ -186,14 +193,31 @@ internal fun MeshCommsSheetContent(
     onDismiss: () -> Unit
 ) {
     val palette = LocalTacticalPalette.current
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+
+    var hasNotifPermission by remember {
+        mutableStateOf(MeshtasticBleRepository.hasNotificationPermission(context))
+    }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotifPermission = granted || MeshtasticBleRepository.hasNotificationPermission(context)
+    }
 
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     var selectedChannelIndex by rememberSaveable(initialChannelIndex) { mutableIntStateOf(initialChannelIndex.coerceIn(0, 7)) }
     val dmSummaries = remember(summaries) { summaries.filter { it.isDm } }
     var selectedDmPeerNodeNum by rememberSaveable(initialDmPeerNodeNum) {
         mutableStateOf(initialDmPeerNodeNum ?: dmSummaries.firstOrNull()?.peerNodeNum)
+    }
+    LaunchedEffect(initialTab, initialChannelIndex, initialDmPeerNodeNum) {
+        selectedTab = initialTab
+        selectedChannelIndex = initialChannelIndex.coerceIn(0, 7)
+        if (initialDmPeerNodeNum != null) {
+            selectedDmPeerNodeNum = initialDmPeerNodeNum
+        }
     }
     LaunchedEffect(dmSummaries) {
         if (selectedDmPeerNodeNum == null && dmSummaries.isNotEmpty()) {
@@ -354,6 +378,66 @@ internal fun MeshCommsSheetContent(
                             contentDescription = "Close Mesh Comms",
                             tint = palette.textSecondary
                         )
+                    }
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPermission) {
+                    Surface(
+                        color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
+                        shape = HorizonShapes.ControlShape,
+                        border = BorderStroke(1.dp, HorizonColors.snrMarginal.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag("comms_notif_permission_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = HorizonColors.snrMarginal,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.comms_notif_permission_banner_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = stringResource(R.string.comms_notif_permission_banner_sub),
+                                    fontSize = 12.sp,
+                                    color = palette.textSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                },
+                                shape = HorizonShapes.ControlShape,
+                                border = BorderStroke(1.dp, HorizonColors.snrMarginal),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = HorizonColors.snrMarginal),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("comms_notif_permission_enable_button")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.comms_notif_permission_enable),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
 
