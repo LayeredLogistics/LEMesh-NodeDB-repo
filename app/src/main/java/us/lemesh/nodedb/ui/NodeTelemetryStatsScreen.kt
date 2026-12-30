@@ -194,6 +194,8 @@ fun NodeTelemetryStatsScreen(
     bleNoiseFloorDbm: Int? = null,
     bleConnectedNodeNum: Long? = null,
     nodeMultiSampleAverages: NodeMultiSampleAverages? = null,
+    compareSamples: List<TelemetrySampleEntity> = emptyList(),
+    onSelectCompareNodeNum: (Int?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     @Suppress("UNUSED_VARIABLE")
@@ -221,6 +223,34 @@ fun NodeTelemetryStatsScreen(
                 delay(15_000L)
             }
         }
+    }
+
+    val meshHealthSnapshot = remember(nodeOptions, weatherOverviewRows, liveNowMs) {
+        val now = liveNowMs
+        val onlineCutoff = now - 60L * 60_000L
+        val batteries = nodeOptions.mapNotNull { it.latestBatteryPercent }
+        val online = nodeOptions.count { it.effectiveLastHeardMs >= onlineCutoff }
+        us.lemesh.nodedb.data.MeshHealthSnapshot(
+            nodeCount = nodeOptions.size,
+            onlineCount = online,
+            offlineCount = (nodeOptions.size - online).coerceAtLeast(0),
+            favoriteCount = nodeOptions.count { it.isFavorite },
+            lowBatteryCount = batteries.count { it <= 20 },
+            medianBatteryPct = batteries.sorted().let { if (it.isEmpty()) null else it[it.size / 2] },
+            medianSnrDb = null,
+            peakChannelUtilPct = weatherOverviewRows.mapNotNull { it.latestChannelUtilPct }.maxOrNull(),
+            alertCount = nodeOptions.count { option ->
+                val overdue = option.effectiveLastHeardMs > 0L && now - option.effectiveLastHeardMs >= 30L * 60_000L && option.isFavorite
+                val lowBatt = (option.latestBatteryPercent ?: 100) <= 20 && option.isFavorite
+                overdue || lowBatt
+            }
+        )
+    }
+    val neighborSnrValues = remember(samples, activeMeshNode) {
+        samples.mapNotNull { it.rxSnr } + activeMeshNode?.neighborLinks.orEmpty().map { it.snrDb.toFloat() }
+    }
+    val neighborRssiValues = remember(samples, activeMeshNode) {
+        samples.mapNotNull { it.rxRssi } + listOfNotNull(activeMeshNode?.rssi)
     }
 
     var activeTab by rememberSaveable { mutableStateOf(TelemetryWorkspaceTab.LIVE) }
@@ -361,6 +391,9 @@ fun NodeTelemetryStatsScreen(
                                         onExportCsv = onExportCsv,
                                         onExportJson = onExportJson,
                                         onProbeSignalNoiseFloor = effectiveNoiseProbeAction,
+                                        compareSamples = compareSamples,
+                                        nodeOptions = nodeOptions,
+                                        onSelectCompareNodeNum = onSelectCompareNodeNum,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
@@ -388,6 +421,9 @@ fun NodeTelemetryStatsScreen(
                                         bleConnectedNodeNum = bleConnectedNodeNum,
                                         nodeMultiSampleAverages = nodeMultiSampleAverages,
                                         onOpenRecordsSheet = { showTelemetryRecordsSheet = true },
+                                        meshHealth = meshHealthSnapshot,
+                                        neighborSnrValues = neighborSnrValues,
+                                        neighborRssiValues = neighborRssiValues,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
@@ -464,6 +500,9 @@ fun NodeTelemetryStatsScreen(
                                     bleConnectedNodeNum = bleConnectedNodeNum,
                                     nodeMultiSampleAverages = nodeMultiSampleAverages,
                                     onOpenRecordsSheet = { showTelemetryRecordsSheet = true },
+                                    meshHealth = meshHealthSnapshot,
+                                    neighborSnrValues = neighborSnrValues,
+                                    neighborRssiValues = neighborRssiValues,
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 TelemetryWorkspaceTab.CHARTS -> TelemetryChartsPane(
@@ -477,6 +516,9 @@ fun NodeTelemetryStatsScreen(
                                     onExportCsv = onExportCsv,
                                     onExportJson = onExportJson,
                                     onProbeSignalNoiseFloor = effectiveNoiseProbeAction,
+                                    compareSamples = compareSamples,
+                                    nodeOptions = nodeOptions,
+                                    onSelectCompareNodeNum = onSelectCompareNodeNum,
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 TelemetryWorkspaceTab.MAP -> GpsTrackHeatmapPane(
@@ -592,8 +634,13 @@ internal fun ScrubbableTelemetryChartCard(
     testTag: String
 ) {
     val palette = LocalTacticalPalette.current
-    var scrubbedIndex by remember(points) { mutableIntStateOf(-1) }
-    val activePoint = points.getOrNull(scrubbedIndex) ?: points.lastOrNull()
+    val chartPoints = remember(points) {
+        us.lemesh.nodedb.data.TelemetrySeriesDownsampler.downsample(
+            points.map { us.lemesh.nodedb.data.TimedTelemetryPoint(it.timestampMs, it.value) }
+        ).map { ChartDataPoint(it.timestampMs, it.value) }
+    }
+    var scrubbedIndex by remember(chartPoints) { mutableIntStateOf(-1) }
+    val activePoint = chartPoints.getOrNull(scrubbedIndex) ?: chartPoints.lastOrNull()
 
     TacticalStatusCard(
         statusBarColor = lineColor,
@@ -630,7 +677,7 @@ internal fun ScrubbableTelemetryChartCard(
                 }
             }
 
-            if (points.isEmpty()) {
+            if (chartPoints.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -646,8 +693,8 @@ internal fun ScrubbableTelemetryChartCard(
                     )
                 }
             } else {
-                val minVal = remember(points) { points.minOf { it.value } }
-                val maxVal = remember(points) { points.maxOf { it.value } }
+                val minVal = remember(chartPoints) { chartPoints.minOf { it.value } }
+                val maxVal = remember(chartPoints) { chartPoints.maxOf { it.value } }
                 val span = (maxVal - minVal).takeIf { it > 1e-4f } ?: 1f
                 val paddedMin = minVal - span * 0.1f
                 val paddedMax = maxVal + span * 0.1f
@@ -665,23 +712,23 @@ internal fun ScrubbableTelemetryChartCard(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 8.dp, vertical = 10.dp)
-                            .pointerInput(points) {
+                            .pointerInput(chartPoints) {
                                 detectTapGestures { offset ->
-                                    if (points.size > 1 && size.width > 0) {
+                                    if (chartPoints.size > 1 && size.width > 0) {
                                         val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                        scrubbedIndex = (frac * (points.size - 1)).roundToInt()
+                                        scrubbedIndex = (frac * (chartPoints.size - 1)).roundToInt()
                                     } else {
                                         scrubbedIndex = 0
                                     }
                                 }
                             }
-                            .pointerInput(points) {
+                            .pointerInput(chartPoints) {
                                 detectHorizontalDragGestures(
                                     onHorizontalDrag = { change, _ ->
                                         change.consume()
-                                        if (points.size > 1 && size.width > 0) {
+                                        if (chartPoints.size > 1 && size.width > 0) {
                                             val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                            scrubbedIndex = (frac * (points.size - 1)).roundToInt()
+                                            scrubbedIndex = (frac * (chartPoints.size - 1)).roundToInt()
                                         }
                                     }
                                 )
@@ -704,8 +751,8 @@ internal fun ScrubbableTelemetryChartCard(
                             )
                         }
 
-                        val coords = points.mapIndexed { idx, pt ->
-                            val x = if (points.size == 1) w * 0.5f else w * (idx.toFloat() / (points.size - 1))
+                        val coords = chartPoints.mapIndexed { idx, pt ->
+                            val x = if (chartPoints.size == 1) w * 0.5f else w * (idx.toFloat() / (chartPoints.size - 1))
                             val yNorm = ((pt.value - paddedMin) / paddedSpan).coerceIn(0f, 1f)
                             val y = h - yNorm * h
                             Offset(x, y)

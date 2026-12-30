@@ -45,7 +45,27 @@ data class TelemetrySampleEntity(
     val windSpeed: Float? = null,
     val rxSnr: Float? = null,
     val rxRssi: Int? = null,
-    val noiseFloorDbm: Float? = null
+    val noiseFloorDbm: Float? = null,
+    val powerCh1Voltage: Float? = null,
+    val powerCh1CurrentMa: Float? = null,
+    val powerCh2Voltage: Float? = null,
+    val powerCh2CurrentMa: Float? = null,
+    val powerCh3Voltage: Float? = null,
+    val powerCh3CurrentMa: Float? = null
+)
+
+@Entity(
+    tableName = "neighbor_link_samples",
+    indices = [Index(value = ["fromNodeNum", "toNodeNum", "timestampMs"])]
+)
+data class NeighborLinkSampleEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val fromNodeNum: Int,
+    val toNodeNum: Int,
+    val snrDb: Float,
+    val rssiDbm: Int? = null,
+    val timestampMs: Long
 )
 
 @Entity(
@@ -239,6 +259,12 @@ data class NodeVoltageSampleRow(
     val nodeNum: Int,
     val timestampMs: Long,
     val voltage: Float
+)
+
+data class BatterySparklineRow(
+    val nodeNum: Int,
+    val batteryLevel: Int,
+    val timestampMs: Long
 )
 
 @Dao
@@ -645,6 +671,38 @@ interface TelemetryHistoryDao {
     suspend fun insertTelemetrySample(sample: TelemetrySampleEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTelemetrySamples(samples: List<TelemetrySampleEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNeighborLinkSamples(samples: List<NeighborLinkSampleEntity>)
+
+    @Query(
+        """
+        SELECT * FROM neighbor_link_samples
+        WHERE fromNodeNum = :fromNodeNum AND timestampMs >= :sinceMs
+        ORDER BY timestampMs ASC
+        """
+    )
+    suspend fun getNeighborLinkSamplesOnce(fromNodeNum: Int, sinceMs: Long): List<NeighborLinkSampleEntity>
+
+    @Query(
+        """
+        SELECT MAX(timestampMs) FROM neighbor_link_samples
+        WHERE fromNodeNum = :fromNodeNum AND toNodeNum = :toNodeNum
+        """
+    )
+    suspend fun getLatestNeighborLinkTimestamp(fromNodeNum: Int, toNodeNum: Int): Long?
+
+    @Query(
+        """
+        SELECT nodeNum, batteryLevel, timestampMs FROM telemetry_samples
+        WHERE timestampMs >= :sinceMs AND batteryLevel IS NOT NULL
+        ORDER BY nodeNum ASC, timestampMs ASC
+        """
+    )
+    suspend fun getBatterySparklineRows(sinceMs: Long): List<BatterySparklineRow>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGpsTrackPoint(point: GpsTrackPointEntity): Long
 
     @Query("DELETE FROM telemetry_samples WHERE nodeNum = :nodeNum")
@@ -679,6 +737,7 @@ class TelemetryHistoryRepository(
                 val nowMs = nowProvider()
 
                 val hasNoiseFloor = upd.noiseFloorDbm?.takeIf { it != 0 } != null
+                val power = upd.powerMetrics
                 val hasMetrics = upd.batteryLevel != null ||
                     upd.voltage != null ||
                     upd.channelUtilization != null ||
@@ -695,7 +754,8 @@ class TelemetryHistoryRepository(
                     upd.windSpeed != null ||
                     upd.snr != null ||
                     upd.rssi != null ||
-                    hasNoiseFloor
+                    hasNoiseFloor ||
+                    power?.hasAnyChannel == true
 
                 if (hasMetrics) {
                     val lastTs = dao.getLatestTelemetryTimestamp(nodeNumInt)
@@ -720,10 +780,35 @@ class TelemetryHistoryRepository(
                                 windSpeed = upd.windSpeed?.toFloat(),
                                 rxSnr = upd.snr?.toFloat(),
                                 rxRssi = upd.rssi,
-                                noiseFloorDbm = upd.noiseFloorDbm?.takeIf { it != 0 }?.toFloat()
+                                noiseFloorDbm = upd.noiseFloorDbm?.takeIf { it != 0 }?.toFloat(),
+                                powerCh1Voltage = power?.ch1Voltage,
+                                powerCh1CurrentMa = power?.ch1CurrentMa,
+                                powerCh2Voltage = power?.ch2Voltage,
+                                powerCh2CurrentMa = power?.ch2CurrentMa,
+                                powerCh3Voltage = power?.ch3Voltage,
+                                powerCh3CurrentMa = power?.ch3CurrentMa
                             )
                         )
                     }
+                }
+
+                val neighborSamples = upd.neighborLinks.orEmpty().mapNotNull { link ->
+                    val toNum = (link.neighborNum
+                        ?: link.neighborId.trim().removePrefix("!").toLongOrNull(16))?.toInt()
+                        ?: return@mapNotNull null
+                    if (toNum == 0 || toNum == -1 || toNum == nodeNumInt) return@mapNotNull null
+                    if (!link.snrDb.isFinite()) return@mapNotNull null
+                    val lastTs = dao.getLatestNeighborLinkTimestamp(nodeNumInt, toNum)
+                    if (lastTs != null && (nowMs - lastTs) < TELEMETRY_THROTTLE_MS) return@mapNotNull null
+                    NeighborLinkSampleEntity(
+                        fromNodeNum = nodeNumInt,
+                        toNodeNum = toNum,
+                        snrDb = link.snrDb.toFloat(),
+                        timestampMs = PlannedNodeEntity.normalizeTimestampMs(link.lastRxTime) ?: nowMs
+                    )
+                }
+                if (neighborSamples.isNotEmpty()) {
+                    dao.insertNeighborLinkSamples(neighborSamples)
                 }
 
                 val lat = upd.latitude
@@ -906,6 +991,22 @@ class TelemetryHistoryRepository(
         }
     }
 
+    suspend fun getNeighborLinkSamplesOnce(fromNodeNum: Int, timeframe: TelemetryTimeframe): List<NeighborLinkSampleEntity> {
+        return dao.getNeighborLinkSamplesOnce(fromNodeNum, timeframe.sinceTimestampMs())
+    }
+
+    suspend fun getBatterySparklines(timeframe: TelemetryTimeframe = TelemetryTimeframe.H24): Map<Int, List<Float>> {
+        return dao.getBatterySparklineRows(timeframe.sinceTimestampMs())
+            .groupBy { it.nodeNum }
+            .mapValues { (_, rows) ->
+                val values = rows.map { it.batteryLevel.toFloat() }
+                TelemetrySeriesDownsampler.downsample(
+                    values.mapIndexed { index, value -> TimedTelemetryPoint(index.toLong(), value) },
+                    maxPoints = 24
+                ).map { it.value }
+            }
+    }
+
     suspend fun getTelemetrySamplesOnce(nodeNum: Int, timeframe: TelemetryTimeframe): List<TelemetrySampleEntity> {
         return dao.getTelemetrySamplesOnce(nodeNum, timeframe.sinceTimestampMs(nowProvider()))
     }
@@ -1066,7 +1167,7 @@ class TelemetryHistoryRepository(
             appendLine("# LEMesh Horizon Telemetry & GPS History")
             appendLine("# Node: $nodeLabel ($nodeIdHex)")
             appendLine(
-                "record_type,timestamp_iso,timestamp_ms,battery_pct,voltage_v,ch_util_pct,air_util_tx_pct,uptime_s,temperature_f,humidity_pct,pressure_hpa,env_voltage_v,env_current_ma,iaq,lux,wind_dir_deg,wind_speed_mps,rx_snr_db,rx_rssi_dbm,latitude,longitude,altitude_m,source_type,fix_timestamp_sec,noise_floor_dbm"
+                "record_type,timestamp_iso,timestamp_ms,battery_pct,voltage_v,ch_util_pct,air_util_tx_pct,uptime_s,temperature_f,humidity_pct,pressure_hpa,env_voltage_v,env_current_ma,iaq,lux,wind_dir_deg,wind_speed_mps,rx_snr_db,rx_rssi_dbm,latitude,longitude,altitude_m,source_type,fix_timestamp_sec,noise_floor_dbm,power_ch1_v,power_ch1_ma,power_ch2_v,power_ch2_ma,power_ch3_v,power_ch3_ma"
             )
             samples.forEach { s ->
                 val tsIso = isoFormatter.format(Instant.ofEpochMilli(s.timestampMs))
@@ -1099,7 +1200,13 @@ class TelemetryHistoryRepository(
                         "",
                         "",
                         "",
-                        s.noiseFloorDbm?.let { String.format(Locale.US, "%.1f", it) }.orEmpty()
+                        s.noiseFloorDbm?.let { String.format(Locale.US, "%.1f", it) }.orEmpty(),
+                        s.powerCh1Voltage?.let { String.format(Locale.US, "%.2f", it) }.orEmpty(),
+                        s.powerCh1CurrentMa?.let { String.format(Locale.US, "%.1f", it) }.orEmpty(),
+                        s.powerCh2Voltage?.let { String.format(Locale.US, "%.2f", it) }.orEmpty(),
+                        s.powerCh2CurrentMa?.let { String.format(Locale.US, "%.1f", it) }.orEmpty(),
+                        s.powerCh3Voltage?.let { String.format(Locale.US, "%.2f", it) }.orEmpty(),
+                        s.powerCh3CurrentMa?.let { String.format(Locale.US, "%.1f", it) }.orEmpty()
                     ).joinToString(",")
                 )
             }
@@ -1118,7 +1225,8 @@ class TelemetryHistoryRepository(
                         p.altitudeMeters?.toString().orEmpty(),
                         p.sourceType,
                         p.effectiveFixTimestampSec.toString(),
-                        ""
+                        "",
+                        "", "", "", "", "", ""
                     ).joinToString(",")
                 )
             }
@@ -1161,6 +1269,12 @@ class TelemetryHistoryRepository(
                             s.rxSnr?.let { put("rxSnrDb", it.toDouble()) }
                             s.rxRssi?.let { put("rxRssiDbm", it) }
                             s.noiseFloorDbm?.let { put("noiseFloorDbm", it.toDouble()) }
+                            s.powerCh1Voltage?.let { put("powerCh1Voltage", it.toDouble()) }
+                            s.powerCh1CurrentMa?.let { put("powerCh1CurrentMa", it.toDouble()) }
+                            s.powerCh2Voltage?.let { put("powerCh2Voltage", it.toDouble()) }
+                            s.powerCh2CurrentMa?.let { put("powerCh2CurrentMa", it.toDouble()) }
+                            s.powerCh3Voltage?.let { put("powerCh3Voltage", it.toDouble()) }
+                            s.powerCh3CurrentMa?.let { put("powerCh3CurrentMa", it.toDouble()) }
                         })
                     }
                 })

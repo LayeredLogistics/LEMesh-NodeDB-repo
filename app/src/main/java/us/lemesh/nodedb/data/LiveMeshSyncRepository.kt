@@ -789,7 +789,7 @@ class LiveMeshSyncRepository(
                 if (updates.isNotEmpty()) {
                     emitUpdates(updates)
                 }
-                delay(config.pollIntervalSeconds * 1000L)
+                delay(config.pollIntervalSeconds.coerceAtLeast(15) * 1000L)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {

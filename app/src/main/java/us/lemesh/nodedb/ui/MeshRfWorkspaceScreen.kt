@@ -1698,6 +1698,7 @@ fun MeshRfWorkspaceScreen(
                         )
                     }
                     val activeStatsNodeNum = telemetryStatsNodeNum ?: telemetryNodeOptions.firstOrNull()?.nodeNum
+                    var compareTelemetryNodeNum by remember { mutableStateOf<Int?>(null) }
                     val activeOption = telemetryNodeOptions.firstOrNull { it.nodeNum == activeStatsNodeNum }
                     val samplesFlow = remember(telemetryHistoryRepository, activeStatsNodeNum, telemetryTimeframe) {
                         if (telemetryHistoryRepository != null && activeStatsNodeNum != null) {
@@ -1720,7 +1721,15 @@ fun MeshRfWorkspaceScreen(
                             flowOf(null)
                         }
                     }
+                    val compareSamplesFlow = remember(telemetryHistoryRepository, compareTelemetryNodeNum, telemetryTimeframe) {
+                        if (telemetryHistoryRepository != null && compareTelemetryNodeNum != null) {
+                            telemetryHistoryRepository.observeTelemetrySamples(compareTelemetryNodeNum!!, telemetryTimeframe)
+                        } else {
+                            flowOf(emptyList())
+                        }
+                    }
                     val statsSamples by samplesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+                    val compareSamples by compareSamplesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
                     val statsGpsPoints by gpsPointsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
                     val statsAggregate by aggregateFlow.collectAsStateWithLifecycle(initialValue = null)
                     val liveFallbackSample = remember(activeStatsNodeNum, meshState.allNodes, bleSyncState, statsSamples) {
@@ -1763,6 +1772,8 @@ fun MeshRfWorkspaceScreen(
                         selectedNodeNum = activeStatsNodeNum,
                         timeframe = telemetryTimeframe,
                         samples = effectiveSamples,
+                        compareSamples = compareSamples,
+                        onSelectCompareNodeNum = { compareTelemetryNodeNum = it },
                         allNodeSamples = if (allTelemetrySamplesForSelectedNode.isNotEmpty()) {
                             allTelemetrySamplesForSelectedNode
                         } else {

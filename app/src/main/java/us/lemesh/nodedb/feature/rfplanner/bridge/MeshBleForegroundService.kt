@@ -553,7 +553,7 @@ class MeshBleForegroundService : Service() {
         const val DISCONNECT_ALERT_ID = 4108
         const val WATCHDOG_ALERT_ID_BASE = 4200
         const val WATCHDOG_ALERT_COOLDOWN_MS = 15 * 60_000L
-        const val NOTIFICATION_THROTTLE_MS = 1_000L
+        const val NOTIFICATION_THROTTLE_MS = 2_000L
         const val DISCONNECT_ALERT_COOLDOWN_MS = 45_000L
         const val CRIMSON_ALERT_COLOR = 0xFFB91C1C.toInt()
         const val AMBER_WATCHDOG_COLOR = 0xFFF59E0B.toInt()

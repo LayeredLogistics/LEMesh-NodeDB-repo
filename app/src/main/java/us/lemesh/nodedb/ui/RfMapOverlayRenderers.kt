@@ -1587,6 +1587,35 @@ internal class DriveTestTrailOverlay(
 
     private val p0 = Point()
     private val p1 = Point()
+    private val casingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xCC0B1120.toInt()
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val emeraldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF2EE59A.toInt()
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val amberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFF5B942.toInt()
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val crimsonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFF5A6E.toInt()
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val deadZonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF8AA3B5.toInt()
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
     private val segments: List<List<SurveyTrailPoint>> = buildList {
         points.groupBy { it.sourceType }.values.forEach { sourcePoints ->
             addAll(
@@ -1607,41 +1636,12 @@ internal class DriveTestTrailOverlay(
         val projection = mapView.projection ?: return
         val density = mapView.context.resources.displayMetrics.density
 
-        val casingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xCC0B1120.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 9.0f * density
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        val emeraldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF10B981.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 5.2f * density
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        val amberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFF59E0B.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 5.2f * density
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        val crimsonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFEF4444.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 5.2f * density
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        val deadZonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF64748B.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 4.6f * density
-            strokeCap = Paint.Cap.ROUND
-            pathEffect = DashPathEffect(floatArrayOf(12f * density, 9f * density), 0f)
-        }
+        casingPaint.strokeWidth = 9.0f * density
+        emeraldPaint.strokeWidth = 5.2f * density
+        amberPaint.strokeWidth = 5.2f * density
+        crimsonPaint.strokeWidth = 5.2f * density
+        deadZonePaint.strokeWidth = 4.6f * density
+        deadZonePaint.pathEffect = DashPathEffect(floatArrayOf(12f * density, 9f * density), 0f)
 
         segments.forEach { segment ->
             if (segment.size < 2) return@forEach
@@ -1816,6 +1816,14 @@ internal class NeighborLinksOverlay(
     private val pA = Point()
     private val pB = Point()
     private val arrowPath = Path()
+    private val neighborLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val neighborArrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
 
     private val resolvedLines: List<ResolvedNeighborLine> = buildList {
         val gpsByUnsignedNum = HashMap<Long, GeoPoint>(nodes.size + 1)
@@ -1849,14 +1857,9 @@ internal class NeighborLinksOverlay(
         val projection = mapView.projection ?: return
         val density = mapView.context.resources.displayMetrics.density.coerceAtLeast(1f)
 
-        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
+        neighborLinePaint.strokeWidth = 3.2f * density
+        val linePaint = neighborLinePaint
+        val arrowPaint = neighborArrowPaint
         val oneWayDash = DashPathEffect(floatArrayOf(9f * density, 5f * density), 0f)
         val deltaPillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL

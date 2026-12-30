@@ -5,7 +5,10 @@ import java.util.Locale
 enum class WatchdogRuleType(val tagSuffix: String) {
     OVERDUE_CHECK_IN("overdue"),
     LOW_VOLTAGE("low_voltage"),
-    HIGH_CH_UTIL("high_chutil")
+    HIGH_CH_UTIL("high_chutil"),
+    LOW_BATTERY("low_battery"),
+    HIGH_TEMP("high_temp"),
+    LOW_TEMP("low_temp")
 }
 
 data class FavoriteWatchdogAlert(
@@ -71,6 +74,55 @@ object FavoriteWatchdogEvaluator {
                                 label,
                                 volts,
                                 normalized.lowPackVoltageVolts
+                            )
+                        )
+                    )
+                }
+            }
+
+            if (normalized.lowBatteryAlertEnabled) {
+                val battery = node.deviceMetrics?.batteryLevel
+                if (battery != null && battery in 0..100 && battery <= normalized.lowBatteryPercent) {
+                    alerts.add(
+                        FavoriteWatchdogAlert(
+                            nodeKey = node.stableKey,
+                            nodeLabel = label,
+                            ruleType = WatchdogRuleType.LOW_BATTERY,
+                            summary = "$label low battery: $battery% (limit ${normalized.lowBatteryPercent}%)"
+                        )
+                    )
+                }
+            }
+
+            val tempC = node.environmentMetrics?.temperature
+            if (normalized.temperatureAlertEnabled && tempC != null && tempC.isFinite()) {
+                if (tempC >= normalized.highTempCelsius) {
+                    alerts.add(
+                        FavoriteWatchdogAlert(
+                            nodeKey = node.stableKey,
+                            nodeLabel = label,
+                            ruleType = WatchdogRuleType.HIGH_TEMP,
+                            summary = String.format(
+                                Locale.US,
+                                "%s high temperature: %.1f°C (limit %.1f°C)",
+                                label,
+                                tempC,
+                                normalized.highTempCelsius
+                            )
+                        )
+                    )
+                } else if (tempC <= normalized.lowTempCelsius) {
+                    alerts.add(
+                        FavoriteWatchdogAlert(
+                            nodeKey = node.stableKey,
+                            nodeLabel = label,
+                            ruleType = WatchdogRuleType.LOW_TEMP,
+                            summary = String.format(
+                                Locale.US,
+                                "%s low temperature: %.1f°C (limit %.1f°C)",
+                                label,
+                                tempC,
+                                normalized.lowTempCelsius
                             )
                         )
                     )
