@@ -705,9 +705,10 @@ interface PlannedNodeDao {
         NeighborEdgeEntity::class,
         TracerouteRecordEntity::class,
         RadioProfileEntity::class,
-        NodeTemplateEntity::class
+        NodeTemplateEntity::class,
+        us.lemesh.nodedb.feature.topology3d.TopologyLinkObservationEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class RfPlannerDatabase : RoomDatabase() {
@@ -718,6 +719,7 @@ abstract class RfPlannerDatabase : RoomDatabase() {
     abstract fun tracerouteRecordDao(): TracerouteRecordDao
     abstract fun radioProfileDao(): RadioProfileDao
     abstract fun nodeTemplateDao(): NodeTemplateDao
+    abstract fun topologyLinkObservationDao(): us.lemesh.nodedb.feature.topology3d.TopologyLinkObservationDao
 
     companion object {
         const val DATABASE_NAME = "lemesh_horizon_nodes.db"
@@ -1237,8 +1239,29 @@ abstract class RfPlannerDatabase : RoomDatabase() {
                 MIGRATION_10_11,
                 MIGRATION_11_12,
                 MIGRATION_12_13,
-                MIGRATION_13_14
+                MIGRATION_13_14,
+                MIGRATION_14_15
             )
+        }
+
+        val MIGRATION_14_15: Migration = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS topology_link_observations (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        fromNodeNum INTEGER NOT NULL,
+                        toNodeNum INTEGER NOT NULL,
+                        snrDb REAL NOT NULL,
+                        source TEXT NOT NULL,
+                        observedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_topology_link_observations_fromNodeNum_toNodeNum_observedAtMs ON topology_link_observations (fromNodeNum, toNodeNum, observedAtMs)"
+                )
+            }
         }
 
         @Volatile

@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>MeshHorizon 3D</title>
+  <title>Lake Effect Mesh 3D</title>
   <link rel="stylesheet" href="vendor/maplibre-gl.css" />
   <link rel="stylesheet" href="topology.css" />
 </head>
 <body>
   <div id="map"></div>
+  <div id="sky"></div>
   <canvas id="overlay"></canvas>
   <div id="labels"></div>
   <div id="hud">
-    <div id="status">Loading terrain…</div>
+    <div id="brand">Lake Effect Mesh · lemesh.us</div>
+    <div id="status">Loading Lake Erie terrain…</div>
     <div id="legend">
       <span class="swatch strong"></span>Strong
       <span class="swatch fair"></span>Fair
@@ -22,7 +24,7 @@
       <span class="line estimated"></span>Estimated
       <span class="line mqtt"></span>MQTT
     </div>
-    <div id="attrib">Terrain: Terrarium / AWS · Map: CARTO / OSM · Animations slowed for viewing</div>
+    <div id="attrib">Terrain: Terrarium / AWS · Map: CARTO / OSM · Packet motion is slowed for viewing</div>
   </div>
   <script src="vendor/maplibre-gl-csp.js"></script>
   <script>

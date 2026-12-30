@@ -2033,6 +2033,7 @@ fun MeshRfWorkspaceScreen(
                                 tracerouteHistory = tracerouteHistoryRecords,
                                 viewportState = viewportState,
                                 modemPreset = connectedRadioRfProfile.modemPreset,
+                                viewshed = viewshedState.currentResult,
                                 onClose = { showTopology3d = false },
                                 modifier = Modifier
                                     .fillMaxSize()

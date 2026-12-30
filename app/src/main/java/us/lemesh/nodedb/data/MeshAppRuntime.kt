@@ -91,7 +91,7 @@ class MeshAppRuntime private constructor(appContext: Context) {
         bleRepository.radioPrimaryChannelHandler = { channelName ->
             connectedRadioRfProfileRepository.onPrimaryChannelReceived(channelName)
         }
-        us.lemesh.nodedb.feature.topology3d.TopologyRuntime.ensureStarted()
+        us.lemesh.nodedb.feature.topology3d.TopologyRuntime.ensureStarted(rfPlannerDatabase.topologyLinkObservationDao())
         runtimeScope.launch {
             bleRepository.incomingWaypoints.collect { waypoint ->
                 waypointRepository.ingest(waypoint)

@@ -190,6 +190,28 @@ class Topology3DTest {
     }
 
     @Test
+    fun backtestRunsOnDemoTrace() {
+        val record = us.lemesh.nodedb.data.TracerouteRecordEntity.fromDecodedTraceroute(
+            us.lemesh.nodedb.data.DecodedTraceroute(
+                packetId = 42,
+                timestampMs = 1L,
+                requesterNodeNum = TopologyDemoCatalog.nodes()[0].nodeNum,
+                responderNodeNum = TopologyDemoCatalog.nodes()[5].nodeNum,
+                forwardHops = TopologyDemoCatalog.traceroute().forwardHops.map {
+                    us.lemesh.nodedb.data.TracerouteHopLeg(it.fromNodeNum, it.toNodeNum, it.snrDb, false, it.hopIndex)
+                },
+                returnHops = TopologyDemoCatalog.traceroute().returnHops.map {
+                    us.lemesh.nodedb.data.TracerouteHopLeg(it.fromNodeNum, it.toNodeNum, it.snrDb, true, it.hopIndex)
+                },
+                hasReturnPath = true
+            )
+        )
+        val report = us.lemesh.nodedb.feature.topology3d.TopologyBacktest.run(listOf(record), TopologyDemoCatalog.links())
+        assertTrue(report.compared >= 1)
+        assertTrue(report.summary().contains("Backtest"))
+    }
+
+    @Test
     fun completeTraceReportsCompleteState() {
         val trace = TopologyDemoCatalog.traceroute()
         assertEquals(TopologyTraceState.COMPLETE, TopologyInference.sessionState(trace, timedOut = false))
