@@ -74,9 +74,9 @@ object BridgeReportImageRenderer {
         val primaryText = if (isDark) 0xFFF8FAFC.toInt() else 0xFF0F2B46.toInt()
         val secondaryText = if (isDark) 0xFFCBD5E1.toInt() else 0xFF334155.toInt()
         val mutedText = if (isDark) 0xFF94A3B8.toInt() else 0xFF64748B.toInt()
-        val emerald = 0xFF10B981.toInt()
-        val amber = 0xFFF59E0B.toInt()
-        val crimson = 0xFFEF4444.toInt()
+        val emerald = 0xFF2EE59A.toInt()
+        val amber = 0xFFF5B942.toInt()
+        val crimson = 0xFFFF5A6E.toInt()
         val cyan = 0xFF06B6D4.toInt()
 
         val bitmap = createBitmap(REPORT_WIDTH_PX, REPORT_HEIGHT_PX, Bitmap.Config.ARGB_8888)

@@ -1028,14 +1028,14 @@ class ExampleRobolectricTest {
         assertEquals(225, Color.alpha(strongGreen))
         assertEquals(165, Color.alpha(fringeRed))
 
-        // Strong: green channel dominant (#22C55E)
+        // Strong: emerald channel dominant (#2EE59A)
         assertTrue(Color.green(strongGreen) > Color.red(strongGreen) * 2)
-        // Yellow: high red and high green, low blue (#FACC15)
-        assertTrue(Color.red(midYellow) > 220 && Color.green(midYellow) > 180 && Color.blue(midYellow) < 60)
-        // Orange: high red, moderate green (#F97316)
-        assertTrue(Color.red(weakOrange) > 220 && Color.green(weakOrange) in 90..140)
-        // Red: high red, low green (#EF4444)
-        assertTrue(Color.red(fringeRed) > 220 && Color.green(fringeRed) < 90)
+        // Mid: amber, high red and green (#F5B942)
+        assertTrue(Color.red(midYellow) > 200 && Color.green(midYellow) > 140 && Color.blue(midYellow) < 90)
+        // Weak: moving toward crimson
+        assertTrue(Color.red(weakOrange) > 200 && Color.green(weakOrange) < 160)
+        // Fringe: crimson, high red, low green (#FF5A6E)
+        assertTrue(Color.red(fringeRed) > 220 && Color.green(fringeRed) < 120)
     }
 
     @Test

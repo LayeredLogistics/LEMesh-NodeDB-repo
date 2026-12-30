@@ -1065,7 +1065,7 @@ object GeoJsonReportExporter {
         val legend = mutableListOf(
             ExportLegendItem("Self", 0xFFF59E0B.toInt(), ExportLegendShape.CIRCLE),
             ExportLegendItem("Favorite", 0xFFA855F7.toInt(), ExportLegendShape.CIRCLE),
-            ExportLegendItem("Direct RF", 0xFF22C55E.toInt(), ExportLegendShape.CIRCLE),
+            ExportLegendItem("Direct RF", 0xFF2EE59A.toInt(), ExportLegendShape.CIRCLE),
             ExportLegendItem("Multi-Hop", 0xFF38BDF8.toInt(), ExportLegendShape.CIRCLE),
             ExportLegendItem("MQTT", 0xFF64748B.toInt(), ExportLegendShape.CIRCLE)
         )
@@ -1129,10 +1129,10 @@ object GeoJsonReportExporter {
         }
 
         val legend = mutableListOf(
-            ExportLegendItem("TX Site", 0xFF22C55E.toInt(), ExportLegendShape.PIN),
+            ExportLegendItem("TX Site", 0xFF2EE59A.toInt(), ExportLegendShape.PIN),
             ExportLegendItem("RX Site", 0xFF38BDF8.toInt(), ExportLegendShape.PIN),
-            ExportLegendItem("Clear Link", 0xFF22C55E.toInt(), ExportLegendShape.LINE),
-            ExportLegendItem("Grazing", 0xFFF59E0B.toInt(), ExportLegendShape.DASHED_LINE),
+            ExportLegendItem("Clear Link", 0xFF2EE59A.toInt(), ExportLegendShape.LINE),
+            ExportLegendItem("Grazing", 0xFFF5B942.toInt(), ExportLegendShape.DASHED_LINE),
             ExportLegendItem("Obstructed", 0xFFEF4444.toInt(), ExportLegendShape.DASHED_LINE)
         )
 
@@ -1218,10 +1218,10 @@ object GeoJsonReportExporter {
         }
 
         val legend = listOf(
-            ExportLegendItem("TX Pin", 0xFF22C55E.toInt(), ExportLegendShape.PIN),
+            ExportLegendItem("TX Pin", 0xFF2EE59A.toInt(), ExportLegendShape.PIN),
             ExportLegendItem("RX Pin", 0xFF38BDF8.toInt(), ExportLegendShape.PIN),
-            ExportLegendItem("Relay #1–#3", 0xFFF59E0B.toInt(), ExportLegendShape.CIRCLE),
-            ExportLegendItem("Relay Hop", 0xFF22C55E.toInt(), ExportLegendShape.LINE),
+            ExportLegendItem("Relay #1–#3", 0xFFF5B942.toInt(), ExportLegendShape.CIRCLE),
+            ExportLegendItem("Relay Hop", 0xFF2EE59A.toInt(), ExportLegendShape.LINE),
             ExportLegendItem("Obstruction Peak", 0xFFEF4444.toInt(), ExportLegendShape.DIAMOND)
         )
 
@@ -1263,7 +1263,7 @@ object GeoJsonReportExporter {
 
         val legend = listOf(
             ExportLegendItem("TX Site", 0xFFF59E0B.toInt(), ExportLegendShape.PIN),
-            ExportLegendItem("Scan Radius", 0xFF22C55E.toInt(), ExportLegendShape.LINE)
+            ExportLegendItem("Scan Radius", 0xFF2EE59A.toInt(), ExportLegendShape.LINE)
         )
 
         return MapExportSummary(

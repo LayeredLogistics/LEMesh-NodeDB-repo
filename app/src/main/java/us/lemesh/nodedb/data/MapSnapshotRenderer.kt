@@ -190,20 +190,20 @@ object MapSnapshotRenderer {
         }
         val legendRowH = 28f * s
         val rssiBarExtra = if (summary.showRssiGradient) (38f * s) else 0f
-        val footerHeight = (18f * s + rowCount * legendRowH + rssiBarExtra + 16f * s).roundToInt()
+        val footerHeight = (18f * s + rowCount * legendRowH + rssiBarExtra + 28f * s).roundToInt()
 
         val totalHeight = headerHeight + mapHeight + footerHeight
         val outBitmap = createBitmap(width, totalHeight, Bitmap.Config.RGB_565)
         try {
             val canvas = Canvas(outBitmap)
 
-            canvas.drawColor(0xFF0A0F14.toInt())
+            canvas.drawColor(0xFF061018.toInt())
 
             val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF111821.toInt()
+                color = 0xFF0C1C28.toInt()
             }
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF233042.toInt()
+                color = 0xFF2C4A5E.toInt()
                 strokeWidth = max(1.5f, 2f * s)
                 style = Paint.Style.STROKE
             }
@@ -216,7 +216,7 @@ object MapSnapshotRenderer {
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
             val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF22C55E.toInt()
+                color = 0xFF3ED6EA.toInt()
                 textSize = subSize
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 textAlign = Paint.Align.RIGHT
@@ -335,9 +335,9 @@ object MapSnapshotRenderer {
                         barRight,
                         barTop,
                         intArrayOf(
-                            0xFFF59E0B.toInt(),
-                            0xFF38BDF8.toInt(),
-                            0xFF22C55E.toInt()
+                            0xFFFF5A6E.toInt(),
+                            0xFFF5B942.toInt(),
+                            0xFF2EE59A.toInt()
                         ),
                         null,
                         Shader.TileMode.CLAMP
@@ -351,6 +351,19 @@ object MapSnapshotRenderer {
                 )
                 canvas.drawText("-60 dBm", barRight + 10f * s, barTop + barHeight, labelPaint)
             }
+
+            val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFF3ED6EA.toInt()
+                textSize = 13f * s
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textAlign = Paint.Align.RIGHT
+            }
+            canvas.drawText(
+                MapExportEngine.EXPORT_BRAND_ATTRIBUTION,
+                width - padH,
+                totalHeight - 8f * s,
+                brandPaint
+            )
 
             return outBitmap
         } catch (t: Throwable) {
@@ -387,10 +400,10 @@ object MapSnapshotRenderer {
         val outBitmap = createBitmap(width, totalHeight, Bitmap.Config.RGB_565)
         try {
             val canvas = Canvas(outBitmap)
-            canvas.drawColor(0xFF0A0F14.toInt())
+            canvas.drawColor(0xFF061018.toInt())
 
-            val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt() }
-            val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF22C55E.toInt() }
+            val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0C1C28.toInt() }
+            val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF3ED6EA.toInt() }
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = 0xFF233042.toInt()
                 strokeWidth = max(1.5f, 2f * s)
@@ -403,7 +416,7 @@ object MapSnapshotRenderer {
             canvas.drawLine(0f, headerHeight.toFloat() - 1f, width.toFloat(), headerHeight.toFloat() - 1f, borderPaint)
 
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF22C55E.toInt()
+                color = 0xFF3ED6EA.toInt()
                 textSize = 15.5f * s
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
@@ -436,7 +449,7 @@ object MapSnapshotRenderer {
                     centerX = emblemCx,
                     centerY = emblemCy,
                     radius = emblemRadius,
-                    borderColorArgb = 0xFF22C55E.toInt(),
+                    borderColorArgb = 0xFF3ED6EA.toInt(),
                     borderWidthPx = max(2f, 2.2f * s),
                     alphaInt = 255,
                     haloColorArgb = 0x660A0F14.toInt()
@@ -500,7 +513,7 @@ object MapSnapshotRenderer {
 
             val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF172536.toInt() }
             val pillStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF22C55E.toInt()
+                color = 0xFF3ED6EA.toInt()
                 style = Paint.Style.STROKE
                 strokeWidth = 1.6f * s
             }

@@ -570,6 +570,38 @@ fun LosProfileDrawer(
                             )
                         }
 
+                        val knifeEdgeLabel = when {
+                            result.diffractionLossDb <= 0.05 -> "Knife-edge clear"
+                            result.diffractionLossDb < 6.0 -> "Knife-edge grazing"
+                            else -> "Knife-edge obstructed"
+                        }
+                        val knifeEdgeColor = when {
+                            result.diffractionLossDb <= 0.05 -> HorizonColors.snrStrong
+                            result.diffractionLossDb < 6.0 -> HorizonColors.snrMarginal
+                            else -> HorizonColors.snrWeak
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            us.lemesh.nodedb.ui.theme.HorizonStatusChip(
+                                text = knifeEdgeLabel,
+                                color = knifeEdgeColor,
+                                selected = true,
+                                modifier = Modifier.testTag("los_knife_edge_chip")
+                            )
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "Diffraction %.1f dB",
+                                    result.diffractionLossDb
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary
+                            )
+                        }
+
                         // Fresnel Clearance & Diffraction Path Loss Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -993,9 +1025,9 @@ fun LosElevationProfileChart(
             val mastAmber = HorizonColors.snrMarginal
             val chartBackdrop = palette.level0Backdrop
             val crosshairColor = palette.textPrimary
-            val terrainFillTop = if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.75f) else palette.textMuted.copy(alpha = 0.38f)
-            val terrainFillBottom = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.92f) else HorizonColors.terrainFill.copy(alpha = 0.78f)
-            val terrainRidgeColor = if (isDarkTheme) Color(0xFF94A3B8) else palette.textSecondary
+            val terrainFillTop = if (isDarkTheme) HorizonColors.terrainFill.copy(alpha = 0.82f) else palette.textMuted.copy(alpha = 0.38f)
+            val terrainFillBottom = if (isDarkTheme) Color(0xFF061018).copy(alpha = 0.94f) else HorizonColors.terrainFill.copy(alpha = 0.78f)
+            val terrainRidgeColor = if (isDarkTheme) HorizonColors.accent.copy(alpha = 0.85f) else palette.textSecondary
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val leftPad = 44.dp.toPx()
                 val rightPad = 8.dp.toPx()

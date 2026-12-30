@@ -174,8 +174,10 @@ fun AntennaAlignmentHudOverlay(
     Surface(
         color = palette.level3FloatingHud,
         contentColor = palette.textPrimary,
-        shape = RoundedCornerShape(18.dp),
+        shape = us.lemesh.nodedb.ui.theme.HorizonShapes.CardShape,
         border = BorderStroke(palette.hudBorderWidth, aimAccent.copy(alpha = 0.78f)),
+        tonalElevation = 4.dp,
+        shadowElevation = 8.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("antenna_alignment_hud")
