@@ -15,7 +15,10 @@ internal object TopologyJson {
         demo: Boolean,
         presentation: Boolean,
         modemPreset: String?,
-        unmappedCount: Int
+        unmappedCount: Int,
+        branding: Boolean = true,
+        brandText: String = "Lake Effect Mesh · lemesh.us",
+        quality: String = "auto"
     ): String {
         return JSONObject()
             .put("v", PROTOCOL)
@@ -23,6 +26,9 @@ internal object TopologyJson {
             .put("cartoEnabled", cartoEnabled)
             .put("demo", demo)
             .put("presentation", presentation)
+            .put("branding", branding)
+            .put("brandText", brandText)
+            .put("quality", quality)
             .put("modemPreset", modemPreset ?: "LongFast")
             .put("unmappedCount", unmappedCount)
             .put("camera", cameraJson(camera))
@@ -108,14 +114,32 @@ internal object TopologyJson {
         camera: TopologyCameraState? = null,
         layers: TopologyLayerState? = null,
         presentation: Boolean? = null,
-        command: String? = null
+        command: String? = null,
+        branding: Boolean? = null,
+        quality: String? = null,
+        showViewshed: Boolean? = null
     ): String {
         val obj = JSONObject().put("v", PROTOCOL).put("type", "view.set")
         camera?.let { obj.put("camera", cameraJson(it)) }
         layers?.let { obj.put("layers", layersJson(it)) }
         presentation?.let { obj.put("presentation", it) }
         command?.let { obj.put("command", it) }
+        branding?.let { obj.put("branding", it) }
+        quality?.let { obj.put("quality", it) }
+        showViewshed?.let { obj.put("showViewshed", it) }
         return obj.toString()
+    }
+
+    fun viewshedMessage(url: String, north: Double, south: Double, west: Double, east: Double): String {
+        return JSONObject()
+            .put("v", PROTOCOL)
+            .put("type", "viewshed")
+            .put("url", url)
+            .put("north", north)
+            .put("south", south)
+            .put("west", west)
+            .put("east", east)
+            .toString()
     }
 
     fun captureRequest(): String = JSONObject().put("v", PROTOCOL).put("type", "capture").toString()

@@ -40,17 +40,34 @@ internal class TopologyTileProxy(
         if (cacheFile.exists() && cacheFile.length() > 0L) {
             return png(cacheFile.readBytes())
         }
-        if (TerrariumDemRepository.isOfflineOnlyEnabled(context)) return emptyPng()
-        val url = buildCartoTileUrl(
-            baseUrl = "https://basemaps.cartocdn.com/rastertiles/dark_nolabels/",
-            zoom = coord.zoom,
-            x = coord.x,
-            y = coord.y,
-            apiKey = resolveCartoApiKey()
-        )
-        val bytes = download(url) ?: return emptyPng()
-        writeAtomically(cacheFile, bytes)
-        return png(bytes)
+        val key = resolveCartoApiKey()
+        if (key != null && !TerrariumDemRepository.isOfflineOnlyEnabled(context)) {
+            val url = buildCartoTileUrl(
+                baseUrl = "https://basemaps.cartocdn.com/rastertiles/dark_all/",
+                zoom = coord.zoom,
+                x = coord.x,
+                y = coord.y,
+                apiKey = key
+            )
+            val bytes = download(url)
+            if (bytes != null && !TopologyBasemapRenderer.looksLikeCartoPlaceholder(bytes)) {
+                writeAtomically(cacheFile, bytes)
+                return png(bytes)
+            }
+        }
+        val dem = serveDemBytes(coord) ?: return emptyPng()
+        val painted = TopologyBasemapRenderer.render(dem) ?: return emptyPng()
+        writeAtomically(cacheFile, painted)
+        return png(painted)
+    }
+
+    private fun serveDemBytes(coord: TileCoord): ByteArray? {
+        val cached = TerrariumDemRepository.demTileFile(context, coord.zoom, coord.x, coord.y)
+        return when {
+            cached.exists() && cached.length() > 0L -> cached.readBytes()
+            TerrariumDemRepository.isOfflineOnlyEnabled(context) -> null
+            else -> downloadDem(coord)?.also { writeAtomically(cached, it) }
+        }
     }
 
     private fun downloadDem(coord: TileCoord): ByteArray? {

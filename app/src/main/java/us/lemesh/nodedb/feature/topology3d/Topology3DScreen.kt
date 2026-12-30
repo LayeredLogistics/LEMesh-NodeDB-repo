@@ -100,6 +100,7 @@ fun Topology3DScreen(
     tracerouteHistory: List<TracerouteRecordEntity>,
     viewportState: MapViewportState,
     modemPreset: String?,
+    viewshed: us.lemesh.nodedb.data.ViewshedResult? = null,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -125,10 +126,14 @@ fun Topology3DScreen(
             )
         )
     }
-    var exaggeration by remember { mutableFloatStateOf(1.5f) }
+    var exaggeration by remember { mutableFloatStateOf(1.65f) }
     var diagnosisText by remember { mutableStateOf<String?>(null) }
     var unmapped by remember { mutableStateOf(0) }
-    val cartoEnabled = isCartoKeyConfigured()
+    var brandingOn by remember { mutableStateOf(true) }
+    var quality by remember { mutableStateOf("auto") }
+    var showViewshed by remember { mutableStateOf(true) }
+    var backtestText by remember { mutableStateOf<String?>(null) }
+    val cartoEnabled = true
 
     fun currentNodes(): List<TopologySceneNode> {
         val live = TopologySceneMapper.nodesFromMesh(nodes, privacy = presentation || layers.privacy, nowMs = System.currentTimeMillis())
@@ -161,9 +166,19 @@ fun Topology3DScreen(
                 demo = demo,
                 presentation = presentation,
                 modemPreset = modemPreset,
-                unmappedCount = unmapped
+                unmappedCount = unmapped,
+                branding = brandingOn,
+                brandText = if (brandingOn) "Lake Effect Mesh · lemesh.us" else "MeshHorizon",
+                quality = quality
             )
         )
+        viewshed?.let { result ->
+            val stream = java.io.ByteArrayOutputStream()
+            result.bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, stream)
+            val url = "data:image/png;base64," + android.util.Base64.encodeToString(stream.toByteArray(), android.util.Base64.NO_WRAP)
+            bridge.send(TopologyJson.viewshedMessage(url, result.northLat, result.southLat, result.westLon, result.eastLon))
+        }
+        backtestText = TopologyBacktest.run(tracerouteHistory, currentLinks()).summary()
         if (demo) {
             val now = System.currentTimeMillis()
             TopologyDemoCatalog.samplePackets(now).forEach { repository.ingest(it, now) }
@@ -331,9 +346,9 @@ fun Topology3DScreen(
                             Text("Proposed antenna and nearby mesh nodes on live terrain.", color = Color(0xFFC5D7E4), fontSize = 13.sp)
                             Text("Predictions are estimates. Private locations stay masked.", color = Color(0xFF8AA3B5), fontSize = 12.sp)
                             Text("${currentNodes().count { it.latitude != null }} mapped nodes", color = Color(0xFF3ED6EA), fontSize = 12.sp)
-                            val brandLine = BrandingRuntime.snapshot.attributionLine()
-                            if (brandLine.isNotBlank()) {
-                                Text(brandLine, color = Color(0xFF8AA3B5), fontSize = 12.sp)
+                            Text(if (showViewshed) "Coverage shown" else "Coverage hidden", color = Color(0xFFC5D7E4), fontSize = 12.sp)
+                            if (brandingOn) {
+                                Text("Lake Effect Mesh · lemesh.us", color = Color(0xFF8AA3B5), fontSize = 12.sp)
                             }
                         }
                     }
@@ -354,6 +369,20 @@ fun Topology3DScreen(
                             LayerSwitch("Traceroutes", layers.showTraceroutes) { layers = layers.copy(showTraceroutes = it) }
                             LayerSwitch("Labels", layers.showLabels) { layers = layers.copy(showLabels = it) }
                             LayerSwitch("Privacy", layers.privacy) { layers = layers.copy(privacy = it) }
+                            LayerSwitch("lemesh.us branding", brandingOn) {
+                                brandingOn = it
+                                bridge.send(TopologyJson.viewSet(branding = it))
+                            }
+                            LayerSwitch("Viewshed", showViewshed) {
+                                showViewshed = it
+                                bridge.send(TopologyJson.viewSet(showViewshed = it))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = quality == "auto", onClick = { quality = "auto"; bridge.send(TopologyJson.viewSet(quality = "auto")) }, label = { Text("Auto") })
+                                FilterChip(selected = quality == "high", onClick = { quality = "high"; bridge.send(TopologyJson.viewSet(quality = "high")) }, label = { Text("High") })
+                                FilterChip(selected = quality == "battery", onClick = { quality = "battery"; bridge.send(TopologyJson.viewSet(quality = "battery")) }, label = { Text("Battery") })
+                            }
+                            backtestText?.let { Text(it, color = Color(0xFF8AA3B5), fontSize = 12.sp) }
                             Text("Vertical exaggeration ${"%.1f".format(exaggeration)}×", color = Color(0xFFC5D7E4), fontSize = 12.sp)
                             Slider(value = exaggeration, onValueChange = { exaggeration = it }, valueRange = 1f..3f)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -368,6 +397,20 @@ fun Topology3DScreen(
                                         bridge.send(TopologyJson.captureRequest())
                                     },
                                     label = { Text("Screenshot") }
+                                )
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        val view = bridge.webView ?: return@FilterChip
+                                        scope.launch {
+                                            val file = java.io.File(java.io.File(context.cacheDir, "topology3d").apply { mkdirs() }, "meshhorizon-3d.mp4")
+                                            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                                TopologyVideoRecorder.recordWebView(view, file)
+                                            }
+                                            if (ok) shareFile(context, file, "video/mp4")
+                                        }
+                                    },
+                                    label = { Text("Video") }
                                 )
                             }
                         }
@@ -436,6 +479,16 @@ private fun shareCapture(context: android.content.Context, dataUrl: String) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, "Share 3D mesh"))
+}
+
+private fun shareFile(context: android.content.Context, file: java.io.File, mime: String) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = mime
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

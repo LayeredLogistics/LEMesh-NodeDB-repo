@@ -17,7 +17,8 @@ internal data class TopologyRuntimeState(
 )
 
 internal class TopologyRepository(
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val historyDao: TopologyLinkObservationDao? = null
 ) {
     private val samples = ArrayDeque<TopologyLinkSample>()
     private val linkMap = ConcurrentHashMap<String, TopologySceneLink>()
@@ -75,6 +76,7 @@ internal class TopologyRepository(
                     )
                     linkMap[key(hop.fromNodeNum, hop.toNodeNum)] = link
                     rememberSample(hop.fromNodeNum, hop.toNodeNum, hop.snrDb, nowMs, 0.9f)
+                    persistSample(hop.fromNodeNum, hop.toNodeNum, hop.snrDb, nowMs, observation.transport.name.lowercase())
                     neighborHints.getOrPut(hop.toNodeNum) { mutableSetOf() }.add(hop.fromNodeNum)
                 }
             }
@@ -113,6 +115,7 @@ internal class TopologyRepository(
         (trace.forwardHops + trace.returnHops).forEach { hop ->
             if (hop.snrDb != null && !hop.unknownFrom && !hop.unknownTo) {
                 rememberSample(hop.fromNodeNum, hop.toNodeNum, hop.snrDb, nowMs, 1.0f)
+                persistSample(hop.fromNodeNum, hop.toNodeNum, hop.snrDb, nowMs, "traceroute")
                 linkMap[key(hop.fromNodeNum, hop.toNodeNum)] = TopologySceneLink(
                     fromNodeNum = hop.fromNodeNum,
                     toNodeNum = hop.toNodeNum,
@@ -134,6 +137,43 @@ internal class TopologyRepository(
 
     fun snapshotLinks(): List<TopologySceneLink> = linkMap.values.toList()
 
+    fun loadHistory() {
+        val dao = historyDao ?: return
+        scope.launch {
+            val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+            runCatching { dao.pruneOlderThan(cutoff) }
+            runCatching { dao.recent(cutoff) }.getOrDefault(emptyList()).forEach { row ->
+                rememberSample(row.fromNodeNum, row.toNodeNum, row.snrDb, row.observedAtMs, 0.8f)
+                linkMap[key(row.fromNodeNum, row.toNodeNum)] = TopologySceneLink(
+                    fromNodeNum = row.fromNodeNum,
+                    toNodeNum = row.toNodeNum,
+                    snrDb = row.snrDb,
+                    evidence = TopologyEvidence.MEASURED,
+                    lastObservedMs = row.observedAtMs,
+                    source = row.source
+                )
+            }
+            publish()
+        }
+    }
+
+    private fun persistSample(from: Int, to: Int, snr: Float, atMs: Long, source: String) {
+        val dao = historyDao ?: return
+        scope.launch {
+            runCatching {
+                dao.insert(
+                    TopologyLinkObservationEntity(
+                        fromNodeNum = from,
+                        toNodeNum = to,
+                        snrDb = snr,
+                        source = source,
+                        observedAtMs = atMs
+                    )
+                )
+            }
+        }
+    }
+
     private fun rememberSample(from: Int, to: Int, snr: Float, atMs: Long, weight: Float) {
         samples.addLast(TopologyLinkSample(from, to, snr, atMs, weight))
         while (samples.size > 2_000) samples.removeFirst()
@@ -154,11 +194,12 @@ internal object TopologyRuntime {
     @Volatile
     private var repository: TopologyRepository? = null
 
-    fun ensureStarted(): TopologyRepository {
+    fun ensureStarted(historyDao: TopologyLinkObservationDao? = null): TopologyRepository {
         repository?.let { return it }
         return synchronized(this) {
-            repository ?: TopologyRepository(scope).also {
+            repository ?: TopologyRepository(scope, historyDao).also {
                 it.start()
+                it.loadHistory()
                 repository = it
             }
         }
