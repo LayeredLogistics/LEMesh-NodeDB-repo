@@ -3509,7 +3509,7 @@ class MeshtasticBleRepository(
                 recordPacketEvent(pkt)
             }
             diagnostic.meshPacket?.let { packet ->
-                meshPacketHeardHandler?.invoke(packet, packet.channel)
+                runCatching { meshPacketHeardHandler?.invoke(packet, packet.channel) }
             }
             diagnostic.decodedTraceroute?.let { trace ->
                 recordDecodedTraceroute(trace)
@@ -3636,7 +3636,7 @@ class MeshtasticBleRepository(
         )
         diagnostic.packetEvent?.let(::recordPacketEvent)
         diagnostic.meshPacket?.let { packet ->
-            meshPacketHeardHandler?.invoke(packet, packet.channel)
+            runCatching { meshPacketHeardHandler?.invoke(packet, packet.channel) }
         }
         diagnostic.decodedTraceroute?.let(::recordDecodedTraceroute)
         handleHandshakeAndAdminDiagnostics(diagnostic)
