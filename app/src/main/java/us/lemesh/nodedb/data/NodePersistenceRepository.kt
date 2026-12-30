@@ -54,6 +54,19 @@ class NodePersistenceRepository(
     }
 
     /**
+     * Drops unfavorited, unedited, non-self, non-virtual nodes that have not been
+     * heard for [staleAfterMs]. Favorites, manual planning nodes, and edited sites stay.
+     */
+    suspend fun pruneStaleNodes(
+        nowMs: Long = System.currentTimeMillis(),
+        staleAfterMs: Long = 30L * 24L * 60L * 60L * 1000L
+    ): Int = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            dao.pruneStaleNodes(nowMs - staleAfterMs)
+        }
+    }
+
+    /**
      * One-time non-destructive migration from legacy JSON cache files into Room SQLite
      * when the Room database has 0 rows on initial launch after upgrade.
      */

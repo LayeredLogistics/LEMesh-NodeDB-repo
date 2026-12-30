@@ -131,6 +131,7 @@ enum class MapBaseLayer(
     VOYAGER_NO_LABELS("Voyager (No Labels)", "voyager_nolabels"),
     OSM_STANDARD("OSM Standard", null),
     OPEN_TOPO("OpenTopoMap", null),
+    USGS_TOPO("USGS Topo", null),
     ESRI_SATELLITE("Esri Satellite", null),
     ESRI_HYBRID("Esri Hybrid", null),
     ESRI_TERRAIN_RELIEF("Esri Terrain Relief", null);
@@ -143,40 +144,45 @@ enum class MapBaseStyle(
     val label: String,
     val badgeCode: String
 ) {
-    DARK_TACTICAL("Dark", "DARK"),
+    DARK_TACTICAL("Dark / Night", "DARK"),
+    CLEAN_LIGHT("Clean Light", "LIGHT"),
     TOPO("Topo", "TOPO"),
     SATELLITE("Satellite", "SAT"),
     HYBRID("Hybrid", "HYBRID"),
     TERRAIN_RELIEF("Terrain Relief", "RELIEF"),
     DAYLIGHT_CRISP("Daylight Crisp", "DAY"),
+    HIGH_CONTRAST("High Contrast", "OUTDR"),
     TACTICAL_MONO("Tactical Mono", "MONO");
 
     val isDarkStyle: Boolean
         get() = this == DARK_TACTICAL || this == TACTICAL_MONO
 
     val isDaylightStyle: Boolean
-        get() = this == TOPO || this == DAYLIGHT_CRISP
+        get() = this == TOPO || this == DAYLIGHT_CRISP || this == CLEAN_LIGHT || this == HIGH_CONTRAST
 
     fun toBaseLayer(): MapBaseLayer = when (this) {
         DARK_TACTICAL -> MapBaseLayer.DARK_MATTER
+        CLEAN_LIGHT -> MapBaseLayer.POSITRON
         TOPO -> MapBaseLayer.OPEN_TOPO
         SATELLITE -> MapBaseLayer.ESRI_SATELLITE
         HYBRID -> MapBaseLayer.ESRI_HYBRID
         TERRAIN_RELIEF -> MapBaseLayer.ESRI_TERRAIN_RELIEF
         DAYLIGHT_CRISP -> MapBaseLayer.VOYAGER
+        HIGH_CONTRAST -> MapBaseLayer.USGS_TOPO
         TACTICAL_MONO -> MapBaseLayer.DARK_NO_LABELS
     }
 
     companion object {
         fun fromBaseLayer(layer: MapBaseLayer): MapBaseStyle = when (layer) {
             MapBaseLayer.OPEN_TOPO -> TOPO
+            MapBaseLayer.USGS_TOPO -> HIGH_CONTRAST
             MapBaseLayer.ESRI_SATELLITE -> SATELLITE
             MapBaseLayer.ESRI_HYBRID -> HYBRID
             MapBaseLayer.ESRI_TERRAIN_RELIEF -> TERRAIN_RELIEF
+            MapBaseLayer.POSITRON,
+            MapBaseLayer.POSITRON_NO_LABELS -> CLEAN_LIGHT
             MapBaseLayer.VOYAGER,
             MapBaseLayer.VOYAGER_NO_LABELS,
-            MapBaseLayer.POSITRON,
-            MapBaseLayer.POSITRON_NO_LABELS,
             MapBaseLayer.OSM_STANDARD -> DAYLIGHT_CRISP
             MapBaseLayer.DARK_NO_LABELS -> TACTICAL_MONO
             MapBaseLayer.DARK_MATTER -> DARK_TACTICAL
@@ -1051,6 +1057,26 @@ class NodeMapViewModel @JvmOverloads constructor(
         }
     }
 
+    private val emptyBrandingConfig = MutableStateFlow(us.lemesh.nodedb.data.BrandingConfig())
+    val brandingConfig: StateFlow<us.lemesh.nodedb.data.BrandingConfig> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.brandingConfig
+    }.getOrElse { emptyBrandingConfig.asStateFlow() }
+
+    fun updateBrandingConfig(config: us.lemesh.nodedb.data.BrandingConfig) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setBrandingConfig(config)
+        }.onFailure {
+            emptyBrandingConfig.value = config
+            us.lemesh.nodedb.data.BrandingRuntime.update(config)
+        }
+    }
+
+    fun enableDeveloperMode() {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.requestEnableDeveloperMode()
+        }
+    }
+
     fun clearDriveTestTrail() {
         runCatching {
             val runtime = MeshAppRuntime.get(getApplication())
@@ -1342,6 +1368,28 @@ class NodeMapViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             bleRepository?.rebootRemoteAdminNode(publicKeyBase64 = publicKeyBase64, seconds = seconds)
         }
+    }
+
+    fun refreshRemoteAdminSession() {
+        viewModelScope.launch {
+            bleRepository?.refreshRemoteAdminSession()
+        }
+    }
+
+    fun setRemoteAdminOwner(longName: String, shortName: String) {
+        viewModelScope.launch {
+            bleRepository?.setRemoteAdminOwner(longName, shortName)
+        }
+    }
+
+    fun requestRemoteAdminPosition() {
+        viewModelScope.launch {
+            bleRepository?.requestRemoteAdminPosition()
+        }
+    }
+
+    fun requestRemoteAdminTraceroute() {
+        bleRepository?.requestRemoteAdminTraceroute()
     }
 
     fun setFirehoseFilterState(newState: FirehoseFilterState) {
@@ -1922,6 +1970,7 @@ class NodeMapViewModel @JvmOverloads constructor(
                     cacheMetaFile = cacheMetaFile,
                     customStoreFile = customStoreFile
                 )
+                nodeRepository.pruneStaleNodes()
                 val loadedStore = CustomNodeStore.loadFromFile(customStoreFile)
                 val persisted = nodeRepository.getAllNodesOnce()
                 val datasetMeta = nodeRepository.datasetMeta.value

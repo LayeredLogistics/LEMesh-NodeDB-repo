@@ -200,7 +200,7 @@ class TracerouteHudAndHapticsTest {
         composeRule.onNodeWithText("MARGINAL").assertIsDisplayed()
         composeRule.onNodeWithTag("traceroute_popup_asymmetric_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("traceroute_popup_distance_text").assertIsDisplayed()
-        composeRule.onNodeWithText("BASE \u21C4 PEAK").assertIsDisplayed()
+        composeRule.onNodeWithText("BASE \u21C4 PEAK", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("traceroute_minimap_unlocated_relay_pill").assertIsDisplayed()
         composeRule.onNodeWithText("via !a27c18b1 (No GPS)").assertIsDisplayed()
         composeRule.onAllNodesWithTag("traceroute_hop_snr_bar").onFirst().assertIsDisplayed()

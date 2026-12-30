@@ -531,7 +531,8 @@ internal fun addMeshMapOverlays(
             screenXY.second + labelTopOffset + labelHeight
         )
         val collides = claimedLabelRects.any { RectF.intersects(it, labelRect) }
-        val showLabel = isAnchor || SpiderfyController.isConnectedRadio(node, connectedRadioNodeNum) || !collides
+        val zoomAllowsLabel = currentZoom >= 12.0 || node.isFavorite
+        val showLabel = isAnchor || SpiderfyController.isConnectedRadio(node, connectedRadioNodeNum) || (zoomAllowsLabel && !collides)
         if (showLabel) {
             claimedLabelRects.add(labelRect)
         }

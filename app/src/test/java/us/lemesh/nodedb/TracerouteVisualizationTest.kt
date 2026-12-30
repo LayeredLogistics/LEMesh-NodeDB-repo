@@ -270,6 +270,9 @@ class TracerouteVisualizationTest {
         assertEquals(1, geometry.returnSegments.size)
         assertEquals(1, geometry.relayBadges.size)
         assertEquals(2, geometry.relayBadges.first().hopNumber)
+        assertEquals(1, geometry.unplacedHops.size)
+        assertEquals(0x22222222, geometry.unplacedHops.first().nodeNum)
+        assertEquals("NOGPS", geometry.unplacedHops.first().callsign)
     }
 
     @Test

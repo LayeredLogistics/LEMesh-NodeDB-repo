@@ -1604,90 +1604,241 @@ class MeshtasticBleRepository(
         return transmitToRadioPayload(MeshtasticBleParser.buildAdminCommitEditPacket(myNum))
     }
 
+    private data class RemoteAdminAuth(
+        val mode: RemoteAdminAuthMode,
+        val publicKeyBytes: ByteArray?,
+        val channelIndex: Int,
+        val pkiEncrypted: Boolean
+    )
+
+    private val pendingAdminWaiters = ConcurrentHashMap<Long, CompletableDeferred<AdminCommandWaitResult>>()
+    @Volatile
+    private var remoteAdminSessionPasskey: ByteArray? = null
+    @Volatile
+    private var remoteAdminSessionIssuedAtMs: Long = 0L
+    internal var adminReplyTimeoutMs: Long = RemoteAdminSupport.DEFAULT_REPLY_TIMEOUT_MS
+
     private fun resolveRemoteAdminAuth(
         targetNodeNum: Long,
         publicKeyBase64: String?
-    ): Triple<RemoteAdminAuthMode, ByteArray?, Int> {
+    ): RemoteAdminAuth {
         val myNum = _uiState.value.myNodeNum
         val adminChIdx = _channels.value.firstOrNull { it.name.equals("admin", ignoreCase = true) }?.index
         val pkBytes = publicKeyBase64?.takeIf { it.isNotBlank() }?.let { b64 ->
             runCatching { Base64.getDecoder().decode(b64) }.getOrNull()?.takeIf { it.isNotEmpty() }
         }
+        val connected = _uiState.value.status == BleConnectionStatus.CONNECTED || testToRadioSender != null
         return when {
-            myNum != null && myNum == targetNodeNum -> Triple(RemoteAdminAuthMode.PKI_DM, null, 0)
-            pkBytes != null -> Triple(RemoteAdminAuthMode.PKI_DM, pkBytes, 0)
-            adminChIdx != null -> Triple(RemoteAdminAuthMode.ADMIN_CHANNEL, null, adminChIdx)
-            else -> Triple(RemoteAdminAuthMode.UNAVAILABLE, null, 0)
+            !connected || targetNodeNum <= 0L -> RemoteAdminAuth(RemoteAdminAuthMode.UNAVAILABLE, null, 0, false)
+            myNum != null && myNum == targetNodeNum -> RemoteAdminAuth(RemoteAdminAuthMode.LOCAL, null, 0, false)
+            pkBytes != null -> RemoteAdminAuth(RemoteAdminAuthMode.PKI_DM, pkBytes, 0, true)
+            adminChIdx != null -> RemoteAdminAuth(RemoteAdminAuthMode.ADMIN_CHANNEL, null, adminChIdx, false)
+            else -> RemoteAdminAuth(RemoteAdminAuthMode.PKI_DM, null, 0, true)
         }
+    }
+
+    private fun currentRemoteAdminAuth(): RemoteAdminAuth {
+        val st = _remoteAdminState.value
+        val target = st.targetNodeNum ?: return RemoteAdminAuth(RemoteAdminAuthMode.UNAVAILABLE, null, 0, false)
+        return resolveRemoteAdminAuth(target, st.targetPublicKeyBase64)
+    }
+
+    private fun sessionPasskeyOrNull(): ByteArray? {
+        val key = remoteAdminSessionPasskey ?: return null
+        if (clockMs() - remoteAdminSessionIssuedAtMs > RemoteAdminSupport.SESSION_TTL_MS) return null
+        return key
+    }
+
+    private fun rememberSessionPasskey(passkey: ByteArray?) {
+        val key = passkey?.takeIf { it.isNotEmpty() } ?: return
+        remoteAdminSessionPasskey = key
+        remoteAdminSessionIssuedAtMs = clockMs()
+        _remoteAdminState.update { it.copy(sessionReady = true) }
     }
 
     fun prepareRemoteAdminSession(node: MeshNode) {
         val targetNum = node.num ?: node.id.removePrefix("!").toLongOrNull(16) ?: 0L
-        val (authMode, pkBytes, adminIdx) = resolveRemoteAdminAuth(targetNum, node.publicKeyBase64)
+        val auth = resolveRemoteAdminAuth(targetNum, node.publicKeyBase64)
         val initialRole = node.role?.let { r ->
             runCatching { ProtoConfig.DeviceConfig.Role.valueOf(r.uppercase(Locale.US)) }.getOrNull()
         } ?: ProtoConfig.DeviceConfig.Role.CLIENT
+        remoteAdminSessionPasskey = null
+        remoteAdminSessionIssuedAtMs = 0L
+        pendingAdminWaiters.values.forEach { it.cancel() }
+        pendingAdminWaiters.clear()
         _remoteAdminState.value = RemoteAdminUiState(
             targetNodeNum = targetNum.takeIf { it > 0L },
             targetNodeName = node.displayLongName,
-            authMode = authMode,
-            adminChannelIndex = adminIdx.takeIf { authMode == RemoteAdminAuthMode.ADMIN_CHANNEL },
-            isFetching = authMode != RemoteAdminAuthMode.UNAVAILABLE && targetNum > 0L && _uiState.value.status == BleConnectionStatus.CONNECTED,
+            authMode = auth.mode,
+            adminChannelIndex = auth.channelIndex.takeIf { auth.mode == RemoteAdminAuthMode.ADMIN_CHANNEL },
+            isFetching = auth.mode != RemoteAdminAuthMode.UNAVAILABLE && targetNum > 0L,
             hwModel = node.hwModel,
-            hasPkc = pkBytes != null,
+            hasPkc = auth.pkiEncrypted,
             role = initialRole,
             txPowerDbm = (node.txPowerDbm?.toInt() ?: _localProfileSnapshot.value.loraConfig?.tx_power ?: 30)
                 .coerceIn(HardwarePowerDefaults.MIN_TX_POWER_DBM_INT, HardwarePowerDefaults.MAX_TX_POWER_DBM_INT),
             hopLimit = _localProfileSnapshot.value.loraConfig?.hop_limit?.takeIf { it in 1..7 } ?: 3,
-            statusMessage = when (authMode) {
-                RemoteAdminAuthMode.PKI_DM -> "Querying remote node via PKI Direct Message…"
-                RemoteAdminAuthMode.ADMIN_CHANNEL -> "Querying remote node via 'admin' channel (#$adminIdx)…"
-                RemoteAdminAuthMode.UNAVAILABLE -> "No PKI public key or configured 'admin' channel found for remote admin."
+            ownerLongName = node.longName,
+            ownerShortName = node.shortName,
+            targetPublicKeyBase64 = node.publicKeyBase64,
+            statusMessage = when (auth.mode) {
+                RemoteAdminAuthMode.LOCAL -> "Querying the connected radio…"
+                RemoteAdminAuthMode.PKI_DM -> "Opening a PKI admin session with the remote node…"
+                RemoteAdminAuthMode.ADMIN_CHANNEL -> "Querying remote node via 'admin' channel (#${auth.channelIndex})…"
+                RemoteAdminAuthMode.UNAVAILABLE -> "Connect the radio before using remote admin."
             }
         )
-        if (targetNum > 0L && authMode != RemoteAdminAuthMode.UNAVAILABLE &&
-            (_uiState.value.status == BleConnectionStatus.CONNECTED || testToRadioSender != null)
-        ) {
-            scope.launch {
-                transmitToRadioPayload(
-                    MeshtasticBleParser.buildAdminGetMetadataPacket(
-                        targetNodeNum = targetNum,
-                        channelIndex = adminIdx,
-                        publicKeyBytes = pkBytes
-                    )
-                )
-                transmitToRadioPayload(
-                    MeshtasticBleParser.buildAdminGetConfigPacket(
-                        targetNodeNum = targetNum,
-                        configType = AdminMessage.ConfigType.DEVICE_CONFIG,
-                        channelIndex = adminIdx,
-                        publicKeyBytes = pkBytes
-                    )
-                )
-                transmitToRadioPayload(
-                    MeshtasticBleParser.buildAdminGetConfigPacket(
-                        targetNodeNum = targetNum,
-                        configType = AdminMessage.ConfigType.LORA_CONFIG,
-                        channelIndex = adminIdx,
-                        publicKeyBytes = pkBytes
-                    )
-                )
-                transmitToRadioPayload(
-                    MeshtasticBleParser.buildAdminGetModuleConfigPacket(
-                        targetNodeNum = targetNum,
-                        moduleType = AdminMessage.ModuleConfigType.TELEMETRY_CONFIG,
-                        channelIndex = adminIdx,
-                        publicKeyBytes = pkBytes
-                    )
-                )
-                delayProvider(3_500L)
-                _remoteAdminState.update {
-                    if (it.targetNodeNum == targetNum && it.isFetching) {
-                        it.copy(isFetching = false)
-                    } else it
-                }
+        if (targetNum > 0L && auth.mode != RemoteAdminAuthMode.UNAVAILABLE) {
+            scope.launch { refreshRemoteAdminSession() }
+        }
+    }
+
+    suspend fun refreshRemoteAdminSession(): Boolean {
+        val st = _remoteAdminState.value
+        val targetNum = st.targetNodeNum ?: return false
+        val auth = currentRemoteAdminAuth()
+        if (auth.mode == RemoteAdminAuthMode.UNAVAILABLE) {
+            _remoteAdminState.update {
+                it.copy(isFetching = false, errorMessage = "Connect the radio before using remote admin.")
+            }
+            return false
+        }
+        _remoteAdminState.update {
+            it.copy(isFetching = true, errorMessage = null, statusMessage = "Requesting metadata and session passkey…")
+        }
+        val metadata = sendAdminAndWait(
+            packetIdHint = null
+        ) { packetId, passkey ->
+            MeshtasticBleParser.buildAdminGetMetadataPacket(
+                targetNodeNum = targetNum,
+                packetId = packetId,
+                channelIndex = auth.channelIndex,
+                publicKeyBytes = auth.publicKeyBytes,
+                sessionPasskey = passkey,
+                pkiEncrypted = auth.pkiEncrypted
+            )
+        }
+        if (!metadata.ok) {
+            _remoteAdminState.update {
+                it.copy(isFetching = false, errorMessage = metadata.errorMessage, statusMessage = null)
+            }
+            return false
+        }
+        sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminGetOwnerPacket(
+                targetNodeNum = targetNum,
+                packetId = packetId,
+                channelIndex = auth.channelIndex,
+                publicKeyBytes = auth.publicKeyBytes,
+                sessionPasskey = passkey,
+                pkiEncrypted = auth.pkiEncrypted
+            )
+        }
+        sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminGetConfigPacket(
+                targetNodeNum = targetNum,
+                configType = AdminMessage.ConfigType.DEVICE_CONFIG,
+                packetId = packetId,
+                channelIndex = auth.channelIndex,
+                publicKeyBytes = auth.publicKeyBytes,
+                sessionPasskey = passkey,
+                pkiEncrypted = auth.pkiEncrypted
+            )
+        }
+        sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminGetConfigPacket(
+                targetNodeNum = targetNum,
+                configType = AdminMessage.ConfigType.LORA_CONFIG,
+                packetId = packetId,
+                channelIndex = auth.channelIndex,
+                publicKeyBytes = auth.publicKeyBytes,
+                sessionPasskey = passkey,
+                pkiEncrypted = auth.pkiEncrypted
+            )
+        }
+        sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminGetConfigPacket(
+                targetNodeNum = targetNum,
+                configType = AdminMessage.ConfigType.POSITION_CONFIG,
+                packetId = packetId,
+                channelIndex = auth.channelIndex,
+                publicKeyBytes = auth.publicKeyBytes,
+                sessionPasskey = passkey,
+                pkiEncrypted = auth.pkiEncrypted
+            )
+        }
+        sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminGetModuleConfigPacket(
+                targetNodeNum = targetNum,
+                moduleType = AdminMessage.ModuleConfigType.TELEMETRY_CONFIG,
+                packetId = packetId,
+                channelIndex = auth.channelIndex,
+                publicKeyBytes = auth.publicKeyBytes,
+                sessionPasskey = passkey,
+                pkiEncrypted = auth.pkiEncrypted
+            )
+        }
+        sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminGetModuleConfigPacket(
+                targetNodeNum = targetNum,
+                moduleType = AdminMessage.ModuleConfigType.MQTT_CONFIG,
+                packetId = packetId,
+                channelIndex = auth.channelIndex,
+                publicKeyBytes = auth.publicKeyBytes,
+                sessionPasskey = passkey,
+                pkiEncrypted = auth.pkiEncrypted
+            )
+        }
+        val ready = _remoteAdminState.value.remoteDeviceConfig != null ||
+            _remoteAdminState.value.firmwareVersion != null ||
+            sessionPasskeyOrNull() != null ||
+            auth.mode == RemoteAdminAuthMode.LOCAL
+        _remoteAdminState.update {
+            it.copy(
+                isFetching = false,
+                sessionReady = sessionPasskeyOrNull() != null || auth.mode == RemoteAdminAuthMode.LOCAL,
+                statusMessage = if (ready) "Remote config synchronized." else it.statusMessage,
+                errorMessage = if (ready) null else (it.errorMessage ?: RemoteAdminSupport.explainTimeout(auth.mode))
+            )
+        }
+        return ready
+    }
+
+    private data class AdminCommandWaitResult(
+        val ok: Boolean,
+        val errorMessage: String? = null,
+        val adminResponse: AdminResponseEvent? = null
+    )
+
+    private suspend fun sendAdminAndWait(
+        packetIdHint: Int? = null,
+        requireRemoteSession: Boolean = false,
+        build: (packetId: Int, sessionPasskey: ByteArray?) -> ByteArray
+    ): AdminCommandWaitResult {
+        val auth = currentRemoteAdminAuth()
+        if (requireRemoteSession && auth.mode != RemoteAdminAuthMode.LOCAL && sessionPasskeyOrNull() == null) {
+            val opened = refreshRemoteAdminSession()
+            if (!opened && sessionPasskeyOrNull() == null && auth.mode != RemoteAdminAuthMode.LOCAL) {
+                return AdminCommandWaitResult(false, _remoteAdminState.value.errorMessage ?: RemoteAdminSupport.explainTimeout(auth.mode))
             }
         }
+        val packetId = packetIdHint?.takeIf { it > 0 } ?: Random.nextInt(1, Int.MAX_VALUE)
+        val unsignedId = MeshtasticBleParser.unsignedNodeNum(packetId)
+        val deferred = CompletableDeferred<AdminCommandWaitResult>()
+        pendingAdminWaiters[unsignedId] = deferred
+        val wrote = transmitToRadioPayload(build(packetId, sessionPasskeyOrNull()))
+        if (!wrote) {
+            pendingAdminWaiters.remove(unsignedId)
+            return AdminCommandWaitResult(false, "Failed to transmit the admin packet over BLE.")
+        }
+        val result = withTimeoutOrNull(adminReplyTimeoutMs) { deferred.await() }
+        pendingAdminWaiters.remove(unsignedId)
+        return result ?: AdminCommandWaitResult(false, RemoteAdminSupport.explainTimeout(auth.mode))
+    }
+
+    private fun completeAdminWaiter(requestId: Long, result: AdminCommandWaitResult) {
+        if (requestId == 0L) return
+        pendingAdminWaiters.remove(requestId)?.complete(result)
     }
 
     fun updateRemoteAdminDraft(
@@ -1711,15 +1862,27 @@ class MeshtasticBleRepository(
         }
     }
 
-    suspend fun applyRemoteAdminConfig(publicKeyBase64: String?): Boolean {
+    fun updateRemoteAdminOwnerDraft(longName: String? = null, shortName: String? = null) {
+        _remoteAdminState.update { cur ->
+            cur.copy(
+                ownerLongName = longName?.take(39) ?: cur.ownerLongName,
+                ownerShortName = shortName?.take(4) ?: cur.ownerShortName
+            )
+        }
+    }
+
+    suspend fun applyRemoteAdminConfig(publicKeyBase64: String? = null): Boolean {
         val st = _remoteAdminState.value
         val targetNum = st.targetNodeNum ?: return false
-        val (authMode, pkBytes, adminIdx) = resolveRemoteAdminAuth(targetNum, publicKeyBase64)
-        if (authMode == RemoteAdminAuthMode.UNAVAILABLE) {
-            _remoteAdminState.update { it.copy(errorMessage = "Remote Admin auth unavailable (missing PKI key or admin channel)") }
+        if (!publicKeyBase64.isNullOrBlank() && st.targetPublicKeyBase64.isNullOrBlank()) {
+            _remoteAdminState.update { it.copy(targetPublicKeyBase64 = publicKeyBase64) }
+        }
+        val auth = currentRemoteAdminAuth()
+        if (auth.mode == RemoteAdminAuthMode.UNAVAILABLE) {
+            _remoteAdminState.update { it.copy(errorMessage = "Connect the radio before applying remote config.") }
             return false
         }
-        _remoteAdminState.update { it.copy(isApplying = true, errorMessage = null, statusMessage = "Sending BeginEdit -> Config -> CommitEdit…") }
+        _remoteAdminState.update { it.copy(isApplying = true, errorMessage = null, statusMessage = "Applying remote config with session passkey…") }
         val baseDev = st.remoteDeviceConfig ?: ProtoConfig.DeviceConfig()
         val nextDev = baseDev.copy(role = st.role)
         val baseLora = st.remoteLoraConfig ?: _localProfileSnapshot.value.loraConfig ?: ProtoConfig.LoRaConfig()
@@ -1736,39 +1899,147 @@ class MeshtasticBleRepository(
             environment_update_interval = st.envTelemetryIntervalSec
         )
 
-        val ok1 = transmitToRadioPayload(MeshtasticBleParser.buildAdminBeginEditPacket(targetNum, channelIndex = adminIdx, publicKeyBytes = pkBytes))
-        val ok2 = transmitToRadioPayload(MeshtasticBleParser.buildAdminSetConfigPacket(targetNum, ProtoConfig(device = nextDev), channelIndex = adminIdx, publicKeyBytes = pkBytes))
-        val ok3 = transmitToRadioPayload(MeshtasticBleParser.buildAdminSetConfigPacket(targetNum, ProtoConfig(lora = nextLora), channelIndex = adminIdx, publicKeyBytes = pkBytes))
-        val ok4 = transmitToRadioPayload(MeshtasticBleParser.buildAdminSetModuleConfigPacket(targetNum, ModuleConfig(telemetry = nextTelem), channelIndex = adminIdx, publicKeyBytes = pkBytes))
-        val ok5 = transmitToRadioPayload(MeshtasticBleParser.buildAdminCommitEditPacket(targetNum, channelIndex = adminIdx, publicKeyBytes = pkBytes))
-        val allOk = ok1 && ok2 && ok3 && ok4 && ok5
+        val steps = listOf(
+            sendAdminAndWait(requireRemoteSession = true) { packetId, passkey ->
+                MeshtasticBleParser.buildAdminBeginEditPacket(
+                    targetNum, packetId, auth.channelIndex, auth.publicKeyBytes, passkey, auth.pkiEncrypted
+                )
+            },
+            sendAdminAndWait(requireRemoteSession = true) { packetId, passkey ->
+                MeshtasticBleParser.buildAdminSetConfigPacket(
+                    targetNum, ProtoConfig(device = nextDev), packetId, auth.channelIndex, auth.publicKeyBytes, passkey, auth.pkiEncrypted
+                )
+            },
+            sendAdminAndWait(requireRemoteSession = true) { packetId, passkey ->
+                MeshtasticBleParser.buildAdminSetConfigPacket(
+                    targetNum, ProtoConfig(lora = nextLora), packetId, auth.channelIndex, auth.publicKeyBytes, passkey, auth.pkiEncrypted
+                )
+            },
+            sendAdminAndWait(requireRemoteSession = true) { packetId, passkey ->
+                MeshtasticBleParser.buildAdminSetModuleConfigPacket(
+                    targetNum, ModuleConfig(telemetry = nextTelem), packetId, auth.channelIndex, auth.publicKeyBytes, passkey, auth.pkiEncrypted
+                )
+            },
+            sendAdminAndWait(requireRemoteSession = true) { packetId, passkey ->
+                MeshtasticBleParser.buildAdminCommitEditPacket(
+                    targetNum, packetId, auth.channelIndex, auth.publicKeyBytes, passkey, auth.pkiEncrypted
+                )
+            }
+        )
+        val failed = steps.firstOrNull { !it.ok }
         _remoteAdminState.update {
             it.copy(
                 isApplying = false,
-                statusMessage = if (allOk) "Remote config committed cleanly." else null,
-                errorMessage = if (!allOk) "Failed to transmit one or more admin packets." else null
+                statusMessage = if (failed == null) "Remote config committed." else null,
+                errorMessage = failed?.errorMessage
             )
         }
-        return allOk
+        return failed == null
     }
 
-    suspend fun rebootRemoteAdminNode(publicKeyBase64: String?, seconds: Int = 5): Boolean {
+    suspend fun setRemoteAdminOwner(longName: String, shortName: String): Boolean {
+        val targetNum = _remoteAdminState.value.targetNodeNum ?: return false
+        val auth = currentRemoteAdminAuth()
+        if (auth.mode == RemoteAdminAuthMode.UNAVAILABLE) return false
+        _remoteAdminState.update {
+            it.copy(
+                isApplying = true,
+                ownerLongName = longName.take(39),
+                ownerShortName = shortName.take(4),
+                errorMessage = null,
+                statusMessage = "Setting owner name…"
+            )
+        }
+        val result = sendAdminAndWait(requireRemoteSession = true) { packetId, passkey ->
+            MeshtasticBleParser.buildAdminSetOwnerPacket(
+                targetNodeNum = targetNum,
+                longName = longName,
+                shortName = shortName,
+                packetId = packetId,
+                channelIndex = auth.channelIndex,
+                publicKeyBytes = auth.publicKeyBytes,
+                sessionPasskey = passkey,
+                pkiEncrypted = auth.pkiEncrypted
+            )
+        }
+        _remoteAdminState.update {
+            it.copy(
+                isApplying = false,
+                statusMessage = if (result.ok) "Owner name updated." else null,
+                errorMessage = result.errorMessage
+            )
+        }
+        return result.ok
+    }
+
+    suspend fun rebootRemoteAdminNode(publicKeyBase64: String? = null, seconds: Int = 5): Boolean {
         val st = _remoteAdminState.value
         val targetNum = st.targetNodeNum ?: return false
-        val (authMode, pkBytes, adminIdx) = resolveRemoteAdminAuth(targetNum, publicKeyBase64)
-        if (authMode == RemoteAdminAuthMode.UNAVAILABLE) return false
-        val ok = transmitToRadioPayload(
+        if (!publicKeyBase64.isNullOrBlank() && st.targetPublicKeyBase64.isNullOrBlank()) {
+            _remoteAdminState.update { it.copy(targetPublicKeyBase64 = publicKeyBase64) }
+        }
+        val auth = currentRemoteAdminAuth()
+        if (auth.mode == RemoteAdminAuthMode.UNAVAILABLE) {
+            _remoteAdminState.update { it.copy(errorMessage = "Connect the radio before rebooting.") }
+            return false
+        }
+        _remoteAdminState.update { it.copy(isApplying = true, errorMessage = null, statusMessage = "Sending reboot…") }
+        val result = sendAdminAndWait(requireRemoteSession = true) { packetId, passkey ->
             MeshtasticBleParser.buildAdminRebootPacket(
                 targetNodeNum = targetNum,
                 seconds = seconds,
-                channelIndex = adminIdx,
-                publicKeyBytes = pkBytes
+                packetId = packetId,
+                channelIndex = auth.channelIndex,
+                publicKeyBytes = auth.publicKeyBytes,
+                sessionPasskey = passkey,
+                pkiEncrypted = auth.pkiEncrypted
             )
-        )
+        }
         _remoteAdminState.update {
             it.copy(
-                statusMessage = if (ok) "Reboot command sent (${seconds}s delay)." else null,
-                errorMessage = if (!ok) "Failed to send reboot packet." else null
+                isApplying = false,
+                statusMessage = if (result.ok) "Reboot accepted (${seconds}s delay)." else null,
+                errorMessage = result.errorMessage
+            )
+        }
+        return result.ok
+    }
+
+    suspend fun requestRemoteAdminPosition(): Boolean {
+        val targetNum = _remoteAdminState.value.targetNodeNum ?: return false
+        _remoteAdminState.update { it.copy(errorMessage = null, statusMessage = "Requesting position…") }
+        val packetId = Random.nextInt(1, Int.MAX_VALUE)
+        val unsignedId = MeshtasticBleParser.unsignedNodeNum(packetId)
+        val deferred = CompletableDeferred<AdminCommandWaitResult>()
+        pendingAdminWaiters[unsignedId] = deferred
+        val wrote = transmitToRadioPayload(
+            MeshtasticBleParser.buildPositionRequestPacket(targetNum.toInt(), packetId)
+        )
+        if (!wrote) {
+            pendingAdminWaiters.remove(unsignedId)
+            _remoteAdminState.update { it.copy(errorMessage = "Failed to transmit the position request.", statusMessage = null) }
+            return false
+        }
+        val result = withTimeoutOrNull(adminReplyTimeoutMs) { deferred.await() }
+            ?: AdminCommandWaitResult(false, "Timed out waiting for a position reply from the remote node.")
+        pendingAdminWaiters.remove(unsignedId)
+        _remoteAdminState.update {
+            it.copy(
+                statusMessage = if (result.ok) "Position request acknowledged." else null,
+                errorMessage = result.errorMessage
+            )
+        }
+        return result.ok
+    }
+
+    fun requestRemoteAdminTraceroute(): Boolean {
+        val targetNum = _remoteAdminState.value.targetNodeNum ?: return false
+        val packetId = requestTraceroute(targetNum)
+        val ok = packetId != 0L
+        _remoteAdminState.update {
+            it.copy(
+                statusMessage = if (ok) "Traceroute sent. Watch the map for the reply." else null,
+                errorMessage = if (!ok) "Could not send traceroute. Check BLE connection and cooldown." else null
             )
         }
         return ok
@@ -1831,28 +2102,83 @@ class MeshtasticBleRepository(
             }
         }
         diagnostic.adminResponse?.let { admin ->
+            rememberSessionPasskey(admin.sessionPasskey)
             val activeTarget = _remoteAdminState.value.targetNodeNum
-            if (activeTarget != null && admin.fromNodeNum == activeTarget) {
+            val myNum = _uiState.value.myNodeNum
+            val fromMatchesTarget = activeTarget != null && (
+                admin.fromNodeNum == activeTarget ||
+                    admin.fromNodeNum == 0L ||
+                    (myNum != null && activeTarget == myNum && admin.fromNodeNum == myNum)
+                )
+            if (fromMatchesTarget) {
                 _remoteAdminState.update { cur ->
                     val devCfg = admin.config?.device ?: cur.remoteDeviceConfig
                     val loraCfg = admin.config?.lora ?: cur.remoteLoraConfig
+                    val posCfg = admin.config?.position ?: cur.remotePositionConfig
                     val telemCfg = admin.moduleConfig?.telemetry ?: cur.remoteTelemetryConfig
+                    val mqttCfg = admin.moduleConfig?.mqtt ?: cur.remoteMqttConfig
                     cur.copy(
-                        isFetching = false,
                         firmwareVersion = admin.deviceMetadata?.firmwareVersion ?: cur.firmwareVersion,
                         hwModel = admin.deviceMetadata?.hwModel ?: cur.hwModel,
                         hasPkc = admin.deviceMetadata?.hasPkc ?: cur.hasPkc,
                         remoteDeviceConfig = devCfg,
                         remoteLoraConfig = loraCfg,
+                        remotePositionConfig = posCfg,
                         remoteTelemetryConfig = telemCfg,
+                        remoteMqttConfig = mqttCfg,
                         role = devCfg?.role ?: cur.role,
                         hopLimit = loraCfg?.hop_limit?.takeIf { it in 1..7 } ?: cur.hopLimit,
                         txPowerDbm = loraCfg?.tx_power?.takeIf { it > 0 } ?: cur.txPowerDbm,
                         deviceTelemetryIntervalSec = telemCfg?.device_update_interval?.takeIf { it > 0 } ?: cur.deviceTelemetryIntervalSec,
                         envTelemetryIntervalSec = telemCfg?.environment_update_interval?.takeIf { it > 0 } ?: cur.envTelemetryIntervalSec,
+                        ownerLongName = admin.ownerLongName ?: cur.ownerLongName,
+                        ownerShortName = admin.ownerShortName ?: cur.ownerShortName,
+                        sessionReady = sessionPasskeyOrNull() != null || cur.authMode == RemoteAdminAuthMode.LOCAL,
                         statusMessage = "Remote config synchronized."
                     )
                 }
+            }
+            completeAdminWaiter(
+                requestId = admin.requestId.takeIf { it != 0L } ?: admin.packetId,
+                result = AdminCommandWaitResult(ok = true, adminResponse = admin)
+            )
+        }
+        diagnostic.routingReceipt?.let { receipt ->
+            if (!receipt.isNoneError) {
+                completeAdminWaiter(
+                    requestId = receipt.requestId,
+                    result = AdminCommandWaitResult(
+                        ok = false,
+                        errorMessage = RemoteAdminSupport.explainRoutingError(receipt.errorReason)
+                    )
+                )
+                val activeTarget = _remoteAdminState.value.targetNodeNum
+                if (activeTarget != null) {
+                    _remoteAdminState.update {
+                        it.copy(
+                            isFetching = false,
+                            isApplying = false,
+                            errorMessage = RemoteAdminSupport.explainRoutingError(receipt.errorReason),
+                            statusMessage = null
+                        )
+                    }
+                }
+            } else {
+                completeAdminWaiter(
+                    requestId = receipt.requestId,
+                    result = AdminCommandWaitResult(ok = true)
+                )
+            }
+        }
+        diagnostic.packetEvent?.takeIf { it.portNum == org.meshtastic.proto.PortNum.POSITION_APP.value }?.let { pkt ->
+            completeAdminWaiter(
+                requestId = 0L,
+                result = AdminCommandWaitResult(ok = true)
+            )
+            val pendingPos = pendingAdminWaiters.entries.firstOrNull()
+            if (pendingPos != null && MeshtasticBleParser.unsignedNodeNum(pkt.fromNodeNum) == (_remoteAdminState.value.targetNodeNum ?: -1L)) {
+                pendingAdminWaiters.remove(pendingPos.key)?.complete(AdminCommandWaitResult(ok = true))
+                _remoteAdminState.update { it.copy(statusMessage = "Position reply received.", errorMessage = null) }
             }
         }
     }

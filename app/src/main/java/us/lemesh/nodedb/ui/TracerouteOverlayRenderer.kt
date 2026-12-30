@@ -48,6 +48,14 @@ internal data class ResolvedStopBadge(
     val isEndpoint: Boolean
 )
 
+internal data class ResolvedUnplacedHop(
+    val estimatedPoint: GeoPoint,
+    val nodeNum: Int,
+    val hopNumber: Int,
+    val callsign: String,
+    val isReturnLeg: Boolean
+)
+
 internal data class TracerouteRenderGeometry(
     val traceroute: DecodedTraceroute,
     val forwardSegments: List<ResolvedTracerouteSegment>,
@@ -55,7 +63,8 @@ internal data class TracerouteRenderGeometry(
     val relayBadges: List<ResolvedRelayBadge>,
     val stopBadges: List<ResolvedStopBadge> = emptyList(),
     val missingGpsRelayIds: List<String>,
-    val allGpsPoints: List<GeoPoint>
+    val allGpsPoints: List<GeoPoint>,
+    val unplacedHops: List<ResolvedUnplacedHop> = emptyList()
 )
 
 internal fun tracerouteNodeHex(nodeNum: Int): String =
@@ -73,6 +82,7 @@ internal fun formatTracerouteNodeShortName(
     } ?: allNodes.firstOrNull {
         (uNum > 0L && it.num == uNum) || it.id.equals(hex, ignoreCase = true)
     }
+    if (MeshtasticBleParser.isUnknownTracerouteNodeNum(nodeNum)) return "UNK"
     return match?.displayShortName?.takeIf { it.isNotBlank() } ?: hex.takeLast(4)
 }
 
@@ -300,14 +310,45 @@ internal fun resolveTracerouteGeometry(
         }
     }
 
-    return TracerouteRenderGeometry(
+        val unplacedHops = ArrayList<ResolvedUnplacedHop>()
+        fun collectUnplaced(chain: List<Int>, isReturnLeg: Boolean) {
+            if (chain.size < 2) return
+            chain.forEachIndexed { idx, nodeNum ->
+                if (nodeNum == 0 || findGps(nodeNum) != null) return@forEachIndexed
+                val prev = (idx - 1 downTo 0).firstNotNullOfOrNull { findGps(chain[it]) }
+                val next = (idx + 1 until chain.size).firstNotNullOfOrNull { findGps(chain[it]) }
+                val estimated = when {
+                    prev != null && next != null -> GeoPoint(
+                        (prev.latitude + next.latitude) / 2.0,
+                        (prev.longitude + next.longitude) / 2.0
+                    )
+                    prev != null -> prev
+                    next != null -> next
+                    else -> return@forEachIndexed
+                }
+                unplacedHops.add(
+                    ResolvedUnplacedHop(
+                        estimatedPoint = estimated,
+                        nodeNum = nodeNum,
+                        hopNumber = idx,
+                        callsign = formatTracerouteNodeShortName(nodeNum, allNodes, selfNode),
+                        isReturnLeg = isReturnLeg
+                    )
+                )
+            }
+        }
+        collectUnplaced(forwardChain, isReturnLeg = false)
+        collectUnplaced(returnChain, isReturnLeg = true)
+
+        return TracerouteRenderGeometry(
         traceroute = traceroute,
         forwardSegments = forwardSegments,
         returnSegments = returnSegments,
         relayBadges = badges,
         stopBadges = stopBadges,
         missingGpsRelayIds = missingGpsIds.toList(),
-        allGpsPoints = collectedPoints
+        allGpsPoints = collectedPoints,
+        unplacedHops = unplacedHops
     )
 }
 
@@ -522,6 +563,39 @@ internal class TracerouteMapOverlay(
                     fillPaint = stopFill,
                     borderPaint = stopBorder,
                     textPaint = stopText
+                )
+            }
+        }
+
+        if (geometry.unplacedHops.isNotEmpty()) {
+            val unplacedFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = 0xF23A2A12.toInt()
+            }
+            val unplacedBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.6f * density
+                color = TRACEROUTE_COLOR_MARGINAL
+            }
+            val unplacedText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = TRACEROUTE_COLOR_MARGINAL
+                textSize = 10f * density
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            geometry.unplacedHops.forEachIndexed { index, hop ->
+                projection.toPixels(hop.estimatedPoint, pA)
+                val cx = pA.x.toFloat() + (if (hop.isReturnLeg) 18f else -18f) * density
+                val cy = pA.y.toFloat() + (22f + index * 16f) * density
+                drawSnrPill(
+                    canvas = canvas,
+                    cx = cx,
+                    cy = cy,
+                    label = "UNPLACED ${hop.callsign}",
+                    density = density,
+                    fillPaint = unplacedFill,
+                    borderPaint = unplacedBorder,
+                    textPaint = unplacedText
                 )
             }
         }

@@ -120,6 +120,40 @@ object MeshtasticBleParser {
 
     private const val COORDINATE_SCALE = 1e-7
     private const val UNKNOWN_TRACEROUTE_SNR = -128
+    const val UNKNOWN_TRACEROUTE_NODE = -1 // 0xFFFFFFFF placeholder used by RouteDiscovery
+
+    fun isUnknownTracerouteNodeNum(nodeNum: Int): Boolean {
+        val unsigned = unsignedNodeNum(nodeNum)
+        return unsigned == 0L || unsigned == 0xFFFFFFFFL
+    }
+
+    fun decodeTracerouteSnrDb(rawQuarterDb: Int?): Float? {
+        if (rawQuarterDb == null) return null
+        // Meshtastic stores unknown SNR as int8 -128. Values outside the int8 SNR
+        // range are also treated as unknown so a bad sentinel cannot shift later hops.
+        if (rawQuarterDb == UNKNOWN_TRACEROUTE_SNR ||
+            rawQuarterDb == Int.MIN_VALUE ||
+            rawQuarterDb < -128 ||
+            rawQuarterDb > 127
+        ) {
+            return null
+        }
+        return rawQuarterDb / 4.0f
+    }
+
+    /**
+     * Builds requester -> route[i] -> responder without dropping unknown placeholders.
+     * [route] stays index-aligned with the positional SNR array.
+     */
+    fun buildTracerouteNodeChain(
+        startNodeNum: Int,
+        route: List<Int>,
+        endNodeNum: Int
+    ): List<Int> = buildList {
+        add(startNodeNum)
+        route.forEach { add(it) }
+        add(endNodeNum)
+    }
 
     fun unsignedNodeNum(rawNum: Int): Long = rawNum.toLong() and 0xFFFFFFFFL
 
@@ -270,27 +304,41 @@ object MeshtasticBleParser {
         return ToRadio.ADAPTER.encode(ToRadio(packet = packet))
     }
 
+    fun withAdminSessionPasskey(
+        adminMessage: AdminMessage,
+        sessionPasskey: ByteArray?
+    ): AdminMessage {
+        val key = sessionPasskey?.takeIf { it.isNotEmpty() } ?: return adminMessage
+        return adminMessage.copy(session_passkey = key.toByteString())
+    }
+
     fun buildAdminMessagePacket(
         targetNodeNum: Long,
         adminMessage: AdminMessage,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         channelIndex: Int = 0,
         publicKeyBytes: ByteArray? = null,
-        wantResponse: Boolean = false
+        wantResponse: Boolean = false,
+        sessionPasskey: ByteArray? = null,
+        hopLimit: Int = 7,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray {
         val safePacketId = if (packetId > 0) packetId else (packetId and 0x7FFFFFFF).coerceAtLeast(1)
-        val validKey = publicKeyBytes?.takeIf { it.isNotEmpty() }
+        val payload = withAdminSessionPasskey(adminMessage, sessionPasskey)
+        // PhoneAPI sends a decoded packet. The local radio performs PKI encryption using the
+        // destination key already in its NodeDB. MeshPacket.public_key is the *sender* key and
+        // must stay empty on client-originated packets.
         val packet = MeshPacket(
             to = targetNodeNum.toInt(),
-            channel = if (validKey != null) 0 else channelIndex.coerceIn(0, 7),
+            channel = if (pkiEncrypted) 0 else channelIndex.coerceIn(0, 7),
             id = safePacketId,
-            hop_limit = 3,
+            hop_limit = hopLimit.coerceIn(1, 7),
             want_ack = true,
-            pki_encrypted = validKey != null,
-            public_key = validKey?.toByteString() ?: okio.ByteString.EMPTY,
+            pki_encrypted = pkiEncrypted,
+            public_key = okio.ByteString.EMPTY,
             decoded = Data(
                 portnum = PortNum.ADMIN_APP,
-                payload = AdminMessage.ADAPTER.encode(adminMessage).toByteString(),
+                payload = AdminMessage.ADAPTER.encode(payload).toByteString(),
                 want_response = wantResponse
             )
         )
@@ -302,14 +350,18 @@ object MeshtasticBleParser {
         configType: AdminMessage.ConfigType,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         channelIndex: Int = 0,
-        publicKeyBytes: ByteArray? = null
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray = buildAdminMessagePacket(
         targetNodeNum = targetNodeNum,
         adminMessage = AdminMessage(get_config_request = configType),
         packetId = packetId,
         channelIndex = channelIndex,
         publicKeyBytes = publicKeyBytes,
-        wantResponse = true
+        wantResponse = true,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
     )
 
     fun buildAdminGetModuleConfigPacket(
@@ -317,28 +369,54 @@ object MeshtasticBleParser {
         moduleType: AdminMessage.ModuleConfigType,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         channelIndex: Int = 0,
-        publicKeyBytes: ByteArray? = null
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray = buildAdminMessagePacket(
         targetNodeNum = targetNodeNum,
         adminMessage = AdminMessage(get_module_config_request = moduleType),
         packetId = packetId,
         channelIndex = channelIndex,
         publicKeyBytes = publicKeyBytes,
-        wantResponse = true
+        wantResponse = true,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
     )
 
     fun buildAdminGetMetadataPacket(
         targetNodeNum: Long,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         channelIndex: Int = 0,
-        publicKeyBytes: ByteArray? = null
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray = buildAdminMessagePacket(
         targetNodeNum = targetNodeNum,
         adminMessage = AdminMessage(get_device_metadata_request = true),
         packetId = packetId,
         channelIndex = channelIndex,
         publicKeyBytes = publicKeyBytes,
-        wantResponse = true
+        wantResponse = true,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
+    )
+
+    fun buildAdminGetOwnerPacket(
+        targetNodeNum: Long,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
+        channelIndex: Int = 0,
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
+    ): ByteArray = buildAdminMessagePacket(
+        targetNodeNum = targetNodeNum,
+        adminMessage = AdminMessage(get_owner_request = true),
+        packetId = packetId,
+        channelIndex = channelIndex,
+        publicKeyBytes = publicKeyBytes,
+        wantResponse = true,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
     )
 
     fun buildAdminGetChannelPacket(
@@ -346,27 +424,35 @@ object MeshtasticBleParser {
         channelIndexOneBased: Int,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         adminChannelIndex: Int = 0,
-        publicKeyBytes: ByteArray? = null
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray = buildAdminMessagePacket(
         targetNodeNum = targetNodeNum,
         adminMessage = AdminMessage(get_channel_request = channelIndexOneBased.coerceIn(1, 8)),
         packetId = packetId,
         channelIndex = adminChannelIndex,
         publicKeyBytes = publicKeyBytes,
-        wantResponse = true
+        wantResponse = true,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
     )
 
     fun buildAdminBeginEditPacket(
         targetNodeNum: Long,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         channelIndex: Int = 0,
-        publicKeyBytes: ByteArray? = null
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray = buildAdminMessagePacket(
         targetNodeNum = targetNodeNum,
         adminMessage = AdminMessage(begin_edit_settings = true),
         packetId = packetId,
         channelIndex = channelIndex,
-        publicKeyBytes = publicKeyBytes
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
     )
 
     fun buildAdminSetConfigPacket(
@@ -374,13 +460,17 @@ object MeshtasticBleParser {
         config: Config,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         channelIndex: Int = 0,
-        publicKeyBytes: ByteArray? = null
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray = buildAdminMessagePacket(
         targetNodeNum = targetNodeNum,
         adminMessage = AdminMessage(set_config = config),
         packetId = packetId,
         channelIndex = channelIndex,
-        publicKeyBytes = publicKeyBytes
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
     )
 
     fun buildAdminSetModuleConfigPacket(
@@ -388,13 +478,17 @@ object MeshtasticBleParser {
         moduleConfig: ModuleConfig,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         channelIndex: Int = 0,
-        publicKeyBytes: ByteArray? = null
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray = buildAdminMessagePacket(
         targetNodeNum = targetNodeNum,
         adminMessage = AdminMessage(set_module_config = moduleConfig),
         packetId = packetId,
         channelIndex = channelIndex,
-        publicKeyBytes = publicKeyBytes
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
     )
 
     fun buildAdminSetChannelPacket(
@@ -402,26 +496,58 @@ object MeshtasticBleParser {
         channel: Channel,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         adminChannelIndex: Int = 0,
-        publicKeyBytes: ByteArray? = null
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray = buildAdminMessagePacket(
         targetNodeNum = targetNodeNum,
         adminMessage = AdminMessage(set_channel = channel),
         packetId = packetId,
         channelIndex = adminChannelIndex,
-        publicKeyBytes = publicKeyBytes
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
     )
 
     fun buildAdminCommitEditPacket(
         targetNodeNum: Long,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         channelIndex: Int = 0,
-        publicKeyBytes: ByteArray? = null
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray = buildAdminMessagePacket(
         targetNodeNum = targetNodeNum,
         adminMessage = AdminMessage(commit_edit_settings = true),
         packetId = packetId,
         channelIndex = channelIndex,
-        publicKeyBytes = publicKeyBytes
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
+    )
+
+    fun buildAdminSetOwnerPacket(
+        targetNodeNum: Long,
+        longName: String,
+        shortName: String,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
+        channelIndex: Int = 0,
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
+    ): ByteArray = buildAdminMessagePacket(
+        targetNodeNum = targetNodeNum,
+        adminMessage = AdminMessage(
+            set_owner = User(
+                long_name = longName.trim().take(39),
+                short_name = shortName.trim().take(4)
+            )
+        ),
+        packetId = packetId,
+        channelIndex = channelIndex,
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
     )
 
     fun buildAdminRebootPacket(
@@ -429,14 +555,39 @@ object MeshtasticBleParser {
         seconds: Int = 5,
         packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
         channelIndex: Int = 0,
-        publicKeyBytes: ByteArray? = null
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
     ): ByteArray = buildAdminMessagePacket(
         targetNodeNum = targetNodeNum,
         adminMessage = AdminMessage(reboot_seconds = seconds.coerceIn(1, 60)),
         packetId = packetId,
         channelIndex = channelIndex,
-        publicKeyBytes = publicKeyBytes
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
     )
+
+    fun buildPositionRequestPacket(
+        targetNodeNum: Int,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
+        hopLimit: Int = 7
+    ): ByteArray {
+        val safePacketId = if (packetId > 0) packetId else (packetId and 0x7FFFFFFF).coerceAtLeast(1)
+        val packet = MeshPacket(
+            to = targetNodeNum,
+            channel = 0,
+            id = safePacketId,
+            hop_limit = hopLimit.coerceIn(1, 7),
+            want_ack = true,
+            decoded = Data(
+                portnum = PortNum.POSITION_APP,
+                payload = okio.ByteString.EMPTY,
+                want_response = true
+            )
+        )
+        return ToRadio.ADAPTER.encode(ToRadio(packet = packet))
+    }
 
     fun parseFromRadio(
         bytes: ByteArray,
@@ -793,10 +944,14 @@ object MeshtasticBleParser {
                 downlinkEnabled = c.settings?.downlink_enabled == true
             )
         }
+        val sessionPasskey = adminMsg.session_passkey.toByteArray().takeIf { it.isNotEmpty() }
+        val owner = adminMsg.get_owner_response
         if (adminMsg.get_config_response == null &&
             adminMsg.get_module_config_response == null &&
             meta == null &&
-            ch == null
+            ch == null &&
+            owner == null &&
+            sessionPasskey == null
         ) {
             return null
         }
@@ -807,7 +962,10 @@ object MeshtasticBleParser {
             config = adminMsg.get_config_response,
             moduleConfig = adminMsg.get_module_config_response,
             deviceMetadata = meta,
-            channel = ch
+            channel = ch,
+            sessionPasskey = sessionPasskey,
+            ownerLongName = owner?.long_name?.takeIf { it.isNotBlank() },
+            ownerShortName = owner?.short_name?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -1276,50 +1434,37 @@ object MeshtasticBleParser {
         val requesterNodeNum = if (isReply) resolvedTo else packet.from
         val responderNodeNum = if (isReply) packet.from else resolvedTo
 
-        fun decodeQuarterDb(raw: Int?): Float? {
-            if (raw == null || raw == UNKNOWN_TRACEROUTE_SNR || raw == Int.MIN_VALUE) return null
-            return raw / 4.0f
-        }
-
-        val forwardChain = buildList {
-            if (requesterNodeNum != 0 && requesterNodeNum != -1) add(requesterNodeNum)
-            rawRd.route.filterTo(this) { it != 0 && it != -1 }
-            if (responderNodeNum != 0 && responderNodeNum != -1) add(responderNodeNum)
-        }
-        val forwardHops = if (forwardChain.size >= 2) {
-            (0 until forwardChain.size - 1).map { i ->
+        fun hopsFromChain(chain: List<Int>, snrQuarterDb: List<Int>, isReturnLeg: Boolean): List<TracerouteHopLeg> {
+            if (chain.size < 2) return emptyList()
+            return (0 until chain.size - 1).map { i ->
                 TracerouteHopLeg(
-                    fromNodeNum = forwardChain[i],
-                    toNodeNum = forwardChain[i + 1],
-                    snrDb = decodeQuarterDb(rawRd.snrTowards.getOrNull(i)),
-                    isReturnLeg = false,
+                    fromNodeNum = chain[i],
+                    toNodeNum = chain[i + 1],
+                    snrDb = decodeTracerouteSnrDb(snrQuarterDb.getOrNull(i)),
+                    isReturnLeg = isReturnLeg,
                     hopIndex = i
                 )
             }
-        } else {
-            emptyList()
         }
+
+        val forwardChain = buildTracerouteNodeChain(
+            startNodeNum = requesterNodeNum,
+            route = rawRd.route,
+            endNodeNum = responderNodeNum
+        )
+        val forwardHops = hopsFromChain(forwardChain, rawRd.snrTowards, isReturnLeg = false)
 
         val hasReturnPath = rawRd.routeBack.isNotEmpty() || rawRd.snrBack.isNotEmpty()
         val returnHops = if (hasReturnPath) {
-            val returnChain = buildList {
-                if (responderNodeNum != 0 && responderNodeNum != -1) add(responderNodeNum)
-                rawRd.routeBack.filterTo(this) { it != 0 && it != -1 }
-                if (requesterNodeNum != 0 && requesterNodeNum != -1) add(requesterNodeNum)
-            }
-            if (returnChain.size >= 2) {
-                (0 until returnChain.size - 1).map { i ->
-                    TracerouteHopLeg(
-                        fromNodeNum = returnChain[i],
-                        toNodeNum = returnChain[i + 1],
-                        snrDb = decodeQuarterDb(rawRd.snrBack.getOrNull(i)),
-                        isReturnLeg = true,
-                        hopIndex = i
-                    )
-                }
-            } else {
-                emptyList()
-            }
+            hopsFromChain(
+                chain = buildTracerouteNodeChain(
+                    startNodeNum = responderNodeNum,
+                    route = rawRd.routeBack,
+                    endNodeNum = requesterNodeNum
+                ),
+                snrQuarterDb = rawRd.snrBack,
+                isReturnLeg = true
+            )
         } else {
             emptyList()
         }
@@ -1345,6 +1490,7 @@ object MeshtasticBleParser {
         nodeNum: Int,
         nodeNameResolver: ((Long) -> String?)? = null
     ): String {
+        if (isUnknownTracerouteNodeNum(nodeNum)) return "unknown"
         val uNum = unsignedNodeNum(nodeNum)
         val hexId = formatNodeId(uNum)
         val resolved = nodeNameResolver?.invoke(uNum)?.trim()?.takeIf { it.isNotEmpty() }
@@ -1463,14 +1609,11 @@ object MeshtasticBleParser {
         }
 
         // Forward path: requester -> route[0] -> ... -> responder
-        val forwardChain = buildList {
-            if (requesterNum != 0L) add(requesterNum)
-            routeDiscovery.route.forEach { raw ->
-                val num = unsignedNodeNum(raw)
-                if (num != 0L && num != 0xFFFFFFFFL) add(num)
-            }
-            if (responderNum != 0L) add(responderNum)
-        }
+        val forwardChain = buildTracerouteNodeChain(
+            startNodeNum = requesterNum.toInt(),
+            route = routeDiscovery.route,
+            endNodeNum = responderNum.toInt()
+        ).map { unsignedNodeNum(it) }
         if (forwardChain.size >= 2) {
             val pairCount = minOf(forwardChain.size - 1, routeDiscovery.snrTowards.size)
             for (i in 0 until pairCount) {
@@ -1483,14 +1626,11 @@ object MeshtasticBleParser {
         }
 
         // Return path: responder -> route_back[0] -> ... -> requester
-        val returnChain = buildList {
-            if (responderNum != 0L) add(responderNum)
-            routeDiscovery.routeBack.forEach { raw ->
-                val num = unsignedNodeNum(raw)
-                if (num != 0L && num != 0xFFFFFFFFL) add(num)
-            }
-            if (requesterNum != 0L) add(requesterNum)
-        }
+        val returnChain = buildTracerouteNodeChain(
+            startNodeNum = responderNum.toInt(),
+            route = routeDiscovery.routeBack,
+            endNodeNum = requesterNum.toInt()
+        ).map { unsignedNodeNum(it) }
         if (returnChain.size >= 2) {
             val pairCount = minOf(returnChain.size - 1, routeDiscovery.snrBack.size)
             for (i in 0 until pairCount) {

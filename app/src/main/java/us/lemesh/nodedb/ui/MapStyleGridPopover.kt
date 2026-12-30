@@ -56,8 +56,9 @@ fun MapStyleGridPopover(
     val accent = HorizonTheme.colors.accent
     val gridShape = RoundedCornerShape(12.dp)
     val rows = listOf(
-        listOf(MapBaseStyle.DARK_TACTICAL, MapBaseStyle.TOPO),
+        listOf(MapBaseStyle.DARK_TACTICAL, MapBaseStyle.CLEAN_LIGHT),
         listOf(MapBaseStyle.SATELLITE, MapBaseStyle.HYBRID),
+        listOf(MapBaseStyle.TOPO, MapBaseStyle.HIGH_CONTRAST),
         listOf(MapBaseStyle.TERRAIN_RELIEF, MapBaseStyle.DAYLIGHT_CRISP)
     )
 

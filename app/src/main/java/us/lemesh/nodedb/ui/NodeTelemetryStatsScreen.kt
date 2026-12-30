@@ -1710,7 +1710,7 @@ private fun GpsTrackHeatmapPane(
                                     GeoPoint(node.fallbackLat, node.fallbackLon)
                                 } else null
                             }
-                            ?: GeoPoint(42.1292, -80.0851)
+                            ?: us.lemesh.nodedb.data.BrandingRuntime.defaultMapCenter().let { GeoPoint(it.first, it.second) }
                         controller.setZoom(14.0)
                         controller.setCenter(startPoint)
                         mapViewRef = this

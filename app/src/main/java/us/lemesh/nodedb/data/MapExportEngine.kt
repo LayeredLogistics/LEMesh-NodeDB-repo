@@ -77,7 +77,8 @@ data class MapExportSummary(
  */
 object MapExportEngine {
 
-    const val EXPORT_BRAND_ATTRIBUTION = "LEMesh Horizon • lemesh.us"
+    val EXPORT_BRAND_ATTRIBUTION: String
+        get() = BrandingRuntime.attributionOrAppName()
 
     private val FILE_TS_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US)
         .withZone(ZoneId.systemDefault())

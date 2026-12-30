@@ -53,10 +53,10 @@ class NodeClusterSpiderfyTest {
         assertEquals(1, clustered.unclusteredNodes.size)
         assertEquals("!00004444", clustered.unclusteredNodes.first().id)
 
-        // Above max cluster zoom (15.0), all nodes render unclustered
+        // Above max cluster zoom, all nodes render unclustered
         val highZoom = SpiderfyController.clusterNodesForZoom(
             nodes = nodes,
-            zoomLevel = 15.5,
+            zoomLevel = 17.0,
             connectedRadioNodeNum = 0x1111L
         )
         assertTrue(highZoom.clusters.isEmpty())

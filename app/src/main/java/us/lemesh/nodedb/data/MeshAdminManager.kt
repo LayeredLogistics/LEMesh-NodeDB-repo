@@ -178,6 +178,7 @@ data class ProfileDiffItem(
 }
 
 enum class RemoteAdminAuthMode {
+    LOCAL,
     PKI_DM,
     ADMIN_CHANNEL,
     UNAVAILABLE
@@ -202,7 +203,13 @@ data class RemoteAdminUiState(
     val envTelemetryIntervalSec: Int = 900,
     val remoteLoraConfig: Config.LoRaConfig? = null,
     val remoteDeviceConfig: Config.DeviceConfig? = null,
-    val remoteTelemetryConfig: ModuleConfig.TelemetryConfig? = null
+    val remoteTelemetryConfig: ModuleConfig.TelemetryConfig? = null,
+    val remotePositionConfig: Config.PositionConfig? = null,
+    val remoteMqttConfig: ModuleConfig.MQTTConfig? = null,
+    val ownerLongName: String = "",
+    val ownerShortName: String = "",
+    val sessionReady: Boolean = false,
+    val targetPublicKeyBase64: String? = null
 )
 
 data class MeasuredOverAirLink(

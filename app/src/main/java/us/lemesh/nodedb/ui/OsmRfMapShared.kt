@@ -146,6 +146,41 @@ fun buildCartoDarkOnlyLabelsUrl(
     }
 }
 
+val SharedUsgsTopoSource: OnlineTileSourceBase by lazy {
+    object : OnlineTileSourceBase(
+        "USGS_Topo_Shared",
+        0,
+        16,
+        256,
+        "",
+        arrayOf("https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/"),
+        "USGS The National Map"
+    ) {
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            return baseUrl +
+                MapTileIndex.getZoom(pMapTileIndex) + "/" +
+                MapTileIndex.getY(pMapTileIndex) + "/" +
+                MapTileIndex.getX(pMapTileIndex)
+        }
+    }
+}
+
+fun mapAttributionFor(layer: MapBaseLayer): String = when (layer) {
+    MapBaseLayer.DARK_MATTER,
+    MapBaseLayer.DARK_NO_LABELS,
+    MapBaseLayer.POSITRON,
+    MapBaseLayer.POSITRON_NO_LABELS,
+    MapBaseLayer.VOYAGER,
+    MapBaseLayer.VOYAGER_NO_LABELS ->
+        if (isCartoKeyConfigured()) "© OpenStreetMap contributors © CARTO" else "© OpenStreetMap contributors"
+    MapBaseLayer.OSM_STANDARD -> "© OpenStreetMap contributors"
+    MapBaseLayer.OPEN_TOPO -> "© OpenStreetMap contributors, SRTM | © OpenTopoMap"
+    MapBaseLayer.USGS_TOPO -> "USGS The National Map"
+    MapBaseLayer.ESRI_SATELLITE -> "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics"
+    MapBaseLayer.ESRI_HYBRID -> "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics | © CARTO"
+    MapBaseLayer.ESRI_TERRAIN_RELIEF -> "Tiles © Esri — Source: Esri, USGS, NOAA"
+}
+
 val SharedEsriSatelliteSource: OnlineTileSourceBase by lazy {
     object : OnlineTileSourceBase(
         "Esri_World_Imagery",
@@ -251,9 +286,16 @@ private val cachedCartoTileSources: Map<MapBaseLayer, OnlineTileSourceBase> by l
 fun rfMapTileSource(layer: MapBaseLayer): ITileSource = when (layer) {
     MapBaseLayer.OSM_STANDARD -> TileSourceFactory.MAPNIK
     MapBaseLayer.OPEN_TOPO -> SharedOpenTopoSource
+    MapBaseLayer.USGS_TOPO -> SharedUsgsTopoSource
     MapBaseLayer.ESRI_SATELLITE, MapBaseLayer.ESRI_HYBRID -> SharedEsriSatelliteSource
     MapBaseLayer.ESRI_TERRAIN_RELIEF -> SharedEsriTerrainReliefSource
-    else -> cachedCartoTileSources[layer] ?: TileSourceFactory.MAPNIK
+    else -> {
+        if (layer.requiresCartoKey && !isCartoKeyConfigured()) {
+            TileSourceFactory.MAPNIK
+        } else {
+            cachedCartoTileSources[layer] ?: TileSourceFactory.MAPNIK
+        }
+    }
 }
 
 /**
@@ -684,7 +726,7 @@ fun resolveInitialRfMapCenter(
         if (fallbackNode != null) {
             GeoPoint(fallbackNode.latitude!!, fallbackNode.longitude!!)
         } else {
-            GeoPoint(42.1292, -80.0851)
+            us.lemesh.nodedb.data.BrandingRuntime.defaultMapCenter().let { GeoPoint(it.first, it.second) }
         }
     }
 }

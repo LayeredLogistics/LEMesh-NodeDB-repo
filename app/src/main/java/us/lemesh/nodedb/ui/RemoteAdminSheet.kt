@@ -126,6 +126,10 @@ internal fun RemoteAdminSheet(
     ) -> Unit,
     onApplyRemoteConfig: (String?) -> Unit,
     onRebootRemoteNode: (String?) -> Unit,
+    onRefreshRemoteAdmin: (() -> Unit)? = null,
+    onSetRemoteOwner: ((String, String) -> Unit)? = null,
+    onRequestRemotePosition: (() -> Unit)? = null,
+    onRequestRemoteTraceroute: (() -> Unit)? = null,
     onSaveProfile: (String) -> Unit,
     onDeleteProfile: (Long) -> Unit,
     onCloneProfile: (RadioProfileEntity, Boolean) -> Unit,
@@ -291,11 +295,13 @@ internal fun RemoteAdminSheet(
             ) {
                 if (selectedTab == 0) {
                     val authBadgeColor = when (remoteAdminState.authMode) {
+                        RemoteAdminAuthMode.LOCAL -> HorizonColors.snrStrong
                         RemoteAdminAuthMode.PKI_DM -> HorizonColors.snrStrong
                         RemoteAdminAuthMode.ADMIN_CHANNEL -> HorizonColors.accent
                         RemoteAdminAuthMode.UNAVAILABLE -> HorizonColors.snrWeak
                     }
                     val authBadgeLabel = when (remoteAdminState.authMode) {
+                        RemoteAdminAuthMode.LOCAL -> "Local radio"
                         RemoteAdminAuthMode.PKI_DM -> "PKI DM"
                         RemoteAdminAuthMode.ADMIN_CHANNEL -> "'admin' Channel #${remoteAdminState.adminChannelIndex ?: 0}"
                         RemoteAdminAuthMode.UNAVAILABLE -> "Unavailable"
@@ -363,11 +369,87 @@ internal fun RemoteAdminSheet(
                                 remoteAdminState.statusMessage?.let { msg ->
                                     Text(text = msg, style = MaterialTheme.typography.labelSmall, color = HorizonColors.snrStrong)
                                 }
-                                remoteAdminState.errorMessage?.let { err ->
-                                    Text(text = err, style = MaterialTheme.typography.labelSmall, color = HorizonColors.snrWeak)
-                                }
+                            }
+                            remoteAdminState.errorMessage?.let { err ->
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HorizonColors.snrWeak,
+                                    modifier = Modifier.testTag("admin_error_message")
+                                )
+                            }
+                            if (remoteAdminState.sessionReady) {
+                                Text(
+                                    text = "Admin session ready",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HorizonColors.snrStrong,
+                                    modifier = Modifier.testTag("admin_session_ready")
+                                )
                             }
                         }
+                    }
+
+                    var ownerLong by rememberSaveable(remoteAdminState.targetNodeNum) {
+                        mutableStateOf(remoteAdminState.ownerLongName)
+                    }
+                    var ownerShort by rememberSaveable(remoteAdminState.targetNodeNum) {
+                        mutableStateOf(remoteAdminState.ownerShortName)
+                    }
+                    OutlinedTextField(
+                        value = ownerLong,
+                        onValueChange = { ownerLong = it.take(39) },
+                        label = { Text("Owner long name") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_owner_long_name")
+                    )
+                    OutlinedTextField(
+                        value = ownerShort,
+                        onValueChange = { ownerShort = it.take(4) },
+                        label = { Text("Short name") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_owner_short_name")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onRefreshRemoteAdmin?.invoke() },
+                            enabled = isBleConnected && remoteAdminState.targetNodeNum != null && !remoteAdminState.isFetching,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_refresh_button")
+                        ) { Text("Refresh") }
+                        OutlinedButton(
+                            onClick = { onSetRemoteOwner?.invoke(ownerLong, ownerShort) },
+                            enabled = isBleConnected && onSetRemoteOwner != null && ownerLong.isNotBlank(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_set_owner_button")
+                        ) { Text("Set Owner") }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onRequestRemoteTraceroute?.invoke() },
+                            enabled = isBleConnected && onRequestRemoteTraceroute != null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_traceroute_button")
+                        ) { Text("Traceroute") }
+                        OutlinedButton(
+                            onClick = { onRequestRemotePosition?.invoke() },
+                            enabled = isBleConnected && onRequestRemotePosition != null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_position_button")
+                        ) { Text("Request Position") }
                     }
 
                     Text("Device Role", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
