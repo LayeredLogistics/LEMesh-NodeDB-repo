@@ -102,6 +102,7 @@ class WorkspaceStateViewModel(application: Application) : AndroidViewModel(appli
     val surveyTrailRecorder: SurveyTrailRecorder = runtime.surveyTrailRecorder
     val telemetryHistoryRepository: TelemetryHistoryRepository = runtime.telemetryHistoryRepository
     val commsRepository: MeshCommsRepository = runtime.commsRepository
+    val tapbacks = runtime.tapbackStore.tapbacks
     val commsChannels: StateFlow<List<MeshChannelConfig>> = bleRepository.channels
     val commsSummaries: StateFlow<List<MeshConversationSummary>> = commsRepository.conversationSummaries
     val commsUnreadBadge: StateFlow<MeshUnreadBadgeState> = commsRepository.unreadBadgeState
@@ -189,6 +190,26 @@ class WorkspaceStateViewModel(application: Application) : AndroidViewModel(appli
 
     suspend fun retryMeshMessage(message: MeshMessageEntity): Result<Long> = runCatching {
         commsRepository.retryMessage(message)
+    }
+
+    fun sendTapback(message: MeshMessageEntity, emoji: String) {
+        val recipient = if (MeshMessageEntity.isDmConversation(message.conversationKey)) {
+            MeshMessageEntity.parseDmPeerNodeNum(message.conversationKey)
+                ?: message.senderNodeNum
+        } else {
+            MeshMessageEntity.BROADCAST_NODE_NUM
+        }
+        bleRepository.sendTapback(
+            emoji = emoji,
+            replyToPacketId = message.packetId,
+            recipientNodeNum = recipient,
+            channelIndex = message.channelIndex
+        )
+        runtime.tapbackStore.record(
+            replyToPacketId = message.packetId,
+            emoji = emoji,
+            fromNodeNum = bleRepository.uiState.value.myNodeNum ?: 0L
+        )
     }
 
     override fun onCleared() {
@@ -358,6 +379,8 @@ class MainActivity : ComponentActivity() {
                 val telemetryPollState by viewModel.telemetryPollState.collectAsStateWithLifecycle()
                 val rangeTestState by viewModel.rangeTestState.collectAsStateWithLifecycle()
                 val localProfileSnapshot by viewModel.localProfileSnapshot.collectAsStateWithLifecycle()
+                val meshWaypoints by viewModel.meshWaypoints.collectAsStateWithLifecycle()
+                val messageTapbacks by workspaceStateViewModel.tapbacks.collectAsStateWithLifecycle()
                 val remoteAdminState by viewModel.remoteAdminState.collectAsStateWithLifecycle()
                 val savedRadioProfiles by viewModel.savedRadioProfiles.collectAsStateWithLifecycle()
                 val loraBenchConfig by viewModel.loraBenchConfig.collectAsStateWithLifecycle()
@@ -583,7 +606,7 @@ class MainActivity : ComponentActivity() {
                     commsChannels = commsChannels,
                     commsSummaries = commsSummaries,
                     commsUnreadBadge = commsUnreadBadge,
-                    commsActions = buildMeshCommsActions(),
+                    commsActions = buildMeshCommsActions().copy(tapbacks = messageTapbacks),
                     pendingOpenCommsConversationKey = pendingOpenCommsConversationKey,
                     onConsumePendingOpenCommsConversation = workspaceStateViewModel::consumePendingOpenCommsConversation,
                     directedNeighborEdges = directedNeighborEdges,
@@ -594,6 +617,18 @@ class MainActivity : ComponentActivity() {
                     onStartRangeTest = viewModel::startRangeTest,
                     onStopRangeTest = viewModel::stopRangeTest,
                     localProfileSnapshot = localProfileSnapshot,
+                    meshWaypoints = meshWaypoints,
+                    onRefreshLocalRadioConfigs = viewModel::refreshLocalRadioConfigs,
+                    onApplyLocalRadioConfig = viewModel::applyLocalRadioConfig,
+                    onApplyLocalModuleConfig = viewModel::applyLocalModuleConfig,
+                    onSetLocalOwner = viewModel::setLocalOwner,
+                    onLocalAdminAction = viewModel::runLocalAdminAction,
+                    onSharePhoneLocation = viewModel::sharePhoneLocationWithRadio,
+                    onSetLocalFixedPosition = viewModel::setLocalFixedPosition,
+                    onRemoveLocalFixedPosition = viewModel::removeLocalFixedPosition,
+                    onConnectUsbSerial = viewModel::connectUsbSerial,
+                    onSendWaypoint = viewModel::sendWaypoint,
+                    onDeleteWaypoint = viewModel::deleteWaypoint,
                     remoteAdminState = remoteAdminState,
                     savedRadioProfiles = savedRadioProfiles,
                     onOpenRemoteAdmin = viewModel::openRemoteAdminForNode,
@@ -1312,7 +1347,8 @@ class MainActivity : ComponentActivity() {
         onActiveConversationChange = workspaceStateViewModel::setActiveOpenCommsConversation,
         onClearConversation = workspaceStateViewModel::clearCommsConversation,
         onSendMessage = workspaceStateViewModel::sendMeshTextMessage,
-        onRetryMessage = workspaceStateViewModel::retryMeshMessage
+        onRetryMessage = workspaceStateViewModel::retryMeshMessage,
+        onTapback = workspaceStateViewModel::sendTapback
     )
 
     private var lastEffectiveDarkTheme: Boolean = true

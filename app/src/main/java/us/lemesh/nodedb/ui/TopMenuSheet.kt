@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Terrain
@@ -125,6 +126,8 @@ fun TopMenuSheet(
     onOpenOutreachSettings: () -> Unit,
     onOpenBrandingSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onOpenConnectedRadioSettings: () -> Unit = {},
+    onOpenWaypoints: () -> Unit = {},
     onExportOutreachCard: () -> Unit = {},
     onOpenTelemetryTracks: () -> Unit = {},
     onInspectSelectedNode: (() -> Unit)? = null,
@@ -212,6 +215,8 @@ fun TopMenuSheet(
                         onOpenOutreachSettings = onOpenOutreachSettings,
                         onOpenBrandingSettings = onOpenBrandingSettings,
                         onOpenAbout = onOpenAbout,
+                        onOpenConnectedRadioSettings = onOpenConnectedRadioSettings,
+                        onOpenWaypoints = onOpenWaypoints,
                         onExportOutreachCard = onExportOutreachCard,
                         onOpenTelemetryTracks = onOpenTelemetryTracks,
                         onInspectSelectedNode = onInspectSelectedNode,
@@ -277,6 +282,8 @@ fun TopMenuSheet(
                     onOpenOutreachSettings = onOpenOutreachSettings,
                     onOpenBrandingSettings = onOpenBrandingSettings,
                     onOpenAbout = onOpenAbout,
+                    onOpenConnectedRadioSettings = onOpenConnectedRadioSettings,
+                    onOpenWaypoints = onOpenWaypoints,
                     onExportOutreachCard = onExportOutreachCard,
                     onOpenTelemetryTracks = onOpenTelemetryTracks,
                     onInspectSelectedNode = onInspectSelectedNode,
@@ -334,6 +341,8 @@ private fun TopMenuSheetBody(
     onOpenOutreachSettings: () -> Unit,
     onOpenBrandingSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenConnectedRadioSettings: () -> Unit,
+    onOpenWaypoints: () -> Unit,
     onExportOutreachCard: () -> Unit,
     onOpenTelemetryTracks: () -> Unit,
     onInspectSelectedNode: (() -> Unit)?,
@@ -830,6 +839,26 @@ private fun TopMenuSheetBody(
                         onOpenBrandingSettings()
                     },
                     testTag = "context_menu_branding_settings"
+                )
+                MenuActionRow(
+                    icon = Icons.Rounded.Settings,
+                    label = "Radio settings",
+                    accentColor = HorizonColors.accent,
+                    onClick = {
+                        onDismiss()
+                        onOpenConnectedRadioSettings()
+                    },
+                    testTag = "context_menu_radio_settings"
+                )
+                MenuActionRow(
+                    icon = Icons.Rounded.AddLocationAlt,
+                    label = "Waypoints",
+                    accentColor = HorizonColors.accent,
+                    onClick = {
+                        onDismiss()
+                        onOpenWaypoints()
+                    },
+                    testTag = "context_menu_waypoints"
                 )
                 MenuActionRow(
                     icon = Icons.Rounded.ContactMail,

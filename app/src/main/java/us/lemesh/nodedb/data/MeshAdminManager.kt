@@ -134,16 +134,53 @@ data class TelemetryPollUiState(
 data class RadioProfileSnapshot(
     val firmwareVersion: String? = null,
     val hwModel: String? = null,
+    val ownerLongName: String? = null,
+    val ownerShortName: String? = null,
     val deviceConfig: Config.DeviceConfig? = null,
     val loraConfig: Config.LoRaConfig? = null,
     val telemetryConfig: ModuleConfig.TelemetryConfig? = null,
+    val positionConfig: Config.PositionConfig? = null,
+    val powerConfig: Config.PowerConfig? = null,
+    val networkConfig: Config.NetworkConfig? = null,
+    val displayConfig: Config.DisplayConfig? = null,
+    val bluetoothConfig: Config.BluetoothConfig? = null,
+    val securityConfig: Config.SecurityConfig? = null,
+    val mqttConfig: ModuleConfig.MQTTConfig? = null,
+    val serialConfig: ModuleConfig.SerialConfig? = null,
+    val externalNotificationConfig: ModuleConfig.ExternalNotificationConfig? = null,
+    val storeForwardConfig: ModuleConfig.StoreForwardConfig? = null,
+    val rangeTestConfig: ModuleConfig.RangeTestConfig? = null,
+    val cannedMessageConfig: ModuleConfig.CannedMessageConfig? = null,
+    val neighborInfoConfig: ModuleConfig.NeighborInfoConfig? = null,
+    val detectionSensorConfig: ModuleConfig.DetectionSensorConfig? = null,
+    val paxcounterConfig: ModuleConfig.PaxcounterConfig? = null,
     val channels: List<RadioChannelProfileItem> = emptyList(),
     val metadata: DeviceMetadataSummary? = null,
     val capturedAtMs: Long = System.currentTimeMillis()
 ) {
     fun toEntity(name: String): RadioProfileEntity {
-        val fullCfg = Config(device = deviceConfig, lora = loraConfig)
-        val fullModCfg = ModuleConfig(telemetry = telemetryConfig)
+        val fullCfg = Config(
+            device = deviceConfig,
+            position = positionConfig,
+            power = powerConfig,
+            network = networkConfig,
+            display = displayConfig,
+            lora = loraConfig,
+            bluetooth = bluetoothConfig,
+            security = securityConfig
+        )
+        val fullModCfg = ModuleConfig(
+            mqtt = mqttConfig,
+            serial = serialConfig,
+            external_notification = externalNotificationConfig,
+            store_forward = storeForwardConfig,
+            range_test = rangeTestConfig,
+            telemetry = telemetryConfig,
+            canned_message = cannedMessageConfig,
+            neighbor_info = neighborInfoConfig,
+            detection_sensor = detectionSensorConfig,
+            paxcounter = paxcounterConfig
+        )
         val cfgB64 = Base64.getEncoder().encodeToString(Config.ADAPTER.encode(fullCfg))
         val modB64 = Base64.getEncoder().encodeToString(ModuleConfig.ADAPTER.encode(fullModCfg))
         val url = MeshtasticChannelUrlCodec.encodeUrl(channels = channels, loraConfig = loraConfig)

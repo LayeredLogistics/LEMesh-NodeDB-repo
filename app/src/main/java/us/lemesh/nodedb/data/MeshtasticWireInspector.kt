@@ -156,7 +156,21 @@ data class FromRadioDiagnosticResult(
     val fromRadioConfig: org.meshtastic.proto.Config? = null,
     val fromRadioModuleConfig: org.meshtastic.proto.ModuleConfig? = null,
     val fromRadioMetadata: DeviceMetadataSummary? = null,
-    val fromRadioChannel: CapturedRadioChannel? = null
+    val fromRadioChannel: CapturedRadioChannel? = null,
+    val waypoint: DecodedWaypoint? = null
+)
+
+data class DecodedWaypoint(
+    val id: Int,
+    val latitude: Double?,
+    val longitude: Double?,
+    val expireEpochSec: Int,
+    val lockedTo: Int,
+    val name: String,
+    val description: String,
+    val icon: Int,
+    val fromNodeNum: Long,
+    val packetId: Long
 )
 
 data class LocalStatsMetrics(

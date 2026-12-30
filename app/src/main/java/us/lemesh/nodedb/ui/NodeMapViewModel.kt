@@ -613,6 +613,9 @@ class NodeMapViewModel @JvmOverloads constructor(
     val localProfileSnapshot: StateFlow<RadioProfileSnapshot> =
         bleRepository?.localProfileSnapshot ?: emptyProfileSnapshot.asStateFlow()
 
+    val meshWaypoints: StateFlow<List<us.lemesh.nodedb.data.MeshWaypoint>> =
+        MeshAppRuntime.get(application).waypointRepository.waypoints
+
     val remoteAdminState: StateFlow<RemoteAdminUiState> =
         bleRepository?.remoteAdminState ?: emptyRemoteAdminState.asStateFlow()
 
@@ -1135,6 +1138,102 @@ class NodeMapViewModel @JvmOverloads constructor(
                 _tracerouteCooldownRemainingSec.value = remaining
             }
         }
+    }
+
+    suspend fun refreshLocalRadioConfigs(): Boolean =
+        bleRepository?.refreshLocalRadioConfigs() == true
+
+    suspend fun applyLocalRadioConfig(config: org.meshtastic.proto.Config): Boolean =
+        bleRepository?.applyLocalRadioConfig(config) == true
+
+    suspend fun applyLocalModuleConfig(moduleConfig: org.meshtastic.proto.ModuleConfig): Boolean =
+        bleRepository?.applyLocalModuleConfig(moduleConfig) == true
+
+    suspend fun setLocalOwner(longName: String, shortName: String): Boolean =
+        bleRepository?.setLocalOwner(longName, shortName) == true
+
+    suspend fun runLocalAdminAction(action: us.lemesh.nodedb.data.LocalRadioAdminAction): Boolean =
+        bleRepository?.runLocalAdminAction(action) == true
+
+    suspend fun sharePhoneLocationWithRadio(): Boolean {
+        val fix = us.lemesh.nodedb.data.DeviceLocationResolver.fetchDeviceLocationWithAltitude(getApplication())
+            ?: return false
+        return bleRepository?.sharePhonePositionWithRadio(
+            latitude = fix.latitude,
+            longitude = fix.longitude,
+            altitudeMeters = fix.altitudeMeters?.toInt()
+        ) == true
+    }
+
+    suspend fun setLocalFixedPosition(latitude: Double, longitude: Double): Boolean =
+        bleRepository?.setLocalFixedPosition(latitude, longitude) == true
+
+    suspend fun removeLocalFixedPosition(): Boolean =
+        bleRepository?.removeLocalFixedPosition() == true
+
+    suspend fun sendWaypoint(
+        name: String,
+        description: String,
+        latitude: Double,
+        longitude: Double,
+        expireMinutes: Int
+    ): Boolean {
+        val id = (System.currentTimeMillis() and 0x7FFFFFFF).toInt().coerceAtLeast(1)
+        val expire = if (expireMinutes > 0) {
+            ((System.currentTimeMillis() / 1000L) + expireMinutes * 60L).toInt()
+        } else {
+            0
+        }
+        val waypoint = org.meshtastic.proto.Waypoint(
+            id = id,
+            latitude_i = (latitude * 1e7).toInt(),
+            longitude_i = (longitude * 1e7).toInt(),
+            expire = expire,
+            name = name,
+            description = description
+        )
+        val sent = bleRepository?.sendWaypoint(waypoint) == true
+        if (sent) {
+            MeshAppRuntime.get(getApplication()).waypointRepository.upsert(
+                us.lemesh.nodedb.data.MeshWaypoint(
+                    id = id,
+                    name = name,
+                    description = description,
+                    latitude = latitude,
+                    longitude = longitude,
+                    expireEpochSec = expire,
+                    lockedTo = 0,
+                    icon = 0,
+                    fromNodeNum = bleRepository?.uiState?.value?.myNodeNum ?: 0L,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+        }
+        return sent
+    }
+
+    fun deleteWaypoint(id: Int) {
+        MeshAppRuntime.get(getApplication()).waypointRepository.remove(id)
+    }
+
+    suspend fun connectUsbSerial(): String {
+        val runtime = MeshAppRuntime.get(getApplication())
+        val device = runtime.usbSerialTransport.listCandidateDevices().firstOrNull()
+            ?: return "No USB serial radio found."
+        if (!runtime.usbSerialTransport.hasPermission(device)) {
+            runtime.usbSerialTransport.requestPermission(device)
+            return "USB permission requested. Tap Connect USB serial again after allowing access."
+        }
+        val connected = runtime.usbSerialTransport.connect(device)
+        if (!connected) return "Could not open the USB serial radio."
+        runtime.bleRepository.usbSerialSender = { payload -> runtime.usbSerialTransport.writeToRadio(payload) }
+        runtime.bleRepository.markUsbSerialConnected()
+        val wrote = runtime.bleRepository.transmitToRadioPayload(
+            us.lemesh.nodedb.data.MeshtasticBleParser.buildWantConfigPacket(
+                (System.currentTimeMillis() and 0x7FFFFFFF).toInt().coerceAtLeast(1)
+            )
+        )
+        return if (wrote) "USB serial connected." else "USB serial opened, but the config request failed."
     }
 
     fun sendTraceroute(targetNodeNum: Int) {

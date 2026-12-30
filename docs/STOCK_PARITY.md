@@ -13,22 +13,22 @@ Classifications:
 | # | Area | Horizon today | Class | Notes |
 |---|------|---------------|-------|-------|
 | 1 | BLE pairing, reconnect, foreground service | Implemented: scan/bond, 3-phase reconnect, `connectedDevice` foreground service | Must-have | Already present. Keep reconnect and FGS behavior. |
-| 2 | Full `want_config` handshake | Handshake runs and stores device, LoRa, telemetry, channels, metadata, NodeDB. Other config sections are received on the wire but not all retained for editing. | Must-have | Local radio still lacks a full settings editor for every section. Follow-up. |
-| 3 | Messaging | Channel chats, DMs, unread counts, ACK/routing receipts, notifications with quick reply | Must-have | Quick reply from the notification shade is present. Emoji tapbacks are still missing. |
+| 2 | Full `want_config` handshake | Handshake retains device, position, power, network, display, LoRa, Bluetooth, security, channels, metadata, and module configs for editing. | Must-have | Connected-radio settings sheet edits the retained sections. |
+| 3 | Messaging | Channel chats, DMs, unread counts, ACK/routing receipts, retries, notifications with quick reply, emoji tapbacks | Must-have | Conversations were already threaded with delivery status and retry. Tapbacks are now sent and shown. |
 | 4 | Node list and details | Directory, inspector, favorites, telemetry history | Must-have | Already a daily-driver surface. |
-| 5 | Position sharing and map | Live map, GPS tracks, incoming radio positions, remote position request | Must-have | Map styles, clustering, and attribution were tightened in this round. Sending the phone's location to a GPS-less radio, and fixed-position admin, are still follow-ups. |
-| 6 | Waypoints | Not implemented | Nice-to-have | `WAYPOINT_APP` send/receive can wait until messaging and admin are solid. |
+| 5 | Position sharing and map | Live map, GPS tracks, phone location share to the radio, fixed-position set/clear | Must-have | Phone GPS can be sent to a GPS-less radio, and fixed position can be set or removed. |
+| 6 | Waypoints | Send, receive, list, map markers, expiry | Nice-to-have | Waypoints persist locally and expire. |
 | 7 | Channel management | Channel QR/URL import and export, profile clone to the connected radio | Must-have | Primary/secondary slot editing UI is still thinner than stock. Follow-up. |
-| 8 | Device configs | Remote admin can get/set role, hop limit, TX power. Local clone writes device + LoRa. | Must-have | Position, power, display, Bluetooth, and network editors for the connected radio are still follow-ups. |
-| 9 | Module configs | Telemetry intervals on remote admin; MQTT is fetched. Other modules are not edited. | Must-have | MQTT, neighbor info, canned messages, range test, store-and-forward, serial, external notification, detection sensor, and paxcounter editors remain follow-ups. |
-| 10 | PKI, security config, admin keys | Node public keys are stored. Remote admin uses PKI when a destination key is known. | Must-have | Viewing/editing the security config and admin-key list is still a follow-up. |
+| 8 | Device configs | Connected-radio sheet edits role, rebroadcast, LoRa region/preset, position, power, network, display, and Bluetooth | Must-have | Opening the sheet refreshes every config section from the radio. |
+| 9 | Module configs | Connected-radio sheet edits telemetry intervals and MQTT, and toggles canned messages, neighbor info, range test, store-and-forward, serial, external notification, detection sensor, and paxcounter | Must-have | Module sections are refreshed from the radio when the sheet opens. |
+| 10 | PKI, security config, admin keys | Public key, hidden private key, admin-key list, managed mode | Must-have | Admin keys can be added from the security section. |
 | 11 | Remote admin | Session-passkey + PKI/admin-channel flow, get/set, owner, reboot, traceroute, position request, routing-error explanations | Must-have | Implemented in this round. |
 | 12 | Traceroute | Request, HUD, history replay, forward/return map plot, per-hop SNR, unplaced-hop badges, hop count and RTT | Must-have | Implemented as a map experience in this round. |
-| 13 | Reboot / shutdown / factory reset / NodeDB reset | Remote reboot works. Shutdown and resets are not on the connected-radio settings screen yet. | Must-have | Reboot is done. Shutdown, factory reset, and NodeDB reset remain follow-ups. |
-| 14 | Owner long and short name | Remote admin can set owner | Must-have | Connected-radio owner editing should use the same admin path. Follow-up for a dedicated local settings sheet. |
+| 13 | Reboot / shutdown / factory reset / NodeDB reset | Connected-radio maintenance actions with confirmation dialogs | Must-have | Shutdown, factory reset config, factory reset device, and NodeDB reset require confirmation. |
+| 14 | Owner long and short name | Connected-radio settings can set owner | Must-have | Local owner editing uses the admin path. |
 | 15 | Config import/export | Radio profiles, channel URL/QR | Must-have | Already present. |
-| 16 | Firmware version and update guidance | Firmware version is shown from metadata | Must-have | Version display exists. In-app firmware OTA is a follow-up, not this round. |
-| 17 | USB / serial | BLE only | Nice-to-have | USB host serial can come later. |
+| 16 | Firmware version and update guidance | Installed version, update guidance, and Meshtastic web flasher link | Must-have | Full OTA remains a follow-up. |
+| 17 | USB / serial | USB host serial PhoneAPI framing | Nice-to-have | CDC/bulk USB radios can be opened from radio settings. Hardware confirmation is still needed. |
 | 18 | NodeDB hygiene | Room upsert/dedupe by node number. Stale unfavorited nodes older than 30 days are pruned on startup. Favorites, self, edited, and virtual nodes stay. | Must-have | Implemented in this round for a clean-start NodeDB. |
 | 19 | Other daily conveniences | Widgets, foldable layouts, drive test, range test, telemetry | Nice-to-have | Planner tools stay. Stock-only extras such as canned-message UI can follow. |
 
@@ -40,21 +40,16 @@ Classifications:
 - Node clustering at lower zooms, label collision handling, labels hidden when zoomed out, and layer toggles in a bottom sheet.
 - Stale NodeDB pruning for a clean start.
 
+## Remaining daily-driver round
+
+This round adds the connected-radio settings sheet, security and admin-key display, maintenance confirmations, waypoints, tapbacks, phone location sharing, fixed-position admin, firmware update guidance, and USB serial PhoneAPI framing.
+
 ## Still missing for a full stock replacement
 
-- Emoji tapbacks.
-- Sending the phone location to the radio, and fixed-position admin.
-- Waypoint create/edit/share.
-- Full connected-radio editors for every device and module config section.
-- Security config and admin-key management UI.
-- Shutdown, factory reset, and NodeDB reset on the local radio.
-- Firmware OTA / DFU. Show the version now; flashing stays a follow-up.
-- USB serial transport.
+- Full in-app firmware OTA / DFU. The app shows the installed version, update guidance, and a link to the Meshtastic web flasher.
 - Richer channel-slot editor (PSK, uplink/downlink) beyond QR/URL import.
+- USB serial has been implemented for CDC/bulk radios, but it still needs hardware confirmation on a pocket node.
 
 ## Follow-ups deliberately deferred
 
 - Firmware OTA flasher.
-- USB/serial PhoneAPI.
-- Waypoints.
-- Tapbacks.
