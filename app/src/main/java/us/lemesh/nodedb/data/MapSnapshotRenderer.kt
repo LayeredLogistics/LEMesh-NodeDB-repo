@@ -96,6 +96,13 @@ object MapSnapshotRenderer {
         maxEdgePx: Int = 192
     ): Bitmap? = runCatching {
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val branding = BrandingRuntime.snapshot
+        if (!branding.brandingEnabled || branding.backdrop == BrandingBackdrop.NONE) return null
+        if (branding.backdrop == BrandingBackdrop.CUSTOM) {
+            val path = branding.customBackdropPath ?: return null
+            return BitmapFactory.decodeFile(path)
+        }
+        if (branding.backdrop != BrandingBackdrop.DEVELOPER_LEMESH) return null
         BitmapFactory.decodeResource(context.resources, R.drawable.lemesh_brand_emblem, boundsOpts)
         var sampleSize = 1
         val maxSrc = max(boundsOpts.outWidth, boundsOpts.outHeight)

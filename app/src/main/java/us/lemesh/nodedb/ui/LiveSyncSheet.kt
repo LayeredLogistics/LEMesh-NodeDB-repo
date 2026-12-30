@@ -215,7 +215,7 @@ fun LiveSyncBottomSheet(
         mqttUseTls = mqttUseTls,
         mqttUsername = mqttUsername.trim(),
         mqttPassword = mqttPassword,
-        mqttTopicFilter = mqttTopic.trim().ifBlank { "msh/US/2/json/#" },
+        mqttTopicFilter = mqttTopic.trim().ifBlank { us.lemesh.nodedb.data.BrandingRuntime.defaultMqttTopic() },
         localJsonUrl = localJsonUrl.trim(),
         pollIntervalSeconds = pollIntervalText.toIntOrNull()?.coerceIn(5, 300) ?: 15
     )

@@ -265,7 +265,7 @@ internal fun OutreachSettingsContent(
                     value = contactEmail,
                     onValueChange = { contactEmail = it },
                     label = { Text("Email Address") },
-                    placeholder = { Text("e.g., host@lemesh.us", color = palette.textMuted) },
+                    placeholder = { Text("e.g., host@example.org", color = palette.textMuted) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Email,

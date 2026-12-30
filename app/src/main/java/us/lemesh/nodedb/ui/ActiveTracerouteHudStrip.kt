@@ -91,7 +91,16 @@ fun ActiveTracerouteHudStrip(
     }
     val weakestSnrText = weakestSnrDb?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "Partial"
     val stripeColor = if (traceroute.hasReturnPath) HorizonColors.snrStrong else HorizonColors.snrMarginal
-    val routeSummaryText = "$originShort \u21C4 $targetShort \u2022 $weakestSnrText"
+    val hopCount = traceroute.forwardHops.size.coerceAtLeast(traceroute.returnHops.size)
+    val rttText = traceroute.roundTripMs?.let { ms -> String.format(Locale.US, "%.1fs", ms / 1000.0) }
+    val unplacedCount = geometry.unplacedHops.size
+    val routeSummaryText = buildString {
+        append("$originShort \u21C4 $targetShort")
+        append(" \u2022 ${hopCount}h")
+        rttText?.let { append(" \u2022 $it") }
+        append(" \u2022 $weakestSnrText")
+        if (unplacedCount > 0) append(" \u2022 $unplacedCount unplaced")
+    }
     val accent = HorizonTheme.colors.accent
 
     Surface(

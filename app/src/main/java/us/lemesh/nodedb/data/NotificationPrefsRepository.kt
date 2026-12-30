@@ -163,9 +163,9 @@ data class OutreachContactConfig(
         get() = contactName.isNotBlank() || contactPhone.isNotBlank() || contactEmail.isNotBlank()
 
     companion object {
-        const val DEFAULT_ORGANIZATION_NAME = "Lake Effect Mesh"
-        const val DEFAULT_WEBSITE_URL = "https://lemesh.us"
-        const val DEFAULT_TAGLINE = "Community-powered off-grid communications & local weather network"
+        const val DEFAULT_ORGANIZATION_NAME = ""
+        const val DEFAULT_WEBSITE_URL = ""
+        const val DEFAULT_TAGLINE = ""
     }
 }
 
@@ -199,6 +199,9 @@ class NotificationPrefsRepository(
 
     private val _outreachContactConfig = MutableStateFlow(OutreachContactConfig())
     val outreachContactConfig: StateFlow<OutreachContactConfig> = _outreachContactConfig.asStateFlow()
+
+    private val _brandingConfig = MutableStateFlow(BrandingConfig())
+    val brandingConfig: StateFlow<BrandingConfig> = _brandingConfig.asStateFlow()
 
     private val _favoriteWatchdogConfig = MutableStateFlow(FavoriteWatchdogConfig())
     val favoriteWatchdogConfig: StateFlow<FavoriteWatchdogConfig> = _favoriteWatchdogConfig.asStateFlow()
@@ -272,6 +275,16 @@ class NotificationPrefsRepository(
             }
         }
         .map { prefs -> prefs[KEY_HIGH_CONTRAST_CAB_MODE] ?: false }
+
+    val brandingConfigFlow: Flow<BrandingConfig> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> prefs.toBrandingConfig() }
 
     val outreachContactConfigFlow: Flow<OutreachContactConfig> = dataStore.data
         .catch { exception ->
@@ -417,6 +430,12 @@ class NotificationPrefsRepository(
         scope.launch {
             outreachContactConfigFlow.collect { loaded ->
                 _outreachContactConfig.value = loaded
+            }
+        }
+        scope.launch {
+            brandingConfigFlow.collect { loaded ->
+                _brandingConfig.value = loaded
+                BrandingRuntime.update(loaded)
             }
         }
         scope.launch {
@@ -776,6 +795,56 @@ class NotificationPrefsRepository(
         scope.launch { updateOutreachContactConfig(config) }
     }
 
+    suspend fun updateBrandingConfig(config: BrandingConfig) {
+        val sanitized = config.copy(
+            networkName = config.networkName.trim(),
+            websiteUrl = config.websiteUrl.trim(),
+            customBackdropPath = config.customBackdropPath?.trim()?.takeIf { it.isNotEmpty() }
+        )
+        _brandingConfig.value = sanitized
+        BrandingRuntime.update(sanitized)
+        dataStore.edit { prefs ->
+            prefs[KEY_DEVELOPER_MODE] = sanitized.developerModeEnabled
+            prefs[KEY_BRANDING_ENABLED] = sanitized.brandingEnabled
+            prefs[KEY_BRANDING_NETWORK_NAME] = sanitized.networkName
+            prefs[KEY_BRANDING_WEBSITE_URL] = sanitized.websiteUrl
+            prefs[KEY_BRANDING_BACKDROP] = sanitized.backdrop.id
+            if (sanitized.customBackdropPath != null) {
+                prefs[KEY_BRANDING_CUSTOM_BACKDROP] = sanitized.customBackdropPath
+            } else {
+                prefs.remove(KEY_BRANDING_CUSTOM_BACKDROP)
+            }
+        }
+    }
+
+    fun setBrandingConfig(config: BrandingConfig) {
+        scope.launch { updateBrandingConfig(config) }
+    }
+
+    suspend fun enableDeveloperMode() {
+        val current = _brandingConfig.value
+        val next = if (current.networkName.isBlank() && current.websiteUrl.isBlank() && !current.brandingEnabled) {
+            BrandingConfig.developerDefaults()
+        } else {
+            current.copy(developerModeEnabled = true)
+        }
+        updateBrandingConfig(next)
+        val outreach = _outreachContactConfig.value
+        if (outreach.organizationName.isBlank() && outreach.websiteUrl.isBlank()) {
+            updateOutreachContactConfig(
+                outreach.copy(
+                    organizationName = BrandingConfig.DEVELOPER_NETWORK_NAME,
+                    websiteUrl = BrandingConfig.DEVELOPER_WEBSITE_URL,
+                    tagline = "Community-powered off-grid communications & local weather network"
+                )
+            )
+        }
+    }
+
+    fun requestEnableDeveloperMode() {
+        scope.launch { enableDeveloperMode() }
+    }
+
     private fun Preferences.toConfig(): PersistentNotificationConfig {
         val rawWindow = this[KEY_ACTIVE_WINDOW_MINUTES]
             ?: PersistentNotificationConfig.DEFAULT_ACTIVE_WINDOW_MINUTES
@@ -816,6 +885,17 @@ class NotificationPrefsRepository(
             highTempCelsius = this[KEY_WATCHDOG_HIGH_TEMP_C] ?: FavoriteWatchdogConfig.DEFAULT_HIGH_TEMP_C,
             lowTempCelsius = this[KEY_WATCHDOG_LOW_TEMP_C] ?: FavoriteWatchdogConfig.DEFAULT_LOW_TEMP_C
         ).normalized()
+    }
+
+    private fun Preferences.toBrandingConfig(): BrandingConfig {
+        return BrandingConfig(
+            developerModeEnabled = this[KEY_DEVELOPER_MODE] ?: false,
+            brandingEnabled = this[KEY_BRANDING_ENABLED] ?: false,
+            networkName = this[KEY_BRANDING_NETWORK_NAME] ?: "",
+            websiteUrl = this[KEY_BRANDING_WEBSITE_URL] ?: "",
+            backdrop = BrandingBackdrop.fromId(this[KEY_BRANDING_BACKDROP]),
+            customBackdropPath = this[KEY_BRANDING_CUSTOM_BACKDROP]
+        )
     }
 
     private fun Preferences.toOutreachContactConfig(): OutreachContactConfig {
@@ -872,5 +952,11 @@ class NotificationPrefsRepository(
         private val KEY_OLED_BLACK = booleanPreferencesKey("oled_black")
         private val KEY_AUTO_PAIR_MAP_WITH_THEME = booleanPreferencesKey("auto_pair_map_with_theme")
         private val KEY_FLASH_INTENSITY = stringPreferencesKey("flash_intensity")
+        private val KEY_DEVELOPER_MODE = booleanPreferencesKey("developer_mode_enabled")
+        private val KEY_BRANDING_ENABLED = booleanPreferencesKey("branding_enabled")
+        private val KEY_BRANDING_NETWORK_NAME = stringPreferencesKey("branding_network_name")
+        private val KEY_BRANDING_WEBSITE_URL = stringPreferencesKey("branding_website_url")
+        private val KEY_BRANDING_BACKDROP = stringPreferencesKey("branding_backdrop")
+        private val KEY_BRANDING_CUSTOM_BACKDROP = stringPreferencesKey("branding_custom_backdrop")
     }
 }

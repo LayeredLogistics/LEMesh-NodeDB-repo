@@ -123,6 +123,8 @@ fun TopMenuSheet(
     onToggleAutoShowTraceroutePopup: () -> Unit,
     onToggleVibrateOnTraceroute: () -> Unit,
     onOpenOutreachSettings: () -> Unit,
+    onOpenBrandingSettings: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     onExportOutreachCard: () -> Unit = {},
     onOpenTelemetryTracks: () -> Unit = {},
     onInspectSelectedNode: (() -> Unit)? = null,
@@ -208,6 +210,8 @@ fun TopMenuSheet(
                         onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
                         onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
                         onOpenOutreachSettings = onOpenOutreachSettings,
+                        onOpenBrandingSettings = onOpenBrandingSettings,
+                        onOpenAbout = onOpenAbout,
                         onExportOutreachCard = onExportOutreachCard,
                         onOpenTelemetryTracks = onOpenTelemetryTracks,
                         onInspectSelectedNode = onInspectSelectedNode,
@@ -271,6 +275,8 @@ fun TopMenuSheet(
                     onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
                     onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
                     onOpenOutreachSettings = onOpenOutreachSettings,
+                    onOpenBrandingSettings = onOpenBrandingSettings,
+                    onOpenAbout = onOpenAbout,
                     onExportOutreachCard = onExportOutreachCard,
                     onOpenTelemetryTracks = onOpenTelemetryTracks,
                     onInspectSelectedNode = onInspectSelectedNode,
@@ -326,6 +332,8 @@ private fun TopMenuSheetBody(
     onToggleAutoShowTraceroutePopup: () -> Unit,
     onToggleVibrateOnTraceroute: () -> Unit,
     onOpenOutreachSettings: () -> Unit,
+    onOpenBrandingSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
     onExportOutreachCard: () -> Unit,
     onOpenTelemetryTracks: () -> Unit,
     onInspectSelectedNode: (() -> Unit)?,
@@ -812,6 +820,26 @@ private fun TopMenuSheetBody(
                         onOpenOutreachSettings()
                     },
                     testTag = "context_menu_outreach_settings"
+                )
+                MenuActionRow(
+                    icon = Icons.Rounded.ContactMail,
+                    label = "Branding",
+                    accentColor = HorizonColors.accent,
+                    onClick = {
+                        onDismiss()
+                        onOpenBrandingSettings()
+                    },
+                    testTag = "context_menu_branding_settings"
+                )
+                MenuActionRow(
+                    icon = Icons.Rounded.ContactMail,
+                    label = "About",
+                    accentColor = HorizonColors.accent,
+                    onClick = {
+                        onDismiss()
+                        onOpenAbout()
+                    },
+                    testTag = "context_menu_about"
                 )
             }
         }

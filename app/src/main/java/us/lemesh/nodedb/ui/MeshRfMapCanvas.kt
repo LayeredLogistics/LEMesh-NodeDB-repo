@@ -4,8 +4,14 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +41,7 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
+import us.lemesh.nodedb.data.BrandingRuntime
 import us.lemesh.nodedb.data.AggregateCoverageResult
 import us.lemesh.nodedb.data.BridgeHopEvaluation
 import us.lemesh.nodedb.data.BridgeObstructionItem
@@ -275,7 +282,7 @@ fun MeshRfMapCanvas(
                             val initialCenter = if (startupTargetLat != null && startupTargetLon != null) {
                                 GeoPoint(startupTargetLat, startupTargetLon)
                             } else {
-                                DEFAULT_ERIE_COUNTY_PA
+                                BrandingRuntime.defaultMapCenter().let { GeoPoint(it.first, it.second) }
                             }
                             controller.setZoom(if (hasStartedStartupZoom) STARTUP_TARGET_ZOOM else STARTUP_INITIAL_ZOOM)
                             controller.setCenter(initialCenter)
@@ -905,6 +912,18 @@ fun MeshRfMapCanvas(
                 }
             }
         )
+
+        Text(
+            text = mapAttributionFor(baseLayer),
+            color = Color(0xE6F8FAFC),
+            fontSize = 12.sp,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 8.dp, bottom = 8.dp)
+                .background(Color(0x99090E14))
+                .padding(horizontal = 6.dp, vertical = 3.dp)
+                .zIndex(2f)
+        )
     }
 
     LaunchedEffect(startupTargetLat, startupTargetLon, hasStartedStartupZoom, mapViewRef) {
@@ -1142,5 +1161,22 @@ private fun applyTilesOverlayStyle(mapView: MapView, baseLayer: MapBaseLayer) {
             tilesOverlay.loadingBackgroundColor = 0xFF090E14.toInt()
             tilesOverlay.loadingLineColor = 0xFF1E293B.toInt()
         }
+        MapBaseLayer.USGS_TOPO -> {
+            tilesOverlay.setColorFilter(null)
+            tilesOverlay.loadingBackgroundColor = 0xFFE8E2D4.toInt()
+            tilesOverlay.loadingLineColor = 0xFFD4CFC4.toInt()
+        }
+    }
+    if (!isCartoKeyConfigured() && (baseLayer == MapBaseLayer.DARK_MATTER || baseLayer == MapBaseLayer.DARK_NO_LABELS)) {
+        val invert = ColorMatrix(
+            floatArrayOf(
+                -1f, 0f, 0f, 0f, 255f,
+                0f, -1f, 0f, 0f, 255f,
+                0f, 0f, -1f, 0f, 255f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        tilesOverlay.setColorFilter(ColorMatrixColorFilter(invert))
+        tilesOverlay.loadingBackgroundColor = 0xFF090E14.toInt()
     }
 }

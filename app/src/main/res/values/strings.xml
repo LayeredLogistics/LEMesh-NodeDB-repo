@@ -211,7 +211,7 @@
     <string name="ble_status_syncing">BLE: Syncing</string>
     <string name="ble_status_reconnecting">BLE: Retry</string>
     <string name="export_format_host_outreach">Host Outreach Card (PNG)</string>
-    <string name="export_format_host_outreach_desc">Property-host coverage summary for lemesh.us. Omits personal nodes, masks portable sites (~1 km), and never embeds photos.</string>
+    <string name="export_format_host_outreach_desc">Property-host coverage summary. Omits personal nodes, masks portable sites (~1 km), and never embeds photos.</string>
     <string name="align_antenna_action">Align</string>
     <string name="align_hud_title">Antenna Alignment HUD</string>
     <string name="align_hud_no_target">Select a relay or peer node to aim</string>
@@ -482,7 +482,7 @@
     <string name="bridge_export_save_png">Save PNG to Photos</string>
     <string name="bridge_export_share_kml">Share KML File (.kml)</string>
     <string name="bridge_export_save_kml">Save KML to Downloads</string>
-    <string name="bridge_export_include_banner">Include Lake Effect Mesh Banner</string>
+    <string name="bridge_export_include_banner">Include branding banner</string>
     <string name="bridge_export_kml_clamp">Clamp to Ground</string>
     <string name="bridge_export_kml_absolute">Absolute (ASL + Mast)</string>
     <string name="notif_channel_favorite_watchdog_name">Favorite Node Watchdog Alerts</string>

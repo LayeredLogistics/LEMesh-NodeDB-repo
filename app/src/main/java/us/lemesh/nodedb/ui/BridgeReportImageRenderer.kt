@@ -22,6 +22,7 @@ import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import us.lemesh.nodedb.R
+import us.lemesh.nodedb.data.BrandingRuntime
 import us.lemesh.nodedb.data.BridgeCompositeProfile
 import us.lemesh.nodedb.data.BridgeKmlExporter
 import us.lemesh.nodedb.data.BridgeProfileMode
@@ -961,8 +962,12 @@ object BridgeReportImageRenderer {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
 
-        val orgLine = "Lake Effect Mesh • https://lemesh.us"
-        canvas.drawText(orgLine, rect.left + 24f, rect.top + 42f, orgPaint)
+        val orgLine = BrandingRuntime.snapshot.attributionLine().ifBlank {
+            contactConfig.organizationName.ifBlank { contactConfig.websiteUrl }
+        }
+        if (orgLine.isNotBlank()) {
+            canvas.drawText(orgLine, rect.left + 24f, rect.top + 42f, orgPaint)
+        }
 
         val contactParts = listOfNotNull(
             contactConfig.contactName.takeIf { it.isNotBlank() },

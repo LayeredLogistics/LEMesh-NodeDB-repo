@@ -1752,7 +1752,7 @@ class ExampleRobolectricTest {
     @Test
     fun `carto basemaps include all 6 styles with authenticated rastertiles URLs and dark matter default`() {
         val allLayers = us.lemesh.nodedb.ui.MapBaseLayer.entries
-        assertEquals(11, allLayers.size)
+        assertEquals(12, allLayers.size)
 
         val cartoLayers = allLayers.filter { it.requiresCartoKey }
         assertEquals(
@@ -2040,14 +2040,15 @@ class ExampleRobolectricTest {
         assertEquals(41.0, centroidTarget.first, 1e-4)
         assertEquals(-76.0, centroidTarget.second, 1e-4)
 
-        // 4. Falls back to default Erie coordinate when neither GPS nor NodeDB exists
+        // 4. Falls back to a neutral map center when neither GPS nor NodeDB exists
+        us.lemesh.nodedb.data.BrandingRuntime.update(us.lemesh.nodedb.data.BrandingConfig())
         val defaultTarget = us.lemesh.nodedb.data.DeviceLocationResolver.resolveStartupTarget(
             deviceLocation = null,
             selfNode = null,
             allNodes = emptyList()
         )
-        assertEquals(us.lemesh.nodedb.data.DeviceLocationResolver.DEFAULT_FALLBACK_LAT, defaultTarget.first, 1e-4)
-        assertEquals(us.lemesh.nodedb.data.DeviceLocationResolver.DEFAULT_FALLBACK_LON, defaultTarget.second, 1e-4)
+        assertEquals(us.lemesh.nodedb.data.BrandingConfig.NEUTRAL_MAP_LAT, defaultTarget.first, 1e-4)
+        assertEquals(us.lemesh.nodedb.data.BrandingConfig.NEUTRAL_MAP_LON, defaultTarget.second, 1e-4)
     }
 
     @Test

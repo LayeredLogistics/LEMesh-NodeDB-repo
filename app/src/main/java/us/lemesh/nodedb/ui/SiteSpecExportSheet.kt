@@ -544,7 +544,7 @@ fun SiteSpecCardPreview(
             // Full-Bleed Website Banner Header (zero text or badges overlaid on artwork)
             Image(
                 painter = painterResource(id = R.drawable.lemesh_banner),
-                contentDescription = "Lake Effect Mesh Banner",
+                contentDescription = "Branding banner",
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier
                     .fillMaxWidth()

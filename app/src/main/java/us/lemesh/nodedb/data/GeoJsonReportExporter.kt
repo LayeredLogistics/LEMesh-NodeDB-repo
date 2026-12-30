@@ -157,7 +157,7 @@ object GeoJsonReportExporter {
         val title = candidateSiteTitle?.takeIf { it.isNotBlank() }
             ?: viewshedRes?.params?.originLabel?.takeIf { it.isNotBlank() }
             ?: selectedCand?.let { "Candidate Relay Site #${it.rank}" }
-            ?: "Lake Effect Mesh — Candidate Relay Site"
+            ?: "Candidate Relay Site"
 
         val estimatedRadiusKm = when {
             viewshedRes != null -> viewshedRes.maxUnobstructedRangeKm.takeIf { it > 0.1 }
@@ -203,7 +203,12 @@ object GeoJsonReportExporter {
         }
 
         val subtitle = buildString {
-            append("Lake Effect Mesh (lemesh.us) • Community LoRa 915 MHz Infrastructure Proposal")
+            val brand = BrandingRuntime.snapshot.attributionLine()
+            if (brand.isNotBlank()) {
+                append("$brand • Community LoRa Infrastructure Proposal")
+            } else {
+                append("Community LoRa Infrastructure Proposal")
+            }
         }
 
         return HostOutreachSpec(
@@ -939,7 +944,8 @@ object GeoJsonReportExporter {
         exportedAtIso: String = MapExportEngine.formatIsoTimestamp()
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("# Lake Effect Mesh — RF Bridge Link Budget Report")
+        val brand = BrandingRuntime.attributionOrAppName()
+        sb.appendLine("# $brand — RF Bridge Link Budget Report")
         sb.appendLine("Generated: $exportedAtIso")
         sb.appendLine()
         sb.appendLine("## Direct Baseline")

@@ -563,6 +563,7 @@ class Phase4DiagnosticsSyncOutreachTest {
 
     @Test
     fun lemeshBrandEmblem_decodesRendersInToolbarAndExportsCleanly() {
+        us.lemesh.nodedb.data.BrandingRuntime.update(us.lemesh.nodedb.data.BrandingConfig.developerDefaults())
         val context = ApplicationProvider.getApplicationContext<Context>()
         val emblem = MapExportEngine.decodeBrandEmblemBitmap(context)
         assertNotNull("Expected lemesh_brand_emblem drawable to decode", emblem)
@@ -598,8 +599,8 @@ class Phase4DiagnosticsSyncOutreachTest {
         val kml = MapExportEngine.buildNodeMapKml(
             uiState = NodeMapUiState(loadedFileName = "erie_mesh.json")
         )
-        assertTrue(kml.contains("<name>LEMesh Horizon • lemesh.us — erie_mesh.json</name>"))
-        assertTrue(kml.contains("Exported from LEMesh Horizon • lemesh.us"))
+        assertTrue(kml.contains("Lake Effect Mesh • lemesh.us"))
+        us.lemesh.nodedb.data.BrandingRuntime.update(us.lemesh.nodedb.data.BrandingConfig())
 
         var offlineClicked = false
         var liveSyncClicked = false

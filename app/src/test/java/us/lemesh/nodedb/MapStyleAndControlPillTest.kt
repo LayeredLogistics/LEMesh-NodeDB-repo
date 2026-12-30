@@ -13,6 +13,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -57,6 +58,8 @@ import us.lemesh.nodedb.ui.buildEsriBoundariesTileUrl
 import us.lemesh.nodedb.ui.buildEsriImageryTileUrl
 import us.lemesh.nodedb.ui.buildEsriTerrainReliefTileUrl
 import us.lemesh.nodedb.ui.resolveCenterOnNodeOrGpsTarget
+import us.lemesh.nodedb.ui.SharedUsgsTopoSource
+import us.lemesh.nodedb.ui.mapAttributionFor
 import us.lemesh.nodedb.ui.rfMapTileSource
 import us.lemesh.nodedb.ui.state.MapViewportState
 import us.lemesh.nodedb.ui.state.ViewshedRangePreset
@@ -113,15 +116,19 @@ class MapStyleAndControlPillTest {
         assertEquals(SharedEsriSatelliteSource, rfMapTileSource(MapBaseLayer.ESRI_HYBRID))
         assertEquals(SharedEsriTerrainReliefSource, rfMapTileSource(MapBaseLayer.ESRI_TERRAIN_RELIEF))
 
-        // Verify all 7 styles round-trip cleanly to MapBaseLayer
-        assertEquals(7, MapBaseStyle.entries.size)
+        // Verify all styles round-trip cleanly to MapBaseLayer
+        assertEquals(9, MapBaseStyle.entries.size)
         assertEquals(MapBaseLayer.DARK_MATTER, MapBaseStyle.DARK_TACTICAL.toBaseLayer())
+        assertEquals(MapBaseLayer.POSITRON, MapBaseStyle.CLEAN_LIGHT.toBaseLayer())
         assertEquals(MapBaseLayer.OPEN_TOPO, MapBaseStyle.TOPO.toBaseLayer())
         assertEquals(MapBaseLayer.ESRI_SATELLITE, MapBaseStyle.SATELLITE.toBaseLayer())
         assertEquals(MapBaseLayer.ESRI_HYBRID, MapBaseStyle.HYBRID.toBaseLayer())
         assertEquals(MapBaseLayer.ESRI_TERRAIN_RELIEF, MapBaseStyle.TERRAIN_RELIEF.toBaseLayer())
         assertEquals(MapBaseLayer.VOYAGER, MapBaseStyle.DAYLIGHT_CRISP.toBaseLayer())
+        assertEquals(MapBaseLayer.USGS_TOPO, MapBaseStyle.HIGH_CONTRAST.toBaseLayer())
         assertEquals(MapBaseLayer.DARK_NO_LABELS, MapBaseStyle.TACTICAL_MONO.toBaseLayer())
+        assertEquals(SharedUsgsTopoSource, rfMapTileSource(MapBaseLayer.USGS_TOPO))
+        assertTrue(mapAttributionFor(MapBaseLayer.OPEN_TOPO).contains("OpenTopoMap"))
 
         MapBaseStyle.entries.forEach { style ->
             assertEquals(style, MapBaseStyle.fromBaseLayer(style.toBaseLayer()))
@@ -520,7 +527,7 @@ class MapStyleAndControlPillTest {
         // Layers popover toggles Zoom Rocker cleanly
         composeRule.onNodeWithTag("map_control_layers").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("layers_popover_show_zoom_rocker").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("layers_popover_show_zoom_rocker").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertFalse(showZoom)
         composeRule.onNodeWithTag("map_control_zoom_in").assertDoesNotExist()

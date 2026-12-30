@@ -57,7 +57,7 @@ object DeviceLocationResolver {
         if (centroid != null) {
             return centroid
         }
-        return DEFAULT_FALLBACK_LAT to DEFAULT_FALLBACK_LON
+        return BrandingRuntime.defaultMapCenter()
     }
 
     fun calculateNodesCentroid(nodes: List<MeshNode>): Pair<Double, Double>? {

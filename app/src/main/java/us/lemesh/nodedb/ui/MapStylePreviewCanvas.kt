@@ -210,6 +210,30 @@ internal fun DrawScope.drawMapStylePreviewArtwork(style: MapBaseStyle) {
             )
         }
 
+        MapBaseStyle.CLEAN_LIGHT -> {
+            drawRect(color = Color(0xFFF8FAFC))
+            drawLine(Color(0xFFCBD5E1), Offset(0f, h * 0.30f), Offset(w, h * 0.26f), strokeWidth = 1.3.dp.toPx())
+            drawLine(Color(0xFFCBD5E1), Offset(w * 0.28f, 0f), Offset(w * 0.24f, h), strokeWidth = 1.3.dp.toPx())
+            drawLine(Color(0xFF94A3B8), Offset(0f, h * 0.62f), Offset(w, h * 0.48f), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            drawCircle(color = Color(0xFF0EA5E9), radius = 2.4.dp.toPx(), center = Offset(w * 0.58f, h * 0.38f))
+        }
+
+        MapBaseStyle.HIGH_CONTRAST -> {
+            drawRect(color = Color(0xFFFFF7D6))
+            drawPath(
+                Path().apply {
+                    moveTo(0f, h * 0.70f)
+                    cubicTo(w * 0.28f, h * 0.18f, w * 0.70f, h * 0.62f, w, h * 0.22f)
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    close()
+                },
+                color = Color(0xFF166534)
+            )
+            drawLine(Color(0xFF111827), Offset(0f, h * 0.34f), Offset(w, h * 0.22f), strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(Color(0xFFB45309), Offset(w * 0.18f, 0f), Offset(w * 0.30f, h), strokeWidth = 2.0.dp.toPx())
+        }
+
         MapBaseStyle.DAYLIGHT_CRISP -> {
             drawRect(color = Color(0xFFF1F5F9))
             // Park greenspace

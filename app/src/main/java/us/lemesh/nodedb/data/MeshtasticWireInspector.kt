@@ -135,7 +135,10 @@ data class AdminResponseEvent(
     val config: org.meshtastic.proto.Config? = null,
     val moduleConfig: org.meshtastic.proto.ModuleConfig? = null,
     val deviceMetadata: DeviceMetadataSummary? = null,
-    val channel: CapturedRadioChannel? = null
+    val channel: CapturedRadioChannel? = null,
+    val sessionPasskey: ByteArray? = null,
+    val ownerLongName: String? = null,
+    val ownerShortName: String? = null
 )
 
 data class FromRadioDiagnosticResult(
@@ -245,9 +248,14 @@ object MeshtasticWireInspector {
         7 to "TOO_LARGE",
         8 to "NO_RESPONSE",
         9 to "DUTY_CYCLE_LIMIT",
-        32 to "PKI_FAILED",
-        33 to "PKI_UNKNOWN_PUBKEY",
-        34 to "ADMIN_PUBLIC_KEY_UNAUTHORIZED"
+        32 to "BAD_REQUEST",
+        33 to "NOT_AUTHORIZED",
+        34 to "PKI_FAILED",
+        35 to "PKI_UNKNOWN_PUBKEY",
+        36 to "ADMIN_BAD_SESSION_KEY",
+        37 to "ADMIN_PUBLIC_KEY_UNAUTHORIZED",
+        38 to "RATE_LIMIT_EXCEEDED",
+        39 to "PKI_SEND_FAIL_PUBLIC_KEY"
     )
 
     fun formatTimestampMillis(timestampMs: Long): String =

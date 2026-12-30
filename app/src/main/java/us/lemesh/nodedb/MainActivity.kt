@@ -295,6 +295,7 @@ class MainActivity : ComponentActivity() {
             val autoPairMapWithTheme by viewModel.autoPairMapWithTheme.collectAsStateWithLifecycle()
             val flashIntensity by viewModel.flashIntensity.collectAsStateWithLifecycle()
             val outreachContactConfig by viewModel.outreachContactConfig.collectAsStateWithLifecycle()
+            val brandingConfig by viewModel.brandingConfig.collectAsStateWithLifecycle()
             HorizonTheme(
                 highContrastCabMode = highContrastCabMode,
                 themeMode = themeMode,
@@ -599,6 +600,10 @@ class MainActivity : ComponentActivity() {
                     onUpdateRemoteAdminDraft = viewModel::updateRemoteAdminDraft,
                     onApplyRemoteAdminConfig = viewModel::applyRemoteAdminConfig,
                     onRebootRemoteAdminNode = viewModel::rebootRemoteAdminNode,
+                    onRefreshRemoteAdmin = viewModel::refreshRemoteAdminSession,
+                    onSetRemoteAdminOwner = viewModel::setRemoteAdminOwner,
+                    onRequestRemoteAdminPosition = viewModel::requestRemoteAdminPosition,
+                    onRequestRemoteAdminTraceroute = viewModel::requestRemoteAdminTraceroute,
                     onSaveRadioProfile = viewModel::saveCurrentRadioProfile,
                     onDeleteRadioProfile = viewModel::deleteRadioProfile,
                     computeProfileDiff = viewModel::computeProfileDiff,
@@ -640,6 +645,9 @@ class MainActivity : ComponentActivity() {
                     fallbackOriginGps = fallbackOriginGps,
                     outreachContactConfig = outreachContactConfig,
                     onUpdateOutreachContactConfig = viewModel::updateOutreachContactConfig,
+                    brandingConfig = brandingConfig,
+                    onUpdateBrandingConfig = viewModel::updateBrandingConfig,
+                    onEnableDeveloperMode = viewModel::enableDeveloperMode,
                     tracerouteHistoryRecords = tracerouteHistoryRecords,
                     tracerouteCooldownSec = tracerouteCooldownRemainingSec,
                     activeTraceroutePopup = activeTraceroutePopup,

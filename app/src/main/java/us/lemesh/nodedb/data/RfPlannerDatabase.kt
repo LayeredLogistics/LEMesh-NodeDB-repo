@@ -366,6 +366,19 @@ interface PlannedNodeDao {
     @Query("DELETE FROM planned_nodes WHERE isVirtual = 0")
     suspend fun deleteAllNonVirtualNodes()
 
+    @Query(
+        """
+        DELETE FROM planned_nodes
+        WHERE isFavorite = 0
+          AND isVirtual = 0
+          AND isSelf = 0
+          AND isEdited = 0
+          AND lastHeardTimestampMs IS NOT NULL
+          AND lastHeardTimestampMs < :cutoffMs
+        """
+    )
+    suspend fun pruneStaleNodes(cutoffMs: Long): Int
+
     @Query("DELETE FROM planned_nodes")
     suspend fun deleteAllNodes()
 

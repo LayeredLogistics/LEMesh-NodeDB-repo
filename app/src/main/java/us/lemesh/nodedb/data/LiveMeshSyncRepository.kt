@@ -52,7 +52,7 @@ data class LiveSyncConfig(
     val mqttUseTls: Boolean = false,
     val mqttUsername: String = "",
     val mqttPassword: String = "",
-    val mqttTopicFilter: String = "msh/US/2/json/#",
+    val mqttTopicFilter: String = BrandingRuntime.defaultMqttTopic(),
     val localJsonUrl: String = "",
     val pollIntervalSeconds: Int = 15
 ) {
@@ -595,7 +595,7 @@ class LiveMeshSyncRepository(
         val sanitized = config.copy(
             mqttHost = config.mqttHost.trim(),
             mqttPort = config.mqttPort.coerceIn(1, 65535),
-            mqttTopicFilter = config.mqttTopicFilter.trim().ifBlank { "msh/US/2/json/#" },
+            mqttTopicFilter = config.mqttTopicFilter.trim().ifBlank { BrandingRuntime.defaultMqttTopic() },
             localJsonUrl = config.localJsonUrl.trim(),
             pollIntervalSeconds = config.pollIntervalSeconds.coerceIn(5, 300)
         )
@@ -875,7 +875,7 @@ class LiveMeshSyncRepository(
             mqttUseTls = p.getBoolean(KEY_MQTT_TLS, false),
             mqttUsername = p.getString(KEY_MQTT_USER, "") ?: "",
             mqttPassword = p.getString(KEY_MQTT_PASS, "") ?: "",
-            mqttTopicFilter = p.getString(KEY_MQTT_TOPIC, "msh/US/2/json/#") ?: "msh/US/2/json/#",
+            mqttTopicFilter = p.getString(KEY_MQTT_TOPIC, BrandingRuntime.defaultMqttTopic()) ?: BrandingRuntime.defaultMqttTopic(),
             localJsonUrl = p.getString(KEY_LOCAL_URL, "") ?: "",
             pollIntervalSeconds = p.getInt(KEY_POLL_SEC, 15)
         )

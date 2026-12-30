@@ -54,7 +54,7 @@ sealed interface ClusterTapAction {
 
 object SpiderfyController {
     const val CLUSTER_RADIUS_DP = 44.0
-    const val CLUSTER_MAX_ZOOM = 15.0
+    const val CLUSTER_MAX_ZOOM = 16.5
     const val PIN_TOUCH_RADIUS_DP = 28.0
     const val SINGLE_RING_RADIUS_DP = 48f
     const val INNER_RING_RADIUS_DP = 42f

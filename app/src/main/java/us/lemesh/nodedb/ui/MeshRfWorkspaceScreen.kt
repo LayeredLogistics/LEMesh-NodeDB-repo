@@ -488,6 +488,7 @@ data class MeshCommsActions(
     val onRetryMessage: suspend (MeshMessageEntity) -> Result<Long> = { Result.success(0L) }
 )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun MeshRfWorkspaceScreen(
     activeMode: WorkspaceMode,
@@ -579,6 +580,10 @@ fun MeshRfWorkspaceScreen(
     onUpdateRemoteAdminDraft: (Config.DeviceConfig.Role?, Int?, Int?, Int?, Int?) -> Unit = { _, _, _, _, _ -> },
     onApplyRemoteAdminConfig: ((String?) -> Unit)? = null,
     onRebootRemoteAdminNode: ((String?, Int) -> Unit)? = null,
+    onRefreshRemoteAdmin: (() -> Unit)? = null,
+    onSetRemoteAdminOwner: ((String, String) -> Unit)? = null,
+    onRequestRemoteAdminPosition: (() -> Unit)? = null,
+    onRequestRemoteAdminTraceroute: (() -> Unit)? = null,
     onSaveRadioProfile: ((String) -> Unit)? = null,
     onDeleteRadioProfile: ((Long) -> Unit)? = null,
     computeProfileDiff: ((RadioProfileEntity) -> List<ProfileDiffItem>)? = null,
@@ -610,6 +615,9 @@ fun MeshRfWorkspaceScreen(
     fallbackOriginGps: Pair<Double, Double>? = null,
     outreachContactConfig: OutreachContactConfig = OutreachContactConfig(),
     onUpdateOutreachContactConfig: (OutreachContactConfig) -> Unit = {},
+    brandingConfig: us.lemesh.nodedb.data.BrandingConfig = us.lemesh.nodedb.data.BrandingConfig(),
+    onUpdateBrandingConfig: (us.lemesh.nodedb.data.BrandingConfig) -> Unit = {},
+    onEnableDeveloperMode: () -> Unit = {},
     tracerouteHistoryRecords: List<TracerouteRecordEntity> = emptyList(),
     tracerouteCooldownSec: Int = 0,
     activeTraceroutePopup: TracerouteRecordEntity? = null,
@@ -655,6 +663,8 @@ fun MeshRfWorkspaceScreen(
     var showConfirmRangeTestDialog by remember { mutableStateOf(false) }
     var showRemoteAdminSheet by remember { mutableStateOf(false) }
     var showOutreachSettingsSheet by remember { mutableStateOf(false) }
+    var showBrandingSettingsSheet by remember { mutableStateOf(false) }
+    var showAboutSheet by remember { mutableStateOf(false) }
     var showOutreachExportSheet by remember { mutableStateOf(false) }
     var showBridgeExportSheet by rememberSaveable { mutableStateOf(false) }
     var exportingTracerouteRecord by remember { mutableStateOf<TracerouteRecordEntity?>(null) }
@@ -2176,40 +2186,45 @@ fun MeshRfWorkspaceScreen(
                         }
 
                         if (showMapLayersPopover) {
-                            MapLayersPopover(
-                                isChUtilHeatmapEnabled = meshState.isChUtilHeatmapEnabled,
-                                onToggleChUtilHeatmap = meshActions.onToggleChUtilHeatmap,
-                                isNeighborLinksEnabled = meshState.isNeighborLinksEnabled,
-                                onToggleNeighborLinks = meshActions.onToggleNeighborLinks,
-                                surveyTrailPointCount = surveyTrailState.points.size,
-                                onClearDriveTestTrail = {
-                                    selectedDriveTestPoint = null
-                                    onClearDriveTestTrail()
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(trailClearedMessage)
-                                    }
-                                },
-                                isRangeTestActive = rangeTestState.isActive,
-                                onTriggerRangeTestTx = {
-                                    showMapLayersPopover = false
-                                    if (rangeTestState.isActive) {
-                                        onStopRangeTest?.invoke()
-                                    } else {
-                                        showConfirmRangeTestDialog = true
-                                    }
-                                },
-                                isTerrainGridEnabled = meshState.isTerrainGridEnabled,
-                                onToggleTerrainGrid = meshActions.onToggleTerrainGrid,
-                                locationTrackingMode = locationTrackingMode,
-                                onSelectLocationTrackingMode = onSelectLocationTrackingMode,
-                                showZoomButtons = showZoomButtons,
-                                onToggleShowZoomButtons = onToggleShowZoomButtons,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
-                                    .padding(top = topHudHeightDp + 8.dp, end = 64.dp)
-                                    .zIndex(16f)
-                            )
+                            androidx.compose.material3.ModalBottomSheet(
+                                onDismissRequest = { showMapLayersPopover = false },
+                                sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                                containerColor = LocalTacticalPalette.current.level0Backdrop,
+                                modifier = Modifier.testTag("map_layers_bottom_sheet")
+                            ) {
+                                MapLayersPopover(
+                                    isChUtilHeatmapEnabled = meshState.isChUtilHeatmapEnabled,
+                                    onToggleChUtilHeatmap = meshActions.onToggleChUtilHeatmap,
+                                    isNeighborLinksEnabled = meshState.isNeighborLinksEnabled,
+                                    onToggleNeighborLinks = meshActions.onToggleNeighborLinks,
+                                    surveyTrailPointCount = surveyTrailState.points.size,
+                                    onClearDriveTestTrail = {
+                                        selectedDriveTestPoint = null
+                                        onClearDriveTestTrail()
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar(trailClearedMessage)
+                                        }
+                                    },
+                                    isRangeTestActive = rangeTestState.isActive,
+                                    onTriggerRangeTestTx = {
+                                        showMapLayersPopover = false
+                                        if (rangeTestState.isActive) {
+                                            onStopRangeTest?.invoke()
+                                        } else {
+                                            showConfirmRangeTestDialog = true
+                                        }
+                                    },
+                                    isTerrainGridEnabled = meshState.isTerrainGridEnabled,
+                                    onToggleTerrainGrid = meshActions.onToggleTerrainGrid,
+                                    locationTrackingMode = locationTrackingMode,
+                                    onSelectLocationTrackingMode = onSelectLocationTrackingMode,
+                                    showZoomButtons = showZoomButtons,
+                                    onToggleShowZoomButtons = onToggleShowZoomButtons,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
                         }
 
                         if (activeMode == WorkspaceMode.MESH &&
@@ -2992,6 +3007,10 @@ fun MeshRfWorkspaceScreen(
                         onRebootRemoteNode = { keyB64 ->
                             onRebootRemoteAdminNode?.invoke(keyB64, 5)
                         },
+                        onRefreshRemoteAdmin = onRefreshRemoteAdmin,
+                        onSetRemoteOwner = onSetRemoteAdminOwner,
+                        onRequestRemotePosition = onRequestRemoteAdminPosition,
+                        onRequestRemoteTraceroute = onRequestRemoteAdminTraceroute,
                         onSaveProfile = { name ->
                             onSaveRadioProfile?.invoke(name)
                             coroutineScope.launch {
@@ -3035,6 +3054,22 @@ fun MeshRfWorkspaceScreen(
                             }
                         },
                         onDismiss = { showOutreachSettingsSheet = false }
+                    )
+                }
+
+                if (showBrandingSettingsSheet) {
+                    BrandingSettingsSheet(
+                        initialConfig = brandingConfig,
+                        onSave = onUpdateBrandingConfig,
+                        onDismiss = { showBrandingSettingsSheet = false }
+                    )
+                }
+
+                if (showAboutSheet) {
+                    AboutSheet(
+                        developerModeEnabled = brandingConfig.developerModeEnabled,
+                        onEnableDeveloperMode = onEnableDeveloperMode,
+                        onDismiss = { showAboutSheet = false }
                     )
                 }
 
@@ -3384,6 +3419,8 @@ fun MeshRfWorkspaceScreen(
                 onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
                 onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
                 onOpenOutreachSettings = { showOutreachSettingsSheet = true },
+                onOpenBrandingSettings = { showBrandingSettingsSheet = true },
+                onOpenAbout = { showAboutSheet = true },
                 onExportOutreachCard = {
                     outreachTargetNode = selectedContextNode
                     showOutreachExportSheet = true

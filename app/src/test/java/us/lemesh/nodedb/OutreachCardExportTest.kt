@@ -165,7 +165,7 @@ class OutreachCardExportTest {
 
         val darkWithRfData = SiteSpecCardData.fromContext(
             selectedNode = sampleNode(),
-            contactConfig = OutreachContactConfig(),
+            contactConfig = populatedContact,
             includeFullRfDetails = true
         )
         val darkBitmap = SiteSpecCardRenderer.renderToBitmap(
@@ -195,7 +195,7 @@ class OutreachCardExportTest {
         assertFalse(blankSummary.lowercase().contains("broadcast tower"))
         assertTrue(blankSummary.contains("°F"))
         assertTrue(blankSummary.contains("Marquette Bluff Solar"))
-        assertTrue(blankSummary.contains("https://lemesh.us"))
+        assertFalse(blankSummary.contains("https://lemesh.us"))
         assertFalse(blankSummary.contains("Phone:"))
         assertFalse(blankSummary.contains("Email:"))
         assertFalse(blankSummary.contains("RF & Winter Autonomy Details:"))
@@ -267,7 +267,7 @@ class OutreachCardExportTest {
     fun siteSpecExportContent_rendersBannerHelperBannerQrThemeToggleRfToggleAndCopiesSummary() {
         var lastCopied: String? = null
         var lastToast: String? = null
-        var contactConfig = OutreachContactConfig()
+        var contactConfig = OutreachContactConfig(websiteUrl = "https://example.org")
 
         composeRule.setContent {
             HorizonTheme {
@@ -291,7 +291,7 @@ class OutreachCardExportTest {
         composeRule.onNodeWithTag("tech_spec_preview_card").assertIsDisplayed()
         composeRule.onNodeWithTag("site_spec_full_rf_toggle").assertIsOff()
 
-        // QR code appears for default websiteUrl
+        // QR code appears when a website is configured
         composeRule.onNodeWithTag("site_spec_qr_code").performScrollTo().assertIsDisplayed()
 
         // Switch theme to Dark Tactical and enable Full RF details
