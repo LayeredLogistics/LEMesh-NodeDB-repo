@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -11,7 +14,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Headless Debug APK Build & Release
+    name: Signed Release APK Build & Release
     runs-on: ubuntu-24.04
 
     steps:
@@ -33,7 +36,7 @@ jobs:
           gradle-version: '9.3.1'
           cache-provider: basic
 
-      - name: Bootstrap local.properties, Gradle wrapper, and debug keystore
+      - name: Bootstrap local.properties and Gradle wrapper
         shell: bash
         run: |
           set -euo pipefail
@@ -56,36 +59,50 @@ jobs:
             echo "Bootstrapping missing Gradle wrapper (${WRAPPER_VERSION})..."
             gradle wrapper --gradle-version "$WRAPPER_VERSION"
           fi
-          chmod +x ./gradlew
+          chmod +x ./gradlew .github/scripts/*.sh
 
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+      - name: Configure CARTO_API_KEY from secrets when present
+        shell: bash
+        env:
+          CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${CARTO_API_KEY:-}" ]; then
+            umask 077
+            printf 'CARTO_API_KEY=%s\n' "$CARTO_API_KEY" > .env
+            echo "Wrote .env with CARTO_API_KEY from repository secrets."
+          else
+            echo "CARTO_API_KEY secret is not set; the Secrets Gradle Plugin will use .env.example defaults."
           fi
 
-      - name: Compile Debug APK
+      - name: Decode persistent release keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: .github/scripts/setup-release-signing.sh
+
+      - name: Compile signed Release APK
         env:
           ORG_GRADLE_PROJECT_org.gradle.jvmargs: "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Verify release APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILT_APK=$(find app/build/outputs/apk/release -maxdepth 2 -type f -name '*.apk' | head -n 1)
+          .github/scripts/verify-release-apk.sh "$BUILT_APK"
 
       - name: Stage latest & numbered archive APKs
         shell: bash
         run: |
           set -euo pipefail
-          BUILT_APK=$(find app/build/outputs/apk/debug -maxdepth 2 -type f -name '*.apk' | head -n 1)
+          BUILT_APK=$(find app/build/outputs/apk/release -maxdepth 2 -type f -name '*.apk' | head -n 1)
           if [ -z "$BUILT_APK" ] || [ ! -f "$BUILT_APK" ]; then
-            echo "ERROR: No debug APK found under app/build/outputs/apk/debug" >&2
+            echo "ERROR: No release APK found under app/build/outputs/apk/release" >&2
             exit 1
           fi
           echo "Staging built APK: $BUILT_APK"
@@ -103,6 +120,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish APK to GitHub Releases (latest)
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -45,7 +45,7 @@ CARTO_API_KEY=your_carto_api_key_here
 ## Building & Testing Locally
 
 ### Prerequisites
-- JDK 17 (Temurin or equivalent)
+- JDK 21 (Temurin or equivalent)
 - Android SDK (compileSdk 36, minSdk 26, targetSdk 36)
 
 ### Run Unit & Robolectric Tests
@@ -59,10 +59,28 @@ CARTO_API_KEY=your_carto_api_key_here
 ```
 The output APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+### Build Release APK
+```bash
+./gradlew assembleRelease
+```
+Without release-signing environment variables, a local release build falls back to the debug key so day-to-day development still works. CI always signs with the persistent release key.
+
 ### Build Release App Bundle
 ```bash
 ./gradlew bundleRelease
 ```
+
+---
+
+## APK signing and phone updates
+
+GitHub Actions signs every published LEMesh Horizon APK with one persistent release key. The keystore and passwords live only in repository secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) and are never committed. CI fails if those secrets are missing, instead of shipping a differently signed APK.
+
+`versionCode` is `1000 +` the GitHub Actions run number, so each new CI build is newer than the last and can install over it.
+
+**One-time install note:** the first APK signed with this new key will not install over older builds that used a changing debug key. Export a NodeDB backup from the app first, uninstall the old MeshHorizon / LEMesh Horizon install, then install the new APK. After that, later CI builds install as updates and keep app data.
+
+Local builds without the signing environment variables still work and use debug signing.
 
 ---
 
@@ -72,3 +90,5 @@ GitHub Actions (`.github/workflows/android-ci.yml`) runs on every `push` and `pu
 1. Executes `./gradlew testDebugUnitTest` across all unit, RF propagation, KML/NodeDB merge, and Robolectric Compose UI test suites.
 2. Builds the debug APK (`./gradlew assembleDebug`).
 3. Uploads `app/build/outputs/apk/debug/app-debug.apk` as a workflow artifact.
+
+`.github/workflows/build-apk.yml` builds the signed release APK and, on `main`, updates the **LEMesh Horizon (Latest Build)** pre-release.
