@@ -317,7 +317,9 @@ class BleAutoReconnectAndAlertTest {
         val connectedShadow = Shadows.shadowOf(connectedNotif)
         val collapsedText = connectedShadow.contentText.toString()
         assertEquals("Connected · ALFA", connectedShadow.contentTitle.toString())
+        assertTrue(collapsedText.contains("Connected · ALFA"))
         assertTrue(collapsedText.contains("MQTT"))
+        assertFalse(collapsedText.contains("Ch "))
 
         // Reconnecting Layer A Crimson notification
         val reconnectingState = BleSyncUiState(

@@ -248,13 +248,17 @@ object MeshBleNotificationContentBuilder {
         config: PersistentNotificationConfig,
         mqttConnected: Boolean
     ): String {
+        val radioName = resolveRadioDisplayName(bleState)
+        val statusLabel = when (bleState.status) {
+            BleConnectionStatus.CONNECTED -> "Connected"
+            BleConnectionStatus.RECONNECTING -> "Reconnecting"
+            BleConnectionStatus.CONNECTING, BleConnectionStatus.SYNCING -> "Connecting"
+            else -> "Offline"
+        }
         val parts = buildList {
+            add("$statusLabel · $radioName")
             if (config.showCollapsedBattery) {
                 add(bleState.localBatteryPercent?.let { "$it%" } ?: "--%")
-            }
-            if (config.showCollapsedChUtil) {
-                val ch = bleState.localChannelUtilPercent?.takeIf { it.isFinite() && it >= 0f }
-                add(ch?.let { String.format(Locale.US, "Ch %.1f%%", it) } ?: "Ch --")
             }
             if (config.showCollapsedNodesHeard) {
                 val count = metrics.activeNodesInWindowCount
@@ -264,7 +268,7 @@ object MeshBleNotificationContentBuilder {
                 add(if (mqttConnected) "MQTT up" else "MQTT down")
             }
         }
-        return parts.joinToString(" · ").ifBlank { "Radio status" }
+        return parts.joinToString(" · ")
     }
 
     fun resolveRadioDisplayName(bleState: BleSyncUiState): String {

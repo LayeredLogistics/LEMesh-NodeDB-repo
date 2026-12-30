@@ -112,7 +112,6 @@ data class NotificationSettingsActions(
     val onSetShowLastHeardNode: (Boolean) -> Unit = {},
     val onSetShowNoiseFloor: (Boolean) -> Unit = {},
     val onSetShowCollapsedBattery: (Boolean) -> Unit = {},
-    val onSetShowCollapsedChUtil: (Boolean) -> Unit = {},
     val onSetShowCollapsedNodesHeard: (Boolean) -> Unit = {},
     val onSetShowCollapsedMqtt: (Boolean) -> Unit = {},
     val onToggleSurveyTrail: () -> Unit = {},
@@ -518,12 +517,6 @@ internal fun StatusBarNotificationSettingsCard(
                             checked = config.showCollapsedBattery,
                             onToggle = { actions.onSetShowCollapsedBattery(!config.showCollapsedBattery) },
                             tag = "notif_toggle_collapsed_battery"
-                        )
-                        NotifMetricToggleChip(
-                            label = stringResource(R.string.notif_toggle_chutil),
-                            checked = config.showCollapsedChUtil,
-                            onToggle = { actions.onSetShowCollapsedChUtil(!config.showCollapsedChUtil) },
-                            tag = "notif_toggle_collapsed_chutil"
                         )
                         NotifMetricToggleChip(
                             label = stringResource(R.string.notif_toggle_nodes_heard),

@@ -1329,7 +1329,6 @@ class MainActivity : ComponentActivity() {
         onSetShowLastHeardNode = workspaceStateViewModel.notificationPrefsRepository::setShowLastHeardNode,
         onSetShowNoiseFloor = workspaceStateViewModel.notificationPrefsRepository::setShowNoiseFloor,
         onSetShowCollapsedBattery = workspaceStateViewModel.notificationPrefsRepository::setShowCollapsedBattery,
-        onSetShowCollapsedChUtil = workspaceStateViewModel.notificationPrefsRepository::setShowCollapsedChUtil,
         onSetShowCollapsedNodesHeard = workspaceStateViewModel.notificationPrefsRepository::setShowCollapsedNodesHeard,
         onSetShowCollapsedMqtt = workspaceStateViewModel.notificationPrefsRepository::setShowCollapsedMqtt,
         onToggleSurveyTrail = { workspaceStateViewModel.surveyTrailRecorder.toggleSurvey() },

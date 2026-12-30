@@ -85,6 +85,9 @@ class PersistentNotificationServiceTest {
         assertTrue(defaults.showLastHeardNode)
         assertTrue(defaults.showPacketRate)
         assertTrue(defaults.showNoiseFloor)
+        assertTrue(defaults.showCollapsedBattery)
+        assertTrue(defaults.showCollapsedNodesHeard)
+        assertTrue(defaults.showCollapsedMqtt)
 
         repo1.updateConfig {
             it.copy(
@@ -238,9 +241,11 @@ class PersistentNotificationServiceTest {
             nowMs = nowMs
         )
         assertEquals("Connected · EERIE", snap30m.title)
+        assertTrue(snap30m.collapsedText.contains("Connected · EERIE"))
         assertTrue(snap30m.collapsedText.contains("91%"))
         assertTrue(snap30m.collapsedText.contains("nodes"))
         assertTrue(snap30m.collapsedText.contains("MQTT"))
+        assertFalse(snap30m.collapsedText.contains("Ch "))
         assertEquals("Survey On", snap30m.surveyActionLabel)
         assertTrue(snap30m.inboxLines.any { it.contains("Noise Floor: -- dBm (Awaiting) • ChUtil: --%") })
         assertTrue(snap30m.inboxLines.any { it.contains("91%") && it.contains("4.18V") })
@@ -261,7 +266,8 @@ class PersistentNotificationServiceTest {
             nowMs = nowMs
         )
         assertEquals("Connected · EERIE", snapEstNf.title)
-        assertTrue(snapEstNf.collapsedText.contains("Ch 12.4%"))
+        assertFalse(snapEstNf.collapsedText.contains("Ch 12.4%"))
+        assertFalse(snapEstNf.collapsedText.contains("ChUtil"))
         assertTrue(snapEstNf.inboxLines.any { it == "Noise Floor: -108 dBm (Packet Est.) • ChUtil: 12.4%" })
 
         // Hardware LocalStats noise floor title & InboxStyle line
@@ -277,7 +283,8 @@ class PersistentNotificationServiceTest {
             nowMs = nowMs
         )
         assertEquals("Connected · EERIE", snapHwNf.title)
-        assertTrue(snapHwNf.collapsedText.contains("Ch 14.5%"))
+        assertFalse(snapHwNf.collapsedText.contains("Ch 14.5%"))
+        assertFalse(snapHwNf.collapsedText.contains("ChUtil"))
         assertTrue(snapHwNf.inboxLines.any { it == "Noise Floor: -118 dBm (Hardware) • ChUtil: 14.5%" })
 
         // Reconnecting state & hidden sensor toggles (including showNoiseFloor = false)
@@ -404,7 +411,6 @@ class PersistentNotificationServiceTest {
                             onSetShowLastHeardNode = { config = config.copy(showLastHeardNode = it) },
                             onSetShowNoiseFloor = { config = config.copy(showNoiseFloor = it) },
                             onSetShowCollapsedBattery = { config = config.copy(showCollapsedBattery = it) },
-                            onSetShowCollapsedChUtil = { config = config.copy(showCollapsedChUtil = it) },
                             onSetShowCollapsedNodesHeard = { config = config.copy(showCollapsedNodesHeard = it) },
                             onSetShowCollapsedMqtt = { config = config.copy(showCollapsedMqtt = it) }
                         )
@@ -424,8 +430,7 @@ class PersistentNotificationServiceTest {
         composeRule.onNodeWithTag("notif_toggle_collapsed_battery").performScrollTo().performClick()
         assertFalse(config.showCollapsedBattery)
 
-        composeRule.onNodeWithTag("notif_toggle_collapsed_chutil").performScrollTo().performClick()
-        assertFalse(config.showCollapsedChUtil)
+        composeRule.onNodeWithTag("notif_toggle_collapsed_chutil").assertDoesNotExist()
 
         composeRule.onNodeWithTag("notif_toggle_collapsed_nodes").performScrollTo().performClick()
         assertFalse(config.showCollapsedNodesHeard)

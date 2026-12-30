@@ -232,10 +232,9 @@
     <string name="notif_action_open_map">Open map</string>
     <string name="notif_action_message">Message</string>
     <string name="notif_settings_title">Status Bar Notification</string>
-    <string name="notif_settings_subtitle">One silent radio notification with battery, channel use, nodes, and MQTT</string>
+    <string name="notif_settings_subtitle">One silent radio notification with connection, battery, nodes, and MQTT</string>
     <string name="notif_settings_window_label">ACTIVE WINDOW</string>
     <string name="notif_settings_lines_label">COLLAPSED LINE</string>
-    <string name="notif_toggle_chutil">Channel util</string>
     <string name="notif_toggle_nodes_heard">Nodes heard</string>
     <string name="notif_toggle_mqtt">MQTT</string>
     <string name="notif_toggle_battery">Battery</string>
