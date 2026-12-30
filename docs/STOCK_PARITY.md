@@ -14,9 +14,9 @@ Classifications:
 |---|------|---------------|-------|-------|
 | 1 | BLE pairing, reconnect, foreground service | Implemented: scan/bond, 3-phase reconnect, `connectedDevice` foreground service | Must-have | Already present. Keep reconnect and FGS behavior. |
 | 2 | Full `want_config` handshake | Handshake runs and stores device, LoRa, telemetry, channels, metadata, NodeDB. Other config sections are received on the wire but not all retained for editing. | Must-have | Local radio still lacks a full settings editor for every section. Follow-up. |
-| 3 | Messaging | Channel chats, DMs, unread counts, ACK/routing receipts, notifications | Must-have | Threaded UI and unread badges exist. Quick reply from the notification shade and emoji tapbacks are still missing. |
+| 3 | Messaging | Channel chats, DMs, unread counts, ACK/routing receipts, notifications with quick reply | Must-have | Quick reply from the notification shade is present. Emoji tapbacks are still missing. |
 | 4 | Node list and details | Directory, inspector, favorites, telemetry history | Must-have | Already a daily-driver surface. |
-| 5 | Position sharing and map | Live map, GPS tracks, phone/radio position | Must-have | Map styles, clustering, and attribution were tightened in this round. |
+| 5 | Position sharing and map | Live map, GPS tracks, incoming radio positions, remote position request | Must-have | Map styles, clustering, and attribution were tightened in this round. Sending the phone's location to a GPS-less radio, and fixed-position admin, are still follow-ups. |
 | 6 | Waypoints | Not implemented | Nice-to-have | `WAYPOINT_APP` send/receive can wait until messaging and admin are solid. |
 | 7 | Channel management | Channel QR/URL import and export, profile clone to the connected radio | Must-have | Primary/secondary slot editing UI is still thinner than stock. Follow-up. |
 | 8 | Device configs | Remote admin can get/set role, hop limit, TX power. Local clone writes device + LoRa. | Must-have | Position, power, display, Bluetooth, and network editors for the connected radio are still follow-ups. |
@@ -42,7 +42,8 @@ Classifications:
 
 ## Still missing for a full stock replacement
 
-- Quick reply from message notifications, and emoji tapbacks.
+- Emoji tapbacks.
+- Sending the phone location to the radio, and fixed-position admin.
 - Waypoint create/edit/share.
 - Full connected-radio editors for every device and module config section.
 - Security config and admin-key management UI.
@@ -56,4 +57,4 @@ Classifications:
 - Firmware OTA flasher.
 - USB/serial PhoneAPI.
 - Waypoints.
-- Tapbacks and notification quick reply.
+- Tapbacks.
