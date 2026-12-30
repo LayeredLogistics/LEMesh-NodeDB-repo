@@ -75,7 +75,7 @@ class PublicExperienceTest {
             """.trimIndent()
         )
         assertEquals(1042, info.latestVersionCode)
-        assertEquals("https://example.com/b42.apk", info.apkUrl)
+        assertEquals("https://example.com/latest.apk", info.apkUrl)
     }
 
     @Test

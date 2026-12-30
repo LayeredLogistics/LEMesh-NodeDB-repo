@@ -148,7 +148,7 @@ fun OnboardingScreen(
                     TextButton(
                         onClick = {
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://lemesh.us")))
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://lemesh.us/devices")))
                             }
                         },
                         modifier = Modifier.testTag("onboarding_no_radio")

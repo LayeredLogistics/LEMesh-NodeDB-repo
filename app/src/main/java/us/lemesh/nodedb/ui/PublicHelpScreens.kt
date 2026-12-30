@@ -118,6 +118,22 @@ fun AboutHelpSheet(
                 },
                 modifier = Modifier.testTag("about_open_lemesh")
             ) { Text("Open lemesh.us") }
+            TextButton(
+                onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://lemesh.us/app"))) }
+                },
+                modifier = Modifier.testTag("about_open_app_page")
+            ) { Text("App download page") }
+            TextButton(
+                onClick = {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Mesh Horizon by Lake Effect Mesh: https://lemesh.us/app")
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(share, "Share app")) }
+                },
+                modifier = Modifier.testTag("about_share_app")
+            ) { Text("Share app") }
             Text("Community rules", fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
             Text(
                 "Be kind on the shared channels. Do not share someone else's exact home location. Keep emergency traffic clear. Ask before adding a high site that affects neighbors.",

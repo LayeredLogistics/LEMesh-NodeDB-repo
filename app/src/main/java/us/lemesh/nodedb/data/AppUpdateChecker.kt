@@ -24,6 +24,7 @@ data class AppUpdateInfo(
 object AppUpdateChecker {
     const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/LayeredLogistics/LEMesh-NodeDB-repo/releases/tags/latest"
+    const val LATEST_APK_ASSET_NAME = "LEMesh-Horizon-latest.apk"
 
     fun fetchLatest(): Result<AppUpdateInfo> = runCatching {
         val body = httpGet(LATEST_RELEASE_URL)
@@ -40,6 +41,9 @@ object AppUpdateChecker {
                 val asset = assets.getJSONObject(i)
                 val name = asset.optString("name")
                 val url = asset.optString("browser_download_url")
+                if (name.equals(LATEST_APK_ASSET_NAME, ignoreCase = true) && url.isNotBlank()) {
+                    apkUrl = url
+                }
                 val numbered = Regex("""LEMesh-Horizon-b(\d+)\.apk""", RegexOption.IGNORE_CASE)
                     .find(name)
                     ?.groupValues
@@ -47,9 +51,6 @@ object AppUpdateChecker {
                     ?.toIntOrNull()
                 if (numbered != null) {
                     numberedBuild = numbered
-                    apkUrl = url
-                } else if (apkUrl.isBlank() && name.endsWith(".apk", ignoreCase = true)) {
-                    apkUrl = url
                 }
             }
         }
