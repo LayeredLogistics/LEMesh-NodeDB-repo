@@ -1411,9 +1411,9 @@ internal fun createRelayCandidateBitmap(
     val density = context.resources.displayMetrics.density
     val label = if (candidate.rank == 1) "#1 BEST" else "#${candidate.rank}"
     val accent = when {
-        candidate.tier.name == "MUTUAL_CLEAR_LOS" -> 0xFF22C55E.toInt()
-        candidate.tier.name == "GRAZING_BRIDGE" -> 0xFFF59E0B.toInt()
-        else -> 0xFFEF4444.toInt()
+        candidate.tier.name == "MUTUAL_CLEAR_LOS" -> 0xFF2EE59A.toInt()
+        candidate.tier.name == "GRAZING_BRIDGE" -> 0xFFF5B942.toInt()
+        else -> 0xFFFF5A6E.toInt()
     }
 
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1479,9 +1479,9 @@ internal fun createObstructionMarkerBitmap(
 ): Bitmap {
     val density = context.resources.displayMetrics.density
     val accent = when (status) {
-        ViewshedPointStatus.OBSTRUCTED -> 0xFFEF4444.toInt()
-        ViewshedPointStatus.GRAZING -> 0xFFF59E0B.toInt()
-        ViewshedPointStatus.CLEAR -> 0xFF22C55E.toInt()
+        ViewshedPointStatus.OBSTRUCTED -> 0xFFFF5A6E.toInt()
+        ViewshedPointStatus.GRAZING -> 0xFFF5B942.toInt()
+        ViewshedPointStatus.CLEAR -> 0xFF2EE59A.toInt()
     }
     val sizePx = ((if (isSelected) 30f else 20f) * density).toInt()
     val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)

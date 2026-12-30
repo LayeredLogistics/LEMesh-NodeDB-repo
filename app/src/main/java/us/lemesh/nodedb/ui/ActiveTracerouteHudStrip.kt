@@ -95,10 +95,10 @@ fun ActiveTracerouteHudStrip(
     val accent = HorizonTheme.colors.accent
 
     Surface(
-        color = palette.level1CardSurface,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(palette.cardBorderWidth, accent),
-        shadowElevation = 4.dp,
+        color = palette.level3FloatingHud,
+        shape = us.lemesh.nodedb.ui.theme.HorizonShapes.CardShape,
+        border = BorderStroke(palette.hudBorderWidth, accent),
+        shadowElevation = 8.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("active_traceroute_hud_strip")

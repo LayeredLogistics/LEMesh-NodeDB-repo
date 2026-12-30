@@ -899,9 +899,9 @@ private fun SavedLayerCard(
                                 Modifier.background(
                                     Brush.linearGradient(
                                         listOf(
-                                            Color(0xFF22C55E),
-                                            Color(0xFF06B6D4),
-                                            Color(0xFFF97316)
+                                            HorizonColors.snrStrong,
+                                            HorizonColors.accent,
+                                            HorizonColors.snrMarginal
                                         )
                                     )
                                 )

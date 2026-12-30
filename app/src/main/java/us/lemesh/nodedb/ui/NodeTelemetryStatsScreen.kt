@@ -1772,10 +1772,10 @@ private fun GpsTrackHeatmapPane(
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textSecondary
                         )
-                        HeatLegendDot(Color(0xFF00E5FF), "Low")
-                        HeatLegendDot(Color(0xFF10B981), "Med")
-                        HeatLegendDot(Color(0xFFFACC15), "High")
-                        HeatLegendDot(Color(0xFFEF4444), "Peak")
+                        HeatLegendDot(HorizonColors.accent, "Low")
+                        HeatLegendDot(HorizonColors.snrStrong, "Med")
+                        HeatLegendDot(HorizonColors.snrMarginal, "High")
+                        HeatLegendDot(HorizonColors.snrWeak, "Peak")
                     }
                 }
             }

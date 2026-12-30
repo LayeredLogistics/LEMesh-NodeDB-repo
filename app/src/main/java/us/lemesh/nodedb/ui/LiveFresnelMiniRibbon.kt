@@ -276,7 +276,7 @@ fun LiveFresnelMiniRibbon(
 
         Surface(
             color = palette.level3FloatingHud,
-            shape = RoundedCornerShape(10.dp),
+            shape = us.lemesh.nodedb.ui.theme.HorizonShapes.CardShape,
             border = BorderStroke(
                 width = ribbonFlash.borderWidth(
                     baseWidth = palette.hudBorderWidth.coerceAtLeast(1.5.dp),

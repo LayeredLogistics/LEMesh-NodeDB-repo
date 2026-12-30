@@ -413,9 +413,9 @@ private fun BridgeProfileCanvasBox(
     val marginalColor = HorizonColors.snrMarginal
     val weakColor = HorizonColors.snrWeak
     val chartBackdrop = palette.level0Backdrop
-    val terrainFillTop = if (isDarkTheme) Color(0xFF475569).copy(alpha = 0.78f) else palette.textMuted.copy(alpha = 0.38f)
-    val terrainFillBottom = if (isDarkTheme) Color(0xFF0F172A).copy(alpha = 0.94f) else HorizonColors.terrainFill.copy(alpha = 0.78f)
-    val terrainRidgeColor = if (isDarkTheme) Color(0xFF94A3B8) else palette.textSecondary
+    val terrainFillTop = if (isDarkTheme) HorizonColors.terrainFill.copy(alpha = 0.82f) else palette.textMuted.copy(alpha = 0.38f)
+    val terrainFillBottom = if (isDarkTheme) Color(0xFF061018).copy(alpha = 0.94f) else HorizonColors.terrainFill.copy(alpha = 0.78f)
+    val terrainRidgeColor = if (isDarkTheme) HorizonColors.accent.copy(alpha = 0.85f) else palette.textSecondary
     val axisTextStyle = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontSize = 12.sp,

@@ -535,24 +535,24 @@ object ViewshedEngine {
         isGrazing: Boolean
     ): Int {
         val alpha = if (isGrazing) 165 else 225
-        // Calibrated Green -> Yellow -> Orange -> Red heatmap across link budget:
-        // p = 1.0 (>= -60 dBm)       -> Vivid Green (#22C55E)
-        // p = 0.58 (~ -89 dBm @-130) -> Yellow (#FACC15)
-        // p = 0.28 (~ -110 dBm @-130)-> Orange (#F97316)
-        // p = 0.0 (<= sensitivity)   -> Red (#EF4444)
+        // Lake-effect heatmap across link budget:
+        // p = 1.0 (>= -60 dBm)       -> Emerald (#2EE59A)
+        // p = 0.58 (~ -89 dBm @-130) -> Amber (#F5B942)
+        // p = 0.28 (~ -110 dBm @-130)-> Amber to crimson
+        // p = 0.0 (<= sensitivity)   -> Crimson (#FF5A6E)
         val p = rssiNormalized(rssi, sensitivityDbm)
         val (r, g, b) = when {
             p >= 0.58 -> {
                 val t = ((p - 0.58) / 0.42).coerceIn(0.0, 1.0)
-                lerpRgb(0xFA, 0xCC, 0x15, 0x22, 0xC5, 0x5E, t)
+                lerpRgb(0xF5, 0xB9, 0x42, 0x2E, 0xE5, 0x9A, t)
             }
             p >= 0.28 -> {
                 val t = ((p - 0.28) / 0.30).coerceIn(0.0, 1.0)
-                lerpRgb(0xF9, 0x73, 0x16, 0xFA, 0xCC, 0x15, t)
+                lerpRgb(0xFF, 0x5A, 0x6E, 0xF5, 0xB9, 0x42, t)
             }
             else -> {
                 val t = (p / 0.28).coerceIn(0.0, 1.0)
-                lerpRgb(0xEF, 0x44, 0x44, 0xF9, 0x73, 0x16, t)
+                lerpRgb(0xFF, 0x5A, 0x6E, 0xFF, 0x5A, 0x6E, t)
             }
         }
         return Color.argb(alpha, r, g, b)

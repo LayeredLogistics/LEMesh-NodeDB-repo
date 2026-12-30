@@ -907,10 +907,10 @@ fun RssiGradientLegend(sensitivityDbm: Double) {
                 .clip(RoundedCornerShape(4.dp))
                 .background(
                     Brush.horizontalGradient(
-                        0.0f to Color(0xFF22C55E),
-                        0.42f to Color(0xFFFACC15),
-                        0.72f to Color(0xFFF97316),
-                        1.0f to Color(0xFFEF4444)
+                        0.0f to HorizonColors.snrStrong,
+                        0.42f to HorizonColors.snrMarginal,
+                        0.72f to HorizonColors.snrMarginal,
+                        1.0f to HorizonColors.snrWeak
                     )
                 )
         )

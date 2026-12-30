@@ -180,14 +180,10 @@ internal fun TracerouteHistorySheetContent(
                     tint = HorizonColors.accent,
                     modifier = Modifier.size(20.dp)
                 )
-                Text(
-                    text = stringResource(R.string.traceroute_history_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                us.lemesh.nodedb.ui.theme.HorizonSectionHeader(
+                    title = stringResource(R.string.traceroute_history_title),
+                    subtitle = "Saved paths, hop counts, and weakest SNR",
+                    modifier = Modifier.weight(1f)
                 )
                 Surface(
                     color = palette.level2MetricWell,

@@ -130,53 +130,53 @@ object ChUtilHeatmapMath {
         return when (metric) {
             ChUtilHeatmapMetric.CH_UTIL -> {
                 when {
-                    p <= 12.0 -> 0xFF10B981.toInt() // Emerald
+                    p <= 12.0 -> 0xFF2EE59A.toInt()
                     p < 20.0 -> lerpRgb(
-                        0xFF10B981.toInt(),
-                        0xFFF59E0B.toInt(),
+                        0xFF2EE59A.toInt(),
+                        0xFFF5B942.toInt(),
                         ((p - 12.0) / 8.0).toFloat()
                     )
                     p < 25.0 -> lerpRgb(
-                        0xFFF59E0B.toInt(),
-                        0xFFF97316.toInt(),
+                        0xFFF5B942.toInt(),
+                        0xFFFF5A6E.toInt(),
                         ((p - 20.0) / 5.0).toFloat()
                     )
                     p < 45.0 -> lerpRgb(
-                        0xFFF97316.toInt(),
-                        0xFFEF4444.toInt(),
+                        0xFFFF5A6E.toInt(),
+                        0xFFFF5A6E.toInt(),
                         ((p - 25.0) / 20.0).toFloat()
                     )
-                    else -> 0xFFEF4444.toInt()
+                    else -> 0xFFFF5A6E.toInt()
                 }
             }
             ChUtilHeatmapMetric.AIR_UTIL_TX -> {
                 when {
-                    p <= 3.0 -> 0xFF10B981.toInt()
+                    p <= 3.0 -> 0xFF2EE59A.toInt()
                     p < 6.0 -> lerpRgb(
-                        0xFF10B981.toInt(),
-                        0xFFF59E0B.toInt(),
+                        0xFF2EE59A.toInt(),
+                        0xFFF5B942.toInt(),
                         ((p - 3.0) / 3.0).toFloat()
                     )
                     p < 10.0 -> lerpRgb(
-                        0xFFF59E0B.toInt(),
-                        0xFFF97316.toInt(),
+                        0xFFF5B942.toInt(),
+                        0xFFFF5A6E.toInt(),
                         ((p - 6.0) / 4.0).toFloat()
                     )
                     p < 18.0 -> lerpRgb(
-                        0xFFF97316.toInt(),
-                        0xFFEF4444.toInt(),
+                        0xFFFF5A6E.toInt(),
+                        0xFFFF5A6E.toInt(),
                         ((p - 10.0) / 8.0).toFloat()
                     )
-                    else -> 0xFFEF4444.toInt()
+                    else -> 0xFFFF5A6E.toInt()
                 }
             }
         }
     }
 
     fun badgeColorIntForChUtil(pct: Double): Int = when {
-        pct < 15.0 -> 0xFF10B981.toInt()
-        pct <= 25.0 -> 0xFFF59E0B.toInt()
-        else -> 0xFFEF4444.toInt()
+        pct < 15.0 -> 0xFF2EE59A.toInt()
+        pct <= 25.0 -> 0xFFF5B942.toInt()
+        else -> 0xFFFF5A6E.toInt()
     }
 
     @Composable
@@ -362,10 +362,9 @@ fun ChUtilHeatmapLegendPill(
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                Color(0xFF10B981),
-                                Color(0xFFF59E0B),
-                                Color(0xFFF97316),
-                                Color(0xFFEF4444)
+                                HorizonColors.snrStrong,
+                                HorizonColors.snrMarginal,
+                                HorizonColors.snrWeak
                             )
                         )
                     )

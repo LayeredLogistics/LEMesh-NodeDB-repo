@@ -198,6 +198,10 @@ internal fun DriveTestRangeSection(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            us.lemesh.nodedb.ui.theme.HorizonSectionHeader(
+                title = "Drive test",
+                subtitle = if (surveyTrailState.isRecording) "Recording live breadcrumbs" else "Session standby"
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -553,6 +557,28 @@ internal fun DriveTestRangeSection(
                     .fillMaxWidth()
                     .testTag("ops_drivetest_metric_best_worst")
             )
+            if (!surveyTrailState.isRecording && metrics.loggedPoints > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ops_drivetest_session_summary"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    us.lemesh.nodedb.ui.theme.HorizonStatTile(
+                        label = "Distance",
+                        value = String.format(Locale.US, "%.2f", metrics.distanceMiles),
+                        unit = "mi",
+                        supporting = String.format(Locale.US, "%.2f km", metrics.distanceKm),
+                        modifier = Modifier.weight(1f)
+                    )
+                    us.lemesh.nodedb.ui.theme.HorizonStatTile(
+                        label = "Points",
+                        value = metrics.loggedPoints.toString(),
+                        supporting = gpsStatusText,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
     }
 }
