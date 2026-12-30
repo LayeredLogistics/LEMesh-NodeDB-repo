@@ -178,6 +178,7 @@ fun MeshRfMapCanvas(
     val lifecycleOwner = LocalLifecycleOwner.current
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var lastAppliedLayer by remember { mutableStateOf<MapBaseLayer?>(null) }
+    var lastOverlayFingerprint by remember { mutableStateOf(0) }
     var lastHandledFitId by remember { mutableStateOf(0L) }
     var lastHandledTracerouteFitId by remember { mutableStateOf(0L) }
     var lastHandledCenterFocusId by remember { mutableStateOf(0L) }
@@ -450,6 +451,37 @@ fun MeshRfMapCanvas(
                         } else null
                     }
                 }
+
+                val overlayFingerprint = listOf(
+                    mode,
+                    nodes.size,
+                    nodes.hashCode(),
+                    selfNode?.stableKey,
+                    overlayContinuityMode,
+                    isNeighborLinksEnabled,
+                    directedNeighborEdges.hashCode(),
+                    surveyTrailPoints.size,
+                    plotDriveTestOnMap,
+                    activeTraceroute?.timestampMs,
+                    viewshedResult,
+                    bridgeResult,
+                    lidarResult,
+                    spiderfiedCluster,
+                    pinnedGpsTrackPoints.size,
+                    isChUtilHeatmapEnabled,
+                    activeTxPoint,
+                    activeRxPoint,
+                    baseLayer,
+                    dragController.draggingTarget
+                ).hashCode()
+                val skipOverlayRebuild =
+                    dragController.draggingTarget == null &&
+                    overlayFingerprint == lastOverlayFingerprint &&
+                    mapView.overlays.isNotEmpty()
+                if (skipOverlayRebuild) {
+                    mapView.invalidate()
+                } else {
+                lastOverlayFingerprint = overlayFingerprint
 
                 mapView.overlays.clear()
                 if (dragController.draggingTarget == null) {
@@ -854,6 +886,7 @@ fun MeshRfMapCanvas(
                 }
 
                 mapView.invalidate()
+                }
             },
             onRelease = { mapView ->
                 if (currentHasStartedStartupZoom || currentMode != WorkspaceMode.MESH) {

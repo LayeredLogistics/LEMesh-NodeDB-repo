@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import us.lemesh.nodedb.feature.rfplanner.bridge.MeshBleForegroundService
 import us.lemesh.nodedb.feature.rfplanner.bridge.MeshMessageNotificationManager
@@ -89,11 +91,14 @@ class MeshAppRuntime private constructor(appContext: Context) {
         }
 
         runtimeScope.launch {
-            bleRepository.uiState.collect {
-                runCatching {
-                    us.lemesh.nodedb.widget.HorizonWidgetUpdater.refreshFromRuntime(context)
+            @OptIn(FlowPreview::class)
+            bleRepository.uiState
+                .sample(10_000L)
+                .collect {
+                    runCatching {
+                        us.lemesh.nodedb.widget.HorizonWidgetUpdater.refreshFromRuntime(context)
+                    }
                 }
-            }
         }
 
         runtimeScope.launch {

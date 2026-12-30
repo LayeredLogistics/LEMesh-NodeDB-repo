@@ -118,7 +118,12 @@ data class FavoriteWatchdogConfig(
     val overdueCheckInMinutes: Int = DEFAULT_OVERDUE_CHECK_IN_MINUTES,
     val lowVoltageAlertEnabled: Boolean = true,
     val lowPackVoltageVolts: Float = DEFAULT_LOW_VOLTAGE_VOLTS,
-    val highChUtilAlertEnabled: Boolean = true
+    val highChUtilAlertEnabled: Boolean = true,
+    val lowBatteryAlertEnabled: Boolean = true,
+    val lowBatteryPercent: Int = DEFAULT_LOW_BATTERY_PERCENT,
+    val temperatureAlertEnabled: Boolean = true,
+    val highTempCelsius: Float = DEFAULT_HIGH_TEMP_C,
+    val lowTempCelsius: Float = DEFAULT_LOW_TEMP_C
 ) {
     fun normalized(): FavoriteWatchdogConfig = copy(
         overdueCheckInMinutes = if (overdueCheckInMinutes in OVERDUE_PRESETS_MINUTES) {
@@ -126,15 +131,22 @@ data class FavoriteWatchdogConfig(
         } else {
             DEFAULT_OVERDUE_CHECK_IN_MINUTES
         },
-        lowPackVoltageVolts = lowPackVoltageVolts.coerceIn(3.0f, 4.2f)
+        lowPackVoltageVolts = lowPackVoltageVolts.coerceIn(3.0f, 4.2f),
+        lowBatteryPercent = lowBatteryPercent.coerceIn(5, 50),
+        highTempCelsius = highTempCelsius.coerceIn(30f, 80f),
+        lowTempCelsius = lowTempCelsius.coerceIn(-40f, 10f)
     )
 
     companion object {
         const val DEFAULT_OVERDUE_CHECK_IN_MINUTES = 30
         const val DEFAULT_LOW_VOLTAGE_VOLTS = 3.55f
         const val HIGH_CH_UTIL_THRESHOLD_PERCENT = 30.0
+        const val DEFAULT_LOW_BATTERY_PERCENT = 20
+        const val DEFAULT_HIGH_TEMP_C = 55f
+        const val DEFAULT_LOW_TEMP_C = -15f
         val OVERDUE_PRESETS_MINUTES: List<Int> = listOf(15, 30, 60, 180)
         val LOW_VOLTAGE_PRESETS: List<Float> = listOf(3.40f, 3.55f, 3.70f)
+        val LOW_BATTERY_PRESETS: List<Int> = listOf(10, 20, 30)
     }
 }
 
@@ -499,6 +511,11 @@ class NotificationPrefsRepository(
             prefs[KEY_WATCHDOG_LOW_VOLTAGE_ENABLED] = next.lowVoltageAlertEnabled
             prefs[KEY_WATCHDOG_LOW_VOLTAGE_VOLTS] = next.lowPackVoltageVolts
             prefs[KEY_WATCHDOG_HIGH_CHUTIL_ENABLED] = next.highChUtilAlertEnabled
+            prefs[KEY_WATCHDOG_LOW_BATTERY_ENABLED] = next.lowBatteryAlertEnabled
+            prefs[KEY_WATCHDOG_LOW_BATTERY_PERCENT] = next.lowBatteryPercent
+            prefs[KEY_WATCHDOG_TEMP_ENABLED] = next.temperatureAlertEnabled
+            prefs[KEY_WATCHDOG_HIGH_TEMP_C] = next.highTempCelsius
+            prefs[KEY_WATCHDOG_LOW_TEMP_C] = next.lowTempCelsius
         }
     }
 
@@ -577,6 +594,18 @@ class NotificationPrefsRepository(
 
     fun setWatchdogHighChUtilEnabled(enabled: Boolean) {
         scope.launch { updateFavoriteWatchdogConfig { it.copy(highChUtilAlertEnabled = enabled) } }
+    }
+
+    fun setWatchdogLowBatteryEnabled(enabled: Boolean) {
+        scope.launch { updateFavoriteWatchdogConfig { it.copy(lowBatteryAlertEnabled = enabled) } }
+    }
+
+    fun setWatchdogLowBatteryPercent(percent: Int) {
+        scope.launch { updateFavoriteWatchdogConfig { it.copy(lowBatteryPercent = percent) } }
+    }
+
+    fun setWatchdogTemperatureEnabled(enabled: Boolean) {
+        scope.launch { updateFavoriteWatchdogConfig { it.copy(temperatureAlertEnabled = enabled) } }
     }
 
     suspend fun updateLocationTrackingMode(mode: LocationTrackingMode) {
@@ -779,7 +808,13 @@ class NotificationPrefsRepository(
             lowVoltageAlertEnabled = this[KEY_WATCHDOG_LOW_VOLTAGE_ENABLED] ?: true,
             lowPackVoltageVolts = this[KEY_WATCHDOG_LOW_VOLTAGE_VOLTS]
                 ?: FavoriteWatchdogConfig.DEFAULT_LOW_VOLTAGE_VOLTS,
-            highChUtilAlertEnabled = this[KEY_WATCHDOG_HIGH_CHUTIL_ENABLED] ?: true
+            highChUtilAlertEnabled = this[KEY_WATCHDOG_HIGH_CHUTIL_ENABLED] ?: true,
+            lowBatteryAlertEnabled = this[KEY_WATCHDOG_LOW_BATTERY_ENABLED] ?: true,
+            lowBatteryPercent = this[KEY_WATCHDOG_LOW_BATTERY_PERCENT]
+                ?: FavoriteWatchdogConfig.DEFAULT_LOW_BATTERY_PERCENT,
+            temperatureAlertEnabled = this[KEY_WATCHDOG_TEMP_ENABLED] ?: true,
+            highTempCelsius = this[KEY_WATCHDOG_HIGH_TEMP_C] ?: FavoriteWatchdogConfig.DEFAULT_HIGH_TEMP_C,
+            lowTempCelsius = this[KEY_WATCHDOG_LOW_TEMP_C] ?: FavoriteWatchdogConfig.DEFAULT_LOW_TEMP_C
         ).normalized()
     }
 
@@ -813,6 +848,11 @@ class NotificationPrefsRepository(
         private val KEY_WATCHDOG_LOW_VOLTAGE_ENABLED = booleanPreferencesKey("watchdog_low_voltage_enabled")
         private val KEY_WATCHDOG_LOW_VOLTAGE_VOLTS = floatPreferencesKey("watchdog_low_voltage_volts")
         private val KEY_WATCHDOG_HIGH_CHUTIL_ENABLED = booleanPreferencesKey("watchdog_high_chutil_enabled")
+        private val KEY_WATCHDOG_LOW_BATTERY_ENABLED = booleanPreferencesKey("watchdog_low_battery_enabled")
+        private val KEY_WATCHDOG_LOW_BATTERY_PERCENT = intPreferencesKey("watchdog_low_battery_percent")
+        private val KEY_WATCHDOG_TEMP_ENABLED = booleanPreferencesKey("watchdog_temp_enabled")
+        private val KEY_WATCHDOG_HIGH_TEMP_C = floatPreferencesKey("watchdog_high_temp_c")
+        private val KEY_WATCHDOG_LOW_TEMP_C = floatPreferencesKey("watchdog_low_temp_c")
         private val KEY_LOCATION_TRACKING_MODE = stringPreferencesKey("location_tracking_mode")
         private val KEY_HIGH_CONTRAST_CAB_MODE = booleanPreferencesKey("high_contrast_cab_mode")
         private val KEY_OUTREACH_ORG_NAME = stringPreferencesKey("outreach_org_name")

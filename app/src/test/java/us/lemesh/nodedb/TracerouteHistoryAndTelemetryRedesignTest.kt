@@ -292,7 +292,8 @@ class TracerouteHistoryAndTelemetryRedesignTest {
                 RfPlannerDatabase.MIGRATION_9_10,
                 RfPlannerDatabase.MIGRATION_10_11,
                 RfPlannerDatabase.MIGRATION_11_12,
-                RfPlannerDatabase.MIGRATION_12_13
+                RfPlannerDatabase.MIGRATION_12_13,
+                RfPlannerDatabase.MIGRATION_13_14
             )
             .allowMainThreadQueries()
             .build()

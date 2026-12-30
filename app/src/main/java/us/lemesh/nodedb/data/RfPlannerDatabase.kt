@@ -686,6 +686,7 @@ interface PlannedNodeDao {
     entities = [
         PlannedNodeEntity::class,
         TelemetrySampleEntity::class,
+        NeighborLinkSampleEntity::class,
         GpsTrackPointEntity::class,
         MeshMessageEntity::class,
         NeighborEdgeEntity::class,
@@ -693,7 +694,7 @@ interface PlannedNodeDao {
         RadioProfileEntity::class,
         NodeTemplateEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class RfPlannerDatabase : RoomDatabase() {
@@ -1115,6 +1116,45 @@ abstract class RfPlannerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_13_14: Migration = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val sampleColumns = HashSet<String>()
+                db.query("PRAGMA table_info(telemetry_samples)").use { cursor ->
+                    val nameIdx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIdx >= 0) sampleColumns += cursor.getString(nameIdx)
+                    }
+                }
+                listOf(
+                    "powerCh1Voltage",
+                    "powerCh1CurrentMa",
+                    "powerCh2Voltage",
+                    "powerCh2CurrentMa",
+                    "powerCh3Voltage",
+                    "powerCh3CurrentMa"
+                ).forEach { column ->
+                    if (sampleColumns.isEmpty() || column !in sampleColumns) {
+                        db.execSQL("ALTER TABLE telemetry_samples ADD COLUMN $column REAL")
+                    }
+                }
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS neighbor_link_samples (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        fromNodeNum INTEGER NOT NULL,
+                        toNodeNum INTEGER NOT NULL,
+                        snrDb REAL NOT NULL,
+                        rssiDbm INTEGER,
+                        timestampMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_neighbor_link_samples_fromNodeNum_toNodeNum_timestampMs ON neighbor_link_samples (fromNodeNum, toNodeNum, timestampMs)"
+                )
+            }
+        }
+
         val MIGRATION_12_13: Migration = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 val trackColumns = HashSet<String>()
@@ -1183,7 +1223,8 @@ abstract class RfPlannerDatabase : RoomDatabase() {
                 MIGRATION_9_10,
                 MIGRATION_10_11,
                 MIGRATION_11_12,
-                MIGRATION_12_13
+                MIGRATION_12_13,
+                MIGRATION_13_14
             )
         }
 

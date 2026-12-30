@@ -443,6 +443,18 @@ class NodeMapViewModel @JvmOverloads constructor(
         notificationPrefsRepo?.setWatchdogHighChUtilEnabled(enabled)
     }
 
+    fun setWatchdogLowBatteryEnabled(enabled: Boolean) {
+        notificationPrefsRepo?.setWatchdogLowBatteryEnabled(enabled)
+    }
+
+    fun setWatchdogLowBatteryPercent(percent: Int) {
+        notificationPrefsRepo?.setWatchdogLowBatteryPercent(percent)
+    }
+
+    fun setWatchdogTemperatureEnabled(enabled: Boolean) {
+        notificationPrefsRepo?.setWatchdogTemperatureEnabled(enabled)
+    }
+
     @Volatile
     private var hasUserChangedBaseLayer: Boolean = false
 

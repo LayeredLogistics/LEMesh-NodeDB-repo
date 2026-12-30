@@ -86,7 +86,10 @@ data class FavoriteWatchdogActions(
     val onSetOverdueMinutes: (Int) -> Unit = {},
     val onSetLowVoltageEnabled: (Boolean) -> Unit = {},
     val onSetLowPackVoltageVolts: (Float) -> Unit = {},
-    val onSetHighChUtilEnabled: (Boolean) -> Unit = {}
+    val onSetHighChUtilEnabled: (Boolean) -> Unit = {},
+    val onSetLowBatteryEnabled: (Boolean) -> Unit = {},
+    val onSetLowBatteryPercent: (Int) -> Unit = {},
+    val onSetTemperatureEnabled: (Boolean) -> Unit = {}
 )
 
 private sealed interface BleActionPendingPermission {
@@ -1174,6 +1177,67 @@ internal fun FavoriteWatchdogSettingsCard(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("watchdog_high_chutil_switch")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.level2MetricWell)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Low battery alert (${config.lowBatteryPercent}%)",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = config.lowBatteryAlertEnabled,
+                            onCheckedChange = actions.onSetLowBatteryEnabled,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("watchdog_low_battery_switch")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FavoriteWatchdogConfig.LOW_BATTERY_PRESETS.forEach { pct ->
+                            FilterChip(
+                                selected = config.lowBatteryPercent == pct,
+                                onClick = { actions.onSetLowBatteryPercent(pct) },
+                                label = { Text("$pct%") },
+                                modifier = Modifier.testTag("watchdog_battery_$pct")
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.level2MetricWell)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Temperature alerts (${config.lowTempCelsius.toInt()}°C to ${config.highTempCelsius.toInt()}°C)",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = config.temperatureAlertEnabled,
+                            onCheckedChange = actions.onSetTemperatureEnabled,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("watchdog_temp_switch")
                         )
                     }
                 }

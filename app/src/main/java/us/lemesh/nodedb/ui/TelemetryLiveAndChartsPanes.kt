@@ -341,6 +341,9 @@ internal fun TelemetryLivePane(
     bleConnectedNodeNum: Long?,
     nodeMultiSampleAverages: NodeMultiSampleAverages?,
     onOpenRecordsSheet: () -> Unit,
+    meshHealth: us.lemesh.nodedb.data.MeshHealthSnapshot? = null,
+    neighborSnrValues: List<Float> = emptyList(),
+    neighborRssiValues: List<Int> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -1262,6 +1265,23 @@ internal fun TelemetryLivePane(
             }
         }
 
+        meshHealth?.let { health ->
+            MeshHealthOverviewCard(
+                health = health,
+                neighborSnrValues = neighborSnrValues,
+                neighborRssiValues = neighborRssiValues
+            )
+        }
+        val batteryTrend = samples.mapNotNull { it.batteryLevel?.toFloat() }
+        if (batteryTrend.size >= 2) {
+            Text(
+                text = "Battery trend",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
+            TelemetrySparkline(values = batteryTrend.takeLast(48))
+        }
+
         // Preserved Network Weather Overview Card
         WeatherNetworkOverviewCard(
             rows = weatherOverviewRows,
@@ -1290,6 +1310,9 @@ internal fun TelemetryChartsPane(
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit,
     onProbeSignalNoiseFloor: ((Int) -> Unit)?,
+    compareSamples: List<TelemetrySampleEntity> = emptyList(),
+    nodeOptions: List<TelemetryNodeOption> = emptyList(),
+    onSelectCompareNodeNum: (Int?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -1378,6 +1401,30 @@ internal fun TelemetryChartsPane(
             .padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (nodeOptions.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = compareSamples.isEmpty(),
+                    onClick = { onSelectCompareNodeNum(null) },
+                    label = { Text("No compare") },
+                    modifier = Modifier.testTag("telemetry_compare_none")
+                )
+                nodeOptions.filter { it.nodeNum != selectedNodeNum }.take(8).forEach { option ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { onSelectCompareNodeNum(option.nodeNum) },
+                        label = { Text(option.shortName.ifBlank { option.displayName }) },
+                        modifier = Modifier.testTag("telemetry_compare_${option.nodeNum}")
+                    )
+                }
+            }
+        }
+
         // Timeframe filter pills + CSV / JSON export buttons
         Row(
             modifier = Modifier
@@ -1517,6 +1564,60 @@ internal fun TelemetryChartsPane(
                 tempPoints = tempPoints,
                 humPoints = humPoints,
                 pressurePoints = pressurePoints
+            )
+        }
+
+        val iaqPoints = remember(samples) {
+            samples.mapNotNull { s ->
+                s.iaq?.let { ChartDataPoint(timestampMs = s.timestampMs, value = it.toFloat()) }
+            }
+        }
+        if (iaqPoints.isNotEmpty()) {
+            ScrubbableTelemetryChartCard(
+                title = "Air Quality (IAQ)",
+                points = iaqPoints,
+                lineColor = HorizonColors.accent,
+                unitSuffix = "",
+                decimals = 0,
+                emptyLabel = "No IAQ readings",
+                testTag = "chart_iaq"
+            )
+        }
+        val powerCh1Points = remember(samples) {
+            samples.mapNotNull { s ->
+                s.powerCh1Voltage?.let { ChartDataPoint(timestampMs = s.timestampMs, value = it) }
+            }
+        }
+        if (powerCh1Points.isNotEmpty()) {
+            ScrubbableTelemetryChartCard(
+                title = "Power Channel 1 Voltage",
+                points = powerCh1Points,
+                lineColor = HorizonColors.snrStrong,
+                unitSuffix = " V",
+                decimals = 2,
+                emptyLabel = "No power-channel readings",
+                testTag = "chart_power_ch1"
+            )
+        }
+        val compareSnr = remember(compareSamples) {
+            compareSamples.mapNotNull { s ->
+                s.rxSnr?.takeIf { it.isFinite() }?.let { ChartDataPoint(timestampMs = s.timestampMs, value = it) }
+            }
+        }
+        if (snrPoints.isNotEmpty() && compareSnr.isNotEmpty()) {
+            CombinedDualSeriesChartCard(
+                title = "SNR comparison",
+                primarySeries = snrPoints,
+                primaryLabel = "This node",
+                primaryColor = HorizonColors.accent,
+                primaryDecimals = 1,
+                primaryUnit = "dB",
+                secondarySeries = compareSnr,
+                secondaryLabel = "Compare",
+                secondaryColor = HorizonColors.snrMarginal,
+                secondaryDecimals = 1,
+                secondaryUnit = "dB",
+                testTag = "chart_snr_comparison"
             )
         }
 

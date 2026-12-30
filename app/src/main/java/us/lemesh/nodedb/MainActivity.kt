@@ -1288,7 +1288,10 @@ class MainActivity : ComponentActivity() {
         onSetOverdueMinutes = viewModel::setWatchdogOverdueMinutes,
         onSetLowVoltageEnabled = viewModel::setWatchdogLowVoltageEnabled,
         onSetLowPackVoltageVolts = viewModel::setWatchdogLowPackVoltageVolts,
-        onSetHighChUtilEnabled = viewModel::setWatchdogHighChUtilEnabled
+        onSetHighChUtilEnabled = viewModel::setWatchdogHighChUtilEnabled,
+        onSetLowBatteryEnabled = viewModel::setWatchdogLowBatteryEnabled,
+        onSetLowBatteryPercent = viewModel::setWatchdogLowBatteryPercent,
+        onSetTemperatureEnabled = viewModel::setWatchdogTemperatureEnabled
     )
 
     private fun buildMeshCommsActions(): MeshCommsActions = MeshCommsActions(

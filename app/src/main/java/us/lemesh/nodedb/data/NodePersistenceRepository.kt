@@ -337,33 +337,45 @@ class NodePersistenceRepository(
         fileName: String?
     ): List<MeshNode> = withContext(Dispatchers.IO) {
         writeMutex.withLock {
+            val existingNodes = dao.getAllNodesOnce()
+            val byNum = existingNodes.mapNotNull { entity -> entity.nodeNum?.let { it to entity } }.toMap().toMutableMap()
+            val byId = existingNodes.associateBy { it.id }.toMutableMap()
             incomingNodes.forEach { incoming ->
+                val existing = incoming.num?.let { byNum[it] } ?: byId[incoming.stableKey]
                 if (incoming.isManual) {
-                    val existing = incoming.num?.let { dao.getByNodeNum(it) } ?: dao.getById(incoming.stableKey)
                     if (existing == null) {
-                        dao.upsertEntity(
-                            PlannedNodeEntity.fromMeshNode(
-                                node = incoming,
-                                overrideLocation = true,
-                                overrideTelemetry = false,
-                                overrideName = true
-                            )
+                        val created = PlannedNodeEntity.fromMeshNode(
+                            node = incoming,
+                            overrideLocation = true,
+                            overrideTelemetry = false,
+                            overrideName = true
                         )
+                        dao.upsertEntity(created)
+                        byId[created.id] = created
+                        created.nodeNum?.let { byNum[it] = created }
                     }
                 } else {
-                    val existing = incoming.num?.let { dao.getByNodeNum(it) } ?: dao.getById(incoming.stableKey)
                     if (existing == null) {
                         if (incoming.isSelf) {
                             dao.clearOtherSelfFlags(incoming.stableKey)
                         }
-                        dao.upsertEntity(PlannedNodeEntity.fromMeshNode(incoming))
+                        val created = PlannedNodeEntity.fromMeshNode(incoming)
+                        dao.upsertEntity(created)
+                        byId[created.id] = created
+                        created.nodeNum?.let { byNum[it] = created }
                     } else {
                         val update = meshNodeToLiveUpdate(incoming)
                         dao.upsertLiveNode(update)
-                        // Also refresh favorite flag if user hasn't customized it
                         val refreshed = dao.getById(existing.id)
-                        if (refreshed != null && !refreshed.isEdited && !refreshed.isConfigLocked && incoming.isFavorite != refreshed.isFavorite) {
-                            dao.upsertEntity(refreshed.copy(isFavorite = incoming.isFavorite))
+                        if (refreshed != null) {
+                            byId[refreshed.id] = refreshed
+                            refreshed.nodeNum?.let { byNum[it] = refreshed }
+                            if (!refreshed.isEdited && !refreshed.isConfigLocked && incoming.isFavorite != refreshed.isFavorite) {
+                                val favorited = refreshed.copy(isFavorite = incoming.isFavorite)
+                                dao.upsertEntity(favorited)
+                                byId[favorited.id] = favorited
+                                favorited.nodeNum?.let { byNum[it] = favorited }
+                            }
                         }
                     }
                 }
