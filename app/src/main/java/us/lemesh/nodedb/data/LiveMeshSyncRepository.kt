@@ -737,6 +737,7 @@ class LiveMeshSyncRepository(
                         if (decoded != null && decoded.payload.isNotEmpty()) {
                             val text = runCatching { String(decoded.payload, Charsets.UTF_8) }.getOrNull()
                             if (!text.isNullOrBlank() && (text.trimStart().startsWith("{") || text.trimStart().startsWith("["))) {
+                                us.lemesh.nodedb.feature.topology3d.TopologyEventBus.offerMqttJson(text, decoded.topic)
                                 val updates = LiveTelemetryPayloadParser.parsePayload(text)
                                 if (updates.isNotEmpty()) {
                                     emitUpdates(updates)
@@ -778,6 +779,7 @@ class LiveMeshSyncRepository(
             currentCoroutineContext().ensureActive()
             try {
                 val jsonBody = withContext(Dispatchers.IO) { fetchHttpJson(config.localJsonUrl) }
+                us.lemesh.nodedb.feature.topology3d.TopologyEventBus.offerMqttJson(jsonBody, null)
                 val updates = LiveTelemetryPayloadParser.parsePayload(jsonBody)
                 backoffMs = 3_000L
                 _uiState.update {

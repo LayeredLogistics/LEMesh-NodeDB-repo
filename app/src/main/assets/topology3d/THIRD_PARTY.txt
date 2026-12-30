@@ -1,0 +1,9 @@
+MeshHorizon 3D topology view bundles:
+
+- MapLibre GL JS 4.7.1, 3-Clause BSD. See vendor/MAPLIBRE-LICENSE.txt
+- three.js 0.160.1, MIT. See vendor/THREE-LICENSE.txt
+
+Terrain tiles: Mapzen/AWS Terrarium (public elevation tiles).
+Basemap tiles: CARTO Dark Matter, requested with the existing CARTO key and cached locally.
+
+No Meshview / AGPL sources are included.

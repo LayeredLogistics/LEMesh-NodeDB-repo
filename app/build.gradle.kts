@@ -185,6 +185,7 @@ dependencies {
   implementation(libs.meshtastic.protobufs)
   implementation(libs.zxing.core)
   implementation(libs.androidx.window)
+  implementation(libs.androidx.webkit)
   implementation(libs.androidx.glance.appwidget)
   implementation(libs.androidx.glance.material3)
   implementation(libs.androidx.work.runtime.ktx)
