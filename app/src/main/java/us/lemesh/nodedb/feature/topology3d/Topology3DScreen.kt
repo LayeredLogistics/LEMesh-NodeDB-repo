@@ -60,6 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import us.lemesh.nodedb.data.BrandingRuntime
 import us.lemesh.nodedb.data.DirectedNeighborEdgeUi
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.TracerouteRecordEntity
@@ -116,8 +117,8 @@ fun Topology3DScreen(
     var camera by remember {
         mutableStateOf(
             TopologyCameraState(
-                lat = viewportState.cameraLat ?: 42.1292,
-                lon = viewportState.cameraLon ?: -80.0851,
+                lat = viewportState.cameraLat ?: BrandingRuntime.defaultMapCenter().first,
+                lon = viewportState.cameraLon ?: BrandingRuntime.defaultMapCenter().second,
                 zoom = viewportState.cameraZoom ?: 10.4,
                 bearing = viewportState.cameraBearingDeg.toDouble(),
                 pitch = 54.0
@@ -330,6 +331,10 @@ fun Topology3DScreen(
                             Text("Proposed antenna and nearby mesh nodes on live terrain.", color = Color(0xFFC5D7E4), fontSize = 13.sp)
                             Text("Predictions are estimates. Private locations stay masked.", color = Color(0xFF8AA3B5), fontSize = 12.sp)
                             Text("${currentNodes().count { it.latitude != null }} mapped nodes", color = Color(0xFF3ED6EA), fontSize = 12.sp)
+                            val brandLine = BrandingRuntime.snapshot.attributionLine()
+                            if (brandLine.isNotBlank()) {
+                                Text(brandLine, color = Color(0xFF8AA3B5), fontSize = 12.sp)
+                            }
                         }
                     }
                 }
