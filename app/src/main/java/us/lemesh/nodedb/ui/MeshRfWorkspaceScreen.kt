@@ -236,6 +236,8 @@ import us.lemesh.nodedb.ui.state.MapPinFilterMode
 import us.lemesh.nodedb.ui.state.MapViewportState
 import us.lemesh.nodedb.ui.state.OverlayContinuityMode
 import us.lemesh.nodedb.ui.state.ViewshedRangePreset
+import us.lemesh.nodedb.feature.topology3d.Topology3DScreen
+import us.lemesh.nodedb.feature.topology3d.Topology3DToggle
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 import kotlin.math.roundToInt
 import us.lemesh.nodedb.ui.theme.AccentPreset
@@ -660,6 +662,7 @@ fun MeshRfWorkspaceScreen(
     var directoryInitialQuickFilter by rememberSaveable { mutableStateOf(DirectoryQuickFilter.ALL) }
     var showTracerouteHistorySheet by rememberSaveable { mutableStateOf(false) }
     var showMeshCommsSheet by remember { mutableStateOf(false) }
+    var showTopology3d by rememberSaveable { mutableStateOf(false) }
     var showConfirmRangeTestDialog by remember { mutableStateOf(false) }
     var showRemoteAdminSheet by remember { mutableStateOf(false) }
     var showOutreachSettingsSheet by remember { mutableStateOf(false) }
@@ -1168,10 +1171,12 @@ fun MeshRfWorkspaceScreen(
                 meshState.isLosMode ||
                 meshState.isMeasureMode
             )) ||
-        activeMode != WorkspaceMode.MESH
+        activeMode != WorkspaceMode.MESH ||
+        showTopology3d
 
     BackHandler(enabled = canHandleCustomBack) {
         when {
+            showTopology3d -> showTopology3d = false
             isContextMenuExpanded -> isContextMenuExpanded = false
             showMapStyleGridPopover -> showMapStyleGridPopover = false
             showMapLayersPopover -> showMapLayersPopover = false
@@ -1992,6 +1997,31 @@ fun MeshRfWorkspaceScreen(
                                 }
                             )
                         )
+
+                        if (activeMode == WorkspaceMode.MESH && !showTopology3d) {
+                            Topology3DToggle(
+                                onClick = { showTopology3d = true },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
+                                    .padding(top = topHudHeightDp + 8.dp, end = 64.dp)
+                                    .zIndex(16f)
+                            )
+                        }
+
+                        if (showTopology3d) {
+                            Topology3DScreen(
+                                nodes = displayAllNodes,
+                                neighborEdges = directedNeighborEdges,
+                                tracerouteHistory = tracerouteHistoryRecords,
+                                viewportState = viewportState,
+                                modemPreset = connectedRadioRfProfile.modemPreset,
+                                onClose = { showTopology3d = false },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(30f)
+                            )
+                        }
 
                         if (showMapStyleGridPopover || showMapLayersPopover) {
                             Box(

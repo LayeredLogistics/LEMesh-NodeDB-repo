@@ -3572,6 +3572,7 @@ class MeshtasticBleRepository(
                 current + event
             }
         }
+        us.lemesh.nodedb.feature.topology3d.TopologyEventBus.offerBle(event, _uiState.value.myNodeNum)
     }
 
     internal fun recordDisconnectFirehoseEvent(
