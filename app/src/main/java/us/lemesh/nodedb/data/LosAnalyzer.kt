@@ -7,7 +7,6 @@ import us.lemesh.nodedb.ui.theme.NodeSelfAmber
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
-import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -125,15 +124,19 @@ data class LosAnalysisResult(
     val elevationSource: LosElevationSource = LosElevationSource.OPEN_METEO,
     val fadeMarginDb: Double = 0.0,
     val predictedSnrDb: Double = (predictedRssiDbm - LosAnalyzer.DEFAULT_LORA_NOISE_FLOOR_DBM)
-        .coerceIn(LosAnalyzer.MIN_LORA_SNR_DB, LosAnalyzer.MAX_LORA_SNR_DB)
+        .coerceIn(LosAnalyzer.MIN_LORA_SNR_DB, LosAnalyzer.MAX_LORA_SNR_DB),
+    val txCableLossDb: Double = 0.0,
+    val rxCableLossDb: Double = 0.0,
+    val modelName: String = RfPropagation.MODEL_NAME,
+    val modelAssumptions: String = RfPropagation.MODEL_ASSUMPTIONS
 )
 
 object LosAnalyzer {
-    private const val EARTH_RADIUS_KM = 6371.0088
-    private const val K_FACTOR = 4.0 / 3.0
-    private const val EFFECTIVE_EARTH_RADIUS_KM = EARTH_RADIUS_KM * K_FACTOR // ~8494.68 km
     const val DEFAULT_LORA_US_FREQ_MHZ = 906.875
     const val DEFAULT_SAMPLE_COUNT = 100
+
+    fun sampleCountForDistanceKm(distanceKm: Double): Int =
+        RfPropagation.sampleCountForDistanceKm(distanceKm)
     /** Effective thermal + receiver noise floor (dBm) for 915 MHz LoRa LongFast (250 kHz BW, ~6 dB NF). */
     const val DEFAULT_LORA_NOISE_FLOOR_DBM = -114.0
     const val MIN_LORA_SNR_DB = -20.0
@@ -265,7 +268,9 @@ object LosAnalyzer {
         rxGainDbi: Double = RelayBridgeEngine.DEFAULT_ANTENNA_GAIN_DBI,
         sensitivityDbm: Double = RelayBridgeEngine.DEFAULT_SENSITIVITY_DBM,
         elevationSource: LosElevationSource = LosElevationSource.OPEN_METEO,
-        fadeMarginDb: Double = 0.0
+        fadeMarginDb: Double = 0.0,
+        txCableLossDb: Double = 0.0,
+        rxCableLossDb: Double = 0.0
     ): LosAnalysisResult {
         require(coordinates.size >= 2 && coordinates.size == elevationsMeters.size) {
             "Coordinates and elevation samples must match and have at least 2 points."
@@ -273,8 +278,6 @@ object LosAnalyzer {
         val safeTxHeight = txHeightMeters.coerceAtLeast(0.0)
         val safeRxHeight = rxHeightMeters.coerceAtLeast(0.0)
         val safeFreqMhz = frequencyMhz.coerceAtLeast(1.0)
-        val freqGhz = safeFreqMhz / 1000.0
-
         val totalKm = MeshGeoUtils.haversineKm(
             pointA.latitude,
             pointA.longitude,
@@ -283,11 +286,7 @@ object LosAnalyzer {
         )
         val totalMiles = MeshGeoUtils.kmToMiles(totalKm)
 
-        val fsplDb = if (totalKm > 1e-6) {
-            20.0 * log10(totalKm) + 20.0 * log10(safeFreqMhz) + 32.44
-        } else {
-            0.0
-        }
+        val fsplDb = RfPropagation.fsplDb(totalKm, safeFreqMhz)
 
         val antennaAElev = elevationsMeters.first() + safeTxHeight
         val antennaBElev = elevationsMeters.last() + safeRxHeight
@@ -300,26 +299,17 @@ object LosAnalyzer {
 
         val samples = coordinates.mapIndexed { index, (lat, lon) ->
             val t = index.toDouble() / (count - 1).toDouble()
-            val d1Km = totalKm * t
-            val d2Km = totalKm * (1.0 - t)
+            val d1Km = MeshGeoUtils.haversineKm(pointA.latitude, pointA.longitude, lat, lon)
+                .coerceIn(0.0, totalKm)
+            val d2Km = (totalKm - d1Km).coerceAtLeast(0.0)
 
-            // h_bulge = (d1 * d2) / (2 * k * R_earth) in km -> * 1000 for meters
-            val bulgeMeters = if (totalKm > 1e-6) {
-                ((d1Km * d2Km) / (2.0 * EFFECTIVE_EARTH_RADIUS_KM)) * 1000.0
-            } else {
-                0.0
-            }
+            val bulgeMeters = RfPropagation.earthBulgeMeters(d1Km, d2Km)
 
             val rawTerrain = elevationsMeters[index]
             val adjustedTerrain = rawTerrain + bulgeMeters
             val rayMeters = antennaAElev + t * (antennaBElev - antennaAElev)
 
-            // F1 = 17.32 * sqrt((d1 * d2) / (f_GHz * D_total))
-            val fresnel1 = if (totalKm > 1e-6 && d1Km > 0.0 && d2Km > 0.0) {
-                17.32 * sqrt((d1Km * d2Km) / (freqGhz * totalKm))
-            } else {
-                0.0
-            }
+            val fresnel1 = RfPropagation.fresnelRadiusMeters(d1Km, d2Km, safeFreqMhz, totalKm)
             if (fresnel1 > maxFresnel1) {
                 maxFresnel1 = fresnel1
             }
@@ -379,29 +369,32 @@ object LosAnalyzer {
             else -> interiorSamples.minBy { it.clearancePercentFresnel ?: Double.POSITIVE_INFINITY }
         }
 
-        // ITU-R P.526 single knife-edge diffraction parameter v at the dominant pinch point
-        val maxNu = interiorSamples.maxOfOrNull { s ->
-            if (s.fresnelRadiusMeters > 1e-6) {
-                (-s.clearanceMeters * sqrt(2.0)) / s.fresnelRadiusMeters
-            } else {
-                -1.0
-            }
-        } ?: -1.0
-
+        val diffractionProfile = samples.map { sample ->
+            RfPropagation.PathSample(
+                distanceKm = sample.distanceFromAKm,
+                terrainPlusBulgeMeters = sample.adjustedTerrainMeters
+            )
+        }
         val minFresnelRatio = (worstSample.clearancePercentFresnel ?: 100.0) / 100.0
-        val diffractionLossDb = if (minFresnelRatio >= 0.60 || maxNu <= -0.78) {
+        val diffractionLossDb = if (minFresnelRatio >= RfPropagation.FRESNEL_CLEARANCE_FRACTION) {
             0.0
         } else {
-            val term = maxNu - 0.1
-            val loss = 6.9 + 20.0 * log10(sqrt(term * term + 1.0) + term)
-            loss.coerceIn(0.0, 45.0)
+            RfPropagation.deygoutLossDb(diffractionProfile, antennaAElev, antennaBElev, safeFreqMhz)
         }
 
         val safeFadeMarginDb = fadeMarginDb.coerceAtLeast(0.0)
+        val safeTxCable = txCableLossDb.coerceAtLeast(0.0)
+        val safeRxCable = rxCableLossDb.coerceAtLeast(0.0)
         val totalPathLossDb = fsplDb + diffractionLossDb + safeFadeMarginDb
-        val eirpDbm = txPowerDbm + txGainDbi + rxGainDbi
-        val predictedRssiDbm = eirpDbm - totalPathLossDb
-        val linkMarginDb = predictedRssiDbm - sensitivityDbm
+        val predictedRssiDbm = RfPropagation.receivedPowerDbm(
+            txPowerDbm = txPowerDbm,
+            txGainDbi = txGainDbi,
+            rxGainDbi = rxGainDbi,
+            txCableLossDb = safeTxCable,
+            rxCableLossDb = safeRxCable,
+            pathLossDb = totalPathLossDb
+        )
+        val linkMarginDb = RfPropagation.linkMarginDb(predictedRssiDbm, sensitivityDbm)
         val predictedSnrDb = estimatePredictedSnrDb(predictedRssiDbm)
 
         val viabilityTier = when {
@@ -444,7 +437,11 @@ object LosAnalyzer {
             requiredEqualMastDeltaMeters = roundedEqual,
             elevationSource = elevationSource,
             fadeMarginDb = safeFadeMarginDb,
-            predictedSnrDb = predictedSnrDb
+            predictedSnrDb = predictedSnrDb,
+            txCableLossDb = safeTxCable,
+            rxCableLossDb = safeRxCable,
+            modelName = RfPropagation.MODEL_NAME,
+            modelAssumptions = RfPropagation.MODEL_ASSUMPTIONS
         )
     }
 }

@@ -3740,7 +3740,8 @@ class NodeMapViewModel @JvmOverloads constructor(
         val a = state.losPointA ?: return
         val b = state.losPointB ?: return
         val coords = state.losCoordinates.ifEmpty {
-            LosAnalyzer.sampleGreatCirclePath(a, b, LosAnalyzer.DEFAULT_SAMPLE_COUNT)
+            val distKm = MeshGeoUtils.haversineKm(a.latitude, a.longitude, b.latitude, b.longitude)
+            LosAnalyzer.sampleGreatCirclePath(a, b, LosAnalyzer.sampleCountForDistanceKm(distKm))
         }
         val baseA = a.node?.altitude?.toDouble() ?: 0.0
         val baseB = b.node?.altitude?.toDouble() ?: baseA
@@ -3975,7 +3976,12 @@ class NodeMapViewModel @JvmOverloads constructor(
                 val tLon = target.longitude!!
                 val targetEndpoint = LosEndpoint(tLat, tLon, target.displayLongName, target.displayShortName, target)
                 val coords = withContext(Dispatchers.Default) {
-                    LosAnalyzer.sampleGreatCirclePath(selfEndpoint, targetEndpoint, SIGHTLINE_SAMPLE_COUNT)
+                    val sightlineKm = MeshGeoUtils.haversineKm(selfLat, selfLon, tLat, tLon)
+                    LosAnalyzer.sampleGreatCirclePath(
+                        selfEndpoint,
+                        targetEndpoint,
+                        LosAnalyzer.sampleCountForDistanceKm(sightlineKm)
+                    )
                 }
                 val elevRes = fetchPathElevationsTerrariumFirst(coords, preferredGrid = batchGrid)
                 elevRes.onSuccess { (elevations, source) ->
@@ -4119,7 +4125,7 @@ class NodeMapViewModel @JvmOverloads constructor(
         val fetchJob = viewModelScope.launch {
             _uiState.update { it.copy(isLosLoading = true, losErrorMessage = null) }
             val coords = withContext(Dispatchers.Default) {
-                LosAnalyzer.sampleGreatCirclePath(pointA, pointB, LosAnalyzer.DEFAULT_SAMPLE_COUNT)
+                LosAnalyzer.sampleGreatCirclePath(pointA, pointB, LosAnalyzer.sampleCountForDistanceKm(distanceKm))
             }
             val elevationResult = fetchPathElevationsTerrariumFirst(coords)
             elevationResult.onSuccess { (elevations, source) ->

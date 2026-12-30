@@ -14,9 +14,9 @@
 - **AWS Terrarium DEM Viewsheds, Offline Regional Packs & Aggregate RF Heatmaps**
   - Computes terrain-aware radial viewsheds and multi-node aggregate RSSI heatmaps using a shared decoded AWS Mapzen Terrarium DEM tile pool with offline regional DEM packs and crisp high-zoom overlay rendering.
 - **915 MHz Fresnel & Knife-Edge Diffraction Line-of-Sight (LoS)**
-  - Evaluates 100% and 60% first Fresnel zone (`F1`) clearances, 4/3 effective Earth curvature bulge, knife-edge diffraction loss, global seasonal clutter / storm fade margins (`0 dB` Winter, `+6 dB` Canopy, `+12 dB` Lake-Effect Squall), predicted RSSI, link margin, and exact mast height remediation.
+  - Evaluates 100% and 60% first Fresnel zone (`F1`) clearances, 4/3 effective Earth curvature bulge, ITU-R P.526 / Deygout diffraction loss, seasonal fade margins, predicted RSSI, link margin, obstruction location, and exact mast height remediation. See [`docs/RF_PLANNING_AUDIT.md`](docs/RF_PLANNING_AUDIT.md).
 - **Bidirectional Link Budgets, 2-Node Relay Bridge Finder & Antenna Alignment HUD**
-  - Models independent TX, RX, and Relay transmit power (default `22 dBm`), antenna gain (default `3.0 dBi`), receiver sensitivity (`-130 dBm`), and mast heights (`AGL`), with two-stage coarse-to-fine relay candidate search and a real-time True-North Antenna Alignment Compass HUD.
+  - Models independent TX, RX, and Relay transmit power (default `22 dBm`), antenna gain (default `3.0 dBi`), receiver sensitivity (`-130 dBm`), and mast heights (`AGL`), with land-only relay search that excludes Lake Erie and other water, optional elevation / road / exclude-area constraints, and ranking by two-way hop margin.
 - **Field & Outreach Exports**
   - **Host Outreach Spec Card (`.png`)**: Branded `LEMesh Horizon • lemesh.us` property-owner coverage cards that omit personal handheld nodes, mask portable sites (~1 km), and never embed property photos.
   - **KML (`.kml`)**: Color-coded `LEMesh Horizon • lemesh.us` placemarks, node specs, notes, RF sightlines, Fresnel paths, and viewshed boundaries ready for Google My Maps and Google Earth.
