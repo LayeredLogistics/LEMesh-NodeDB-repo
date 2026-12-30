@@ -334,6 +334,16 @@ class MeshtasticBleRepository(
     internal var radioPrimaryChannelHandler: ((String?) -> Unit)? = null
 
     @Volatile
+    var meshPacketHeardHandler: ((org.meshtastic.proto.MeshPacket, Int) -> Unit)? = null
+
+    private val _localMqttEnabled = MutableStateFlow(false)
+    val localMqttEnabled: StateFlow<Boolean> = _localMqttEnabled.asStateFlow()
+    private val _localMqttProxyToClient = MutableStateFlow(false)
+    val localMqttProxyToClient: StateFlow<Boolean> = _localMqttProxyToClient.asStateFlow()
+    private val _localMqttAddress = MutableStateFlow<String?>(null)
+    val localMqttAddress: StateFlow<String?> = _localMqttAddress.asStateFlow()
+
+    @Volatile
     internal var clockMs: () -> Long = { System.currentTimeMillis() }
 
     @Volatile
@@ -2300,6 +2310,11 @@ class MeshtasticBleRepository(
                     capturedAtMs = clockMs()
                 )
             }
+            modCfg.mqtt?.let { mqtt ->
+                _localMqttEnabled.value = mqtt.enabled
+                _localMqttProxyToClient.value = mqtt.proxy_to_client_enabled
+                _localMqttAddress.value = mqtt.address.takeIf { it.isNotBlank() }
+            }
         }
         diagnostic.fromRadioMetadata?.let { meta ->
             _localProfileSnapshot.update { snap ->
@@ -3493,6 +3508,9 @@ class MeshtasticBleRepository(
             diagnostic.packetEvent?.let { pkt ->
                 recordPacketEvent(pkt)
             }
+            diagnostic.meshPacket?.let { packet ->
+                meshPacketHeardHandler?.invoke(packet, packet.channel)
+            }
             diagnostic.decodedTraceroute?.let { trace ->
                 recordDecodedTraceroute(trace)
             }
@@ -3617,6 +3635,9 @@ class MeshtasticBleRepository(
             nodeNameResolver = { num -> knownNodeNames[num] }
         )
         diagnostic.packetEvent?.let(::recordPacketEvent)
+        diagnostic.meshPacket?.let { packet ->
+            meshPacketHeardHandler?.invoke(packet, packet.channel)
+        }
         diagnostic.decodedTraceroute?.let(::recordDecodedTraceroute)
         handleHandshakeAndAdminDiagnostics(diagnostic)
         diagnostic.incomingTextMessage?.let { textMsg ->

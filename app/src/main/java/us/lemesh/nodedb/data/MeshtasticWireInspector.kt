@@ -157,7 +157,8 @@ data class FromRadioDiagnosticResult(
     val fromRadioModuleConfig: org.meshtastic.proto.ModuleConfig? = null,
     val fromRadioMetadata: DeviceMetadataSummary? = null,
     val fromRadioChannel: CapturedRadioChannel? = null,
-    val waypoint: DecodedWaypoint? = null
+    val waypoint: DecodedWaypoint? = null,
+    val meshPacket: org.meshtastic.proto.MeshPacket? = null
 )
 
 data class DecodedWaypoint(

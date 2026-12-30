@@ -1,7 +1,6 @@
 package us.lemesh.nodedb
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import us.lemesh.nodedb.data.BrandingConfig
@@ -10,13 +9,13 @@ import us.lemesh.nodedb.data.MapExportEngine
 
 class BrandingDeveloperModeTest {
     @Test
-    fun defaultBranding_isOffAndNeutral() {
+    fun defaultBranding_isLakeEffectMesh() {
         BrandingRuntime.update(BrandingConfig())
-        assertFalse(BrandingRuntime.snapshot.brandingEnabled)
-        assertEquals("", BrandingRuntime.snapshot.attributionLine())
-        assertEquals("MeshHorizon", MapExportEngine.EXPORT_BRAND_ATTRIBUTION)
-        assertEquals(BrandingConfig.NEUTRAL_MAP_LAT, BrandingRuntime.defaultMapCenter().first, 0.0)
-        assertEquals("msh/#", BrandingRuntime.defaultMqttTopic())
+        assertTrue(BrandingRuntime.snapshot.brandingEnabled)
+        assertEquals("Lake Effect Mesh • lemesh.us", BrandingRuntime.snapshot.attributionLine())
+        assertEquals("Lake Effect Mesh • lemesh.us", MapExportEngine.EXPORT_BRAND_ATTRIBUTION)
+        assertEquals(BrandingConfig.DEVELOPER_MAP_LAT, BrandingRuntime.defaultMapCenter().first, 0.0)
+        assertEquals("msh/US/PA/Erie/#", BrandingRuntime.defaultMqttTopic())
     }
 
     @Test
@@ -26,7 +25,7 @@ class BrandingDeveloperModeTest {
         assertTrue(BrandingRuntime.snapshot.brandingEnabled)
         assertEquals("Lake Effect Mesh • lemesh.us", BrandingRuntime.snapshot.attributionLine())
         assertEquals(BrandingConfig.DEVELOPER_MAP_LAT, BrandingRuntime.defaultMapCenter().first, 0.0)
-        assertEquals("msh/US/2/json/#", BrandingRuntime.defaultMqttTopic())
+        assertEquals("msh/US/PA/Erie/#", BrandingRuntime.defaultMqttTopic())
         BrandingRuntime.update(BrandingConfig())
     }
 }

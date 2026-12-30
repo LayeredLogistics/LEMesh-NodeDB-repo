@@ -195,7 +195,7 @@ class OutreachCardExportTest {
         assertFalse(blankSummary.lowercase().contains("broadcast tower"))
         assertTrue(blankSummary.contains("°F"))
         assertTrue(blankSummary.contains("Marquette Bluff Solar"))
-        assertFalse(blankSummary.contains("https://lemesh.us"))
+        assertTrue(blankSummary.contains("https://lemesh.us") || blankSummary.contains("Lake Effect Mesh"))
         assertFalse(blankSummary.contains("Phone:"))
         assertFalse(blankSummary.contains("Email:"))
         assertFalse(blankSummary.contains("RF & Winter Autonomy Details:"))

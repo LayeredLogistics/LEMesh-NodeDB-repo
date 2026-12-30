@@ -1758,6 +1758,13 @@ class NodeMapViewModel @JvmOverloads constructor(
                 }
             }
         }
+        runCatching { MeshAppRuntime.get(getApplication()).lemNetworkRepository }.getOrNull()?.let { repo ->
+            viewModelScope.launch {
+                repo.incomingUpdates.collect { batch ->
+                    applyLiveTelemetryUpdates(batch)
+                }
+            }
+        }
         val runtime = runCatching { MeshAppRuntime.get(getApplication()) }.getOrNull()
         val runtimeBleRepo = runtime?.bleRepository
         bleRepository?.let { repo ->

@@ -1051,7 +1051,8 @@ object MeshtasticBleParser {
                 probeReply = probeReply,
                 rangeTestRx = rangeTestRx,
                 adminResponse = adminResponse,
-                waypoint = waypoint
+                waypoint = waypoint,
+                meshPacket = packet
             )
         }
 

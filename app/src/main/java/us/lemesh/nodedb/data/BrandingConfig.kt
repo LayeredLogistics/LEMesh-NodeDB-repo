@@ -1,9 +1,9 @@
 package us.lemesh.nodedb.data
 
 /**
- * User-facing export branding. Lake Effect Mesh / lemesh.us values are applied
- * only after the hidden Developer mode is unlocked. Everyone else starts with
- * branding off and can set their own network identity.
+ * User-facing export branding. Lake Effect Mesh / lemesh.us is the default
+ * identity for this app. Other networks can still customize the name, site,
+ * and backdrop in branding settings.
  */
 enum class BrandingBackdrop(val id: String, val label: String) {
     NONE("none", "No backdrop"),
@@ -20,11 +20,11 @@ enum class BrandingBackdrop(val id: String, val label: String) {
 }
 
 data class BrandingConfig(
-    val developerModeEnabled: Boolean = false,
-    val brandingEnabled: Boolean = false,
-    val networkName: String = "",
-    val websiteUrl: String = "",
-    val backdrop: BrandingBackdrop = BrandingBackdrop.NONE,
+    val developerModeEnabled: Boolean = true,
+    val brandingEnabled: Boolean = true,
+    val networkName: String = DEVELOPER_NETWORK_NAME,
+    val websiteUrl: String = DEVELOPER_WEBSITE_URL,
+    val backdrop: BrandingBackdrop = BrandingBackdrop.DEVELOPER_LEMESH,
     val customBackdropPath: String? = null
 ) {
     fun attributionLine(): String {
@@ -43,8 +43,9 @@ data class BrandingConfig(
         const val DEVELOPER_MAP_LON = -80.0851
         const val NEUTRAL_MAP_LAT = 20.0
         const val NEUTRAL_MAP_LON = 0.0
-        const val DEVELOPER_MQTT_TOPIC = "msh/US/2/json/#"
+        const val DEVELOPER_MQTT_TOPIC = "msh/US/PA/Erie/#"
         const val NEUTRAL_MQTT_TOPIC = "msh/#"
+        fun lakeEffectDefaults(): BrandingConfig = developerDefaults()
 
         fun developerDefaults(): BrandingConfig = BrandingConfig(
             developerModeEnabled = true,
@@ -58,7 +59,7 @@ data class BrandingConfig(
 
 object BrandingRuntime {
     @Volatile
-    var snapshot: BrandingConfig = BrandingConfig()
+    var snapshot: BrandingConfig = BrandingConfig.lakeEffectDefaults()
         private set
 
     fun update(config: BrandingConfig) {
@@ -71,13 +72,15 @@ object BrandingRuntime {
     }
 
     fun defaultMapCenter(): Pair<Double, Double> =
-        if (snapshot.developerModeEnabled) {
+        if (snapshot.brandingEnabled && snapshot.networkName.contains("Lake Effect", ignoreCase = true)) {
+            BrandingConfig.DEVELOPER_MAP_LAT to BrandingConfig.DEVELOPER_MAP_LON
+        } else if (snapshot.developerModeEnabled) {
             BrandingConfig.DEVELOPER_MAP_LAT to BrandingConfig.DEVELOPER_MAP_LON
         } else {
             BrandingConfig.NEUTRAL_MAP_LAT to BrandingConfig.NEUTRAL_MAP_LON
         }
 
     fun defaultMqttTopic(): String =
-        if (snapshot.developerModeEnabled) BrandingConfig.DEVELOPER_MQTT_TOPIC
+        if (snapshot.brandingEnabled || snapshot.developerModeEnabled) BrandingConfig.DEVELOPER_MQTT_TOPIC
         else BrandingConfig.NEUTRAL_MQTT_TOPIC
 }
