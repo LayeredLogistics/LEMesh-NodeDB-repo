@@ -829,7 +829,7 @@ object MeshtasticWireInspector {
         activeFilters: List<String> = emptyList()
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("# LEMesh Horizon Radio Diagnostics Export")
+        sb.appendLine("# Mesh Horizon Radio Diagnostics Export")
         sb.appendLine("# Generated: ${Instant.now()}")
         sb.appendLine("# Packets: ${packets.size} | Firmware Logs: ${logs.size}")
         if (activeFilters.isNotEmpty()) {

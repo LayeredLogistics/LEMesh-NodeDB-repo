@@ -310,7 +310,7 @@ class TracerouteHudAndHapticsTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("node_directory_toolbar_pill").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("node_directory_modal").assertIsDisplayed()
+        composeRule.onNodeWithTag("horizon_nodes_tab").assertIsDisplayed()
         activeMode = WorkspaceMode.OPS
         popupRecord = record
         composeRule.waitForIdle()
@@ -321,7 +321,7 @@ class TracerouteHudAndHapticsTest {
         // Should collapse sheet, switch back to MESH, and clear popup
         assertEquals(WorkspaceMode.MESH, activeMode)
         composeRule.onNodeWithTag("traceroute_result_popup_dialog").assertDoesNotExist()
-        composeRule.onNodeWithTag("node_directory_modal").assertDoesNotExist()
+        composeRule.onNodeWithTag("horizon_nodes_tab").assertDoesNotExist()
         composeRule.onNodeWithTag("active_traceroute_hud_strip").assertIsDisplayed()
     }
 

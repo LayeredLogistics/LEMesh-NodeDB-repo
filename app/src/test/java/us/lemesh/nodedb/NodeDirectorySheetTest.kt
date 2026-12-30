@@ -325,7 +325,7 @@ class NodeDirectorySheetTest {
             }
         }
 
-        composeRule.onNodeWithText("LEMesh Horizon").assertIsDisplayed()
+        composeRule.onNodeWithText("Mesh Horizon").assertIsDisplayed()
         composeRule.onNodeWithTag("basemap_quick_toggle").assertDoesNotExist()
         composeRule.onNodeWithTag("context_menu_trigger").assertIsDisplayed()
         composeRule.onNodeWithTag("comms_toolbar_button").assertIsDisplayed()

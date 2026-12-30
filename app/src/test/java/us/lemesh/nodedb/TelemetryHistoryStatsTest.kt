@@ -765,7 +765,7 @@ class TelemetryHistoryStatsTest {
         composeRule.waitForIdle()
         assertEquals(WorkspaceMode.TELEMETRY, activeMode)
         composeRule.onNodeWithTag("telemetry_stats_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_telemetry").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_nodes").assertIsDisplayed()
     }
 
     @Test
@@ -1216,14 +1216,15 @@ class TelemetryHistoryStatsTest {
             }
         }
 
-        // All 4 consolidated tabs visible including Telemetry tab
         composeRule.onNodeWithTag("nav_tab_map").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_viewshed").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_bridge").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_telemetry").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_chats").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_nodes").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_network").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_tools").assertIsDisplayed()
 
-        // Tapping Telemetry opens NodeTelemetryStatsScreen inside Scaffold with live seed overview
-        composeRule.onNodeWithTag("nav_tab_telemetry").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_telemetry").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals(WorkspaceMode.TELEMETRY, currentMode)
@@ -1239,7 +1240,7 @@ class TelemetryHistoryStatsTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("weather_overview_row_${0x11223344}").performScrollTo().assertIsDisplayed()
         // Bottom nav remains accessible inside Scaffold
-        composeRule.onNodeWithTag("nav_tab_telemetry").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_nodes").assertIsDisplayed()
     }
 
     @Test

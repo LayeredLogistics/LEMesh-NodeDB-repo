@@ -686,7 +686,7 @@ internal fun PacketFirehoseSheet(
                                 )
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "LEMesh Horizon Radio Diagnostics")
+                                    putExtra(Intent.EXTRA_SUBJECT, "Mesh Horizon Radio Diagnostics")
                                     putExtra(Intent.EXTRA_TEXT, dump)
                                 }
                                 runCatching {

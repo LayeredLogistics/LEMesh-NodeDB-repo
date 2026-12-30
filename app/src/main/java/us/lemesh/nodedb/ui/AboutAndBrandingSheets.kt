@@ -65,7 +65,8 @@ fun AboutSheet(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("About MeshHorizon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("About Mesh Horizon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("by Lake Effect Mesh", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
             Text(
                 text = "MeshHorizon works with Meshtastic radios and is not affiliated with or endorsed by Meshtastic LLC.",
                 color = palette.textSecondary

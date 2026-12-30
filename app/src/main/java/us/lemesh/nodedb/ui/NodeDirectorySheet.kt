@@ -444,7 +444,8 @@ fun NodeDirectorySheetContent(
     selectionMode: Boolean = false,
     onSelectNodeForTelemetry: ((MeshNode) -> Unit)? = null,
     initialQuickFilter: DirectoryQuickFilter = DirectoryQuickFilter.ALL,
-    enableListDetail: Boolean = false
+    enableListDetail: Boolean = false,
+    showCloseButton: Boolean = true
 ) {
     @Suppress("UNUSED_VARIABLE")
     val unusedSetTx = onSetTxAction
@@ -637,18 +638,20 @@ fun NodeDirectorySheetContent(
                                 .heightIn(min = 36.dp)
                                 .testTag("node_directory_pin_top_toggle")
                         )
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("node_directory_close")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.directory_close_cd),
-                                tint = palette.textSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        if (showCloseButton) {
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("node_directory_close")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.directory_close_cd),
+                                    tint = palette.textSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
 

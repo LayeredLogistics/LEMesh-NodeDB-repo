@@ -198,7 +198,7 @@ class StreamlinedUiComposeTest {
         composeRule.onNodeWithTag("node_directory_toolbar_pill").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("node_directory_search_input").assertIsDisplayed()
-        composeRule.onNodeWithTag("node_directory_close").performClick()
+        composeRule.onNodeWithTag("nav_tab_map").performClick()
         composeRule.waitForIdle()
 
         // Loaded NodeDB hides standby Load JSON row while preserving Nodes search pill

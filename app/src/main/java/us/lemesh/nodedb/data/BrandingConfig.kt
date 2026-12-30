@@ -68,7 +68,7 @@ object BrandingRuntime {
 
     fun attributionOrAppName(): String {
         val line = snapshot.attributionLine()
-        return line.ifBlank { "MeshHorizon" }
+        return line.ifBlank { "Mesh Horizon" }
     }
 
     fun defaultMapCenter(): Pair<Double, Double> =

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "LEMesh Horizon"
+rootProject.name = "Mesh Horizon"
 
 include(":app")

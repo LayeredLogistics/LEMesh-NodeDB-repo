@@ -4,14 +4,13 @@ import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -160,13 +159,15 @@ class ConnectedRadioRfProfileTest {
         assertTrue(anz.frequencyMhz in 915.0..928.0)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun repository_handlesOutOfOrderDecodePersistsAcrossRestartsAndRetainsCachedOnDisconnect(): Unit = runBlocking {
+    fun repository_handlesOutOfOrderDecodePersistsAcrossRestartsAndRetainsCachedOnDisconnect() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefsFile = File(context.filesDir, "test_connected_rf_${System.nanoTime()}.preferences_pb")
         prefsFile.delete()
 
-        val scope1 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val scope1 = CoroutineScope(SupervisorJob() + dispatcher)
         val ds1 = PreferenceDataStoreFactory.create(scope = scope1) { prefsFile }
         val repo1 = ConnectedRadioRfProfileRepository(dataStore = ds1, scope = scope1)
 
@@ -195,10 +196,7 @@ class ConnectedRadioRfProfileTest {
         assertEquals("MEDIUM_SLOW", repo1.profile.value.modemPreset)
         assertEquals(10, repo1.profile.value.spreadFactor)
 
-        // Wait until persisted to DataStore
-        val persisted1 = withTimeout(5_000L) {
-            repo1.persistedProfileFlow.first { it.updatedAtMs == 20_000L }
-        }
+        val persisted1 = repo1.persistedProfileFlow.first { it.updatedAtMs == 20_000L }
         assertEquals(expected.frequencyMhz, persisted1.frequencyMhz, 1e-4)
 
         // Disconnect retains cached RF parameters and marks isLiveConnected = false
@@ -210,13 +208,11 @@ class ConnectedRadioRfProfileTest {
         scope1.coroutineContext[Job]?.cancelAndJoin()
 
         // New repository instance reloads cached profile from DataStore
-        val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope2 = CoroutineScope(SupervisorJob() + dispatcher)
         val ds2 = PreferenceDataStoreFactory.create(scope = scope2) { prefsFile }
         val repo2 = ConnectedRadioRfProfileRepository(dataStore = ds2, scope = scope2)
 
-        val reloaded = withTimeout(5_000L) {
-            repo2.persistedProfileFlow.first { it.updatedAtMs == 20_000L }
-        }
+        val reloaded = repo2.persistedProfileFlow.first { it.updatedAtMs == 20_000L }
         assertEquals("ANZ", reloaded.regionCode)
         assertEquals("FieldOps", reloaded.channelName)
         assertEquals(expected.channelSlot, reloaded.channelSlot)
@@ -225,12 +221,8 @@ class ConnectedRadioRfProfileTest {
         assertEquals("MEDIUM_SLOW", reloaded.modemPreset)
         assertFalse(reloaded.isLiveConnected)
 
-        // Ensure init collector updates StateFlow from DataStore
-        var attempts = 0
-        while (repo2.profile.value.updatedAtMs != 20_000L && attempts < 25) {
-            delay(20L)
-            attempts++
-        }
+        val restored = repo2.profile.first { it.updatedAtMs == 20_000L }
+        assertEquals("ANZ", restored.regionCode)
         assertEquals("ANZ", repo2.profile.value.regionCode)
         assertEquals(expected.frequencyMhz, repo2.profile.value.frequencyMhz, 1e-4)
         assertFalse(repo2.profile.value.isLiveConnected)

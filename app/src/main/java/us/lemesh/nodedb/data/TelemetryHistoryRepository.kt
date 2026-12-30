@@ -1164,7 +1164,7 @@ class TelemetryHistoryRepository(
             samples: List<TelemetrySampleEntity>,
             gpsPoints: List<GpsTrackPointEntity>
         ): String = buildString {
-            appendLine("# LEMesh Horizon Telemetry & GPS History")
+            appendLine("# Mesh Horizon Telemetry & GPS History")
             appendLine("# Node: $nodeLabel ($nodeIdHex)")
             appendLine(
                 "record_type,timestamp_iso,timestamp_ms,battery_pct,voltage_v,ch_util_pct,air_util_tx_pct,uptime_s,temperature_f,humidity_pct,pressure_hpa,env_voltage_v,env_current_ma,iaq,lux,wind_dir_deg,wind_speed_mps,rx_snr_db,rx_rssi_dbm,latitude,longitude,altitude_m,source_type,fix_timestamp_sec,noise_floor_dbm,power_ch1_v,power_ch1_ma,power_ch2_v,power_ch2_ma,power_ch3_v,power_ch3_ma"
@@ -1240,7 +1240,7 @@ class TelemetryHistoryRepository(
             gpsPoints: List<GpsTrackPointEntity>
         ): String {
             val root = JSONObject().apply {
-                put("app", "LEMesh Horizon")
+                put("app", "Mesh Horizon")
                 put("nodeName", nodeLabel)
                 put("nodeId", nodeIdHex)
                 put("timeframe", timeframe.label)

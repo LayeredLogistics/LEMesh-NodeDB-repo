@@ -126,7 +126,7 @@ class MeshStatusWidget : GlanceAppWidget() {
                 "No packets yet"
             }
             WidgetScaffold(
-                title = "MESHHORIZON",
+                title = "MESH HORIZON",
                 modifier = GlanceModifier.clickable(actionStartActivity(widgetLaunchIntent(context)))
             ) {
                 Text(
