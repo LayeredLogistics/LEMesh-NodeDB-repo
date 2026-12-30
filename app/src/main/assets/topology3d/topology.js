@@ -312,16 +312,14 @@
       version: 8,
       sources: {
         dem: { type: "raster-dem", tiles: [DEM_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 15 },
-        hillshade: { type: "raster-dem", tiles: [DEM_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 15 },
         carto: { type: "raster", tiles: [CARTO_TILES], tileSize: 256, maxzoom: 16 }
       },
       layers: [
         { id: "bg", type: "background", paint: { "background-color": "#061018" } },
         { id: "carto", type: "raster", source: "carto", paint: { "raster-opacity": 0.92, "raster-saturation": -0.08, "raster-contrast": 0.06, "raster-brightness-min": 0.02 } },
-        { id: "hillshade", type: "hillshade", source: "hillshade", paint: { "hillshade-exaggeration": 0.55, "hillshade-shadow-color": "#031018", "hillshade-highlight-color": "#b7e7f2", "hillshade-accent-color": "#123044", "hillshade-illumination-direction": 315 } }
+        { id: "hillshade", type: "hillshade", source: "dem", paint: { "hillshade-exaggeration": 0.55, "hillshade-shadow-color": "#031018", "hillshade-highlight-color": "#b7e7f2", "hillshade-accent-color": "#123044", "hillshade-illumination-direction": 315 } }
       ],
-      terrain: { source: "dem", exaggeration: state.layers.exaggeration || 1.65 },
-      sky: { "sky-color": "#07141d", "horizon-color": "#1a4558", "fog-color": "#0a1c28", "sky-horizon-blend": 0.7, "horizon-fog-blend": 0.75, "fog-ground-blend": 0.45 }
+      terrain: { source: "dem", exaggeration: state.layers.exaggeration || 1.65 }
     };
   }
   function resizeOverlay() {
