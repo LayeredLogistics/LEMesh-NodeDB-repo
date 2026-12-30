@@ -487,7 +487,9 @@ data class MeshCommsActions(
     val onActiveConversationChange: (String?) -> Unit = {},
     val onClearConversation: (String) -> Unit = {},
     val onSendMessage: suspend (text: String, recipientNodeNum: Long, channelIndex: Int) -> Result<Long> = { _, _, _ -> Result.success(0L) },
-    val onRetryMessage: suspend (MeshMessageEntity) -> Result<Long> = { Result.success(0L) }
+    val onRetryMessage: suspend (MeshMessageEntity) -> Result<Long> = { Result.success(0L) },
+    val tapbacks: Map<Long, List<us.lemesh.nodedb.data.MessageTapback>> = emptyMap(),
+    val onTapback: (MeshMessageEntity, String) -> Unit = { _, _ -> }
 )
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -576,6 +578,17 @@ fun MeshRfWorkspaceScreen(
     onStartRangeTest: ((RangeTestConfig, Boolean) -> Boolean)? = null,
     onStopRangeTest: (() -> Unit)? = null,
     localProfileSnapshot: RadioProfileSnapshot = RadioProfileSnapshot(),
+    meshWaypoints: List<us.lemesh.nodedb.data.MeshWaypoint> = emptyList(),
+    onApplyLocalRadioConfig: (suspend (org.meshtastic.proto.Config) -> Boolean)? = null,
+    onApplyLocalModuleConfig: (suspend (org.meshtastic.proto.ModuleConfig) -> Boolean)? = null,
+    onSetLocalOwner: (suspend (String, String) -> Boolean)? = null,
+    onLocalAdminAction: (suspend (us.lemesh.nodedb.data.LocalRadioAdminAction) -> Boolean)? = null,
+    onSharePhoneLocation: (suspend () -> Boolean)? = null,
+    onSetLocalFixedPosition: (suspend (Double, Double) -> Boolean)? = null,
+    onRemoveLocalFixedPosition: (suspend () -> Boolean)? = null,
+    onConnectUsbSerial: (suspend () -> String)? = null,
+    onSendWaypoint: (suspend (String, String, Double, Double, Int) -> Boolean)? = null,
+    onDeleteWaypoint: ((Int) -> Unit)? = null,
     remoteAdminState: RemoteAdminUiState = RemoteAdminUiState(),
     savedRadioProfiles: List<RadioProfileEntity> = emptyList(),
     onOpenRemoteAdmin: ((MeshNode) -> Unit)? = null,
@@ -668,6 +681,8 @@ fun MeshRfWorkspaceScreen(
     var showOutreachSettingsSheet by remember { mutableStateOf(false) }
     var showBrandingSettingsSheet by remember { mutableStateOf(false) }
     var showAboutSheet by remember { mutableStateOf(false) }
+    var showConnectedRadioSettings by remember { mutableStateOf(false) }
+    var showWaypointSheet by remember { mutableStateOf(false) }
     var showOutreachExportSheet by remember { mutableStateOf(false) }
     var showBridgeExportSheet by rememberSaveable { mutableStateOf(false) }
     var exportingTracerouteRecord by remember { mutableStateOf<TracerouteRecordEntity?>(null) }
@@ -1284,6 +1299,7 @@ fun MeshRfWorkspaceScreen(
             }
             MeshRfMapCanvas(
                 mode = mode,
+                meshWaypoints = meshWaypoints,
                 baseLayer = vpState.baseLayer,
                 overlayContinuityMode = continuity,
                 viewshedRangePreset = rangePreset,
@@ -2886,6 +2902,8 @@ fun MeshRfWorkspaceScreen(
                         onClearConversation = commsActions.onClearConversation,
                         onSendMessage = commsActions.onSendMessage,
                         onRetryMessage = commsActions.onRetryMessage,
+                        tapbacks = commsActions.tapbacks,
+                        onTapback = commsActions.onTapback,
                         onDismiss = { showMeshCommsSheet = false }
                     )
                 }
@@ -3092,6 +3110,37 @@ fun MeshRfWorkspaceScreen(
                         initialConfig = brandingConfig,
                         onSave = onUpdateBrandingConfig,
                         onDismiss = { showBrandingSettingsSheet = false }
+                    )
+                }
+
+                if (showConnectedRadioSettings) {
+                    ConnectedRadioSettingsSheet(
+                        snapshot = localProfileSnapshot,
+                        onApplyConfig = { onApplyLocalRadioConfig?.invoke(it) == true },
+                        onApplyModuleConfig = { onApplyLocalModuleConfig?.invoke(it) == true },
+                        onSetOwner = { longName, shortName -> onSetLocalOwner?.invoke(longName, shortName) == true },
+                        onAdminAction = { onLocalAdminAction?.invoke(it) == true },
+                        onSharePhoneLocation = { onSharePhoneLocation?.invoke() == true },
+                        onSetFixedPosition = { lat, lon -> onSetLocalFixedPosition?.invoke(lat, lon) == true },
+                        onRemoveFixedPosition = { onRemoveLocalFixedPosition?.invoke() == true },
+                        onConnectUsb = {
+                            coroutineScope.launch {
+                                val message = onConnectUsbSerial?.invoke() ?: "USB serial is unavailable."
+                                snackbarHostState.showSnackbar(message)
+                            }
+                        },
+                        onDismiss = { showConnectedRadioSettings = false }
+                    )
+                }
+
+                if (showWaypointSheet) {
+                    WaypointSheet(
+                        waypoints = meshWaypoints,
+                        onSendWaypoint = { name, description, lat, lon, expire ->
+                            onSendWaypoint?.invoke(name, description, lat, lon, expire) == true
+                        },
+                        onDeleteWaypoint = { onDeleteWaypoint?.invoke(it) },
+                        onDismiss = { showWaypointSheet = false }
                     )
                 }
 
@@ -3451,6 +3500,8 @@ fun MeshRfWorkspaceScreen(
                 onOpenOutreachSettings = { showOutreachSettingsSheet = true },
                 onOpenBrandingSettings = { showBrandingSettingsSheet = true },
                 onOpenAbout = { showAboutSheet = true },
+                onOpenConnectedRadioSettings = { showConnectedRadioSettings = true },
+                onOpenWaypoints = { showWaypointSheet = true },
                 onExportOutreachCard = {
                     outreachTargetNode = selectedContextNode
                     showOutreachExportSheet = true

@@ -137,6 +137,7 @@ fun MeshRfMapCanvas(
     plotDriveTestOnMap: Boolean = true,
     pinnedGpsTrackPoints: List<GpsTrackPointEntity> = emptyList(),
     activeTraceroute: DecodedTraceroute? = null,
+    meshWaypoints: List<us.lemesh.nodedb.data.MeshWaypoint> = emptyList(),
     traceroutePathFilter: TraceroutePathFilter = TraceroutePathFilter.BOTH,
     fitTracerouteRequestId: Long = 0L,
     allNodesForTraceroute: List<MeshNode> = nodes,
@@ -470,6 +471,7 @@ fun MeshRfMapCanvas(
                     surveyTrailPoints.size,
                     plotDriveTestOnMap,
                     activeTraceroute?.timestampMs,
+                    meshWaypoints.hashCode(),
                     viewshedResult,
                     bridgeResult,
                     lidarResult,
@@ -851,6 +853,10 @@ fun MeshRfMapCanvas(
                         points = pinnedGpsTrackPoints,
                         showHeatmap = true
                     )
+                }
+
+                if (meshWaypoints.isNotEmpty()) {
+                    addWaypointOverlays(mapView, meshWaypoints)
                 }
 
                 if (activeTraceroute != null && (mode == WorkspaceMode.MESH || showContinuityOverlays)) {

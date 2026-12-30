@@ -176,6 +176,9 @@ class MeshCommsRepository(
     }
 
     internal suspend fun handleIncomingTextMessage(event: IncomingTextMessageEvent) {
+        if (event.isReaction) {
+            return
+        }
         if (event.packetId != 0L) {
             val existing = dao.getMessageByPacketId(event.packetId)
             if (existing != null) return

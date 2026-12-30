@@ -6,6 +6,14 @@ package us.lemesh.nodedb.data
  * commands, and PKI admin only succeeds when the local radio's public key is
  * listed in the remote node's admin keys.
  */
+enum class LocalRadioAdminAction {
+    REBOOT,
+    SHUTDOWN,
+    FACTORY_RESET_CONFIG,
+    FACTORY_RESET_DEVICE,
+    NODEDB_RESET
+}
+
 object RemoteAdminSupport {
     const val SESSION_TTL_MS = 240_000L
     const val DEFAULT_REPLY_TIMEOUT_MS = 12_000L

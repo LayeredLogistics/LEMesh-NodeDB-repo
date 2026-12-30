@@ -404,6 +404,11 @@ internal fun BleConnectionAndAlertsContent(
                                 modifier = Modifier.weight(0.95f)
                             )
                         }
+                        Text(
+                            text = us.lemesh.nodedb.data.FirmwareUpdateGuidance.guidance(bleState.firmwareVersion),
+                            color = palette.textSecondary,
+                            modifier = Modifier.testTag("firmware_update_guidance")
+                        )
                     }
 
                     // Auto-Reconnect switch row

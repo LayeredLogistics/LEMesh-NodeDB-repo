@@ -53,6 +53,16 @@ class MeshAppRuntime private constructor(appContext: Context) {
 
     val bleRepository: MeshtasticBleRepository = MeshtasticBleRepository(context = context)
 
+    val waypointRepository: WaypointRepository = WaypointRepository(context)
+
+    val tapbackStore: TapbackStore = TapbackStore()
+
+    val usbSerialTransport: UsbSerialRadioTransport = UsbSerialRadioTransport(
+        context = context,
+        scope = runtimeScope,
+        onFromRadio = { bytes -> bleRepository.ingestIncomingFromRadioBytes(bytes) }
+    )
+
     val commsRepository: MeshCommsRepository = MeshCommsRepository(
         dao = rfPlannerDatabase.meshMessageDao(),
         bleRepository = bleRepository,
@@ -82,6 +92,18 @@ class MeshAppRuntime private constructor(appContext: Context) {
             connectedRadioRfProfileRepository.onPrimaryChannelReceived(channelName)
         }
         us.lemesh.nodedb.feature.topology3d.TopologyRuntime.ensureStarted()
+        runtimeScope.launch {
+            bleRepository.incomingWaypoints.collect { waypoint ->
+                waypointRepository.ingest(waypoint)
+            }
+        }
+        runtimeScope.launch {
+            bleRepository.incomingTextMessages.collect { event ->
+                if (event.isReaction) {
+                    tapbackStore.record(event.replyId, event.text, event.senderNodeNum)
+                }
+            }
+        }
         runtimeScope.launch {
             bleRepository.uiState
                 .map { it.status }

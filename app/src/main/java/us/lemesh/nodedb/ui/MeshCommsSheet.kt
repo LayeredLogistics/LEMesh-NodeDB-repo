@@ -140,6 +140,8 @@ internal fun MeshCommsSheet(
     onClearConversation: (String) -> Unit = {},
     onSendMessage: suspend (text: String, recipientNodeNum: Long, channelIndex: Int) -> Result<Long> = { _, _, _ -> Result.success(0L) },
     onRetryMessage: suspend (MeshMessageEntity) -> Result<Long> = { Result.success(0L) },
+    tapbacks: Map<Long, List<us.lemesh.nodedb.data.MessageTapback>> = emptyMap(),
+    onTapback: (MeshMessageEntity, String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val palette = LocalTacticalPalette.current
@@ -168,6 +170,8 @@ internal fun MeshCommsSheet(
             onClearConversation = onClearConversation,
             onSendMessage = onSendMessage,
             onRetryMessage = onRetryMessage,
+            tapbacks = tapbacks,
+            onTapback = onTapback,
             onDismiss = onDismiss
         )
     }
@@ -190,6 +194,8 @@ internal fun MeshCommsSheetContent(
     onClearConversation: (String) -> Unit = {},
     onSendMessage: suspend (text: String, recipientNodeNum: Long, channelIndex: Int) -> Result<Long> = { _, _, _ -> Result.success(0L) },
     onRetryMessage: suspend (MeshMessageEntity) -> Result<Long> = { Result.success(0L) },
+    tapbacks: Map<Long, List<us.lemesh.nodedb.data.MessageTapback>> = emptyMap(),
+    onTapback: (MeshMessageEntity, String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val palette = LocalTacticalPalette.current
@@ -696,6 +702,8 @@ internal fun MeshCommsSheetContent(
                             message = msg,
                             senderLabel = senderLabel,
                             isBleConnected = isBleConnected,
+                            tapbacks = tapbacks[msg.packetId].orEmpty(),
+                            onTapback = { emoji -> onTapback(msg, emoji) },
                             onRetry = {
                                 coroutineScope.launch {
                                     onRetryMessage(msg).onFailure { err ->
@@ -950,6 +958,8 @@ private fun CommsMessageBubble(
     message: MeshMessageEntity,
     senderLabel: String,
     isBleConnected: Boolean,
+    tapbacks: List<us.lemesh.nodedb.data.MessageTapback> = emptyList(),
+    onTapback: (String) -> Unit = {},
     onRetry: () -> Unit
 ) {
     val palette = LocalTacticalPalette.current
@@ -1114,6 +1124,17 @@ private fun CommsMessageBubble(
                                         fontWeight = FontWeight.SemiBold,
                                         color = statusColor
                                     )
+                                }
+                            }
+                            if (tapbacks.isNotEmpty()) {
+                                Text(
+                                    text = tapbacks.joinToString(" ") { it.emoji },
+                                    modifier = Modifier.testTag("comms_tapbacks_${message.packetId}")
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf("👍", "❤️", "😂").forEach { emoji ->
+                                    TextButton(onClick = { onTapback(emoji) }) { Text(emoji) }
                                 }
                             }
                             if (isFailed) {

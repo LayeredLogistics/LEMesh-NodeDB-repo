@@ -220,6 +220,9 @@ class MeshtasticBleRepository(
     private val _incomingTextMessages = MutableSharedFlow<IncomingTextMessageEvent>(extraBufferCapacity = 64)
     val incomingTextMessages: SharedFlow<IncomingTextMessageEvent> = _incomingTextMessages.asSharedFlow()
 
+    private val _incomingWaypoints = MutableSharedFlow<DecodedWaypoint>(extraBufferCapacity = 32)
+    val incomingWaypoints: SharedFlow<DecodedWaypoint> = _incomingWaypoints.asSharedFlow()
+
     private val _routingReceipts = MutableSharedFlow<RoutingReceiptEvent>(extraBufferCapacity = 64)
     val routingReceipts: SharedFlow<RoutingReceiptEvent> = _routingReceipts.asSharedFlow()
 
@@ -322,6 +325,7 @@ class MeshtasticBleRepository(
 
     @Volatile
     internal var testToRadioSender: (suspend (ByteArray) -> Boolean)? = null
+    internal var usbSerialSender: (suspend (ByteArray) -> Boolean)? = null
 
     @Volatile
     internal var radioLoraConfigHandler: ((org.meshtastic.proto.Config.LoRaConfig) -> Unit)? = null
@@ -2005,6 +2009,114 @@ class MeshtasticBleRepository(
         return result.ok
     }
 
+    private fun localRadioTarget(): Long? = _uiState.value.myNodeNum
+
+    suspend fun applyLocalRadioConfig(config: ProtoConfig): Boolean {
+        val target = localRadioTarget() ?: return false
+        val result = sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminSetConfigPacket(
+                targetNodeNum = target,
+                config = config,
+                packetId = packetId,
+                sessionPasskey = passkey,
+                pkiEncrypted = false
+            )
+        }
+        return result.ok
+    }
+
+    suspend fun applyLocalModuleConfig(moduleConfig: ModuleConfig): Boolean {
+        val target = localRadioTarget() ?: return false
+        val result = sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminSetModuleConfigPacket(
+                targetNodeNum = target,
+                moduleConfig = moduleConfig,
+                packetId = packetId,
+                sessionPasskey = passkey,
+                pkiEncrypted = false
+            )
+        }
+        return result.ok
+    }
+
+    suspend fun setLocalOwner(longName: String, shortName: String): Boolean {
+        val target = localRadioTarget() ?: return false
+        return sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminSetOwnerPacket(
+                targetNodeNum = target,
+                longName = longName,
+                shortName = shortName,
+                packetId = packetId,
+                sessionPasskey = passkey,
+                pkiEncrypted = false
+            )
+        }.ok
+    }
+
+    suspend fun runLocalAdminAction(action: LocalRadioAdminAction): Boolean {
+        val target = localRadioTarget() ?: return false
+        return sendAdminAndWait { packetId, passkey ->
+            when (action) {
+                LocalRadioAdminAction.REBOOT -> MeshtasticBleParser.buildAdminRebootPacket(target, packetId = packetId, sessionPasskey = passkey, pkiEncrypted = false)
+                LocalRadioAdminAction.SHUTDOWN -> MeshtasticBleParser.buildAdminShutdownPacket(target, packetId = packetId, sessionPasskey = passkey, pkiEncrypted = false)
+                LocalRadioAdminAction.FACTORY_RESET_CONFIG -> MeshtasticBleParser.buildAdminFactoryResetConfigPacket(target, packetId = packetId, sessionPasskey = passkey, pkiEncrypted = false)
+                LocalRadioAdminAction.FACTORY_RESET_DEVICE -> MeshtasticBleParser.buildAdminFactoryResetDevicePacket(target, packetId = packetId, sessionPasskey = passkey, pkiEncrypted = false)
+                LocalRadioAdminAction.NODEDB_RESET -> MeshtasticBleParser.buildAdminNodeDbResetPacket(target, packetId = packetId, sessionPasskey = passkey, pkiEncrypted = false)
+            }
+        }.ok
+    }
+
+    suspend fun setLocalFixedPosition(latitude: Double, longitude: Double, altitudeMeters: Int? = null): Boolean {
+        val target = localRadioTarget() ?: return false
+        return sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminSetFixedPositionPacket(
+                targetNodeNum = target,
+                latitude = latitude,
+                longitude = longitude,
+                altitudeMeters = altitudeMeters,
+                packetId = packetId,
+                sessionPasskey = passkey,
+                pkiEncrypted = false
+            )
+        }.ok
+    }
+
+    suspend fun removeLocalFixedPosition(): Boolean {
+        val target = localRadioTarget() ?: return false
+        return sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminRemoveFixedPositionPacket(
+                targetNodeNum = target,
+                packetId = packetId,
+                sessionPasskey = passkey,
+                pkiEncrypted = false
+            )
+        }.ok
+    }
+
+    suspend fun sharePhonePositionWithRadio(latitude: Double, longitude: Double, altitudeMeters: Int? = null): Boolean {
+        val target = localRadioTarget()?.toInt() ?: return false
+        return transmitToRadioPayload(
+            MeshtasticBleParser.buildPhonePositionPacket(target, latitude, longitude, altitudeMeters)
+        )
+    }
+
+    suspend fun sendWaypoint(waypoint: org.meshtastic.proto.Waypoint, channelIndex: Int = 0): Boolean {
+        return transmitToRadioPayload(MeshtasticBleParser.buildWaypointPacket(waypoint, channelIndex))
+    }
+
+    fun sendTapback(emoji: String, replyToPacketId: Long, recipientNodeNum: Long, channelIndex: Int): Long {
+        val packetId = Random.nextInt(1, Int.MAX_VALUE)
+        val payload = MeshtasticBleParser.buildTapbackPacket(
+            emoji = emoji,
+            replyToPacketId = replyToPacketId.toInt(),
+            recipientNodeNum = recipientNodeNum,
+            channelIndex = channelIndex,
+            packetId = packetId
+        )
+        scope.launch { transmitToRadioPayload(payload) }
+        return MeshtasticBleParser.unsignedNodeNum(packetId)
+    }
+
     suspend fun requestRemoteAdminPosition(): Boolean {
         val targetNum = _remoteAdminState.value.targetNodeNum ?: return false
         _remoteAdminState.update { it.copy(errorMessage = null, statusMessage = "Requesting position…") }
@@ -2053,6 +2165,12 @@ class MeshtasticBleRepository(
                 snap.copy(
                     deviceConfig = cfg.device ?: snap.deviceConfig,
                     loraConfig = cfg.lora ?: snap.loraConfig,
+                    positionConfig = cfg.position ?: snap.positionConfig,
+                    powerConfig = cfg.power ?: snap.powerConfig,
+                    networkConfig = cfg.network ?: snap.networkConfig,
+                    displayConfig = cfg.display ?: snap.displayConfig,
+                    bluetoothConfig = cfg.bluetooth ?: snap.bluetoothConfig,
+                    securityConfig = cfg.security ?: snap.securityConfig,
                     capturedAtMs = clockMs()
                 )
             }
@@ -2064,6 +2182,15 @@ class MeshtasticBleRepository(
             _localProfileSnapshot.update { snap ->
                 snap.copy(
                     telemetryConfig = modCfg.telemetry ?: snap.telemetryConfig,
+                    mqttConfig = modCfg.mqtt ?: snap.mqttConfig,
+                    serialConfig = modCfg.serial ?: snap.serialConfig,
+                    externalNotificationConfig = modCfg.external_notification ?: snap.externalNotificationConfig,
+                    storeForwardConfig = modCfg.store_forward ?: snap.storeForwardConfig,
+                    rangeTestConfig = modCfg.range_test ?: snap.rangeTestConfig,
+                    cannedMessageConfig = modCfg.canned_message ?: snap.cannedMessageConfig,
+                    neighborInfoConfig = modCfg.neighbor_info ?: snap.neighborInfoConfig,
+                    detectionSensorConfig = modCfg.detection_sensor ?: snap.detectionSensorConfig,
+                    paxcounterConfig = modCfg.paxcounter ?: snap.paxcounterConfig,
                     capturedAtMs = clockMs()
                 )
             }
@@ -2217,6 +2344,9 @@ class MeshtasticBleRepository(
     internal suspend fun transmitToRadioPayload(payload: ByteArray): Boolean {
         testToRadioSender?.let { customSender ->
             return runCatching { customSender(payload) }.getOrDefault(false)
+        }
+        usbSerialSender?.let { usbSender ->
+            return runCatching { usbSender(payload) }.getOrDefault(false)
         }
         if (_uiState.value.status != BleConnectionStatus.CONNECTED || !shouldStayConnected) {
             return false
@@ -3221,6 +3351,9 @@ class MeshtasticBleRepository(
             diagnostic.incomingTextMessage?.let { textMsg ->
                 _incomingTextMessages.tryEmit(textMsg)
             }
+            diagnostic.waypoint?.let { waypoint ->
+                _incomingWaypoints.tryEmit(waypoint)
+            }
             diagnostic.routingReceipt?.let { receipt ->
                 _routingReceipts.tryEmit(receipt)
             }
@@ -3318,6 +3451,10 @@ class MeshtasticBleRepository(
         return sawConfigComplete
     }
 
+    fun ingestIncomingFromRadioBytes(bytes: ByteArray) {
+        processIncomingFromRadioBytesForTest(bytes)
+    }
+
     internal fun processIncomingFromRadioBytesForTest(
         bytes: ByteArray,
         nowMs: Long = System.currentTimeMillis()
@@ -3335,6 +3472,9 @@ class MeshtasticBleRepository(
         handleHandshakeAndAdminDiagnostics(diagnostic)
         diagnostic.incomingTextMessage?.let { textMsg ->
             _incomingTextMessages.tryEmit(textMsg)
+        }
+        diagnostic.waypoint?.let { waypoint ->
+            _incomingWaypoints.tryEmit(waypoint)
         }
         diagnostic.routingReceipt?.let { receipt ->
             _routingReceipts.tryEmit(receipt)

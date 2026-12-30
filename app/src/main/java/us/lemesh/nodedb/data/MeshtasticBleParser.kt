@@ -54,7 +54,9 @@ data class IncomingTextMessageEvent(
     val rxSnr: Float?,
     val rxRssi: Int?,
     val hopsUsed: Int,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val replyId: Long = 0L,
+    val isReaction: Boolean = false
 )
 
 data class RoutingReceiptEvent(
@@ -550,6 +552,191 @@ object MeshtasticBleParser {
         pkiEncrypted = pkiEncrypted
     )
 
+    fun buildAdminShutdownPacket(
+        targetNodeNum: Long,
+        seconds: Int = 5,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
+        channelIndex: Int = 0,
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
+    ): ByteArray = buildAdminMessagePacket(
+        targetNodeNum = targetNodeNum,
+        adminMessage = AdminMessage(shutdown_seconds = seconds.coerceIn(1, 60)),
+        packetId = packetId,
+        channelIndex = channelIndex,
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
+    )
+
+    fun buildAdminFactoryResetConfigPacket(
+        targetNodeNum: Long,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
+        channelIndex: Int = 0,
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
+    ): ByteArray = buildAdminMessagePacket(
+        targetNodeNum = targetNodeNum,
+        adminMessage = AdminMessage(factory_reset_config = 1),
+        packetId = packetId,
+        channelIndex = channelIndex,
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
+    )
+
+    fun buildAdminFactoryResetDevicePacket(
+        targetNodeNum: Long,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
+        channelIndex: Int = 0,
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
+    ): ByteArray = buildAdminMessagePacket(
+        targetNodeNum = targetNodeNum,
+        adminMessage = AdminMessage(factory_reset_device = 1),
+        packetId = packetId,
+        channelIndex = channelIndex,
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
+    )
+
+    fun buildAdminNodeDbResetPacket(
+        targetNodeNum: Long,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
+        channelIndex: Int = 0,
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
+    ): ByteArray = buildAdminMessagePacket(
+        targetNodeNum = targetNodeNum,
+        adminMessage = AdminMessage(nodedb_reset = true),
+        packetId = packetId,
+        channelIndex = channelIndex,
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
+    )
+
+    fun buildAdminSetFixedPositionPacket(
+        targetNodeNum: Long,
+        latitude: Double,
+        longitude: Double,
+        altitudeMeters: Int? = null,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
+        channelIndex: Int = 0,
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
+    ): ByteArray = buildAdminMessagePacket(
+        targetNodeNum = targetNodeNum,
+        adminMessage = AdminMessage(
+            set_fixed_position = Position(
+                latitude_i = (latitude * 1e7).toInt(),
+                longitude_i = (longitude * 1e7).toInt(),
+                altitude = altitudeMeters
+            )
+        ),
+        packetId = packetId,
+        channelIndex = channelIndex,
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
+    )
+
+    fun buildAdminRemoveFixedPositionPacket(
+        targetNodeNum: Long,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
+        channelIndex: Int = 0,
+        publicKeyBytes: ByteArray? = null,
+        sessionPasskey: ByteArray? = null,
+        pkiEncrypted: Boolean = publicKeyBytes?.isNotEmpty() == true
+    ): ByteArray = buildAdminMessagePacket(
+        targetNodeNum = targetNodeNum,
+        adminMessage = AdminMessage(remove_fixed_position = true),
+        packetId = packetId,
+        channelIndex = channelIndex,
+        publicKeyBytes = publicKeyBytes,
+        sessionPasskey = sessionPasskey,
+        pkiEncrypted = pkiEncrypted
+    )
+
+    fun buildPhonePositionPacket(
+        targetNodeNum: Int,
+        latitude: Double,
+        longitude: Double,
+        altitudeMeters: Int? = null,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
+    ): ByteArray {
+        val safePacketId = if (packetId > 0) packetId else 1
+        val position = Position(
+            latitude_i = (latitude * 1e7).toInt(),
+            longitude_i = (longitude * 1e7).toInt(),
+            altitude = altitudeMeters,
+            time = (System.currentTimeMillis() / 1000L).toInt(),
+            location_source = Position.LocSource.LOC_MANUAL
+        )
+        val packet = MeshPacket(
+            to = targetNodeNum,
+            channel = 0,
+            id = safePacketId,
+            hop_limit = 3,
+            want_ack = true,
+            decoded = Data(
+                portnum = PortNum.POSITION_APP,
+                payload = Position.ADAPTER.encode(position).toByteString()
+            )
+        )
+        return ToRadio.ADAPTER.encode(ToRadio(packet = packet))
+    }
+
+    fun buildWaypointPacket(
+        waypoint: org.meshtastic.proto.Waypoint,
+        channelIndex: Int = 0,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
+    ): ByteArray {
+        val safePacketId = if (packetId > 0) packetId else 1
+        val packet = MeshPacket(
+            to = MeshMessageEntity.BROADCAST_NODE_NUM.toInt(),
+            channel = channelIndex.coerceIn(0, 7),
+            id = safePacketId,
+            hop_limit = 3,
+            want_ack = true,
+            decoded = Data(
+                portnum = PortNum.WAYPOINT_APP,
+                payload = org.meshtastic.proto.Waypoint.ADAPTER.encode(waypoint).toByteString()
+            )
+        )
+        return ToRadio.ADAPTER.encode(ToRadio(packet = packet))
+    }
+
+    fun buildTapbackPacket(
+        emoji: String,
+        replyToPacketId: Int,
+        recipientNodeNum: Long,
+        channelIndex: Int,
+        packetId: Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
+    ): ByteArray {
+        val safePacketId = if (packetId > 0) packetId else 1
+        val packet = MeshPacket(
+            to = recipientNodeNum.toInt(),
+            channel = channelIndex.coerceIn(0, 7),
+            id = safePacketId,
+            hop_limit = 3,
+            want_ack = true,
+            decoded = Data(
+                portnum = PortNum.TEXT_MESSAGE_APP,
+                payload = emoji.encodeUtf8(),
+                reply_id = replyToPacketId,
+                emoji = 1
+            )
+        )
+        return ToRadio.ADAPTER.encode(ToRadio(packet = packet))
+    }
+
     fun buildAdminRebootPacket(
         targetNodeNum: Long,
         seconds: Int = 5,
@@ -830,6 +1017,7 @@ object MeshtasticBleParser {
             val probeReply = decodeProbeReply(packet, routingReceipt, nowMs)
             val rangeTestRx = decodeRangeTestRx(packet, nowMs)
             val adminResponse = decodeAdminResponse(packet)
+            val waypoint = decodeWaypoint(packet)
             val updates = parseMeshPacket(packet, myNodeNum, nowEpochSeconds)
             val packetEvent = buildMeshPacketDiagnosticEvent(
                 rawFromRadioBytes = bytes,
@@ -862,7 +1050,8 @@ object MeshtasticBleParser {
                 routingReceipt = routingReceipt,
                 probeReply = probeReply,
                 rangeTestRx = rangeTestRx,
-                adminResponse = adminResponse
+                adminResponse = adminResponse,
+                waypoint = waypoint
             )
         }
 
@@ -969,6 +1158,28 @@ object MeshtasticBleParser {
         )
     }
 
+    internal fun decodeWaypoint(packet: MeshPacket): DecodedWaypoint? {
+        val decoded = packet.decoded ?: return null
+        if (decoded.portnum != PortNum.WAYPOINT_APP) return null
+        val waypoint = runCatching {
+            org.meshtastic.proto.Waypoint.ADAPTER.decode(decoded.payload)
+        }.getOrNull() ?: return null
+        val lat = waypoint.latitude_i?.let { it / 1e7 }
+        val lon = waypoint.longitude_i?.let { it / 1e7 }
+        return DecodedWaypoint(
+            id = waypoint.id,
+            latitude = lat,
+            longitude = lon,
+            expireEpochSec = waypoint.expire,
+            lockedTo = waypoint.locked_to,
+            name = waypoint.name,
+            description = waypoint.description,
+            icon = waypoint.icon,
+            fromNodeNum = unsignedNodeNum(packet.from),
+            packetId = unsignedNodeNum(packet.id)
+        )
+    }
+
     internal fun decodeIncomingTextMessage(
         packet: MeshPacket,
         nowMs: Long = System.currentTimeMillis()
@@ -1000,6 +1211,8 @@ object MeshtasticBleParser {
             recipientNodeNum = recipientNum,
             channelIndex = packet.channel.coerceIn(0, 7),
             text = rawText,
+            replyId = unsignedNodeNum(decoded.reply_id),
+            isReaction = decoded.emoji != 0 || decoded.reply_id != 0,
             rxSnr = rxSnr,
             rxRssi = rxRssi,
             hopsUsed = hopsUsed,
