@@ -1,2 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources />
+<resources>
+    <color name="lake_night">#FF061018</color>
+    <color name="lake_ice">#FF3ED6EA</color>
+    <color name="snow_squall">#FFE8F1F6</color>
+</resources>

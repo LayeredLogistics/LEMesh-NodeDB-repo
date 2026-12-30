@@ -89,6 +89,25 @@ class MeshAppRuntime private constructor(appContext: Context) {
         }
 
         runtimeScope.launch {
+            bleRepository.uiState.collect {
+                runCatching {
+                    us.lemesh.nodedb.widget.HorizonWidgetUpdater.refreshFromRuntime(context)
+                }
+            }
+        }
+
+        runtimeScope.launch {
+            surveyTrailRecorder.state
+                .map { it.isRecording }
+                .distinctUntilChanged()
+                .collect {
+                    runCatching {
+                        us.lemesh.nodedb.widget.HorizonWidgetUpdater.refreshFromRuntime(context, force = true)
+                    }
+                }
+        }
+
+        runtimeScope.launch {
             bleRepository.incomingUpdates.collect { updates ->
                 val myNum = bleRepository.uiState.value.myNodeNum
                 nodePersistenceRepository.upsertLiveUpdates(updates)

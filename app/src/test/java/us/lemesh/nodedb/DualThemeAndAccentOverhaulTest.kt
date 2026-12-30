@@ -127,10 +127,10 @@ class DualThemeAndAccentOverhaulTest {
         composeRule.waitForIdle()
 
         assertTrue(capturedDark)
-        assertEquals(Color(0xFF070B10), capturedBackdrop)
-        assertEquals(Color(0xFF151E29), capturedCard)
+        assertEquals(Color(0xFF061018), capturedBackdrop)
+        assertEquals(Color(0xFF10202C), capturedCard)
         assertEquals(AccentPreset.CYAN.darkAccentColor(), capturedAccent)
-        assertEquals(Color(0xFF070B10), capturedOnAccent)
+        assertEquals(Color(0xFF041016), capturedOnAccent)
         assertEquals(FlashIntensity.FULL, capturedFlash)
 
         oled = true
@@ -147,7 +147,7 @@ class DualThemeAndAccentOverhaulTest {
         composeRule.waitForIdle()
 
         assertFalse(capturedDark)
-        assertEquals(Color(0xFFF1F5F9), capturedBackdrop)
+        assertEquals(Color(0xFFE8F1F6), capturedBackdrop)
         assertEquals(Color(0xFFFFFFFF), capturedCard)
         assertEquals(AccentPreset.AMBER.lightAccentColor(), capturedAccent)
         assertEquals(Color(0xFFFFFFFF), capturedOnAccent)

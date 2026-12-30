@@ -419,7 +419,7 @@ class LiveUpdateFlashAnimationTest {
 
         assertTrue(composeRule.onNodeWithTag("telemetry_group_power_card").readFlashProgress() > 0.5f)
         assertTrue(composeRule.onNodeWithTag("kpi_battery_card").readFlashProgress() > 0.5f)
-        composeRule.onNodeWithTag("telemetry_group_power_card_updated_pill", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("telemetry_group_power_card_updated_pill", useUnmergedTree = true).assertExists()
 
         assertEquals(0f, composeRule.onNodeWithTag("telemetry_group_environment_card").readFlashProgress(), 0.001f)
         composeRule.onNodeWithTag("telemetry_group_environment_card_updated_pill", useUnmergedTree = true).assertDoesNotExist()

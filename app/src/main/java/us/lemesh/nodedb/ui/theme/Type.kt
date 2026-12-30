@@ -27,6 +27,13 @@ val TabularMonoTextStyle = TextStyle(
 )
 
 val Typography = Typography(
+    displaySmall = TextStyle(
+        fontFamily = SpaceGroteskFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.4).sp
+    ),
     headlineSmall = TextStyle(
         fontFamily = SpaceGroteskFontFamily,
         fontWeight = FontWeight.Bold,
@@ -113,6 +120,7 @@ fun scaledTypography(highContrastCabMode: Boolean): Typography {
         return copy(fontSize = bumpedSize, lineHeight = bumpedLine)
     }
     return Typography(
+        displaySmall = Typography.displaySmall.cabScaled(),
         headlineSmall = Typography.headlineSmall.cabScaled(),
         titleLarge = Typography.titleLarge.cabScaled(),
         titleMedium = Typography.titleMedium.cabScaled(),
@@ -125,4 +133,3 @@ fun scaledTypography(highContrastCabMode: Boolean): Typography {
         labelSmall = Typography.labelSmall.cabScaled()
     )
 }
-

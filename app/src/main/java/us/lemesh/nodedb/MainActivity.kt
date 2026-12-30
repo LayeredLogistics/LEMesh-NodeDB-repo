@@ -284,6 +284,7 @@ class MainActivity : ComponentActivity() {
         }
 
         OfflineDemPackManager.initialize(applicationContext)
+        us.lemesh.nodedb.widget.HorizonWidgetUpdater.enqueuePeriodic(applicationContext)
         handleIncomingIntent(intent)
 
         setContent {
@@ -1326,6 +1327,20 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        when (intent.getStringExtra(EXTRA_WIDGET_ACTION)) {
+            WIDGET_ACTION_MAP -> workspaceStateViewModel.coordinator.switchMode(WorkspaceMode.MESH)
+            WIDGET_ACTION_DRIVE_TEST -> workspaceStateViewModel.surveyTrailRecorder.toggleSurvey()
+            WIDGET_ACTION_TRACEROUTE -> {
+                val snapshotFavorite = us.lemesh.nodedb.data.WidgetSnapshotStore(this).read().favorite.nodeNum
+                val favorite = snapshotFavorite
+                    ?: viewModel.uiState.value.allNodes.firstOrNull { it.isFavorite && it.num != null }?.num?.toInt()
+                    ?: viewModel.uiState.value.allNodes.firstOrNull { it.num != null }?.num?.toInt()
+                favorite?.let { viewModel.sendTraceroute(it) }
+            }
+        }
+        if (intent.hasExtra(EXTRA_WIDGET_ACTION)) {
+            intent.removeExtra(EXTRA_WIDGET_ACTION)
+        }
         val deepLinkConversationKey = intent.getStringExtra(MeshMessageNotificationManager.EXTRA_CONVERSATION_KEY)
             ?.takeIf { it.isNotBlank() }
         if (deepLinkConversationKey != null) {
@@ -1356,5 +1371,9 @@ class MainActivity : ComponentActivity() {
         const val ROUTE_VIEWSHED = "viewshed"
         const val ROUTE_BRIDGE = "bridge"
         const val ROUTE_TELEMETRY = "telemetry"
+        const val EXTRA_WIDGET_ACTION = "us.lemesh.nodedb.WIDGET_ACTION"
+        const val WIDGET_ACTION_DRIVE_TEST = "drive_test"
+        const val WIDGET_ACTION_TRACEROUTE = "traceroute_favorite"
+        const val WIDGET_ACTION_MAP = "open_map"
     }
 }

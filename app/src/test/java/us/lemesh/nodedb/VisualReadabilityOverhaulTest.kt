@@ -135,8 +135,8 @@ class VisualReadabilityOverhaulTest {
         assertEquals(StandardTacticalPalette, capturedPalette)
         assertFalse(capturedPalette!!.isHighContrastCabMode)
         assertEquals(1.5.dp, capturedPalette!!.cardBorderWidth)
-        assertEquals(Color(0xFF151E29), capturedSurfaceCard)
-        assertEquals(Color(0xFF0D141D), capturedSurfaceWell)
+        assertEquals(Color(0xFF10202C), capturedSurfaceCard)
+        assertEquals(Color(0xFF0A1720), capturedSurfaceWell)
 
         cabEnabled = true
         composeRule.waitForIdle()
@@ -144,9 +144,9 @@ class VisualReadabilityOverhaulTest {
         assertEquals(HighContrastCabTacticalPalette, capturedPalette)
         assertTrue(capturedPalette!!.isHighContrastCabMode)
         assertEquals(2.dp, capturedPalette!!.cardBorderWidth)
-        assertEquals(Color(0xFF1B2736), capturedSurfaceCard)
-        assertEquals(Color(0xFF0F1722), capturedSurfaceWell)
-        assertEquals(Color(0xFFFFFFFF), capturedPalette!!.textPrimary)
+        assertEquals(Color(0xFF173044), capturedSurfaceCard)
+        assertEquals(Color(0xFF0C1C28), capturedSurfaceWell)
+        assertEquals(Color(0xFFF3FAFD), capturedPalette!!.textPrimary)
     }
 
     @Test

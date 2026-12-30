@@ -1481,7 +1481,8 @@ fun MeshRfWorkspaceScreen(
             .fillMaxSize()
             .background(HorizonColors.backdrop)
     ) {
-        val isWideScreen = maxWidth >= 600.dp
+        val adaptive = rememberHorizonAdaptiveInfo(maxWidth = maxWidth, maxHeight = maxHeight)
+        val isWideScreen = adaptive.useNavRail
         val adaptiveWideRailWidth = (maxWidth * 0.42f).coerceIn(320.dp, 360.dp)
         val rootMaxHeight = maxHeight
 
@@ -1540,12 +1541,20 @@ fun MeshRfWorkspaceScreen(
                 onDismissMeshError = meshActions.onDismissError,
                 onDismissAggregateError = meshActions.onDismissAggregateCoverageError,
                 onToggleViewshedPlacementMode = viewshedActions.onTogglePlacementMode,
-                onDisarmViewshedPlacementMode = viewshedActions.onDisarmPlacementMode,
+                onDisarmViewshedPlacementMode = {
+                    viewshedActions.onDisarmPlacementMode()
+                    bridgeActions.onDisarmPlacementMode()
+                    lidarActions.onDisarmPlacementMode()
+                },
                 onSwapViewshedTxRx = viewshedActions.onSwapTxRx,
                 onClearViewshedPins = viewshedActions.onClearAllAndStartFresh,
                 onDismissViewshedError = viewshedActions.onDismissError,
                 onToggleBridgePlacementMode = bridgeActions.onTogglePlacementMode,
-                onDisarmBridgePlacementMode = bridgeActions.onDisarmPlacementMode,
+                onDisarmBridgePlacementMode = {
+                    viewshedActions.onDisarmPlacementMode()
+                    bridgeActions.onDisarmPlacementMode()
+                    lidarActions.onDisarmPlacementMode()
+                },
                 onSwapBridgeTxRx = bridgeActions.onSwapTxRx,
                 onClearBridgePins = bridgeActions.onResetAll,
                 onDismissBridgeError = bridgeActions.onDismissError,
@@ -2822,6 +2831,7 @@ fun MeshRfWorkspaceScreen(
 
                 if (showNodeDirectorySheet) {
                     NodeDirectorySheet(
+                        modifier = Modifier.fillMaxSize(),
                         allNodes = displayAllNodes,
                         selfNode = meshState.selfNode,
                         bleSyncState = bleSyncState,
@@ -3179,15 +3189,46 @@ fun MeshRfWorkspaceScreen(
             }
         }
 
-        if (isWideScreen) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                renderWorkspaceTopOverlay(
-                    true,
-                    false,
+        if (adaptive.isTabletop) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("workspace_tabletop_layout")
+            ) {
+                mainContentArea(
                     Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .zIndex(22f)
+                        .clipToBounds()
+                        .zIndex(0f)
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .background(HorizonColors.borderCard.copy(alpha = 0.55f))
+                        .testTag("workspace_tabletop_hinge")
+                )
+                WorkspaceBottomNavigationBar(
+                    activeMode = activeMode,
+                    onSelectMode = { target ->
+                        inspectedRfNode = null
+                        onSwitchMode(target)
+                    },
+                    modifier = Modifier.zIndex(20f)
+                )
+            }
+        } else if (isWideScreen) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (activeMode != WorkspaceMode.TELEMETRY && activeMode != WorkspaceMode.OPS) {
+                    renderWorkspaceTopOverlay(
+                        true,
+                        false,
+                        Modifier
+                            .fillMaxWidth()
+                            .zIndex(22f)
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -3216,7 +3257,11 @@ fun MeshRfWorkspaceScreen(
                 }
             }
         } else {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("workspace_cover_layout")
+            ) {
                 mainContentArea(
                     Modifier
                         .weight(1f)
@@ -3323,6 +3368,22 @@ fun MeshRfWorkspaceScreen(
                 onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
                 onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
                 onOpenOutreachSettings = { showOutreachSettingsSheet = true },
+                onExportOutreachCard = {
+                    outreachTargetNode = selectedContextNode
+                    showOutreachExportSheet = true
+                },
+                onOpenTelemetryTracks = { onSwitchMode(WorkspaceMode.TELEMETRY) },
+                onInspectSelectedNode = selectedContextNode?.let { node ->
+                    {
+                        openInspectorForNode(node)
+                    }
+                },
+                onPlaceTxRxSite = {
+                    onSwitchMode(WorkspaceMode.VIEWSHED)
+                    if (viewshedState.placementMode != PinPlacementMode.PLACE_TX) {
+                        viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
+                    }
+                },
                 themeMode = themeMode,
                 onSelectThemeMode = onSelectThemeMode,
                 accentPreset = accentPreset,

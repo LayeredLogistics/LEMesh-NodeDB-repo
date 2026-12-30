@@ -1,3 +1,9 @@
+import java.time.Duration
+import org.gradle.api.tasks.testing.TestDescriptor
+import org.gradle.api.tasks.testing.TestListener
+import org.gradle.api.tasks.testing.TestResult
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -109,7 +115,30 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.maxHeapSize = "1024m"
+        it.forkEvery = 1
+        it.timeout.set(Duration.ofMinutes(25))
+        it.testLogging {
+          events("failed", "skipped")
+          exceptionFormat = TestExceptionFormat.FULL
+        }
+        it.addTestListener(object : TestListener {
+          override fun beforeSuite(suite: TestDescriptor) {
+            suite.className?.let { className ->
+              println("Running $className")
+            }
+          }
+          override fun afterSuite(suite: TestDescriptor, result: TestResult) {}
+          override fun beforeTest(testDescriptor: TestDescriptor) {}
+          override fun afterTest(testDescriptor: TestDescriptor, result: TestResult) {}
+        })
+      }
+    }
+  }
   lint {
     checkReleaseBuilds = false
   }
@@ -155,6 +184,10 @@ dependencies {
   implementation(libs.osmdroid.android)
   implementation(libs.meshtastic.protobufs)
   implementation(libs.zxing.core)
+  implementation(libs.androidx.window)
+  implementation(libs.androidx.glance.appwidget)
+  implementation(libs.androidx.glance.material3)
+  implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.androidx.camera.core)
   implementation(libs.androidx.camera.camera2)
   implementation(libs.androidx.camera.lifecycle)

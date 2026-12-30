@@ -53,6 +53,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -309,6 +310,14 @@ fun NodeDirectorySheet(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWide = maxWidth >= 600.dp
+        // Workspace nav rail leaves the overlay host narrower than the full window,
+        // so list-detail keys off the sheet host width rather than the raw window size.
+        val isExpanded = maxWidth >= 700.dp
+        val sheetWidth = if (isExpanded) {
+            (maxWidth * 0.88f).coerceIn(560.dp, 780.dp)
+        } else {
+            380.dp
+        }
 
         if (isWide) {
             BackHandler(onBack = onDismiss)
@@ -337,7 +346,7 @@ fun NodeDirectorySheet(
                         .navigationBarsPadding()
                         .displayCutoutPadding()
                         .padding(top = 12.dp, bottom = 12.dp, end = 16.dp)
-                        .width(380.dp)
+                        .width(sheetWidth)
                         .fillMaxHeight()
                         .testTag("node_directory_modal")
                 ) {
@@ -363,7 +372,8 @@ fun NodeDirectorySheet(
                         tracerouteCooldownSec = tracerouteCooldownSec,
                         selectionMode = selectionMode,
                         onSelectNodeForTelemetry = onSelectNodeForTelemetry,
-                        initialQuickFilter = initialQuickFilter
+                        initialQuickFilter = initialQuickFilter,
+                        enableListDetail = isExpanded
                     )
                 }
             }
@@ -435,7 +445,8 @@ fun NodeDirectorySheetContent(
     tracerouteCooldownSec: Int = 0,
     selectionMode: Boolean = false,
     onSelectNodeForTelemetry: ((MeshNode) -> Unit)? = null,
-    initialQuickFilter: DirectoryQuickFilter = DirectoryQuickFilter.ALL
+    initialQuickFilter: DirectoryQuickFilter = DirectoryQuickFilter.ALL,
+    enableListDetail: Boolean = false
 ) {
     @Suppress("UNUSED_VARIABLE")
     val unusedSetTx = onSetTxAction
@@ -461,6 +472,7 @@ fun NodeDirectorySheetContent(
         mutableStateOf(initialQuickFilter.name)
     }
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    var selectedDetailKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     val sortOption = remember(sortOptionName) {
         NodeDirectorySortOption.entries.firstOrNull { it.name == sortOptionName }
@@ -922,6 +934,69 @@ fun NodeDirectorySheetContent(
                             color = palette.textSecondary
                         )
                     }
+                } else if (enableListDetail) {
+                    val selectedNode = filteredNodes.firstOrNull {
+                        resolveDirectoryStableKey(it) == selectedDetailKey
+                    } ?: filteredNodes.firstOrNull()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("node_directory_list_detail"),
+                        horizontalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .weight(0.46f)
+                                .fillMaxHeight()
+                                .testTag("node_directory_list")
+                        ) {
+                            items(
+                                items = filteredNodes,
+                                key = { resolveDirectoryStableKey(it) }
+                            ) { node ->
+                                val effLastHeardMs = resolveEffectiveLastHeardMs(node, bleLiveNodeLastHeardMs)
+                                val avgKey = resolveDirectoryNumericId(node)?.toInt()
+                                NodeDirectoryCard(
+                                    node = node,
+                                    effectiveLastHeardMs = effLastHeardMs,
+                                    referenceOrigin = referenceOrigin,
+                                    onToggleFavorite = onToggleFavorite,
+                                    onMapClick = onMapAction,
+                                    nowMsOverride = nowMsOverride,
+                                    multiSampleAverages = avgKey?.let { nodeMultiSampleAverages[it] },
+                                    onSelectCard = { selectedDetailKey = resolveDirectoryStableKey(it) }
+                                )
+                            }
+                        }
+                        VerticalDivider(color = palette.hudBorder)
+                        Box(
+                            modifier = Modifier
+                                .weight(0.54f)
+                                .fillMaxHeight()
+                                .padding(12.dp)
+                                .testTag("node_directory_detail_pane")
+                        ) {
+                            if (selectedNode == null) {
+                                us.lemesh.nodedb.ui.theme.HorizonEmptyState(
+                                    title = "Select a node",
+                                    message = "Pick a station from the list to inspect battery, signal, and last heard."
+                                )
+                            } else {
+                                NodeDirectoryDetailPane(
+                                    node = selectedNode,
+                                    effectiveLastHeardMs = resolveEffectiveLastHeardMs(selectedNode, bleLiveNodeLastHeardMs),
+                                    onMapAction = onMapAction,
+                                    onStatsAction = onStatsAction,
+                                    onToggleFavorite = onToggleFavorite,
+                                    onTracerouteAction = onTracerouteAction,
+                                    onRemoteAdminAction = onRemoteAdminAction
+                                )
+                            }
+                        }
+                    }
                 } else if (useTwoColumnGrid) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
@@ -990,6 +1065,102 @@ fun NodeDirectorySheetContent(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NodeDirectoryDetailPane(
+    node: MeshNode,
+    effectiveLastHeardMs: Long,
+    onMapAction: (MeshNode) -> Unit,
+    onStatsAction: (MeshNode) -> Unit,
+    onToggleFavorite: (MeshNode, Boolean) -> Unit,
+    onTracerouteAction: ((MeshNode) -> Unit)?,
+    onRemoteAdminAction: ((MeshNode) -> Unit)?
+) {
+    val palette = LocalTacticalPalette.current
+    val battery = node.deviceMetrics?.batteryLevel
+    val voltage = node.deviceMetrics?.voltage ?: node.environmentMetrics?.voltage
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = node.displayLongName,
+            style = MaterialTheme.typography.titleLarge,
+            color = palette.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = "${node.shortName}  ${node.id}",
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textMuted,
+            fontFamily = JetBrainsMonoFontFamily
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            us.lemesh.nodedb.ui.theme.HorizonStatTile(
+                label = "Battery",
+                value = battery?.toString() ?: "--",
+                unit = if (battery != null) "%" else "",
+                modifier = Modifier.weight(1f)
+            )
+            us.lemesh.nodedb.ui.theme.HorizonStatTile(
+                label = "Voltage",
+                value = voltage?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "--",
+                unit = if (voltage != null) "V" else "",
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            us.lemesh.nodedb.ui.theme.HorizonStatTile(
+                label = "SNR",
+                value = node.snr?.let { String.format(java.util.Locale.US, "%+.1f", it) } ?: "--",
+                unit = if (node.snr != null) "dB" else "",
+                modifier = Modifier.weight(1f)
+            )
+            us.lemesh.nodedb.ui.theme.HorizonStatTile(
+                label = "RSSI",
+                value = node.rssi?.toString() ?: "--",
+                unit = if (node.rssi != null) "dBm" else "",
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Text(
+            text = if (effectiveLastHeardMs > 0L) {
+                "Last heard ${us.lemesh.nodedb.data.MeshGeoUtils.formatRelativeTime(effectiveLastHeardMs)}"
+            } else {
+                "Last heard unknown"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary
+        )
+        node.environmentMetrics?.temperature?.let { tempC ->
+            Text(
+                text = String.format(
+                    java.util.Locale.US,
+                    "Temp %.1f°F",
+                    us.lemesh.nodedb.data.TemperatureUtils.celsiusToFahrenheit(tempC.toFloat())
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textPrimary
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onMapAction(node) }) { Text("Show on map") }
+            OutlinedButton(onClick = { onStatsAction(node) }) { Text("Telemetry") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onToggleFavorite(node, !node.isFavorite) }) {
+                Text(if (node.isFavorite) "Unfavorite" else "Favorite")
+            }
+            if (onTracerouteAction != null) {
+                OutlinedButton(onClick = { onTracerouteAction(node) }) { Text("Traceroute") }
+            }
+        }
+        if (onRemoteAdminAction != null) {
+            OutlinedButton(onClick = { onRemoteAdminAction(node) }) { Text("Remote admin") }
         }
     }
 }

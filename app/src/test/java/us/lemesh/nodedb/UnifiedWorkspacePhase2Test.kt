@@ -953,13 +953,15 @@ class UnifiedWorkspacePhase2Test {
         assertTrue(topRightClusterBounds.left >= navRailBounds.right - 1f)
         assertTrue(bottomRightClusterBounds.left >= navRailBounds.right - 1f)
 
-        // Tapping Nodes search pill opens floating 380dp right NodeDirectorySheet.
+        // Expanded inner screens open a list-detail directory instead of a cramped 380dp sheet.
         composeRule.onNodeWithTag("node_directory_toolbar_pill").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("node_directory_modal").assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_list_detail").assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_detail_pane").assertIsDisplayed()
         val modalBounds = composeRule.onNodeWithTag("node_directory_modal").fetchSemanticsNode().boundsInRoot
-        val expectedWidthPx = with(composeRule.density) { 380.dp.toPx() }
-        assertEquals(expectedWidthPx, modalBounds.width, 4f)
+        val minWidthPx = with(composeRule.density) { 560.dp.toPx() }
+        assertTrue(modalBounds.width >= minWidthPx - 4f)
     }
 
     @Test

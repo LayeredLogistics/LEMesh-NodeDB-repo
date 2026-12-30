@@ -1243,6 +1243,7 @@ class TelemetryHistoryStatsTest {
     }
 
     @Test
+    @Config(qualifiers = "w840dp-h900dp")
     fun nodeInspectorShortcut_switchesToTelemetryTabAndPreselectsNode() {
         val alphaNode = MeshNode(
             num = 0x10000001L,
@@ -1312,8 +1313,9 @@ class TelemetryHistoryStatsTest {
         // Open selected node inspector from bottom-right menu, then tap Telemetry & GPS History
         composeRule.onNodeWithTag("context_menu_trigger").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("context_menu_inspect_node").performClick()
+        composeRule.onNodeWithTag("context_menu_inspect_node").performScrollTo().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inspector_favorite_toggle").assertExists()
         composeRule.onNodeWithTag("inspector_telemetry_history_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
