@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,6 +67,7 @@ import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.ui.theme.HorizonColors
 import us.lemesh.nodedb.ui.theme.JetBrainsMonoFontFamily
 import us.lemesh.nodedb.ui.theme.LocalTacticalPalette
+import us.lemesh.nodedb.ui.theme.TacticalColorPalette
 import us.lemesh.nodedb.ui.theme.formatMetricAnnotatedString
 import us.lemesh.nodedb.ui.theme.tnum
 import java.util.Locale
@@ -269,134 +271,69 @@ fun AntennaAlignmentHudOverlay(
                 }
             }
 
-            // Compass dial + telemetry readouts
+            // Compass dial + telemetry readouts. Narrow cover screens stack the dial above the metrics.
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackDial = maxWidth < 400.dp
+            val dialAndMetrics: @Composable () -> Unit = {
+            if (stackDial) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AntennaDialBlock(
+                        trueHeadingDeg = trueHeadingDeg,
+                        targetAzimuthDeg = targetAzimuthDeg,
+                        aimAccent = aimAccent,
+                        palette = palette
+                    )
+                    AntennaMetricColumn(
+                        target = target,
+                        originLat = originLat,
+                        hasCompassSensor = hasCompassSensor,
+                        relativeTurnDeg = relativeTurnDeg,
+                        isOnTarget = isOnTarget,
+                        aimAccent = aimAccent,
+                        targetAzimuthDeg = targetAzimuthDeg,
+                        verticalTiltDeg = verticalTiltDeg,
+                        distanceKm = distanceKm,
+                        declinationDeg = declinationDeg,
+                        palette = palette,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(136.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(palette.level0Backdrop)
-                        .border(1.dp, palette.wellBorder, RoundedCornerShape(14.dp))
-                        .padding(6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CompassDialCanvas(
-                        trueHeadingDeg = trueHeadingDeg,
-                        targetAzimuthDeg = targetAzimuthDeg,
-                        accentColor = aimAccent,
-                        bezelColor = palette.wellBorder,
-                        cardinalTickColor = palette.textPrimary,
-                        minorTickColor = palette.textMuted,
-                        northTickColor = HorizonColors.snrWeak,
-                        lubberColor = palette.textPrimary,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = trueHeadingDeg?.let {
-                                String.format(Locale.US, "%03.0f°", it)
-                            } ?: "---°",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            style = MaterialTheme.typography.titleMedium.tnum(),
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "TRUE",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
-                            color = palette.textMuted
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Turn cue banner
-                    val cueText = when {
-                        target == null -> "Pick a target above"
-                        originLat == null -> "Waiting for GPS/Self fix"
-                        !hasCompassSensor -> "Compass sensor unavailable"
-                        relativeTurnDeg == null -> "Move phone in figure-8"
-                        isOnTarget -> "ON TARGET ✓"
-                        relativeTurnDeg > 0 -> String.format(Locale.US, "TURN RIGHT %.0f°", relativeTurnDeg)
-                        else -> String.format(Locale.US, "TURN LEFT %.0f°", abs(relativeTurnDeg))
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(aimAccent.copy(alpha = 0.16f))
-                            .border(1.dp, aimAccent.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .testTag("antenna_alignment_turn_cue")
-                    ) {
-                        Text(
-                            text = cueText,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = aimAccent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        AlignmentMetricTile(
-                            label = "Target Azimuth",
-                            value = targetAzimuthDeg?.let {
-                                String.format(
-                                    Locale.US,
-                                    "%03.0f° %s",
-                                    it,
-                                    MeshGeoUtils.formatCardinalDirection(it)
-                                )
-                            } ?: "--",
-                            valueColor = aimAccent,
-                            modifier = Modifier.weight(1f)
-                        )
-                        AlignmentMetricTile(
-                            label = "Elevation Tilt",
-                            value = verticalTiltDeg?.let {
-                                String.format(Locale.US, "%+.1f°", it)
-                            } ?: "N/A",
-                            valueColor = HorizonColors.accent,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        AlignmentMetricTile(
-                            label = "Distance",
-                            value = distanceKm?.let {
-                                String.format(Locale.US, "%.2f mi / %.1f km", MeshGeoUtils.kmToMiles(it), it)
-                            } ?: "--",
-                            valueColor = palette.textPrimary,
-                            modifier = Modifier.weight(1.25f)
-                        )
-                        AlignmentMetricTile(
-                            label = "Declination",
-                            value = String.format(Locale.US, "%+.1f°", declinationDeg),
-                            valueColor = palette.textSecondary,
-                            modifier = Modifier.weight(0.75f)
-                        )
-                    }
-                }
+                AntennaDialBlock(
+                    trueHeadingDeg = trueHeadingDeg,
+                    targetAzimuthDeg = targetAzimuthDeg,
+                    aimAccent = aimAccent,
+                    palette = palette
+                )
+                AntennaMetricColumn(
+                    target = target,
+                    originLat = originLat,
+                    hasCompassSensor = hasCompassSensor,
+                    relativeTurnDeg = relativeTurnDeg,
+                    isOnTarget = isOnTarget,
+                    aimAccent = aimAccent,
+                    targetAzimuthDeg = targetAzimuthDeg,
+                    verticalTiltDeg = verticalTiltDeg,
+                    distanceKm = distanceKm,
+                    declinationDeg = declinationDeg,
+                    palette = palette,
+                    modifier = Modifier.weight(1f)
+                )
             }
+            }
+            }
+            dialAndMetrics()
+            }
+
 
             // Sensor/GPS provenance footer
             Row(
@@ -463,6 +400,140 @@ private fun AlignmentMetricTile(
                 color = valueColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun AntennaDialBlock(
+    trueHeadingDeg: Double?,
+    targetAzimuthDeg: Double?,
+    aimAccent: Color,
+    palette: TacticalColorPalette
+) {
+    Box(
+        modifier = Modifier
+            .size(136.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.level0Backdrop)
+            .border(1.dp, palette.wellBorder, RoundedCornerShape(14.dp))
+            .padding(6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CompassDialCanvas(
+            trueHeadingDeg = trueHeadingDeg,
+            targetAzimuthDeg = targetAzimuthDeg,
+            accentColor = aimAccent,
+            bezelColor = palette.wellBorder,
+            cardinalTickColor = palette.textPrimary,
+            minorTickColor = palette.textMuted,
+            northTickColor = HorizonColors.snrWeak,
+            lubberColor = palette.textPrimary,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = trueHeadingDeg?.let { String.format(Locale.US, "%03.0f°", it) } ?: "---°",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                style = MaterialTheme.typography.titleMedium.tnum(),
+                color = palette.textPrimary
+            )
+            Text(
+                text = "TRUE",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 12.sp,
+                color = palette.textMuted
+            )
+        }
+    }
+}
+
+@Composable
+private fun AntennaMetricColumn(
+    target: AlignmentTarget?,
+    originLat: Double?,
+    hasCompassSensor: Boolean,
+    relativeTurnDeg: Double?,
+    isOnTarget: Boolean,
+    aimAccent: Color,
+    targetAzimuthDeg: Double?,
+    verticalTiltDeg: Double?,
+    distanceKm: Double?,
+    declinationDeg: Double,
+    palette: TacticalColorPalette,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val cueText = when {
+            target == null -> "Pick a target above"
+            originLat == null -> "Waiting for GPS/Self fix"
+            !hasCompassSensor -> "Compass sensor unavailable"
+            relativeTurnDeg == null -> "Move phone in figure-8"
+            isOnTarget -> "ON TARGET"
+            relativeTurnDeg > 0 -> String.format(Locale.US, "TURN RIGHT %.0f°", relativeTurnDeg)
+            else -> String.format(Locale.US, "TURN LEFT %.0f°", abs(relativeTurnDeg))
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(aimAccent.copy(alpha = 0.16f))
+                .border(1.dp, aimAccent.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag("antenna_alignment_turn_cue")
+        ) {
+            Text(
+                text = cueText,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = aimAccent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AlignmentMetricTile(
+                label = "Target Azimuth",
+                value = targetAzimuthDeg?.let {
+                    String.format(Locale.US, "%03.0f° %s", it, MeshGeoUtils.formatCardinalDirection(it))
+                } ?: "--",
+                valueColor = aimAccent,
+                modifier = Modifier.weight(1f)
+            )
+            AlignmentMetricTile(
+                label = "Elevation Tilt",
+                value = verticalTiltDeg?.let { String.format(Locale.US, "%+.1f°", it) } ?: "N/A",
+                valueColor = HorizonColors.accent,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AlignmentMetricTile(
+                label = "Distance",
+                value = distanceKm?.let {
+                    String.format(Locale.US, "%.2f mi / %.1f km", MeshGeoUtils.kmToMiles(it), it)
+                } ?: "--",
+                valueColor = palette.textPrimary,
+                modifier = Modifier.weight(1.25f)
+            )
+            AlignmentMetricTile(
+                label = "Declination",
+                value = String.format(Locale.US, "%+.1f°", declinationDeg),
+                valueColor = palette.textSecondary,
+                modifier = Modifier.weight(0.75f)
             )
         }
     }

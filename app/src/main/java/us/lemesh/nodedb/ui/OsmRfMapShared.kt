@@ -705,9 +705,9 @@ fun zoomMapToBoundsSafely(
 }
 
 fun colorForRfHopStatus(status: ViewshedPointStatus): Int = when (status) {
-    ViewshedPointStatus.CLEAR -> 0xFF22C55E.toInt()
-    ViewshedPointStatus.GRAZING -> 0xFFF59E0B.toInt()
-    ViewshedPointStatus.OBSTRUCTED -> 0xFFEF4444.toInt()
+    ViewshedPointStatus.CLEAR -> 0xFF2EE59A.toInt()
+    ViewshedPointStatus.GRAZING -> 0xFFF5B942.toInt()
+    ViewshedPointStatus.OBSTRUCTED -> 0xFFFF5A6E.toInt()
 }
 
 fun createRfNetworkDotBitmap(

@@ -321,7 +321,7 @@ internal fun ActiveRangeTestBanner(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "RANGE TX #${state.sentCount}/${state.config.packetCap} (${state.config.intervalSec}s) • [STOP]",
+                        text = "Range test ${state.sentCount}/${state.config.packetCap} · every ${state.config.intervalSec}s",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = if (packetFlash.isFlashing) FontWeight.Black else FontWeight.Bold,

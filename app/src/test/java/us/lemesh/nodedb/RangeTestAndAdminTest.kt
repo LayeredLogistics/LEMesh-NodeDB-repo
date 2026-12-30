@@ -598,7 +598,7 @@ class RangeTestAndAdminTest {
         showActiveBanner = true
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("active_range_test_banner").assertIsDisplayed()
-        composeRule.onNodeWithText("RANGE TX #7/25 (15s) • [STOP]", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Range test 7/25", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("range_test_stop_button").performClick()
         assertTrue(stopped)
     }

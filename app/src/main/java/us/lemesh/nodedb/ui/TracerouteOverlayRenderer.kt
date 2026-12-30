@@ -109,9 +109,9 @@ internal fun formatTracerouteBannerChain(
     return sb.toString()
 }
 
-internal const val TRACEROUTE_COLOR_GOOD = 0xFF10B981.toInt()
-internal const val TRACEROUTE_COLOR_MARGINAL = 0xFFF59E0B.toInt()
-internal const val TRACEROUTE_COLOR_WEAK = 0xFFEF4444.toInt()
+internal const val TRACEROUTE_COLOR_GOOD = 0xFF2EE59A.toInt()
+internal const val TRACEROUTE_COLOR_MARGINAL = 0xFFF5B942.toInt()
+internal const val TRACEROUTE_COLOR_WEAK = 0xFFFF5A6E.toInt()
 internal const val TRACEROUTE_COLOR_UNKNOWN = 0xFF38BDF8.toInt()
 
 internal fun colorForTracerouteSnr(snrDb: Float?): Int = when {
