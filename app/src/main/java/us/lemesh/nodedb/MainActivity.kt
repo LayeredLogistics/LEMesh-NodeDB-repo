@@ -97,6 +97,7 @@ class WorkspaceStateViewModel(application: Application) : AndroidViewModel(appli
     val coordinator = RfWorkspaceCoordinator()
     val environmentHolder = RfEnvironmentStateHolder()
     val liveSyncRepository = LiveMeshSyncRepository(application)
+    val lemNetworkRepository = runtime.lemNetworkRepository
     val bleRepository: MeshtasticBleRepository = runtime.bleRepository
     val notificationPrefsRepository: NotificationPrefsRepository = runtime.notificationPrefsRepository
     val surveyTrailRecorder: SurveyTrailRecorder = runtime.surveyTrailRecorder
@@ -342,6 +343,7 @@ class MainActivity : ComponentActivity() {
                 val coordinatorState by workspaceStateViewModel.coordinator.state.collectAsStateWithLifecycle()
                 val offlineDemState by OfflineDemPackManager.uiState.collectAsStateWithLifecycle()
                 val liveSyncState by workspaceStateViewModel.liveSyncRepository.uiState.collectAsStateWithLifecycle()
+                val networkState by workspaceStateViewModel.lemNetworkRepository.uiState.collectAsStateWithLifecycle()
                 val bleSyncState by workspaceStateViewModel.bleRepository.uiState.collectAsStateWithLifecycle()
                 val notificationConfig by workspaceStateViewModel.notificationPrefsRepository.config.collectAsStateWithLifecycle()
                 val bleAlertPrefs by workspaceStateViewModel.notificationPrefsRepository.bleAlertPreferences.collectAsStateWithLifecycle()
@@ -722,7 +724,13 @@ class MainActivity : ComponentActivity() {
                     onSelectRfBenchTargetNode = viewModel::selectRfBenchTargetNode,
                     onSelectRfBenchBurstCount = viewModel::selectRfBenchBurstCount,
                     onStartRfBenchBurstTest = viewModel::startRfBenchBurstTest,
-                    onAbortRfBenchBurstTest = viewModel::abortRfBenchBurstTest
+                    onAbortRfBenchBurstTest = viewModel::abortRfBenchBurstTest,
+                    networkState = networkState,
+                    onSaveNetworkCredentials = workspaceStateViewModel.lemNetworkRepository::saveCredentials,
+                    onTestNetworkConnection = { user, pass -> workspaceStateViewModel.lemNetworkRepository.testConnection(user, pass) },
+                    onSignOutNetwork = workspaceStateViewModel.lemNetworkRepository::signOut,
+                    onDismissNetworkPrompt = workspaceStateViewModel.lemNetworkRepository::dismissPrompt,
+                    onUpdateNetworkPrefs = workspaceStateViewModel.lemNetworkRepository::updatePrefs
                 )
             }
         }

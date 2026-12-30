@@ -660,6 +660,12 @@ fun MeshRfWorkspaceScreen(
     onSelectRfBenchBurstCount: (Int) -> Unit = {},
     onStartRfBenchBurstTest: () -> Unit = {},
     onAbortRfBenchBurstTest: () -> Unit = {},
+    networkState: us.lemesh.nodedb.network.LemNetworkUiState = us.lemesh.nodedb.network.LemNetworkUiState(),
+    onSaveNetworkCredentials: (String, String) -> Unit = { _, _ -> },
+    onTestNetworkConnection: (String, String) -> Unit = { _, _ -> },
+    onSignOutNetwork: () -> Unit = {},
+    onDismissNetworkPrompt: () -> Unit = {},
+    onUpdateNetworkPrefs: ((us.lemesh.nodedb.network.LemNetworkPrefsState) -> us.lemesh.nodedb.network.LemNetworkPrefsState) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -670,6 +676,7 @@ fun MeshRfWorkspaceScreen(
     var showExportDialog by remember { mutableStateOf(false) }
     var showOfflineMapsDialog by remember { mutableStateOf(false) }
     var showLiveSyncSheet by remember { mutableStateOf(false) }
+    var showNetworkSettings by remember { mutableStateOf(false) }
     var showPacketFirehoseSheet by remember { mutableStateOf(false) }
     var showNodeDirectorySheet by rememberSaveable { mutableStateOf(false) }
     var directorySelectionForTelemetry by rememberSaveable { mutableStateOf(false) }
@@ -1366,6 +1373,8 @@ fun MeshRfWorkspaceScreen(
                 lidarRadiusMeters = lState.radiusMeters,
                 lidarResult = lState.currentResult,
                 surveyTrailPoints = props.surveyTrailPoints,
+                communityCoverageCells = props.communityCoverageCells,
+                showCommunityCoverage = props.showCommunityCoverage,
                 plotDriveTestOnMap = props.plotDriveTestOnMap,
                 pinnedGpsTrackPoints = props.pinnedGpsTrackPoints,
                 activeTraceroute = props.activeTraceroute,
@@ -1986,6 +1995,8 @@ fun MeshRfWorkspaceScreen(
                                 lidarActions = lidarActions,
                                 onPinDragStart = onPinDragStart,
                                 surveyTrailPoints = surveyTrailState.points,
+                                communityCoverageCells = networkState.coverageCells,
+                                showCommunityCoverage = networkState.prefs.showCommunityCoverage,
                                 plotDriveTestOnMap = surveyTrailState.plotOnMap,
                                 pinnedGpsTrackPoints = pinnedGpsTrackPoints,
                                 activeTraceroute = activeTraceroute,
@@ -2264,6 +2275,10 @@ fun MeshRfWorkspaceScreen(
                                     },
                                     isTerrainGridEnabled = meshState.isTerrainGridEnabled,
                                     onToggleTerrainGrid = meshActions.onToggleTerrainGrid,
+                                    isCommunityCoverageEnabled = networkState.prefs.showCommunityCoverage,
+                                    onToggleCommunityCoverage = {
+                                        onUpdateNetworkPrefs { it.copy(showCommunityCoverage = !it.showCommunityCoverage) }
+                                    },
                                     locationTrackingMode = locationTrackingMode,
                                     onSelectLocationTrackingMode = onSelectLocationTrackingMode,
                                     showZoomButtons = showZoomButtons,
@@ -2826,6 +2841,49 @@ fun MeshRfWorkspaceScreen(
                         )
                     }
                 } // end else (non-TELEMETRY map modes)
+
+                NetworkStatusIndicator(
+                    state = networkState,
+                    onClick = { showNetworkSettings = true },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                NetworkHealthCard(
+                    health = networkState.health,
+                    apiSource = networkState.apiSource
+                )
+
+                if (networkState.showCredentialPrompt) {
+                    NetworkCredentialPrompt(
+                        onSave = onSaveNetworkCredentials,
+                        onSkip = onDismissNetworkPrompt
+                    )
+                }
+                if (showNetworkSettings) {
+                    NetworkSettingsSheet(
+                        state = networkState,
+                        onDismiss = { showNetworkSettings = false },
+                        onSaveCredentials = onSaveNetworkCredentials,
+                        onTestConnection = onTestNetworkConnection,
+                        onSignOut = onSignOutNetwork,
+                        onToggleMeshUplink = { enabled -> onUpdateNetworkPrefs { it.copy(meshUplinkEnabled = enabled) } },
+                        onToggleCoverage = { enabled -> onUpdateNetworkPrefs { it.copy(coverageUploadEnabled = enabled) } },
+                        onToggleTraceroute = { enabled -> onUpdateNetworkPrefs { it.copy(tracerouteUploadEnabled = enabled) } },
+                        onToggleNeighbors = { enabled -> onUpdateNetworkPrefs { it.copy(neighborsUploadEnabled = enabled) } },
+                        onToggleStatus = { enabled -> onUpdateNetworkPrefs { it.copy(statusUploadEnabled = enabled) } },
+                        onToggleSubscribe = { enabled -> onUpdateNetworkPrefs { it.copy(subscribeNetworkEnabled = enabled) } },
+                        onSelectTransport = { transport -> onUpdateNetworkPrefs { it.copy(transport = transport) } },
+                        onUpdateCustomNetwork = { host, root, api, label ->
+                            onUpdateNetworkPrefs {
+                                it.copy(
+                                    mqttHost = host.trim().ifBlank { it.mqttHost },
+                                    topicRoot = root.trim().ifBlank { it.topicRoot },
+                                    apiBaseUrl = api.trim().ifBlank { it.apiBaseUrl },
+                                    customNetworkLabel = label.trim().ifBlank { it.customNetworkLabel }
+                                )
+                            }
+                        }
+                    )
+                }
 
                 if (showLiveSyncSheet) {
                     val myRadioNode = remember(bleSyncState.myNodeNum, meshState.allNodes, meshState.selfNode) {
@@ -4723,6 +4781,8 @@ private data class PersistentMapCanvasProps(
     val lidarActions: LidarStreetModeActions = LidarStreetModeActions(),
     val onPinDragStart: (WorkspaceMode) -> Unit = {},
     val surveyTrailPoints: List<us.lemesh.nodedb.data.SurveyTrailPoint> = emptyList(),
+    val communityCoverageCells: List<us.lemesh.nodedb.network.LemCoverageCell> = emptyList(),
+    val showCommunityCoverage: Boolean = false,
     val plotDriveTestOnMap: Boolean = true,
     val pinnedGpsTrackPoints: List<GpsTrackPointEntity> = emptyList(),
     val activeTraceroute: DecodedTraceroute? = null,

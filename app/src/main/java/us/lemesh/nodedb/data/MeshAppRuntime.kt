@@ -63,6 +63,9 @@ class MeshAppRuntime private constructor(appContext: Context) {
         onFromRadio = { bytes -> bleRepository.ingestIncomingFromRadioBytes(bytes) }
     )
 
+    val lemNetworkRepository: us.lemesh.nodedb.network.LemNetworkRepository =
+        us.lemesh.nodedb.network.LemNetworkRepository(context)
+
     val commsRepository: MeshCommsRepository = MeshCommsRepository(
         dao = rfPlannerDatabase.meshMessageDao(),
         bleRepository = bleRepository,
@@ -102,6 +105,73 @@ class MeshAppRuntime private constructor(appContext: Context) {
                 if (event.isReaction) {
                     tapbackStore.record(event.replyId, event.text, event.senderNodeNum)
                 }
+            }
+        }
+        bleRepository.meshPacketHeardHandler = { packet, channelIndex ->
+            lemNetworkRepository.onBleMeshPacket(packet, channelIndex)
+        }
+        runtimeScope.launch {
+            bleRepository.uiState.collect { ble ->
+                lemNetworkRepository.onRadioIdentity(ble.myNodeNum)
+                lemNetworkRepository.onLocalStatus(
+                    battery = ble.localBatteryPercent,
+                    voltage = ble.localVoltage?.toDouble(),
+                    chUtil = ble.localChannelUtilPercent?.toDouble(),
+                    airUtilTx = ble.localAirUtilTxPercent?.toDouble(),
+                    uptime = null
+                )
+            }
+        }
+        runtimeScope.launch {
+            bleRepository.localProfileSnapshot.collect { snap ->
+                lemNetworkRepository.onChannels(
+                    snap.channels.map {
+                        us.lemesh.nodedb.network.LemChannelUplinkSetting(
+                            index = it.index,
+                            name = it.name,
+                            uplinkEnabled = it.uplinkEnabled
+                        )
+                    }
+                )
+            }
+        }
+        runtimeScope.launch {
+            kotlinx.coroutines.flow.combine(
+                bleRepository.localMqttEnabled,
+                bleRepository.localMqttProxyToClient,
+                bleRepository.localMqttAddress
+            ) { enabled, proxy, address ->
+                us.lemesh.nodedb.network.LemRadioMqttState(
+                    mqttEnabled = enabled,
+                    proxyToClientEnabled = proxy,
+                    radioHasOwnUplink = us.lemesh.nodedb.network.LemUplinkPolicy.radioHasOwnUplink(
+                        mqttEnabled = enabled,
+                        proxyToClientEnabled = proxy,
+                        address = address
+                    )
+                )
+            }.collect { lemNetworkRepository.onRadioMqtt(it) }
+        }
+        runtimeScope.launch {
+            bleRepository.decodedTracerouteEvents.collect { lemNetworkRepository.onTraceroute(it) }
+        }
+        runtimeScope.launch {
+            surveyTrailRecorder.state.collect { trail ->
+                val last = trail.points.lastOrNull() ?: return@collect
+                val heardPacket = bleRepository.packetFirehose.value.lastOrNull { !it.isSystemAlert && it.fromNodeNum != 0 }
+                val heard = heardPacket?.fromNodeIdHex
+                    ?: last.fromNodeName
+                lemNetworkRepository.onDriveTestPoint(
+                    point = last,
+                    heardFrom = heard,
+                    channel = bleRepository.localProfileSnapshot.value.channels.firstOrNull()?.name
+                        ?: us.lemesh.nodedb.network.LemNetworkDefaults.DEFAULT_CHANNEL_NAME
+                )
+            }
+        }
+        runtimeScope.launch {
+            lemNetworkRepository.incomingUpdates.collect { updates ->
+                nodePersistenceRepository.upsertLiveUpdates(updates)
             }
         }
         runtimeScope.launch {

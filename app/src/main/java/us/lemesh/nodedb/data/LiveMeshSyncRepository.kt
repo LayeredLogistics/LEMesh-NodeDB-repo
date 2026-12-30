@@ -47,9 +47,9 @@ enum class LiveSyncStatus(val label: String) {
 
 data class LiveSyncConfig(
     val transport: LiveSyncTransport = LiveSyncTransport.MQTT,
-    val mqttHost: String = "mqtt.meshtastic.org",
-    val mqttPort: Int = 1883,
-    val mqttUseTls: Boolean = false,
+    val mqttHost: String = "id36098d.aka.us-east-1.emqxsl.com",
+    val mqttPort: Int = 8883,
+    val mqttUseTls: Boolean = true,
     val mqttUsername: String = "",
     val mqttPassword: String = "",
     val mqttTopicFilter: String = BrandingRuntime.defaultMqttTopic(),
@@ -144,10 +144,13 @@ object MqttV311WireCodec {
     private const val PACKET_CONNECT = 0x10
     private const val PACKET_CONNACK = 0x20
     private const val PACKET_PUBLISH = 0x30
+    private const val PACKET_PUBACK = 0x40
     private const val PACKET_SUBSCRIBE = 0x82
+    private const val PACKET_SUBACK = 0x90
     private const val PACKET_PINGREQ = 0xC0
     private const val PACKET_PINGRESP = 0xD0
     private const val PACKET_DISCONNECT = 0xE0
+    const val SUBACK_FAILURE = 0x80
 
     data class DecodedPublish(
         val topic: String,
@@ -197,11 +200,50 @@ object MqttV311WireCodec {
     fun encodeDisconnectPacket(): ByteArray = byteArrayOf(PACKET_DISCONNECT.toByte(), 0x00)
 
     fun encodePublishPacketForTest(topic: String, payload: ByteArray): ByteArray {
+        return encodePublishPacket(topic, payload, qos = 0, packetId = 0, retained = false)
+    }
+
+    fun encodePublishPacket(
+        topic: String,
+        payload: ByteArray,
+        qos: Int = 1,
+        packetId: Int = 1,
+        retained: Boolean = false
+    ): ByteArray {
         val body = ByteArrayOutputStream()
         writeMqttString(body, topic)
+        val qosClamped = qos.coerceIn(0, 1)
+        if (qosClamped > 0) {
+            body.write((packetId ushr 8) and 0xFF)
+            body.write(packetId and 0xFF)
+        }
         body.write(payload)
-        return framePacket(PACKET_PUBLISH, body.toByteArray())
+        var header = PACKET_PUBLISH or (qosClamped shl 1)
+        if (retained) header = header or 0x01
+        return framePacket(header, body.toByteArray())
     }
+
+    fun encodePubAckPacket(packetId: Int): ByteArray {
+        val body = byteArrayOf(((packetId ushr 8) and 0xFF).toByte(), (packetId and 0xFF).toByte())
+        return framePacket(PACKET_PUBACK, body)
+    }
+
+    fun isSubAck(header: Int): Boolean = (header and 0xF0) == PACKET_SUBACK
+    fun isPubAck(header: Int): Boolean = (header and 0xF0) == PACKET_PUBACK
+
+    fun decodeSubAck(body: ByteArray): Pair<Int, Int>? {
+        if (body.size < 3) return null
+        val packetId = ((body[0].toInt() and 0xFF) shl 8) or (body[1].toInt() and 0xFF)
+        val code = body[2].toInt() and 0xFF
+        return packetId to code
+    }
+
+    fun decodePubAckPacketId(body: ByteArray): Int? {
+        if (body.size < 2) return null
+        return ((body[0].toInt() and 0xFF) shl 8) or (body[1].toInt() and 0xFF)
+    }
+
+    fun isSubAckFailure(code: Int): Boolean = code == SUBACK_FAILURE || code !in 0..2
 
     fun decodePublishBody(flags: Int, body: ByteArray): DecodedPublish? {
         if (body.size < 2) return null
@@ -252,7 +294,7 @@ object MqttV311WireCodec {
     fun isPublish(header: Int): Boolean = (header and 0xF0) == PACKET_PUBLISH
     fun isPingResp(header: Int): Boolean = (header and 0xF0) == PACKET_PINGRESP
 
-    private fun framePacket(headerByte: Int, body: ByteArray): ByteArray {
+    fun framePacket(headerByte: Int, body: ByteArray): ByteArray {
         val out = ByteArrayOutputStream(body.size + 5)
         out.write(headerByte)
         var x = body.size
@@ -872,9 +914,9 @@ class LiveMeshSyncRepository(
         }.getOrDefault(LiveSyncTransport.MQTT)
         return LiveSyncConfig(
             transport = transport,
-            mqttHost = p.getString(KEY_MQTT_HOST, "mqtt.meshtastic.org") ?: "mqtt.meshtastic.org",
-            mqttPort = p.getInt(KEY_MQTT_PORT, 1883),
-            mqttUseTls = p.getBoolean(KEY_MQTT_TLS, false),
+            mqttHost = p.getString(KEY_MQTT_HOST, "id36098d.aka.us-east-1.emqxsl.com") ?: "id36098d.aka.us-east-1.emqxsl.com",
+            mqttPort = p.getInt(KEY_MQTT_PORT, 8883),
+            mqttUseTls = p.getBoolean(KEY_MQTT_TLS, true),
             mqttUsername = p.getString(KEY_MQTT_USER, "") ?: "",
             mqttPassword = p.getString(KEY_MQTT_PASS, "") ?: "",
             mqttTopicFilter = p.getString(KEY_MQTT_TOPIC, BrandingRuntime.defaultMqttTopic()) ?: BrandingRuntime.defaultMqttTopic(),

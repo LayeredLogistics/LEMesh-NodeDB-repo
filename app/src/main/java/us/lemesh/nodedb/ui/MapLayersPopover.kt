@@ -71,6 +71,8 @@ fun MapLayersPopover(
     onTriggerRangeTestTx: () -> Unit,
     isTerrainGridEnabled: Boolean,
     onToggleTerrainGrid: () -> Unit,
+    isCommunityCoverageEnabled: Boolean = false,
+    onToggleCommunityCoverage: () -> Unit = {},
     locationTrackingMode: LocationTrackingMode,
     onSelectLocationTrackingMode: (LocationTrackingMode) -> Unit,
     showZoomButtons: Boolean = true,
@@ -130,6 +132,15 @@ fun MapLayersPopover(
                 accentColor = HorizonColors.accent,
                 onToggle = onToggleTerrainGrid,
                 testTag = "layers_popover_terrain_grid"
+            )
+
+            LayersOverlaySwitchRow(
+                icon = Icons.Rounded.GridOn,
+                label = "Community coverage",
+                checked = isCommunityCoverageEnabled,
+                accentColor = HorizonColors.accent,
+                onToggle = onToggleCommunityCoverage,
+                testTag = "layers_popover_community_coverage"
             )
 
             // Drive-Test Trail row + Clear button

@@ -2040,15 +2040,15 @@ class ExampleRobolectricTest {
         assertEquals(41.0, centroidTarget.first, 1e-4)
         assertEquals(-76.0, centroidTarget.second, 1e-4)
 
-        // 4. Falls back to a neutral map center when neither GPS nor NodeDB exists
+        // 4. Falls back to the Erie / Lake Effect Mesh map center when neither GPS nor NodeDB exists
         us.lemesh.nodedb.data.BrandingRuntime.update(us.lemesh.nodedb.data.BrandingConfig())
         val defaultTarget = us.lemesh.nodedb.data.DeviceLocationResolver.resolveStartupTarget(
             deviceLocation = null,
             selfNode = null,
             allNodes = emptyList()
         )
-        assertEquals(us.lemesh.nodedb.data.BrandingConfig.NEUTRAL_MAP_LAT, defaultTarget.first, 1e-4)
-        assertEquals(us.lemesh.nodedb.data.BrandingConfig.NEUTRAL_MAP_LON, defaultTarget.second, 1e-4)
+        assertEquals(us.lemesh.nodedb.data.BrandingConfig.DEVELOPER_MAP_LAT, defaultTarget.first, 1e-4)
+        assertEquals(us.lemesh.nodedb.data.BrandingConfig.DEVELOPER_MAP_LON, defaultTarget.second, 1e-4)
     }
 
     @Test

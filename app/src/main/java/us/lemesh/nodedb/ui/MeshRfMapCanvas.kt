@@ -134,6 +134,8 @@ fun MeshRfMapCanvas(
     lidarResult: LidarViewshedResult? = null,
     isRfPlacementArmed: Boolean = false,
     surveyTrailPoints: List<SurveyTrailPoint> = emptyList(),
+    communityCoverageCells: List<us.lemesh.nodedb.network.LemCoverageCell> = emptyList(),
+    showCommunityCoverage: Boolean = false,
     plotDriveTestOnMap: Boolean = true,
     pinnedGpsTrackPoints: List<GpsTrackPointEntity> = emptyList(),
     activeTraceroute: DecodedTraceroute? = null,
@@ -470,6 +472,8 @@ fun MeshRfMapCanvas(
                     directedNeighborEdges.hashCode(),
                     surveyTrailPoints.size,
                     plotDriveTestOnMap,
+                    communityCoverageCells.size,
+                    showCommunityCoverage,
                     activeTraceroute?.timestampMs,
                     meshWaypoints.hashCode(),
                     viewshedResult,
@@ -532,6 +536,9 @@ fun MeshRfMapCanvas(
 
                 // Drive-test RF breadcrumb trail & live travel heading cone render strictly beneath
                 // node pins, clusters, spiderfy spokes, sightlines, and TX/RX pins across all map modes.
+                if (showCommunityCoverage && communityCoverageCells.isNotEmpty()) {
+                    mapView.overlays.add(CommunityCoverageOverlay(communityCoverageCells))
+                }
                 if (plotDriveTestOnMap && surveyTrailPoints.size >= 2) {
                     mapView.overlays.add(
                         DriveTestTrailOverlay(

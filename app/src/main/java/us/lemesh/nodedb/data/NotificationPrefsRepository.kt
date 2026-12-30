@@ -163,8 +163,8 @@ data class OutreachContactConfig(
         get() = contactName.isNotBlank() || contactPhone.isNotBlank() || contactEmail.isNotBlank()
 
     companion object {
-        const val DEFAULT_ORGANIZATION_NAME = ""
-        const val DEFAULT_WEBSITE_URL = ""
+        const val DEFAULT_ORGANIZATION_NAME = "Lake Effect Mesh"
+        const val DEFAULT_WEBSITE_URL = "https://lemesh.us"
         const val DEFAULT_TAGLINE = ""
     }
 }
@@ -200,7 +200,7 @@ class NotificationPrefsRepository(
     private val _outreachContactConfig = MutableStateFlow(OutreachContactConfig())
     val outreachContactConfig: StateFlow<OutreachContactConfig> = _outreachContactConfig.asStateFlow()
 
-    private val _brandingConfig = MutableStateFlow(BrandingConfig())
+    private val _brandingConfig = MutableStateFlow(BrandingConfig.lakeEffectDefaults())
     val brandingConfig: StateFlow<BrandingConfig> = _brandingConfig.asStateFlow()
 
     private val _favoriteWatchdogConfig = MutableStateFlow(FavoriteWatchdogConfig())
@@ -889,11 +889,11 @@ class NotificationPrefsRepository(
 
     private fun Preferences.toBrandingConfig(): BrandingConfig {
         return BrandingConfig(
-            developerModeEnabled = this[KEY_DEVELOPER_MODE] ?: false,
-            brandingEnabled = this[KEY_BRANDING_ENABLED] ?: false,
-            networkName = this[KEY_BRANDING_NETWORK_NAME] ?: "",
-            websiteUrl = this[KEY_BRANDING_WEBSITE_URL] ?: "",
-            backdrop = BrandingBackdrop.fromId(this[KEY_BRANDING_BACKDROP]),
+            developerModeEnabled = this[KEY_DEVELOPER_MODE] ?: true,
+            brandingEnabled = this[KEY_BRANDING_ENABLED] ?: true,
+            networkName = this[KEY_BRANDING_NETWORK_NAME] ?: BrandingConfig.DEVELOPER_NETWORK_NAME,
+            websiteUrl = this[KEY_BRANDING_WEBSITE_URL] ?: BrandingConfig.DEVELOPER_WEBSITE_URL,
+            backdrop = BrandingBackdrop.fromId(this[KEY_BRANDING_BACKDROP] ?: BrandingBackdrop.DEVELOPER_LEMESH.id),
             customBackdropPath = this[KEY_BRANDING_CUSTOM_BACKDROP]
         )
     }
