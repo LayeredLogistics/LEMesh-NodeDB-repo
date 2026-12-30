@@ -324,7 +324,7 @@ object MeshMessageNotificationManager {
             replyPendingFlags
         )
         val replyAction = NotificationCompat.Action.Builder(
-            R.drawable.ic_notification_mesh,
+            R.drawable.ic_notification_mesh_horizon,
             context.getString(R.string.notif_action_reply),
             replyPendingIntent
         )
@@ -363,7 +363,7 @@ object MeshMessageNotificationManager {
         }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_MESH_MESSAGES)
-            .setSmallIcon(R.drawable.ic_notification_mesh)
+            .setSmallIcon(R.drawable.ic_notification_mesh_horizon)
             .setContentTitle(conversationTitle)
             .setContentText(latestText)
             .setStyle(messagingStyle)
@@ -431,7 +431,7 @@ object MeshMessageNotificationManager {
         )
 
         val summaryNotification = NotificationCompat.Builder(context, CHANNEL_MESH_MESSAGES)
-            .setSmallIcon(R.drawable.ic_notification_mesh)
+            .setSmallIcon(R.drawable.ic_notification_mesh_horizon)
             .setContentTitle(summaryTitle)
             .setContentText(summaryText)
             .setStyle(inboxStyle)

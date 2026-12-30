@@ -111,6 +111,10 @@ data class NotificationSettingsActions(
     val onSetShowPacketRate: (Boolean) -> Unit = {},
     val onSetShowLastHeardNode: (Boolean) -> Unit = {},
     val onSetShowNoiseFloor: (Boolean) -> Unit = {},
+    val onSetShowCollapsedBattery: (Boolean) -> Unit = {},
+    val onSetShowCollapsedChUtil: (Boolean) -> Unit = {},
+    val onSetShowCollapsedNodesHeard: (Boolean) -> Unit = {},
+    val onSetShowCollapsedMqtt: (Boolean) -> Unit = {},
     val onToggleSurveyTrail: () -> Unit = {},
     val onClearSurveyTrail: () -> Unit = {}
 )
@@ -510,34 +514,28 @@ internal fun StatusBarNotificationSettingsCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         NotifMetricToggleChip(
-                            label = stringResource(R.string.notif_toggle_noise_floor),
-                            checked = config.showNoiseFloor,
-                            onToggle = { actions.onSetShowNoiseFloor(!config.showNoiseFloor) },
-                            tag = "notif_toggle_noise_floor"
-                        )
-                        NotifMetricToggleChip(
                             label = stringResource(R.string.notif_toggle_battery),
-                            checked = config.showLocalBattery,
-                            onToggle = { actions.onSetShowLocalBattery(!config.showLocalBattery) },
-                            tag = "notif_toggle_battery"
+                            checked = config.showCollapsedBattery,
+                            onToggle = { actions.onSetShowCollapsedBattery(!config.showCollapsedBattery) },
+                            tag = "notif_toggle_collapsed_battery"
                         )
                         NotifMetricToggleChip(
-                            label = stringResource(R.string.notif_toggle_environment),
-                            checked = config.showLocalEnvironment,
-                            onToggle = { actions.onSetShowLocalEnvironment(!config.showLocalEnvironment) },
-                            tag = "notif_toggle_environment"
+                            label = stringResource(R.string.notif_toggle_chutil),
+                            checked = config.showCollapsedChUtil,
+                            onToggle = { actions.onSetShowCollapsedChUtil(!config.showCollapsedChUtil) },
+                            tag = "notif_toggle_collapsed_chutil"
                         )
                         NotifMetricToggleChip(
-                            label = stringResource(R.string.notif_toggle_packet_rate),
-                            checked = config.showPacketRate,
-                            onToggle = { actions.onSetShowPacketRate(!config.showPacketRate) },
-                            tag = "notif_toggle_packet_rate"
+                            label = stringResource(R.string.notif_toggle_nodes_heard),
+                            checked = config.showCollapsedNodesHeard,
+                            onToggle = { actions.onSetShowCollapsedNodesHeard(!config.showCollapsedNodesHeard) },
+                            tag = "notif_toggle_collapsed_nodes"
                         )
                         NotifMetricToggleChip(
-                            label = stringResource(R.string.notif_toggle_last_heard),
-                            checked = config.showLastHeardNode,
-                            onToggle = { actions.onSetShowLastHeardNode(!config.showLastHeardNode) },
-                            tag = "notif_toggle_last_heard"
+                            label = stringResource(R.string.notif_toggle_mqtt),
+                            checked = config.showCollapsedMqtt,
+                            onToggle = { actions.onSetShowCollapsedMqtt(!config.showCollapsedMqtt) },
+                            tag = "notif_toggle_collapsed_mqtt"
                         )
                     }
 

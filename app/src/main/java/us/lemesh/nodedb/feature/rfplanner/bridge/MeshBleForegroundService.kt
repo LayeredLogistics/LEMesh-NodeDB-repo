@@ -12,6 +12,7 @@ import android.media.AudioAttributes
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -52,7 +53,11 @@ data class MeshNotificationSnapshot(
     val collapsedText: String,
     val inboxLines: List<String>,
     val surveyActionLabel: String,
-    val isReconnecting: Boolean
+    val isReconnecting: Boolean,
+    val lastPacketFrom: String = "No packets yet",
+    val lastPacketSnr: String = "--",
+    val lastPacketAge: String = "--",
+    val unreadDmCount: Int = 0
 )
 
 /**
@@ -112,28 +117,25 @@ object MeshBleNotificationContentBuilder {
         packetFirehose: List<LivePacketEvent>,
         config: PersistentNotificationConfig,
         surveyState: SurveyTrailState,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        mqttConnected: Boolean = false,
+        unreadDmCount: Int = 0
     ): MeshNotificationSnapshot {
         val radioName = resolveRadioDisplayName(bleState)
 
         val metrics = computeRollingMetrics(
             packetFirehose = packetFirehose,
             myNodeNum = bleState.myNodeNum,
-            activeWindowMinutes = config.activeWindowMinutes,
+            activeWindowMinutes = 120,
             nowMs = nowMs
         )
 
         val isReconnecting = bleState.status == BleConnectionStatus.RECONNECTING
-        val title = when {
-            isReconnecting -> "BLE Reconnecting..."
-            config.showNoiseFloor -> {
-                val nfTitleSegment = when (val nf = bleState.currentNoiseFloorDbm) {
-                    null -> "NF -- dBm"
-                    else -> if (bleState.isNoiseFloorEstimated) "NF ~${nf} dBm" else "NF ${nf} dBm"
-                }
-                "LEMesh Live • $nfTitleSegment • ${metrics.activeNodesInWindowCount} nodes (${config.activeWindowMinutes}m)"
-            }
-            else -> "LEMesh Live • $radioName • ${metrics.activeNodesInWindowCount} nodes (${config.activeWindowMinutes}m)"
+        val title = when (bleState.status) {
+            BleConnectionStatus.CONNECTED -> "Connected · $radioName"
+            BleConnectionStatus.RECONNECTING -> "Reconnecting…"
+            BleConnectionStatus.CONNECTING, BleConnectionStatus.SYNCING -> "Connecting…"
+            else -> "Mesh Horizon"
         }
 
         val noiseFloorLine = if (config.showNoiseFloor) {
@@ -210,22 +212,59 @@ object MeshBleNotificationContentBuilder {
             null
         }
 
-        val collapsedSummary = connectedInlineSummary
-            ?: listOfNotNull(
-                batteryLine?.removePrefix("Local Radio: "),
-                if (config.showPacketRate) "${metrics.packetsInWindowCount} pkts/${config.activeWindowMinutes}m" else null,
-                if (config.showLastHeardNode) metrics.lastHeardSummary else null
-            ).joinToString(" • ").ifBlank {
-                inboxLines.first()
-            }
+        val collapsedSummary = buildCollapsedLine(
+            bleState = bleState,
+            metrics = metrics,
+            config = config,
+            mqttConnected = mqttConnected
+        )
+
+        val lastRemote = packetFirehose.lastOrNull { evt ->
+            evt.fromNodeNum != 0 && evt.portName != "MALFORMED" && !evt.isSystemAlert
+        }
+        val lastFrom = lastRemote?.let { evt ->
+            evt.fromDisplayName.trim().takeIf { it.isNotEmpty() }
+                ?: MeshtasticBleParser.formatNodeId(MeshtasticBleParser.unsignedNodeNum(evt.fromNodeNum))
+        } ?: "No packets yet"
+        val lastSnr = lastRemote?.rxSnr?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "--"
+        val lastAge = lastRemote?.let { formatCompactAge((nowMs - it.timestampMs).coerceAtLeast(0L)) } ?: "--"
 
         return MeshNotificationSnapshot(
             title = title,
             collapsedText = collapsedSummary,
             inboxLines = inboxLines,
             surveyActionLabel = if (surveyState.isRecording) "Survey Off" else "Survey On",
-            isReconnecting = isReconnecting
+            isReconnecting = isReconnecting,
+            lastPacketFrom = lastFrom,
+            lastPacketSnr = lastSnr,
+            lastPacketAge = lastAge,
+            unreadDmCount = unreadDmCount
         )
+    }
+
+    fun buildCollapsedLine(
+        bleState: BleSyncUiState,
+        metrics: RollingMeshMetrics,
+        config: PersistentNotificationConfig,
+        mqttConnected: Boolean
+    ): String {
+        val parts = buildList {
+            if (config.showCollapsedBattery) {
+                add(bleState.localBatteryPercent?.let { "$it%" } ?: "--%")
+            }
+            if (config.showCollapsedChUtil) {
+                val ch = bleState.localChannelUtilPercent?.takeIf { it.isFinite() && it >= 0f }
+                add(ch?.let { String.format(Locale.US, "Ch %.1f%%", it) } ?: "Ch --")
+            }
+            if (config.showCollapsedNodesHeard) {
+                val count = metrics.activeNodesInWindowCount
+                add(if (count == 1) "1 node" else "$count nodes")
+            }
+            if (config.showCollapsedMqtt) {
+                add(if (mqttConnected) "MQTT up" else "MQTT down")
+            }
+        }
+        return parts.joinToString(" · ").ifBlank { "Radio status" }
     }
 
     fun resolveRadioDisplayName(bleState: BleSyncUiState): String {
@@ -424,7 +463,9 @@ class MeshBleForegroundService : Service() {
                             bleState = ble,
                             packetFirehose = runtime.bleRepository.packetFirehose.value,
                             config = cfg,
-                            surveyState = runtime.surveyTrailRecorder.state.value
+                            surveyState = runtime.surveyTrailRecorder.state.value,
+                            mqttConnected = runtime.mqttConnected.value,
+                            unreadDmCount = runtime.commsRepository.unreadBadgeState.value.totalUnread
                         )
                         runCatching {
                             notificationManager.notify(NOTIFICATION_ID, notification)
@@ -437,12 +478,18 @@ class MeshBleForegroundService : Service() {
         if (observationJob == null) {
             observationJob = serviceScope.launch {
                 combine(
-                    runtime.bleRepository.uiState,
-                    runtime.bleRepository.packetFirehose,
-                    runtime.notificationPrefsRepository.config,
-                    runtime.surveyTrailRecorder.state
-                ) { ble, firehose, cfg, survey ->
-                    NotificationRenderInputs(ble, firehose, cfg, survey)
+                    combine(
+                        runtime.bleRepository.uiState,
+                        runtime.bleRepository.packetFirehose,
+                        runtime.notificationPrefsRepository.config,
+                        runtime.surveyTrailRecorder.state,
+                        runtime.mqttConnected
+                    ) { ble, firehose, cfg, survey, mqtt ->
+                        NotificationRenderInputs(ble, firehose, cfg, survey, mqtt, 0)
+                    },
+                    runtime.commsRepository.unreadBadgeState
+                ) { inputs, unread ->
+                    inputs.copy(unreadDmCount = unread.totalUnread)
                 }
                     .sample(NOTIFICATION_THROTTLE_MS)
                     .collect { inputs ->
@@ -452,7 +499,9 @@ class MeshBleForegroundService : Service() {
                                 bleState = inputs.ble,
                                 packetFirehose = inputs.firehose,
                                 config = inputs.config,
-                                surveyState = inputs.survey
+                                surveyState = inputs.survey,
+                                mqttConnected = inputs.mqttConnected,
+                                unreadDmCount = inputs.unreadDmCount
                             )
                             runCatching {
                                 notificationManager.notify(NOTIFICATION_ID, notification)
@@ -510,7 +559,9 @@ class MeshBleForegroundService : Service() {
             bleState = runtime.bleRepository.uiState.value,
             packetFirehose = runtime.bleRepository.packetFirehose.value,
             config = runtime.notificationPrefsRepository.config.value,
-            surveyState = runtime.surveyTrailRecorder.state.value
+            surveyState = runtime.surveyTrailRecorder.state.value,
+            mqttConnected = runtime.mqttConnected.value,
+            unreadDmCount = runtime.commsRepository.unreadBadgeState.value.totalUnread
         )
     }
 
@@ -538,7 +589,9 @@ class MeshBleForegroundService : Service() {
         val ble: BleSyncUiState,
         val firehose: List<LivePacketEvent>,
         val config: PersistentNotificationConfig,
-        val survey: SurveyTrailState
+        val survey: SurveyTrailState,
+        val mqttConnected: Boolean = false,
+        val unreadDmCount: Int = 0
     )
 
     companion object {
@@ -553,7 +606,9 @@ class MeshBleForegroundService : Service() {
         const val DISCONNECT_ALERT_ID = 4108
         const val WATCHDOG_ALERT_ID_BASE = 4200
         const val WATCHDOG_ALERT_COOLDOWN_MS = 15 * 60_000L
-        const val NOTIFICATION_THROTTLE_MS = 2_000L
+        const val NOTIFICATION_THROTTLE_MS = 5_000L
+        const val GROUP_KEY_NODE_ALERTS = "us.lemesh.nodedb.group.NODE_ALERTS"
+        const val ALERT_SUMMARY_ID = 4199
         const val DISCONNECT_ALERT_COOLDOWN_MS = 45_000L
         const val CRIMSON_ALERT_COLOR = 0xFFB91C1C.toInt()
         const val AMBER_WATCHDOG_COLOR = 0xFFF59E0B.toInt()
@@ -603,7 +658,9 @@ class MeshBleForegroundService : Service() {
                 description = context.getString(R.string.notif_channel_live_telemetry_desc)
                 setSound(null, null)
                 enableVibration(false)
+                enableLights(false)
                 setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
 
             val defaultSoundUri = Settings.System.DEFAULT_NOTIFICATION_URI
@@ -777,7 +834,7 @@ class MeshBleForegroundService : Service() {
             toDispatch.forEach { alert ->
                 val notifId = WATCHDOG_ALERT_ID_BASE + (alert.dedupKey.hashCode() and 0x7FFF) % 500
                 val notif = NotificationCompat.Builder(context, CHANNEL_FAVORITE_WATCHDOG)
-                    .setSmallIcon(R.drawable.ic_notification_warning)
+                    .setSmallIcon(R.drawable.ic_notification_mesh_horizon)
                     .setContentTitle(context.getString(R.string.watchdog_alert_notif_title, alert.nodeLabel))
                     .setContentText(alert.summary)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(alert.summary))
@@ -786,12 +843,25 @@ class MeshBleForegroundService : Service() {
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .setAutoCancel(true)
+                    .setGroup(GROUP_KEY_NODE_ALERTS)
                     .setContentIntent(contentPendingIntent)
                     .build()
                 runCatching {
                     notificationManager.notify(notifId, notif)
                     dispatchedCount++
                 }
+            }
+            if (dispatchedCount > 0) {
+                val summary = NotificationCompat.Builder(context, CHANNEL_FAVORITE_WATCHDOG)
+                    .setSmallIcon(R.drawable.ic_notification_mesh_horizon)
+                    .setContentTitle("Mesh Horizon alerts")
+                    .setContentText("$dispatchedCount node alerts")
+                    .setGroup(GROUP_KEY_NODE_ALERTS)
+                    .setGroupSummary(true)
+                    .setAutoCancel(true)
+                    .setContentIntent(contentPendingIntent)
+                    .build()
+                runCatching { notificationManager.notify(ALERT_SUMMARY_ID, summary) }
             }
             return dispatchedCount
         }
@@ -856,8 +926,19 @@ class MeshBleForegroundService : Service() {
             packetFirehose: List<LivePacketEvent>,
             config: PersistentNotificationConfig,
             surveyState: SurveyTrailState,
-            nowMs: Long = System.currentTimeMillis()
+            nowMs: Long = System.currentTimeMillis(),
+            mqttConnected: Boolean = false,
+            unreadDmCount: Int = 0
         ): Notification {
+            val snapshot = MeshBleNotificationContentBuilder.buildContentSnapshot(
+                bleState = bleState,
+                packetFirehose = packetFirehose,
+                config = config,
+                surveyState = surveyState,
+                nowMs = nowMs,
+                mqttConnected = mqttConnected,
+                unreadDmCount = unreadDmCount
+            )
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -867,55 +948,23 @@ class MeshBleForegroundService : Service() {
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-
-            if (bleState.status == BleConnectionStatus.RECONNECTING) {
-                val statusText = MeshBleNotificationContentBuilder.formatDisconnectedLayerAText(bleState)
-                val retryNowIntent = buildServiceActionPendingIntent(
-                    context = context,
-                    requestCode = 105,
-                    action = ACTION_RETRY_NOW
-                )
-                val stopIntent = buildServiceActionPendingIntent(
-                    context = context,
-                    requestCode = 106,
-                    action = ACTION_STOP
-                )
-                return NotificationCompat.Builder(context, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_notification_warning)
-                    .setContentTitle(DISCONNECTED_LAYER_A_TITLE)
-                    .setContentText(statusText)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(statusText))
-                    .setColor(CRIMSON_ALERT_COLOR)
-                    .setColorized(true)
-                    .setOngoing(true)
-                    .setOnlyAlertOnce(true)
-                    .setSilent(true)
-                    .setCategory(NotificationCompat.CATEGORY_SERVICE)
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
-                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .setContentIntent(contentPendingIntent)
-                    .addAction(0, context.getString(R.string.notif_action_retry_now), retryNowIntent)
-                    .addAction(0, context.getString(R.string.notif_action_stop), stopIntent)
-                    .build()
-            }
-
-            val snapshot = MeshBleNotificationContentBuilder.buildContentSnapshot(
-                bleState = bleState,
-                packetFirehose = packetFirehose,
-                config = config,
-                surveyState = surveyState,
-                nowMs = nowMs
+            val openMapIntent = PendingIntent.getActivity(
+                context,
+                108,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MainActivity.EXTRA_WIDGET_ACTION, MainActivity.WIDGET_ACTION_MAP)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-
-            val syncPendingIntent = buildServiceActionPendingIntent(
-                context = context,
-                requestCode = 101,
-                action = ACTION_SYNC_NOW
-            )
-            val surveyPendingIntent = buildServiceActionPendingIntent(
-                context = context,
-                requestCode = 102,
-                action = ACTION_TOGGLE_SURVEY
+            val messageIntent = PendingIntent.getActivity(
+                context,
+                109,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MainActivity.EXTRA_WIDGET_ACTION, MainActivity.WIDGET_ACTION_MESSAGE)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val disconnectPendingIntent = buildServiceActionPendingIntent(
                 context = context,
@@ -923,26 +972,52 @@ class MeshBleForegroundService : Service() {
                 action = ACTION_DISCONNECT
             )
 
-            val inboxStyle = NotificationCompat.InboxStyle()
-                .setBigContentTitle(snapshot.title)
-            snapshot.inboxLines.forEach { line ->
-                inboxStyle.addLine(line)
+            val night = (context.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val primaryText = if (night) 0xFFF3FAFD.toInt() else 0xFF0B1C28.toInt()
+            val secondaryText = if (night) 0xFFC5D7E4.toInt() else 0xFF3D5666.toInt()
+            val collapsed = RemoteViews(context.packageName, R.layout.notification_mesh_collapsed).apply {
+                setTextViewText(R.id.notif_collapsed_title, snapshot.title)
+                setTextViewText(R.id.notif_collapsed_line, snapshot.collapsedText)
+                setTextColor(R.id.notif_collapsed_title, primaryText)
+                setTextColor(R.id.notif_collapsed_line, secondaryText)
+            }
+            val expanded = RemoteViews(context.packageName, R.layout.notification_mesh_expanded).apply {
+                setTextViewText(R.id.notif_expanded_title, snapshot.title)
+                setTextViewText(R.id.notif_expanded_metrics, snapshot.collapsedText)
+                setTextViewText(
+                    R.id.notif_expanded_last_packet,
+                    "Last packet  ${snapshot.lastPacketFrom}  ${snapshot.lastPacketSnr}  ${snapshot.lastPacketAge}"
+                )
+                setTextViewText(
+                    R.id.notif_expanded_unread,
+                    if (snapshot.unreadDmCount == 1) "1 unread DM" else "${snapshot.unreadDmCount} unread DMs"
+                )
+                setTextColor(R.id.notif_expanded_title, primaryText)
+                setTextColor(R.id.notif_expanded_metrics, secondaryText)
+                setTextColor(R.id.notif_expanded_last_packet, primaryText)
+                setTextColor(R.id.notif_expanded_unread, secondaryText)
             }
 
             return NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification_mesh)
+                .setSmallIcon(R.drawable.ic_notification_mesh_horizon)
                 .setContentTitle(snapshot.title)
                 .setContentText(snapshot.collapsedText)
-                .setStyle(inboxStyle)
+                .setCustomContentView(collapsed)
+                .setCustomBigContentView(expanded)
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
+                .setShowWhen(false)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(contentPendingIntent)
-                .addAction(0, context.getString(R.string.notif_action_sync_now), syncPendingIntent)
-                .addAction(0, snapshot.surveyActionLabel, surveyPendingIntent)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .addAction(0, context.getString(R.string.notif_action_open_map), openMapIntent)
+                .addAction(0, context.getString(R.string.notif_action_message), messageIntent)
                 .addAction(0, context.getString(R.string.notif_action_disconnect), disconnectPendingIntent)
                 .build()
         }

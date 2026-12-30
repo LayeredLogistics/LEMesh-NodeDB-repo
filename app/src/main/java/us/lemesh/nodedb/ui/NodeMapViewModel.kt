@@ -1769,11 +1769,31 @@ class NodeMapViewModel @JvmOverloads constructor(
                     ble.ingestExternalTraceroute(trace)
                 }
             }
+            viewModelScope.launch {
+                repo.uiState.collect { state ->
+                    val lemConnected = runCatching {
+                        MeshAppRuntime.get(getApplication()).lemNetworkRepository.uiState.value.status ==
+                            us.lemesh.nodedb.network.LemConnectionStatus.CONNECTED
+                    }.getOrDefault(false)
+                    MeshAppRuntime.get(getApplication()).setMqttConnected(
+                        state.status == us.lemesh.nodedb.data.LiveSyncStatus.CONNECTED || lemConnected
+                    )
+                }
+            }
         }
         runCatching { MeshAppRuntime.get(getApplication()).lemNetworkRepository }.getOrNull()?.let { repo ->
             viewModelScope.launch {
                 repo.incomingUpdates.collect { batch ->
                     applyLiveTelemetryUpdates(batch)
+                }
+            }
+            viewModelScope.launch {
+                repo.uiState.collect { state ->
+                    val liveConnected = liveSyncRepository?.uiState?.value?.status ==
+                        us.lemesh.nodedb.data.LiveSyncStatus.CONNECTED
+                    MeshAppRuntime.get(getApplication()).setMqttConnected(
+                        liveConnected || state.status == us.lemesh.nodedb.network.LemConnectionStatus.CONNECTED
+                    )
                 }
             }
         }

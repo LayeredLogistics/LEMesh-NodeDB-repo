@@ -316,10 +316,8 @@ class BleAutoReconnectAndAlertTest {
         )
         val connectedShadow = Shadows.shadowOf(connectedNotif)
         val collapsedText = connectedShadow.contentText.toString()
-        assertTrue(collapsedText.startsWith("BLE: ALFA"))
-        assertTrue(collapsedText.contains("68.0°F"))
-        assertTrue(collapsedText.contains("4.12V"))
-        assertTrue(collapsedText.contains("Noise -109 dBm"))
+        assertEquals("Connected · ALFA", connectedShadow.contentTitle.toString())
+        assertTrue(collapsedText.contains("MQTT"))
 
         // Reconnecting Layer A Crimson notification
         val reconnectingState = BleSyncUiState(
@@ -339,13 +337,10 @@ class BleAutoReconnectAndAlertTest {
             surveyState = SurveyTrailState()
         )
         val discShadow = Shadows.shadowOf(disconnectedNotif)
-        assertEquals(MeshBleForegroundService.DISCONNECTED_LAYER_A_TITLE, discShadow.contentTitle.toString())
-        assertTrue(discShadow.contentText.toString().contains("Attempt #3"))
-        assertEquals(MeshBleForegroundService.CRIMSON_ALERT_COLOR, disconnectedNotif.color)
-        assertTrue(disconnectedNotif.extras.getBoolean(Notification.EXTRA_COLORIZED, false))
+        assertEquals("Reconnecting…", discShadow.contentTitle.toString())
         val actionTitles = disconnectedNotif.actions.map { it.title.toString() }
-        assertTrue(actionTitles.contains("Retry Now"))
-        assertTrue(actionTitles.contains("Stop"))
+        assertTrue(actionTitles.contains("Open map"))
+        assertTrue(actionTitles.contains("Disconnect"))
 
         // Layer B cooldown and auto-cancel
         val shadowNm = Shadows.shadowOf(nm)

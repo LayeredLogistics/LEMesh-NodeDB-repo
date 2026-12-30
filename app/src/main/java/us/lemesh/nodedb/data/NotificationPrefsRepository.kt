@@ -36,7 +36,11 @@ data class PersistentNotificationConfig(
     val showLocalEnvironment: Boolean = true,
     val showLastHeardNode: Boolean = true,
     val showPacketRate: Boolean = true,
-    val showNoiseFloor: Boolean = true
+    val showNoiseFloor: Boolean = true,
+    val showCollapsedBattery: Boolean = true,
+    val showCollapsedChUtil: Boolean = true,
+    val showCollapsedNodesHeard: Boolean = true,
+    val showCollapsedMqtt: Boolean = true
 ) {
     fun normalized(): PersistentNotificationConfig = copy(
         activeWindowMinutes = if (activeWindowMinutes in WINDOW_PRESETS_MINUTES) {
@@ -506,6 +510,10 @@ class NotificationPrefsRepository(
             prefs[KEY_SHOW_LAST_HEARD_NODE] = next.showLastHeardNode
             prefs[KEY_SHOW_PACKET_RATE] = next.showPacketRate
             prefs[KEY_SHOW_NOISE_FLOOR] = next.showNoiseFloor
+            prefs[KEY_SHOW_COLLAPSED_BATTERY] = next.showCollapsedBattery
+            prefs[KEY_SHOW_COLLAPSED_CHUTIL] = next.showCollapsedChUtil
+            prefs[KEY_SHOW_COLLAPSED_NODES] = next.showCollapsedNodesHeard
+            prefs[KEY_SHOW_COLLAPSED_MQTT] = next.showCollapsedMqtt
         }
     }
 
@@ -569,6 +577,22 @@ class NotificationPrefsRepository(
 
     fun setShowNoiseFloor(show: Boolean) {
         scope.launch { updateConfig { it.copy(showNoiseFloor = show) } }
+    }
+
+    fun setShowCollapsedBattery(show: Boolean) {
+        scope.launch { updateConfig { it.copy(showCollapsedBattery = show) } }
+    }
+
+    fun setShowCollapsedChUtil(show: Boolean) {
+        scope.launch { updateConfig { it.copy(showCollapsedChUtil = show) } }
+    }
+
+    fun setShowCollapsedNodesHeard(show: Boolean) {
+        scope.launch { updateConfig { it.copy(showCollapsedNodesHeard = show) } }
+    }
+
+    fun setShowCollapsedMqtt(show: Boolean) {
+        scope.launch { updateConfig { it.copy(showCollapsedMqtt = show) } }
     }
 
     fun setDisconnectBannerEnabled(enabled: Boolean) {
@@ -855,7 +879,11 @@ class NotificationPrefsRepository(
             showLocalEnvironment = this[KEY_SHOW_LOCAL_ENVIRONMENT] ?: true,
             showLastHeardNode = this[KEY_SHOW_LAST_HEARD_NODE] ?: true,
             showPacketRate = this[KEY_SHOW_PACKET_RATE] ?: true,
-            showNoiseFloor = this[KEY_SHOW_NOISE_FLOOR] ?: true
+            showNoiseFloor = this[KEY_SHOW_NOISE_FLOOR] ?: true,
+            showCollapsedBattery = this[KEY_SHOW_COLLAPSED_BATTERY] ?: true,
+            showCollapsedChUtil = this[KEY_SHOW_COLLAPSED_CHUTIL] ?: true,
+            showCollapsedNodesHeard = this[KEY_SHOW_COLLAPSED_NODES] ?: true,
+            showCollapsedMqtt = this[KEY_SHOW_COLLAPSED_MQTT] ?: true
         ).normalized()
     }
 
@@ -918,6 +946,10 @@ class NotificationPrefsRepository(
         private val KEY_SHOW_LAST_HEARD_NODE = booleanPreferencesKey("notif_show_last_heard_node")
         private val KEY_SHOW_PACKET_RATE = booleanPreferencesKey("notif_show_packet_rate")
         private val KEY_SHOW_NOISE_FLOOR = booleanPreferencesKey("notif_show_noise_floor")
+        private val KEY_SHOW_COLLAPSED_BATTERY = booleanPreferencesKey("notif_show_collapsed_battery")
+        private val KEY_SHOW_COLLAPSED_CHUTIL = booleanPreferencesKey("notif_show_collapsed_chutil")
+        private val KEY_SHOW_COLLAPSED_NODES = booleanPreferencesKey("notif_show_collapsed_nodes")
+        private val KEY_SHOW_COLLAPSED_MQTT = booleanPreferencesKey("notif_show_collapsed_mqtt")
         private val KEY_BLE_DISCONNECT_BANNER = booleanPreferencesKey("ble_disconnect_banner_enabled")
         private val KEY_BLE_DISCONNECT_SOUND = booleanPreferencesKey("ble_disconnect_sound_enabled")
         private val KEY_BLE_DISCONNECT_VIBRATION = booleanPreferencesKey("ble_disconnect_vibration_enabled")
