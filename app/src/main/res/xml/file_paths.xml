@@ -9,4 +9,7 @@
     <cache-path
         name="topology3d"
         path="topology3d/" />
+    <cache-path
+        name="updates"
+        path="updates/" />
 </paths>

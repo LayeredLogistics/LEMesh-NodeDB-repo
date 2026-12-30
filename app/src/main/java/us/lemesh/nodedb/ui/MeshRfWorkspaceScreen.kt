@@ -668,6 +668,14 @@ fun MeshRfWorkspaceScreen(
     onSignOutNetwork: () -> Unit = {},
     onDismissNetworkPrompt: () -> Unit = {},
     onUpdateNetworkPrefs: ((us.lemesh.nodedb.network.LemNetworkPrefsState) -> us.lemesh.nodedb.network.LemNetworkPrefsState) -> Unit = {},
+    publicExperience: us.lemesh.nodedb.data.PublicExperienceState = us.lemesh.nodedb.data.PublicExperienceState(
+        showAdvancedDetails = true,
+        onboardingCompleted = true,
+        locationSharingOptIn = true,
+        networkUplinkOptIn = true,
+        reducedPositionPrecision = false
+    ),
+    onPublicExperienceChange: (us.lemesh.nodedb.data.PublicExperienceState) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1834,7 +1842,8 @@ fun MeshRfWorkspaceScreen(
                                     if (targetNum != null && targetNum > 0L) onPollNodeTelemetry(targetNum, pollType)
                                 }
                             } else null,
-                            onRemoteAdminAction = { node -> openRemoteAdminSheetForNode(node) }
+                            onRemoteAdminAction = { node -> openRemoteAdminSheetForNode(node) },
+                            showAdvancedDetails = publicExperience.showAdvancedDetails
                         )
                         HorizonAppTab.NETWORK -> HorizonNetworkTab(
                             nodeCount = meshState.totalCount,
@@ -1843,9 +1852,11 @@ fun MeshRfWorkspaceScreen(
                                 networkState.status == us.lemesh.nodedb.network.LemConnectionStatus.CONNECTED,
                             onOpenLiveSync = { showLiveSyncSheet = true },
                             networkState = networkState,
-                            onOpenNetworkSettings = { showNetworkSettings = true }
+                            onOpenNetworkSettings = { showNetworkSettings = true },
+                            networkUplinkOptIn = publicExperience.networkUplinkOptIn
                         )
                         HorizonAppTab.TOOLS -> HorizonToolsHub(
+                            showAdvancedDetails = publicExperience.showAdvancedDetails,
                             onOpenTool = { toolId ->
                                 when (toolId) {
                                     "los" -> {
@@ -3120,7 +3131,11 @@ fun MeshRfWorkspaceScreen(
                     LiveSyncBottomSheet(
                         uiState = liveSyncState,
                         onUpdateConfig = liveSyncActions.onUpdateConfig,
-                        onConnect = liveSyncActions.onConnect,
+                        onConnect = { cfg ->
+                            if (publicExperience.networkUplinkOptIn) {
+                                liveSyncActions.onConnect(cfg)
+                            }
+                        },
                         onDisconnect = liveSyncActions.onDisconnect,
                         onDismissError = liveSyncActions.onDismissError,
                         onDismiss = { showLiveSyncSheet = false },
@@ -3208,6 +3223,7 @@ fun MeshRfWorkspaceScreen(
                         tracerouteCooldownSec = tracerouteCooldownSec,
                         selectionMode = directorySelectionForTelemetry,
                         initialQuickFilter = directoryInitialQuickFilter,
+                        showAdvancedDetails = publicExperience.showAdvancedDetails,
                         onSelectNodeForTelemetry = { node ->
                             val targetNum = resolveDirectoryNumericId(node)?.toInt()
                             if (targetNum != null && targetNum != 0) {
@@ -3409,7 +3425,14 @@ fun MeshRfWorkspaceScreen(
                         onApplyModuleConfig = { onApplyLocalModuleConfig?.invoke(it) == true },
                         onSetOwner = { longName, shortName -> onSetLocalOwner?.invoke(longName, shortName) == true },
                         onAdminAction = { onLocalAdminAction?.invoke(it) == true },
-                        onSharePhoneLocation = { onSharePhoneLocation?.invoke() == true },
+                        onSharePhoneLocation = {
+                            if (!publicExperience.locationSharingOptIn) {
+                                false
+                            } else {
+                                onSharePhoneLocation?.invoke() == true
+                            }
+                        },
+                        locationSharingOptIn = publicExperience.locationSharingOptIn,
                         onSetFixedPosition = { lat, lon -> onSetLocalFixedPosition?.invoke(lat, lon) == true },
                         onRemoveFixedPosition = { onRemoveLocalFixedPosition?.invoke() == true },
                         onConnectUsb = {
@@ -3434,9 +3457,25 @@ fun MeshRfWorkspaceScreen(
                 }
 
                 if (showAboutSheet) {
-                    AboutSheet(
+                    AboutHelpSheet(
                         developerModeEnabled = brandingConfig.developerModeEnabled,
+                        publicState = publicExperience,
                         onEnableDeveloperMode = onEnableDeveloperMode,
+                        onShowAdvancedDetailsChange = {
+                            onPublicExperienceChange(publicExperience.copy(showAdvancedDetails = it))
+                        },
+                        onLocationSharingChange = {
+                            onPublicExperienceChange(publicExperience.copy(locationSharingOptIn = it))
+                        },
+                        onNetworkUplinkChange = {
+                            onPublicExperienceChange(publicExperience.copy(networkUplinkOptIn = it))
+                        },
+                        onReducedPositionChange = {
+                            onPublicExperienceChange(publicExperience.copy(reducedPositionPrecision = it))
+                        },
+                        onUpdateCheckChange = {
+                            onPublicExperienceChange(publicExperience.copy(updateCheckEnabled = it))
+                        },
                         onDismiss = { showAboutSheet = false }
                     )
                 }

@@ -269,7 +269,8 @@ fun NodeDirectoryCard(
     onRemoteAdminClick: ((MeshNode) -> Unit)? = null,
     multiSampleAverages: NodeMultiSampleAverages? = null,
     tracerouteCooldownSec: Int = 0,
-    onSelectCard: ((MeshNode) -> Unit)? = null
+    onSelectCard: ((MeshNode) -> Unit)? = null,
+    showAdvancedDetails: Boolean = true
 ) {
     @Suppress("UNUSED_VARIABLE")
     val unusedSetTx = onSetTxClick
@@ -569,23 +570,31 @@ fun NodeDirectoryCard(
                             node.snr >= -8.0 -> HorizonColors.snrMarginal
                             else -> HorizonColors.snrWeak
                         }
-                        Text(
-                            text = formatMetricAnnotatedString(snrText, palette.textUnitSuffix, 12.sp),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = if (snrFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
-                            style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = lerp(snrColor, HorizonColors.accent, 0.75f * snrFlash.progress),
-                            maxLines = 1
-                        )
-                        Text(
-                            text = formatMetricAnnotatedString(rssiText, palette.textUnitSuffix, 12.sp),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
-                            style = MaterialTheme.typography.labelSmall.tnum(),
-                            color = lerp(palette.textSecondary, palette.textPrimary, snrFlash.progress),
-                            maxLines = 1
-                        )
+                        if (showAdvancedDetails) {
+                            Text(
+                                text = formatMetricAnnotatedString(snrText, palette.textUnitSuffix, 12.sp),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = if (snrFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelSmall.tnum(),
+                                color = lerp(snrColor, HorizonColors.accent, 0.75f * snrFlash.progress),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = formatMetricAnnotatedString(rssiText, palette.textUnitSuffix, 12.sp),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelSmall.tnum(),
+                                color = lerp(palette.textSecondary, palette.textPrimary, snrFlash.progress),
+                                maxLines = 1
+                            )
+                        } else {
+                            SignalQualityChip(
+                                snrDb = node.snr,
+                                rssi = node.rssi,
+                                testTag = "directory_signal_${node.stableKey}"
+                            )
+                        }
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = hopsText,
@@ -669,7 +678,11 @@ fun NodeDirectoryCard(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = formatMetricAnnotatedString("$battText • $voltText", palette.textUnitSuffix, 12.sp),
+                                text = formatMetricAnnotatedString(
+                                    if (showAdvancedDetails) "$battText • $voltText" else battText,
+                                    palette.textUnitSuffix,
+                                    12.sp
+                                ),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = if (battFlash.isFlashing) FontWeight.Black else FontWeight.SemiBold,

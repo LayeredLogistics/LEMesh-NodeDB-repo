@@ -302,7 +302,8 @@ fun NodeDirectorySheet(
     tracerouteCooldownSec: Int = 0,
     selectionMode: Boolean = false,
     onSelectNodeForTelemetry: ((MeshNode) -> Unit)? = null,
-    initialQuickFilter: DirectoryQuickFilter = DirectoryQuickFilter.ALL
+    initialQuickFilter: DirectoryQuickFilter = DirectoryQuickFilter.ALL,
+    showAdvancedDetails: Boolean = true
 ) {
     val palette = LocalTacticalPalette.current
 
@@ -371,7 +372,8 @@ fun NodeDirectorySheet(
                         selectionMode = selectionMode,
                         onSelectNodeForTelemetry = onSelectNodeForTelemetry,
                         initialQuickFilter = initialQuickFilter,
-                        enableListDetail = isExpanded
+                        enableListDetail = isExpanded,
+                        showAdvancedDetails = showAdvancedDetails
                     )
                 }
             }
@@ -411,7 +413,8 @@ fun NodeDirectorySheet(
                     tracerouteCooldownSec = tracerouteCooldownSec,
                     selectionMode = selectionMode,
                     onSelectNodeForTelemetry = onSelectNodeForTelemetry,
-                    initialQuickFilter = initialQuickFilter
+                    initialQuickFilter = initialQuickFilter,
+                    showAdvancedDetails = showAdvancedDetails
                 )
             }
         }
@@ -445,7 +448,8 @@ fun NodeDirectorySheetContent(
     onSelectNodeForTelemetry: ((MeshNode) -> Unit)? = null,
     initialQuickFilter: DirectoryQuickFilter = DirectoryQuickFilter.ALL,
     enableListDetail: Boolean = false,
-    showCloseButton: Boolean = true
+    showCloseButton: Boolean = true,
+    showAdvancedDetails: Boolean = true
 ) {
     @Suppress("UNUSED_VARIABLE")
     val unusedSetTx = onSetTxAction
@@ -968,7 +972,8 @@ fun NodeDirectorySheetContent(
                                     onMapClick = onMapAction,
                                     nowMsOverride = nowMsOverride,
                                     multiSampleAverages = avgKey?.let { nodeMultiSampleAverages[it] },
-                                    onSelectCard = { selectedDetailKey = resolveDirectoryStableKey(it) }
+                                    onSelectCard = { selectedDetailKey = resolveDirectoryStableKey(it) },
+                                    showAdvancedDetails = showAdvancedDetails
                                 )
                             }
                         }
@@ -993,7 +998,8 @@ fun NodeDirectorySheetContent(
                                     onStatsAction = onStatsAction,
                                     onToggleFavorite = onToggleFavorite,
                                     onTracerouteAction = onTracerouteAction,
-                                    onRemoteAdminAction = onRemoteAdminAction
+                                    onRemoteAdminAction = onRemoteAdminAction,
+                                    showAdvancedDetails = showAdvancedDetails
                                 )
                             }
                         }
@@ -1028,7 +1034,8 @@ fun NodeDirectorySheetContent(
                                 onMapClick = onMapAction,
                                 nowMsOverride = nowMsOverride,
                                 multiSampleAverages = avgKey?.let { nodeMultiSampleAverages[it] },
-                                onSelectCard = cardTap
+                                onSelectCard = cardTap,
+                                showAdvancedDetails = showAdvancedDetails
                             )
                         }
                     }
@@ -1060,7 +1067,8 @@ fun NodeDirectorySheetContent(
                                 onMapClick = onMapAction,
                                 nowMsOverride = nowMsOverride,
                                 multiSampleAverages = avgKey?.let { nodeMultiSampleAverages[it] },
-                                onSelectCard = cardTap
+                                onSelectCard = cardTap,
+                                showAdvancedDetails = showAdvancedDetails
                             )
                         }
                     }
@@ -1078,7 +1086,8 @@ private fun NodeDirectoryDetailPane(
     onStatsAction: (MeshNode) -> Unit,
     onToggleFavorite: (MeshNode, Boolean) -> Unit,
     onTracerouteAction: ((MeshNode) -> Unit)?,
-    onRemoteAdminAction: ((MeshNode) -> Unit)?
+    onRemoteAdminAction: ((MeshNode) -> Unit)?,
+    showAdvancedDetails: Boolean = true
 ) {
     val palette = LocalTacticalPalette.current
     val battery = node.deviceMetrics?.batteryLevel
@@ -1114,19 +1123,23 @@ private fun NodeDirectoryDetailPane(
                 modifier = Modifier.weight(1f)
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            us.lemesh.nodedb.ui.theme.HorizonStatTile(
-                label = "SNR",
-                value = node.snr?.let { String.format(java.util.Locale.US, "%+.1f", it) } ?: "--",
-                unit = if (node.snr != null) "dB" else "",
-                modifier = Modifier.weight(1f)
-            )
-            us.lemesh.nodedb.ui.theme.HorizonStatTile(
-                label = "RSSI",
-                value = node.rssi?.toString() ?: "--",
-                unit = if (node.rssi != null) "dBm" else "",
-                modifier = Modifier.weight(1f)
-            )
+        if (showAdvancedDetails) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                us.lemesh.nodedb.ui.theme.HorizonStatTile(
+                    label = "SNR",
+                    value = node.snr?.let { String.format(java.util.Locale.US, "%+.1f", it) } ?: "--",
+                    unit = if (node.snr != null) "dB" else "",
+                    modifier = Modifier.weight(1f)
+                )
+                us.lemesh.nodedb.ui.theme.HorizonStatTile(
+                    label = "RSSI",
+                    value = node.rssi?.toString() ?: "--",
+                    unit = if (node.rssi != null) "dBm" else "",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else {
+            SignalQualityChip(snrDb = node.snr, rssi = node.rssi, testTag = "detail_signal_quality")
         }
         Text(
             text = if (effectiveLastHeardMs > 0L) {

@@ -48,6 +48,7 @@ import org.meshtastic.proto.Channel as ProtoChannel
 import org.meshtastic.proto.ChannelSettings
 import org.meshtastic.proto.Config as ProtoConfig
 import org.meshtastic.proto.ModuleConfig
+import org.meshtastic.proto.ModuleSettings
 import java.util.Base64
 import java.util.Locale
 import java.util.UUID
@@ -2122,6 +2123,36 @@ class MeshtasticBleRepository(
                     capturedAtMs = clockMs()
                 )
             }
+        }
+        return result.ok
+    }
+
+    suspend fun applyReducedPrimaryChannelPrecision(
+        precisionBits: Int = PublicExperienceStore.REDUCED_POSITION_PRECISION_BITS
+    ): Boolean {
+        val target = localRadioTarget() ?: return false
+        val primary = _localProfileSnapshot.value.channels.firstOrNull { it.index == 0 } ?: return false
+        val pskBytes = runCatching {
+            if (primary.pskBase64.isBlank()) ByteArray(0) else Base64.getDecoder().decode(primary.pskBase64)
+        }.getOrDefault(ByteArray(0))
+        val result = sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminSetChannelPacket(
+                targetNodeNum = target,
+                channel = ProtoChannel(
+                    index = 0,
+                    settings = ChannelSettings(
+                        psk = pskBytes.toByteString(),
+                        name = primary.name,
+                        uplink_enabled = primary.uplinkEnabled,
+                        downlink_enabled = primary.downlinkEnabled,
+                        module_settings = ModuleSettings(position_precision = precisionBits.coerceIn(12, 32))
+                    ),
+                    role = ProtoChannel.Role.PRIMARY
+                ),
+                packetId = packetId,
+                sessionPasskey = passkey,
+                pkiEncrypted = false
+            )
         }
         return result.ok
     }
