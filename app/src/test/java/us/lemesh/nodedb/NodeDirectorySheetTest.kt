@@ -3,9 +3,13 @@ package us.lemesh.nodedb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
@@ -424,9 +428,12 @@ class NodeDirectorySheetTest {
 
         composeRule.onNodeWithTag("node_directory_modal").assertIsDisplayed()
         composeRule.onNodeWithTag("node_directory_scrim").assertIsDisplayed()
-        composeRule.onNodeWithText("Alpha Ridge Router").assertIsDisplayed()
-        composeRule.onNodeWithText("Bravo Bay WX").assertIsDisplayed()
-        composeRule.onNodeWithTag("node_directory_scrim").performClick()
+        composeRule.onNodeWithTag("node_directory_list_detail").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Alpha Ridge Router").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Bravo Bay WX").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_scrim").performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(8f, centerY))
+        }
         assertTrue(dismissed)
         assertFalse(nodes.isEmpty())
     }

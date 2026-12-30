@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -195,7 +196,9 @@ class ConnectedRadioRfProfileTest {
         assertEquals(10, repo1.profile.value.spreadFactor)
 
         // Wait until persisted to DataStore
-        val persisted1 = repo1.persistedProfileFlow.first { it.updatedAtMs == 20_000L }
+        val persisted1 = withTimeout(5_000L) {
+            repo1.persistedProfileFlow.first { it.updatedAtMs == 20_000L }
+        }
         assertEquals(expected.frequencyMhz, persisted1.frequencyMhz, 1e-4)
 
         // Disconnect retains cached RF parameters and marks isLiveConnected = false
@@ -211,7 +214,9 @@ class ConnectedRadioRfProfileTest {
         val ds2 = PreferenceDataStoreFactory.create(scope = scope2) { prefsFile }
         val repo2 = ConnectedRadioRfProfileRepository(dataStore = ds2, scope = scope2)
 
-        val reloaded = repo2.persistedProfileFlow.first { it.updatedAtMs == 20_000L }
+        val reloaded = withTimeout(5_000L) {
+            repo2.persistedProfileFlow.first { it.updatedAtMs == 20_000L }
+        }
         assertEquals("ANZ", reloaded.regionCode)
         assertEquals("FieldOps", reloaded.channelName)
         assertEquals(expected.channelSlot, reloaded.channelSlot)

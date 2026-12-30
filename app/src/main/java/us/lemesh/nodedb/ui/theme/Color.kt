@@ -2,31 +2,35 @@ package us.lemesh.nodedb.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Tactical Dark Surface Hierarchy
-val TacticalCanvas = Color(0xFF070B10)
-val TacticalSurface = Color(0xFF151E29)
-val TacticalSurfaceElevated = Color(0xFF0D141D)
-val TacticalSurfaceBright = Color(0xFF1B2736)
-val TacticalOutline = Color(0xFF334458)
-val TacticalOutlineSubtle = Color(0xFF263547)
-val NavChromeSurface = Color(0xFF0B1118)
+// Lake-night surface hierarchy: deep Erie water, ice-lit cards, readable wells.
+val TacticalCanvas = Color(0xFF061018)
+val TacticalSurface = Color(0xFF10202C)
+val TacticalSurfaceElevated = Color(0xFF0A1720)
+val TacticalSurfaceBright = Color(0xFF173044)
+val TacticalOutline = Color(0xFF2C4A5E)
+val TacticalOutlineSubtle = Color(0xFF1E3646)
+val NavChromeSurface = Color(0xFF08141C)
 
 // Typography Colors
-val TextPrimary = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFFD8E2EE)
-val TextMuted = Color(0xFFD8E2EE)
+val TextPrimary = Color(0xFFF3FAFD)
+val TextSecondary = Color(0xFFC5D7E4)
+val TextMuted = Color(0xFF8AA3B5)
 
 // Link Classification & Telemetry Semantic Colors
-val NodeSelfAmber = Color(0xFFFFB300)
-val NodeFavoritePurple = Color(0xFFA855F7)
-val NodeDirectGreen = Color(0xFF00E676)
-val NodeMultiHopSky = Color(0xFF00E5FF)
-val NodeMqttSlate = Color(0xFF94A3B8)
+val NodeSelfAmber = Color(0xFFF5B942)
+val NodeFavoritePurple = Color(0xFFB48CFF)
+val NodeDirectGreen = Color(0xFF2EE59A)
+val NodeMultiHopSky = Color(0xFF3ED6EA)
+val NodeMqttSlate = Color(0xFF8AA3B5)
 
-val SightlineDirectGreen = Color(0xFF00E676)
-val SightlineMultiHopCyan = Color(0xFF00E5FF)
+val SightlineDirectGreen = Color(0xFF2EE59A)
+val SightlineMultiHopCyan = Color(0xFF3ED6EA)
 
-val AlertErrorRed = Color(0xFFFF3D5A)
-val AlertWarningAmber = Color(0xFFFFB300)
-val TerrainSilhouetteFill = Color(0xFF1E293B)
-val LosRaySlate = Color(0xFFD8E2EE)
+val AlertErrorRed = Color(0xFFFF5A6E)
+val AlertWarningAmber = Color(0xFFF5B942)
+val TerrainSilhouetteFill = Color(0xFF1A3040)
+val LosRaySlate = Color(0xFFC5D7E4)
+
+val LakeIce = Color(0xFF3ED6EA)
+val LakeDeep = Color(0xFF0B7C96)
+val SnowSquall = Color(0xFFE8F1F6)

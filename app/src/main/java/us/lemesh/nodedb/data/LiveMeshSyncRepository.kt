@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -679,7 +681,8 @@ class LiveMeshSyncRepository(
 
     private suspend fun runMqttLoop(config: LiveSyncConfig) {
         var backoffMs = 2_000L
-        while (scope.isActive) {
+        while (currentCoroutineContext().isActive) {
+            currentCoroutineContext().ensureActive()
             try {
                 _uiState.update { it.copy(status = LiveSyncStatus.RECONNECTING) }
                 val socket = openSocket(config.mqttHost, config.mqttPort, config.mqttUseTls)
@@ -713,7 +716,7 @@ class LiveMeshSyncRepository(
                 _uiState.update { it.copy(status = LiveSyncStatus.CONNECTED, lastError = null) }
 
                 var lastPingMs = System.currentTimeMillis()
-                while (scope.isActive && !socket.isClosed) {
+                while (currentCoroutineContext().isActive && !socket.isClosed) {
                     val now = System.currentTimeMillis()
                     if (now - lastPingMs >= 30_000L) {
                         out.write(MqttV311WireCodec.encodePingReqPacket())
@@ -771,7 +774,8 @@ class LiveMeshSyncRepository(
 
     private suspend fun runLocalJsonPollLoop(config: LiveSyncConfig) {
         var backoffMs = 3_000L
-        while (scope.isActive) {
+        while (currentCoroutineContext().isActive) {
+            currentCoroutineContext().ensureActive()
             try {
                 val jsonBody = withContext(Dispatchers.IO) { fetchHttpJson(config.localJsonUrl) }
                 val updates = LiveTelemetryPayloadParser.parsePayload(jsonBody)

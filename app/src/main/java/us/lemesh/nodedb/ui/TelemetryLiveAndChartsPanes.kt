@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1714,10 +1715,44 @@ internal fun NoiseFloorHistoryChartCard(
                 val weakThresholdColor = HorizonColors.snrWeak
                 val dotCenterColor = palette.level1CardSurface
 
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(144.dp)
+                        .height(160.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .fillMaxHeight()
+                            .padding(vertical = 10.dp)
+                            .testTag("chart_noise_floor_y_axis"),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(
+                            text = "${paddedMax.roundToInt()}",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 10.sp,
+                            color = palette.textMuted
+                        )
+                        Text(
+                            text = "dBm",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 10.sp,
+                            color = palette.textMuted
+                        )
+                        Text(
+                            text = "${paddedMin.roundToInt()}",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 10.sp,
+                            color = palette.textMuted
+                        )
+                    }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(10.dp))
                         .background(palette.level2MetricWell)
                         .border(1.dp, palette.wellBorder, RoundedCornerShape(10.dp))
@@ -1840,6 +1875,7 @@ internal fun NoiseFloorHistoryChartCard(
                             color = HorizonColors.snrWeak.copy(alpha = 0.85f)
                         )
                     }
+                }
                 }
 
                 if (points.size == 1 && onProbeNoise != null) {

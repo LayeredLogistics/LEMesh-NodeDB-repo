@@ -69,16 +69,16 @@ data class HorizonColorScheme(
 )
 
 fun AccentPreset.darkAccentColor(): Color = when (this) {
-    AccentPreset.CYAN -> Color(0xFF00E5FF)
-    AccentPreset.EMERALD -> Color(0xFF00E676)
-    AccentPreset.AMBER -> Color(0xFFFFB300)
-    AccentPreset.TACTICAL_ORANGE -> Color(0xFFFF6D00)
+    AccentPreset.CYAN -> Color(0xFF3ED6EA)
+    AccentPreset.EMERALD -> Color(0xFF2EE59A)
+    AccentPreset.AMBER -> Color(0xFFF5B942)
+    AccentPreset.TACTICAL_ORANGE -> Color(0xFFFF8A3D)
 }
 
 fun AccentPreset.lightAccentColor(): Color = when (this) {
-    AccentPreset.CYAN -> Color(0xFF0284C7)
-    AccentPreset.EMERALD -> Color(0xFF15803D)
-    AccentPreset.AMBER -> Color(0xFFB45309)
+    AccentPreset.CYAN -> Color(0xFF0B7C96)
+    AccentPreset.EMERALD -> Color(0xFF0F7A4A)
+    AccentPreset.AMBER -> Color(0xFF9A6700)
     AccentPreset.TACTICAL_ORANGE -> Color(0xFFC2410C)
 }
 
@@ -97,30 +97,30 @@ fun darkHorizonColors(
     accentPreset = accentPreset,
     backdrop = when {
         oledBlack -> Color(0xFF000000)
-        highContrastCabMode -> Color(0xFF05080C)
-        else -> Color(0xFF070B10)
+        highContrastCabMode -> Color(0xFF03090E)
+        else -> Color(0xFF061018)
     },
-    cardSurface = if (highContrastCabMode) Color(0xFF1B2736) else Color(0xFF151E29),
-    recessedWell = if (highContrastCabMode) Color(0xFF0F1722) else Color(0xFF0D141D),
+    cardSurface = if (highContrastCabMode) Color(0xFF173044) else Color(0xFF10202C),
+    recessedWell = if (highContrastCabMode) Color(0xFF0C1C28) else Color(0xFF0A1720),
     hudScrim = when {
         oledBlack -> Color(0xEB000000)
-        highContrastCabMode -> Color(0xFC0E1620)
-        else -> Color(0xEB070B10)
+        highContrastCabMode -> Color(0xFC07141C)
+        else -> Color(0xEB061018)
     },
-    border = if (highContrastCabMode) Color(0xFF4B627D) else Color(0xFF334458),
-    hudBorder = if (highContrastCabMode) Color(0xFF4B627D) else Color(0xFF3B4E66),
-    wellBorder = if (highContrastCabMode) Color(0xFF3A4E66) else Color(0xFF263547),
-    textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFFD8E2EE),
-    textMuted = Color(0xFFD8E2EE),
+    border = if (highContrastCabMode) Color(0xFF4A6D84) else Color(0xFF2C4A5E),
+    hudBorder = if (highContrastCabMode) Color(0xFF4A6D84) else Color(0xFF35586C),
+    wellBorder = if (highContrastCabMode) Color(0xFF3A5A70) else Color(0xFF1E3646),
+    textPrimary = Color(0xFFF3FAFD),
+    textSecondary = Color(0xFFC5D7E4),
+    textMuted = if (highContrastCabMode) Color(0xFFC5D7E4) else Color(0xFF8AA3B5),
     accent = accentPreset.darkAccentColor(),
-    onAccent = Color(0xFF070B10),
-    snrStrong = Color(0xFF00E676),
-    snrMarginal = Color(0xFFFFB300),
-    snrWeak = Color(0xFFFF3D5A),
-    navChrome = if (oledBlack) Color(0xFF000000) else Color(0xFF0B1118),
-    terrainFill = Color(0xFF1E293B),
-    raySlate = Color(0xFFD8E2EE)
+    onAccent = Color(0xFF041016),
+    snrStrong = Color(0xFF2EE59A),
+    snrMarginal = Color(0xFFF5B942),
+    snrWeak = Color(0xFFFF5A6E),
+    navChrome = if (oledBlack) Color(0xFF000000) else Color(0xFF08141C),
+    terrainFill = Color(0xFF1A3040),
+    raySlate = Color(0xFFC5D7E4)
 )
 
 fun lightHorizonColors(
@@ -132,24 +132,24 @@ fun lightHorizonColors(
     oledBlack = false,
     themeMode = themeMode,
     accentPreset = accentPreset,
-    backdrop = Color(0xFFF1F5F9),
+    backdrop = Color(0xFFE8F1F6),
     cardSurface = Color(0xFFFFFFFF),
-    recessedWell = Color(0xFFE2E8F0),
-    hudScrim = Color(0xF2F8FAFC),
-    border = if (highContrastCabMode) Color(0xFF94A3B8) else Color(0xFFCBD5E1),
-    hudBorder = if (highContrastCabMode) Color(0xFF64748B) else Color(0xFFCBD5E1),
-    wellBorder = if (highContrastCabMode) Color(0xFF64748B) else Color(0xFF94A3B8),
-    textPrimary = Color(0xFF0F172A),
-    textSecondary = if (highContrastCabMode) Color(0xFF1E293B) else Color(0xFF475569),
-    textMuted = if (highContrastCabMode) Color(0xFF334155) else Color(0xFF475569),
+    recessedWell = Color(0xFFD7E6EF),
+    hudScrim = Color(0xF2F4FAFC),
+    border = if (highContrastCabMode) Color(0xFF6B8798) else Color(0xFFB7CDD9),
+    hudBorder = if (highContrastCabMode) Color(0xFF4F6D7E) else Color(0xFFB7CDD9),
+    wellBorder = if (highContrastCabMode) Color(0xFF4F6D7E) else Color(0xFF8AA8B8),
+    textPrimary = Color(0xFF0B1C28),
+    textSecondary = if (highContrastCabMode) Color(0xFF163044) else Color(0xFF3D5666),
+    textMuted = if (highContrastCabMode) Color(0xFF2A4556) else Color(0xFF5A7384),
     accent = accentPreset.lightAccentColor(),
     onAccent = Color(0xFFFFFFFF),
-    snrStrong = Color(0xFF15803D),
-    snrMarginal = Color(0xFFB45309),
-    snrWeak = Color(0xFFDC2626),
-    navChrome = Color(0xFFF8FAFC),
-    terrainFill = Color(0xFFCBD5E1),
-    raySlate = Color(0xFF475569)
+    snrStrong = Color(0xFF0F7A4A),
+    snrMarginal = Color(0xFF9A6700),
+    snrWeak = Color(0xFFC6283A),
+    navChrome = Color(0xFFF4FAFC),
+    terrainFill = Color(0xFFC5D7E4),
+    raySlate = Color(0xFF3D5666)
 )
 
 val LocalHorizonColors = staticCompositionLocalOf {
@@ -248,12 +248,19 @@ object HorizonColors {
 }
 
 object HorizonShapes {
-    val CardShape = RoundedCornerShape(12.dp)
-    val ControlShape = RoundedCornerShape(8.dp)
-    val SheetTopShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    val CardShape = RoundedCornerShape(16.dp)
+    val ControlShape = RoundedCornerShape(10.dp)
+    val ChipShape = RoundedCornerShape(999.dp)
+    val SheetTopShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val WellShape = RoundedCornerShape(12.dp)
 }
 
 object HorizonDimens {
+    val SpaceXs = 4.dp
+    val SpaceSm = 8.dp
+    val SpaceMd = 12.dp
+    val SpaceLg = 16.dp
+    val SpaceXl = 24.dp
     val ScreenMargin = 16.dp
     val HudGap = 12.dp
     val CardPadding = 14.dp
@@ -263,6 +270,8 @@ object HorizonDimens {
     val TopSubBarHeight = 48.dp
     val NavRailWidth = 68.dp
     val BottomNavHeight = 56.dp
+    val CoverMinTouch = 48.dp
+    val ExpandedDetailPane = 360.dp
 }
 
 fun TextStyle.tnum(): TextStyle = copy(fontFeatureSettings = "tnum")

@@ -123,6 +123,10 @@ fun TopMenuSheet(
     onToggleAutoShowTraceroutePopup: () -> Unit,
     onToggleVibrateOnTraceroute: () -> Unit,
     onOpenOutreachSettings: () -> Unit,
+    onExportOutreachCard: () -> Unit = {},
+    onOpenTelemetryTracks: () -> Unit = {},
+    onInspectSelectedNode: (() -> Unit)? = null,
+    onPlaceTxRxSite: () -> Unit = {},
     themeMode: ThemeMode = ThemeMode.DARK,
     onSelectThemeMode: (ThemeMode) -> Unit = {},
     accentPreset: AccentPreset = AccentPreset.CYAN,
@@ -204,6 +208,10 @@ fun TopMenuSheet(
                         onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
                         onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
                         onOpenOutreachSettings = onOpenOutreachSettings,
+                        onExportOutreachCard = onExportOutreachCard,
+                        onOpenTelemetryTracks = onOpenTelemetryTracks,
+                        onInspectSelectedNode = onInspectSelectedNode,
+                        onPlaceTxRxSite = onPlaceTxRxSite,
                         themeMode = themeMode,
                         onSelectThemeMode = onSelectThemeMode,
                         accentPreset = accentPreset,
@@ -263,6 +271,10 @@ fun TopMenuSheet(
                     onToggleAutoShowTraceroutePopup = onToggleAutoShowTraceroutePopup,
                     onToggleVibrateOnTraceroute = onToggleVibrateOnTraceroute,
                     onOpenOutreachSettings = onOpenOutreachSettings,
+                    onExportOutreachCard = onExportOutreachCard,
+                    onOpenTelemetryTracks = onOpenTelemetryTracks,
+                    onInspectSelectedNode = onInspectSelectedNode,
+                    onPlaceTxRxSite = onPlaceTxRxSite,
                     themeMode = themeMode,
                     onSelectThemeMode = onSelectThemeMode,
                     accentPreset = accentPreset,
@@ -314,6 +326,10 @@ private fun TopMenuSheetBody(
     onToggleAutoShowTraceroutePopup: () -> Unit,
     onToggleVibrateOnTraceroute: () -> Unit,
     onOpenOutreachSettings: () -> Unit,
+    onExportOutreachCard: () -> Unit,
+    onOpenTelemetryTracks: () -> Unit,
+    onInspectSelectedNode: (() -> Unit)?,
+    onPlaceTxRxSite: () -> Unit,
     themeMode: ThemeMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
     accentPreset: AccentPreset,
@@ -447,6 +463,18 @@ private fun TopMenuSheetBody(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    MenuToolGridButton(
+                        label = stringResource(R.string.context_menu_place_tx_rx_site),
+                        icon = Icons.Rounded.MyLocation,
+                        active = false,
+                        accentColor = HorizonColors.snrMarginal,
+                        onClick = {
+                            onDismiss()
+                            onPlaceTxRxSite()
+                        },
+                        testTag = "context_menu_place_tx_rx_site",
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 // Combined Drive-Test Breadcrumbs well
@@ -691,8 +719,30 @@ private fun TopMenuSheetBody(
                         onDismiss()
                         onOpenPacketFirehose()
                     },
-                    testTag = "menu_packet_firehose_row"
+                    testTag = "context_menu_packet_firehose"
                 )
+                MenuActionRow(
+                    icon = Icons.Rounded.Timeline,
+                    label = stringResource(R.string.context_menu_telemetry_tracks),
+                    accentColor = HorizonColors.accent,
+                    onClick = {
+                        onDismiss()
+                        onOpenTelemetryTracks()
+                    },
+                    testTag = "context_menu_telemetry_tracks"
+                )
+                if (onInspectSelectedNode != null) {
+                    MenuActionRow(
+                        icon = Icons.Rounded.MyLocation,
+                        label = stringResource(R.string.context_menu_inspect_node),
+                        accentColor = HorizonColors.snrStrong,
+                        onClick = {
+                            onDismiss()
+                            onInspectSelectedNode()
+                        },
+                        testTag = "context_menu_inspect_node"
+                    )
+                }
             }
 
             // Section 4 — Field Preferences
@@ -742,6 +792,16 @@ private fun TopMenuSheetBody(
                     onToggle = onToggleVibrateOnTraceroute,
                     rowTestTag = "context_menu_vibrate_traceroute_row",
                     switchTestTag = "context_menu_vibrate_traceroute_toggle"
+                )
+                MenuActionRow(
+                    icon = Icons.Rounded.FileDownload,
+                    label = stringResource(R.string.context_menu_export_outreach_card),
+                    accentColor = HorizonColors.accent,
+                    onClick = {
+                        onDismiss()
+                        onExportOutreachCard()
+                    },
+                    testTag = "context_menu_export_outreach_card"
                 )
                 MenuActionRow(
                     icon = Icons.Rounded.ContactMail,

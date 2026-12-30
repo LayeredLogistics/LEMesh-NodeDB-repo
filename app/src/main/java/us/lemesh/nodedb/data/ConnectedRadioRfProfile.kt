@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.meshtastic.proto.Config
 import java.io.IOException
 import java.util.Locale
@@ -322,6 +324,8 @@ class ConnectedRadioRfProfileRepository(
     )
 
     private val stateLock = Any()
+    private val persistMutex = Mutex()
+    private var lastPersistedAtMs: Long = 0L
     private var lastLoraConfig: Config.LoRaConfig? = null
     private var lastPrimaryChannelName: String? = null
     private var isBleConnected: Boolean = false
@@ -338,6 +342,11 @@ class ConnectedRadioRfProfileRepository(
     init {
         scope.launch {
             val loaded = persistedProfileFlow.first()
+            persistMutex.withLock {
+                if (loaded.updatedAtMs > lastPersistedAtMs) {
+                    lastPersistedAtMs = loaded.updatedAtMs
+                }
+            }
             synchronized(stateLock) {
                 _profile.update { current ->
                     if (current.updatedAtMs > 0L) {
@@ -415,21 +424,27 @@ class ConnectedRadioRfProfileRepository(
 
     private fun persistProfile(profile: ConnectedRadioRfProfile) {
         scope.launch {
-            runCatching {
-                dataStore.edit { prefs ->
-                    prefs[KEY_REGION_CODE] = profile.regionCode
-                    prefs[KEY_CHANNEL_SLOT] = profile.channelSlot
-                    prefs[KEY_CHANNEL_NAME] = profile.channelName
-                    prefs[KEY_FREQUENCY_MHZ] = profile.frequencyMhz
-                    prefs[KEY_MODEM_PRESET] = profile.modemPreset
-                    prefs[KEY_MODEM_PRESET_LABEL] = profile.modemPresetLabel
-                    prefs[KEY_USE_PRESET] = profile.usePreset
-                    prefs[KEY_BANDWIDTH_KHZ] = profile.bandwidthKhz
-                    prefs[KEY_SPREAD_FACTOR] = profile.spreadFactor
-                    prefs[KEY_CODING_RATE_DENOM] = profile.codingRateDenom
-                    prefs[KEY_RX_SENSITIVITY_DBM] = profile.rxSensitivityDbm
-                    prefs[KEY_IS_OVERRIDE_FREQ] = profile.isOverrideFrequency
-                    prefs[KEY_UPDATED_AT_MS] = profile.updatedAtMs
+            persistMutex.withLock {
+                // BLE callbacks can persist out of order. Never let an older snapshot
+                // overwrite a newer one, or waiters for the latest timestamp hang.
+                if (profile.updatedAtMs < lastPersistedAtMs) return@withLock
+                runCatching {
+                    dataStore.edit { prefs ->
+                        prefs[KEY_REGION_CODE] = profile.regionCode
+                        prefs[KEY_CHANNEL_SLOT] = profile.channelSlot
+                        prefs[KEY_CHANNEL_NAME] = profile.channelName
+                        prefs[KEY_FREQUENCY_MHZ] = profile.frequencyMhz
+                        prefs[KEY_MODEM_PRESET] = profile.modemPreset
+                        prefs[KEY_MODEM_PRESET_LABEL] = profile.modemPresetLabel
+                        prefs[KEY_USE_PRESET] = profile.usePreset
+                        prefs[KEY_BANDWIDTH_KHZ] = profile.bandwidthKhz
+                        prefs[KEY_SPREAD_FACTOR] = profile.spreadFactor
+                        prefs[KEY_CODING_RATE_DENOM] = profile.codingRateDenom
+                        prefs[KEY_RX_SENSITIVITY_DBM] = profile.rxSensitivityDbm
+                        prefs[KEY_IS_OVERRIDE_FREQ] = profile.isOverrideFrequency
+                        prefs[KEY_UPDATED_AT_MS] = profile.updatedAtMs
+                    }
+                    lastPersistedAtMs = profile.updatedAtMs
                 }
             }
         }

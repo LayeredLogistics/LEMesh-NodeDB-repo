@@ -2,6 +2,14 @@
     <string name="app_name">MeshHorizon</string>
     <string name="app_full_title">LEMesh Horizon</string>
     <string name="app_subtitle">915 MHz Viewshed &amp; Relay Planner</string>
+    <string name="widget_mesh_status_label">Mesh status</string>
+    <string name="widget_mesh_status_desc">Nodes heard, online count, and last packet time.</string>
+    <string name="widget_favorite_label">Favorite telemetry</string>
+    <string name="widget_favorite_desc">Battery, voltage, SNR, RSSI, and environment sensors for a chosen node.</string>
+    <string name="widget_chutil_label">Channel utilization</string>
+    <string name="widget_chutil_desc">Channel utilization and airtime sparkline from the live radio.</string>
+    <string name="widget_quick_actions_label">Quick actions</string>
+    <string name="widget_quick_actions_desc">Start a drive test, traceroute a favorite, or open the map.</string>
     <string name="action_load_json">Load JSON</string>
     <string name="action_fit_bounds">Fit Nodes</string>
     <string name="action_clear_search">Clear Search</string>
@@ -478,7 +486,7 @@
     <string name="bridge_export_kml_clamp">Clamp to Ground</string>
     <string name="bridge_export_kml_absolute">Absolute (ASL + Mast)</string>
     <string name="notif_channel_favorite_watchdog_name">Favorite Node Watchdog Alerts</string>
-    <string name="notif_channel_favorite_watchdog_desc">Priority alerts when favorite repeater or sensor nodes go overdue, drop low voltage, or exceed 30% channel utilization</string>
+    <string name="notif_channel_favorite_watchdog_desc">Priority alerts when favorite repeater or sensor nodes go overdue, drop low voltage, or exceed 30%% channel utilization</string>
     <string name="watchdog_alert_notif_title">Watchdog Alert: %1$s</string>
     <string name="map_style_preview_cd">Map style %1$s — tap for grid, hold to quick-flip</string>
     <string name="map_style_popover_title">MAP STYLE</string>
