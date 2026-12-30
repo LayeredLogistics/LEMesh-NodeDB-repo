@@ -27,8 +27,10 @@
     qualityScale: 1,
     lastFrame: 0,
     fpsEma: 60,
-    orbit: STANDALONE,
-    recording: false
+    orbit: false,
+    recording: false,
+    dirty: true,
+    pixelRatio: 0
   };
 
   var three = { renderer: null, scene: null, camera: null, nodeGroup: null, linkGroup: null, packetGroup: null, ready: false };
@@ -312,12 +314,13 @@
       version: 8,
       sources: {
         dem: { type: "raster-dem", tiles: [DEM_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 15 },
+        hillshade: { type: "raster-dem", tiles: [DEM_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 15 },
         carto: { type: "raster", tiles: [CARTO_TILES], tileSize: 256, maxzoom: 16 }
       },
       layers: [
         { id: "bg", type: "background", paint: { "background-color": "#061018" } },
-        { id: "carto", type: "raster", source: "carto", paint: { "raster-opacity": 0.92, "raster-saturation": -0.08, "raster-contrast": 0.06, "raster-brightness-min": 0.02 } },
-        { id: "hillshade", type: "hillshade", source: "dem", paint: { "hillshade-exaggeration": 0.55, "hillshade-shadow-color": "#031018", "hillshade-highlight-color": "#b7e7f2", "hillshade-accent-color": "#123044", "hillshade-illumination-direction": 315 } }
+        { id: "carto", type: "raster", source: "carto", paint: { "raster-opacity": 0.96, "raster-saturation": -0.05 } },
+        { id: "hillshade", type: "hillshade", source: "hillshade", paint: { "hillshade-exaggeration": 0.48, "hillshade-shadow-color": "#031018", "hillshade-highlight-color": "#b7e7f2", "hillshade-accent-color": "#123044", "hillshade-illumination-direction": 315 } }
       ],
       terrain: { source: "dem", exaggeration: state.layers.exaggeration || 1.65 }
     };
@@ -341,25 +344,41 @@
     else state.qualityScale = state.fpsEma < 28 ? 0.55 : (state.fpsEma < 45 ? 0.8 : 1);
     if (state.map) {
       var pr = state.qualityScale < 0.7 ? 1.15 : (window.innerWidth > 900 ? 1.4 : 1.75);
-      if (state.map.setPixelRatio) state.map.setPixelRatio(pr);
+      if (state.map.setPixelRatio && Math.abs((state.pixelRatio || 0) - pr) > 0.01) {
+        state.pixelRatio = pr;
+        state.map.setPixelRatio(pr);
+      }
     }
   }
   function renderOverlay() {
-    if (!three.ready || state.paused || !state.map) return;
+    if (!three.ready || !state.map) return;
+    if (state.paused) return;
     var now = performance.now();
     if (state.lastFrame) {
       var dt = now - state.lastFrame;
       if (dt > 0) state.fpsEma = state.fpsEma * 0.9 + (1000 / dt) * 0.1;
     }
     state.lastFrame = now;
-    if (state.quality === "auto") applyQuality();
-    resizeOverlay();
-    rebuildNodes();
-    rebuildLinks();
-    rebuildPacketMeshes(now);
+    if (state.quality === "auto" && (!state.lastQualityAt || now - state.lastQualityAt > 1000)) {
+      state.lastQualityAt = now;
+      applyQuality();
+    }
+    if (state.dirty) {
+      resizeOverlay();
+      rebuildNodes();
+      rebuildLinks();
+      updateLabels();
+      state.dirty = false;
+    }
+    if (!state.lastPacketAt || now - state.lastPacketAt > 32) {
+      state.lastPacketAt = now;
+      rebuildPacketMeshes(now);
+    }
     three.renderer.render(three.scene, three.camera);
-    updateLabels();
-    if (state.orbit && !state.paused) state.map.setBearing(state.map.getBearing() + 0.18);
+    if (state.orbit && (!state.lastOrbitAt || now - state.lastOrbitAt > 40)) {
+      state.lastOrbitAt = now;
+      state.map.setBearing(state.map.getBearing() + 0.12);
+    }
     requestAnimationFrame(renderOverlay);
   }
   function addCustomLayer() {
@@ -413,6 +432,7 @@
       { from: "!e41e0005", to: "!e41e0010", snr: 6.8, evidence: "estimated", color: "#F5B942" }
     ];
     state.demo = true;
+    state.dirty = true;
     setBrand(true, "Lake Effect Mesh · lemesh.us");
     setStatus("Demo · Lake Erie mesh");
     spawnPacket({ origin: "!e41e0002", color: "#2EE59A", hops: [{ from: "!e41e0002", to: "!e41e0001", snr: 8.5, evidence: "measured", color: "#2EE59A" }] });
@@ -432,6 +452,7 @@
   function applyNodes(list) {
     state.nodes = {};
     (list || []).forEach(function (n) { state.nodes[n.id] = n; });
+    state.dirty = true;
   }
   function applyTraceroute(tr) {
     state.traceroute = tr;
@@ -464,6 +485,7 @@
       applyNodes(msg.nodes);
     } else if (msg.type === "links.delta") {
       state.links = msg.links || [];
+      state.dirty = true;
     } else if (msg.type === "packets") {
       (msg.packets || []).forEach(spawnPacket);
     } else if (msg.type === "traceroute") {
@@ -519,9 +541,7 @@
       pitch: state.camera.pitch,
       bearing: state.camera.bearing,
       maxPitch: 70,
-      attributionControl: true,
-      antialias: true,
-      canvasContextAttributes: { antialias: true, preserveDrawingBuffer: false }
+      attributionControl: true
     });
     state.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
     state.map.touchPitch.enable();
@@ -540,10 +560,22 @@
       }
       post({ type: "ready" });
     }
-    state.map.on("load", bootScene);
-    state.map.on("idle", bootScene);
-    setTimeout(bootScene, 1800);
+    state.map.on("load", function () { setStatus("Terrain style loaded"); });
+    state.map.on("idle", function () {
+      if (state.map.isSourceLoaded && state.map.isSourceLoaded("carto")) bootScene();
+    });
+    state.map.on("error", function (e) {
+      var message = e && e.error && e.error.message ? e.error.message : "Map error";
+      setStatus(message);
+    });
+    setTimeout(function () {
+      if (state.map.isSourceLoaded && state.map.isSourceLoaded("carto")) bootScene();
+    }, 12000);
+    setTimeout(bootScene, 60000);
+    state.map.on("move", function () { state.dirty = true; });
+    state.map.on("resize", function () { state.dirty = true; });
     state.map.on("moveend", function () {
+      state.dirty = true;
       var c = state.map.getCenter();
       post({ type: "camera", lat: c.lat, lon: c.lng, zoom: state.map.getZoom(), bearing: state.map.getBearing(), pitch: state.map.getPitch() });
     });
@@ -560,9 +592,15 @@
       if (best) { state.selectedId = best; post({ type: "nodeTap", id: best }); }
     });
   }
-  window.TopologyApp = {
+    window.TopologyApp = {
     onHostMessage: onHostMessage,
-    setPaused: function (paused) { state.paused = !!paused; },
+    setPaused: function (paused) {
+      state.paused = !!paused;
+      if (!state.paused && three.ready) {
+        state.dirty = true;
+        requestAnimationFrame(renderOverlay);
+      }
+    },
     fitNetwork: fitNetwork,
     getState: function () { return state; }
   };

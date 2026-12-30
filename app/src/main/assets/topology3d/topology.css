@@ -9,7 +9,14 @@ html, body {
   font-family: "Segoe UI", system-ui, sans-serif;
 }
 
-#map, #overlay, #sky, #labels {
+#map {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+#overlay, #sky, #labels {
   position: absolute;
   inset: 0;
 }
