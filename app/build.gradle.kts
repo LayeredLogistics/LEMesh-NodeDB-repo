@@ -5,6 +5,48 @@ plugins {
   alias(libs.plugins.secrets)
 }
 
+fun envValue(name: String): String =
+  providers.environmentVariable(name).orNull?.trim().orEmpty()
+
+val releaseKeystorePath = envValue("KEYSTORE_PATH")
+val releaseStorePassword = envValue("STORE_PASSWORD").ifBlank { envValue("KEYSTORE_PASSWORD") }
+val releaseKeyAlias = envValue("KEY_ALIAS")
+val releaseKeyPassword = envValue("KEY_PASSWORD")
+val releaseKeystoreFile = releaseKeystorePath.takeIf { it.isNotEmpty() }?.let { file(it) }
+val hasReleaseSigning =
+  releaseKeystoreFile != null &&
+    releaseKeystoreFile.isFile &&
+    releaseStorePassword.isNotEmpty() &&
+    releaseKeyAlias.isNotEmpty() &&
+    releaseKeyPassword.isNotEmpty()
+val requireReleaseSigning = envValue("REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
+
+if (requireReleaseSigning && !hasReleaseSigning) {
+  throw GradleException(
+    "Release signing is required, but KEYSTORE_PATH, STORE_PASSWORD (or KEYSTORE_PASSWORD), " +
+      "KEY_ALIAS, and KEY_PASSWORD must all be set and the keystore file must exist. " +
+      "Refusing to build a differently signed APK."
+  )
+}
+
+val projectDebugKeystore = rootProject.file("debug.keystore")
+val userDebugKeystore = file("${System.getProperty("user.home")}/.android/debug.keystore")
+val resolvedDebugKeystore = when {
+  projectDebugKeystore.isFile -> projectDebugKeystore
+  userDebugKeystore.isFile -> userDebugKeystore
+  else -> null
+}
+
+val localVersionCode = 67
+val explicitVersionCode =
+  envValue("VERSION_CODE").toIntOrNull()
+    ?: (findProperty("versionCode") as? String)?.toIntOrNull()
+val ciRunNumber = envValue("GITHUB_RUN_NUMBER").toIntOrNull()
+val resolvedVersionCode =
+  explicitVersionCode
+    ?: ciRunNumber?.let { 1000 + it }
+    ?: localVersionCode
+
 android {
   namespace = "us.lemesh.nodedb"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -13,27 +55,28 @@ android {
     applicationId = "com.lemesh.nodedbmap"
     minSdk = 26
     targetSdk = 36
-    versionCode = 66
-    versionName = "66.0"
+    versionCode = resolvedVersionCode
+    versionName = "$resolvedVersionCode.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      if (hasReleaseSigning) {
+        storeFile = releaseKeystoreFile
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
     }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      if (resolvedDebugKeystore != null) {
+        storeFile = resolvedDebugKeystore
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+      }
     }
   }
 
@@ -42,14 +85,20 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      signingConfig = if (hasReleaseSigning) {
+        signingConfigs.getByName("release")
+      } else if (resolvedDebugKeystore != null) {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("debug")
+      }
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      signingConfig = if (resolvedDebugKeystore != null) {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("debug")
+      }
     }
   }
   compileOptions {
