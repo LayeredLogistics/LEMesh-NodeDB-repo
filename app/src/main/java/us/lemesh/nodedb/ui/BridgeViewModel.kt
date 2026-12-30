@@ -5,9 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import us.lemesh.nodedb.data.ActiveStudySessionRepository
 import us.lemesh.nodedb.data.ActiveStudySessionState
+import us.lemesh.nodedb.data.BridgeExcludeArea
 import us.lemesh.nodedb.data.BridgeFixOption
 import us.lemesh.nodedb.data.BridgeHopEvaluation
 import us.lemesh.nodedb.data.BridgeParams
+import us.lemesh.nodedb.data.BridgeSiteConstraints
+import us.lemesh.nodedb.data.LandWaterMask
+import us.lemesh.nodedb.data.OsmRfFeatures
 import us.lemesh.nodedb.data.BridgeProfileMode
 import us.lemesh.nodedb.data.BridgeProfileSample
 import us.lemesh.nodedb.data.BridgeResult
@@ -113,6 +117,12 @@ data class BridgeUiState(
     val isTopBarExpanded: Boolean = true,
     val txConfigLocked: Boolean = false,
     val rxConfigLocked: Boolean = false,
+    val landOnlySites: Boolean = true,
+    val minRelayElevationMeters: Float = 0f,
+    val maxDistanceFromRoadKm: Float = 0f,
+    val excludeRadiusKm: Float = 0f,
+    val excludeLat: Double? = null,
+    val excludeLon: Double? = null,
     val modemPreset: String = "LONG_FAST",
     val suggestedFixes: List<BridgeFixOption> = emptyList(),
     val selectedFixIds: Set<String> = emptySet(),
@@ -1621,6 +1631,33 @@ class BridgeViewModel @JvmOverloads constructor(
         scheduleLiveHopResample()
     }
 
+    fun updateLandOnlySites(enabled: Boolean) {
+        if (_uiState.value.landOnlySites == enabled) return
+        _uiState.update { it.copy(landOnlySites = enabled, isViewshedStale = it.currentResult != null) }
+    }
+
+    fun updateMinRelayElevationMeters(meters: Float) {
+        val clamped = meters.coerceIn(0f, 600f)
+        if (_uiState.value.minRelayElevationMeters == clamped) return
+        _uiState.update { it.copy(minRelayElevationMeters = clamped, isViewshedStale = it.currentResult != null) }
+    }
+
+    fun updateMaxDistanceFromRoadKm(km: Float) {
+        val clamped = km.coerceIn(0f, 15f)
+        if (_uiState.value.maxDistanceFromRoadKm == clamped) return
+        _uiState.update { it.copy(maxDistanceFromRoadKm = clamped, isViewshedStale = it.currentResult != null) }
+    }
+
+    fun updateExcludeRadiusKm(km: Float) {
+        val clamped = km.coerceIn(0f, 10f)
+        if (_uiState.value.excludeRadiusKm == clamped) return
+        _uiState.update { it.copy(excludeRadiusKm = clamped, isViewshedStale = it.currentResult != null) }
+    }
+
+    fun setExcludeCenter(lat: Double?, lon: Double?) {
+        _uiState.update { it.copy(excludeLat = lat, excludeLon = lon, isViewshedStale = it.currentResult != null) }
+    }
+
     fun updateRadiusKm(radiusKm: Int) {
         val clamped = radiusKm.coerceIn(1, ViewshedEngine.MAX_SUPPORTED_RADIUS_KM)
         val previous = _uiState.value
@@ -2140,7 +2177,23 @@ class BridgeViewModel @JvmOverloads constructor(
             relaySensitivityDbm = state.relaySensitivityDbm.toDouble(),
             fadeMarginDb = state.fadeMarginPreset.fadeMarginDb,
             txConfigLocked = state.txConfigLocked,
-            rxConfigLocked = state.rxConfigLocked
+            rxConfigLocked = state.rxConfigLocked,
+            txCableLossDb = state.txNode?.cableLossDb ?: 0.0,
+            rxCableLossDb = state.rxNode?.cableLossDb ?: 0.0,
+            siteConstraints = BridgeSiteConstraints(
+                landOnly = state.landOnlySites,
+                minElevationMeters = state.minRelayElevationMeters.takeIf { it > 0.5f }?.toDouble(),
+                maxDistanceFromRoadKm = state.maxDistanceFromRoadKm.takeIf { it > 0.05f }?.toDouble(),
+                excludeAreas = listOfNotNull(
+                    state.excludeLat?.let { lat ->
+                        state.excludeLon?.let { lon ->
+                            state.excludeRadiusKm.takeIf { it > 0.05f }?.let { radius ->
+                                BridgeExcludeArea(lat, lon, radius.toDouble(), "Excluded area")
+                            }
+                        }
+                    }
+                )
+            )
         )
 
         calculateJob?.cancel()
@@ -2193,8 +2246,25 @@ class BridgeViewModel @JvmOverloads constructor(
                     it.copy(statusNote = "Computing bidirectional TX/RX viewsheds & ranking bridge sites (${grid.tileCount} tiles)…")
                 }
 
+                val osm = OsmRfFeatures.fetchForBounds(
+                    northLat = bounds[0],
+                    southLat = bounds[1],
+                    westLon = bounds[2],
+                    eastLon = bounds[3]
+                )
+                val mask = LandWaterMask(
+                    grid = grid,
+                    extraWaterPolygons = osm.waterPolygons,
+                    roads = osm.roads
+                )
                 val result = withContext(Dispatchers.Default) {
-                    RelayBridgeEngine.computeBridgeAnalysisSuspend(params, grid)
+                    RelayBridgeEngine.computeBridgeAnalysisSuspend(params, grid, mask)
+                }.let { computed ->
+                    computed.copy(
+                        siteFilterNote = listOf(computed.siteFilterNote, osm.sourceNote)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • ")
+                    )
                 }
 
                 _uiState.update { current ->

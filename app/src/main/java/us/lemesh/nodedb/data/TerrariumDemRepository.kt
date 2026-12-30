@@ -79,8 +79,9 @@ class TerrariumTileGrid private constructor(
         val worldX = ((lon + 180.0) / 360.0) * nDouble
         val worldY = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / Math.PI) / 2.0 * nDouble
 
-        val pxGlobal = worldX * 256.0
-        val pyGlobal = worldY * 256.0
+        // Sample at pixel centers so bilinear interpolation matches Terrarium cell centers.
+        val pxGlobal = worldX * 256.0 - 0.5
+        val pyGlobal = worldY * 256.0 - 0.5
 
         val x0 = floor(pxGlobal).toInt()
         val y0 = floor(pyGlobal).toInt()
@@ -312,12 +313,29 @@ object TerrariumDemRepository {
         return withContext(Dispatchers.IO) {
             runCatching {
                 val (tx, ty) = latLonToTile(lat, lon, zoom)
-                val coord = TileCoord(zoom, tx, ty)
-                val meters = fetchOrLoadTileCoalesced(context.applicationContext, coord, allowNetworkWhenOffline = false)
+                val maxIdx = (1 shl zoom) - 1
+                val tiles = mutableMapOf<Long, FloatArray>()
+                for (ny in (ty - 1)..(ty + 1)) {
+                    for (nx in (tx - 1)..(tx + 1)) {
+                        if (nx !in 0..maxIdx || ny !in 0..maxIdx) continue
+                        val coord = TileCoord(zoom, nx, ny)
+                        val meters = runCatching {
+                            fetchOrLoadTileCoalesced(
+                                context.applicationContext,
+                                coord,
+                                allowNetworkWhenOffline = false
+                            )
+                        }.getOrNull() ?: continue
+                        tiles[TerrariumTileGrid.tileKey(nx, ny)] = meters
+                    }
+                }
+                if (tiles.isEmpty()) {
+                    throw IllegalStateException("Unable to decode Terrarium elevation at coordinate.")
+                }
                 val grid = TerrariumTileGrid.fromFloatTiles(
                     zoom = zoom,
-                    tiles = mapOf(TerrariumTileGrid.tileKey(tx, ty) to meters),
-                    tileCount = 1
+                    tiles = tiles,
+                    tileCount = tiles.size
                 )
                 grid.sampleElevation(lat, lon)
                     ?: throw IllegalStateException("Unable to decode Terrarium elevation at coordinate.")

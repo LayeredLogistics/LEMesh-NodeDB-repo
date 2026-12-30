@@ -95,6 +95,17 @@ fun BridgeScorecardSection(
     ) {
         DualViewshedLegend(sensitivityDbm = legendSensitivity)
 
+        if (result.siteFilterNote.isNotBlank() || result.modelAssumptions.isNotBlank()) {
+            Text(
+                text = listOf(result.siteFilterNote, result.modelAssumptions)
+                    .filter { it.isNotBlank() }
+                    .joinToString("\n"),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted,
+                modifier = Modifier.testTag("bridge_model_assumptions")
+            )
+        }
+
         if (isViewshedStale) {
             Surface(
                 color = HorizonColors.snrMarginal.copy(alpha = 0.14f),
@@ -618,6 +629,15 @@ internal fun BridgeCandidateCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+
+            if (candidate.selectionReason.isNotBlank()) {
+                Text(
+                    text = candidate.selectionReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    modifier = Modifier.testTag("relay_candidate_reason_${candidate.rank}")
+                )
+            }
 
             if (onFocusMap != null || onSaveAsNode != null) {
                 Row(

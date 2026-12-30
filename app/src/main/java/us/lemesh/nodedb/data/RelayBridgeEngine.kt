@@ -43,7 +43,11 @@ data class BridgeParams(
     val relaySensitivityDbm: Double = sensitivityDbm,
     val fadeMarginDb: Double = 0.0,
     val txConfigLocked: Boolean = false,
-    val rxConfigLocked: Boolean = false
+    val rxConfigLocked: Boolean = false,
+    val txCableLossDb: Double = 0.0,
+    val rxCableLossDb: Double = 0.0,
+    val relayCableLossDb: Double = 0.0,
+    val siteConstraints: BridgeSiteConstraints = BridgeSiteConstraints()
 ) {
     val txAntennaGainDbi: Double get() = antennaGainDbi
     val txSensitivityDbm: Double get() = sensitivityDbm
@@ -201,7 +205,10 @@ data class RelayCandidate(
     val worstLinkMarginDb: Double,
     val minFresnelRatio: Double,
     val tier: BridgeRankTier,
-    val inViewshedOverlap: Boolean
+    val inViewshedOverlap: Boolean,
+    val selectionReason: String = "",
+    val onLand: Boolean = true,
+    val distanceToRoadKm: Double? = null
 )
 
 data class BridgeResult(
@@ -223,7 +230,9 @@ data class BridgeResult(
     val tileCountUsed: Int,
     val computeTimeMs: Long,
     val txField: PolarVisibilityField? = null,
-    val rxField: PolarVisibilityField? = null
+    val rxField: PolarVisibilityField? = null,
+    val siteFilterNote: String = "",
+    val modelAssumptions: String = RfPropagation.MODEL_ASSUMPTIONS
 )
 
 enum class LiveFresnelLinkTier {
@@ -317,13 +326,15 @@ object RelayBridgeEngine {
 
     suspend fun computeBridgeAnalysisSuspend(
         params: BridgeParams,
-        grid: TerrariumTileGrid
+        grid: TerrariumTileGrid,
+        landWaterMask: LandWaterMask = LandWaterMask(grid)
     ): BridgeResult {
         val ctx = currentCoroutineContext()
         return computeBridgeAnalysis(
             params = params,
             grid = grid,
-            checkCancellation = { ctx.ensureActive() }
+            checkCancellation = { ctx.ensureActive() },
+            landWaterMask = landWaterMask
         )
     }
 
@@ -331,7 +342,8 @@ object RelayBridgeEngine {
         params: BridgeParams,
         grid: TerrariumTileGrid,
         checkCancellation: (() -> Unit)? = null,
-        enableStage1Pruning: Boolean = true
+        enableStage1Pruning: Boolean = true,
+        landWaterMask: LandWaterMask = LandWaterMask(grid)
     ): BridgeResult {
         checkCancellation?.invoke()
         val startMs = System.currentTimeMillis()
@@ -357,7 +369,9 @@ object RelayBridgeEngine {
             collectObstructionPeaks = true,
             reverseEirpDbm = params.rxPowerDbm + params.rxAntennaGainDbi + params.txAntennaGainDbi,
             reverseSensitivityDbm = params.txSensitivityDbm,
-            fadeMarginDb = params.fadeMarginDb
+            fadeMarginDb = params.fadeMarginDb,
+            txCableLossDb = params.txCableLossDb,
+            rxCableLossDb = params.rxCableLossDb
         )
 
         val clampedRadiusKm = params.radiusKm.coerceIn(1, ViewshedEngine.MAX_SUPPORTED_RADIUS_KM).toDouble()
@@ -512,15 +526,23 @@ object RelayBridgeEngine {
         }
 
         // Stage 1: Fast Geometric & Horizon Pre-Filter (zero ray-profile allocations).
-        // Reject deeply occluded valley cells before running full Fresnel raymarching.
+        // Reject water, excluded, and deeply occluded valley cells before Fresnel raymarching.
         val txAntAbs = txGroundElev + params.txAntennaHeightMeters.coerceAtLeast(0.5)
         val rxAntAbs = rxGroundElev + params.rxAntennaHeightMeters.coerceAtLeast(0.5)
         val baselineElev = (txGroundElev + rxGroundElev) * 0.5
+        val constraints = params.siteConstraints
+        var rejectedWater = 0
+        var rejectedConstraint = 0
 
         val stage1Scored = ArrayList<Stage1Candidate>(candidateCoords.size)
         var stage1Counter = 0
         for ((lat, lon, inOverlap) in candidateCoords.values) {
             if ((stage1Counter++ and 63) == 0) checkCancellation?.invoke()
+            val reject = landWaterMask.rejectionReason(lat, lon, constraints)
+            if (reject != null) {
+                if (reject.startsWith("Water")) rejectedWater++ else rejectedConstraint++
+                continue
+            }
             val candElev = grid.sampleElevation(lat, lon) ?: baselineElev
             val relayAntAbs = candElev + params.relayAntennaHeightMeters.coerceAtLeast(0.5)
             val txClearance = estimateFastGeometricClearanceMeters(
@@ -545,9 +567,12 @@ object RelayBridgeEngine {
             val geomViableBonus = if (minGeomClearance >= -6.0) 1500.0 else 0.0
             val overlapBonus = if (inOverlap) 2500.0 else 0.0
             val prominence = (candElev - baselineElev).coerceAtLeast(0.0)
+            val localHigh = landWaterMask.localProminenceMeters(lat, lon).coerceAtLeast(0.0)
+            val roadKm = landWaterMask.distanceToNearestRoadKm(lat, lon)
+            val roadBonus = if (roadKm != null) (8.0 - roadKm).coerceIn(0.0, 8.0) * 40.0 else 0.0
             val score = overlapBonus + geomViableBonus +
                 minGeomClearance.coerceIn(-120.0, 120.0) * 6.0 +
-                candElev + prominence * 0.5
+                candElev + prominence * 0.5 + localHigh * 4.0 + roadBonus
             stage1Scored.add(
                 Stage1Candidate(
                     lat = lat,
@@ -597,7 +622,9 @@ object RelayBridgeEngine {
                 collectObstructionPeaks = false,
                 reverseEirpDbm = relayToTxRevEirp,
                 reverseSensitivityDbm = params.txSensitivityDbm,
-                fadeMarginDb = params.fadeMarginDb
+                fadeMarginDb = params.fadeMarginDb,
+                txCableLossDb = params.txCableLossDb,
+                rxCableLossDb = params.relayCableLossDb
             )
             val rxHop = evaluateHop(
                 latA = cand.lat,
@@ -614,7 +641,9 @@ object RelayBridgeEngine {
                 collectObstructionPeaks = false,
                 reverseEirpDbm = rxToRelayRevEirp,
                 reverseSensitivityDbm = params.relaySensitivityDbm,
-                fadeMarginDb = params.fadeMarginDb
+                fadeMarginDb = params.fadeMarginDb,
+                txCableLossDb = params.relayCableLossDb,
+                rxCableLossDb = params.rxCableLossDb
             )
 
             val worstMargin = min(txHop.bottleneckLinkMarginDb, rxHop.bottleneckLinkMarginDb)
@@ -629,6 +658,7 @@ object RelayBridgeEngine {
                 else -> BridgeRankTier.OBSTRUCTED_FALLBACK
             }
 
+            val roadKm = landWaterMask.distanceToNearestRoadKm(cand.lat, cand.lon)
             RelayCandidate(
                 rank = 0,
                 latitude = cand.lat,
@@ -639,12 +669,25 @@ object RelayBridgeEngine {
                 worstLinkMarginDb = worstMargin,
                 minFresnelRatio = minFresnel,
                 tier = tier,
-                inViewshedOverlap = cand.inOverlap
+                inViewshedOverlap = cand.inOverlap,
+                onLand = landWaterMask.isLand(cand.lat, cand.lon),
+                distanceToRoadKm = roadKm,
+                selectionReason = buildCandidateReason(
+                    worstMarginDb = worstMargin,
+                    minFresnelRatio = minFresnel,
+                    groundElev = cand.groundElev,
+                    onLand = true,
+                    roadKm = roadKm,
+                    txMarginDb = txHop.bottleneckLinkMarginDb,
+                    rxMarginDb = rxHop.bottleneckLinkMarginDb
+                )
             )
         }.sortedWith(
             compareBy<RelayCandidate> { it.tier.ordinal }
                 .thenByDescending { it.worstLinkMarginDb }
                 .thenByDescending { it.minFresnelRatio }
+                .thenByDescending { it.groundElevationMeters }
+                .thenBy { it.distanceToRoadKm ?: Double.POSITIVE_INFINITY }
         )
 
         // Spatial de-clustering so Top 3 recommendations represent distinct ridge/site alternatives
@@ -687,7 +730,9 @@ object RelayBridgeEngine {
                 collectObstructionPeaks = true,
                 reverseEirpDbm = relayToTxRevEirp,
                 reverseSensitivityDbm = params.txSensitivityDbm,
-                fadeMarginDb = params.fadeMarginDb
+                fadeMarginDb = params.fadeMarginDb,
+                txCableLossDb = params.txCableLossDb,
+                rxCableLossDb = params.relayCableLossDb
             )
             val detailedRx = evaluateHop(
                 latA = cand.latitude,
@@ -704,7 +749,9 @@ object RelayBridgeEngine {
                 collectObstructionPeaks = true,
                 reverseEirpDbm = rxToRelayRevEirp,
                 reverseSensitivityDbm = params.relaySensitivityDbm,
-                fadeMarginDb = params.fadeMarginDb
+                fadeMarginDb = params.fadeMarginDb,
+                txCableLossDb = params.relayCableLossDb,
+                rxCableLossDb = params.rxCableLossDb
             )
             cand.copy(txHop = detailedTx, rxHop = detailedRx)
         }
@@ -728,7 +775,14 @@ object RelayBridgeEngine {
             tileCountUsed = grid.tileCount,
             computeTimeMs = System.currentTimeMillis() - startMs,
             txField = txField,
-            rxField = rxField
+            rxField = rxField,
+            siteFilterNote = buildSiteFilterNote(
+                landOnly = constraints.landOnly,
+                rejectedWater = rejectedWater,
+                rejectedConstraint = rejectedConstraint,
+                kept = stage1Scored.size
+            ),
+            modelAssumptions = RfPropagation.MODEL_ASSUMPTIONS
         )
     }
 
@@ -756,7 +810,9 @@ object RelayBridgeEngine {
             collectObstructionPeaks = true,
             reverseEirpDbm = updatedParams.rxPowerDbm + updatedParams.rxAntennaGainDbi + updatedParams.txAntennaGainDbi,
             reverseSensitivityDbm = updatedParams.txSensitivityDbm,
-            fadeMarginDb = updatedParams.fadeMarginDb
+            fadeMarginDb = updatedParams.fadeMarginDb,
+            txCableLossDb = updatedParams.txCableLossDb,
+            rxCableLossDb = updatedParams.rxCableLossDb
         )
 
         val txToRelayFwdEirp = updatedParams.txPowerDbm + updatedParams.txAntennaGainDbi + updatedParams.relayAntennaGainDbi
@@ -780,7 +836,9 @@ object RelayBridgeEngine {
                 collectObstructionPeaks = true,
                 reverseEirpDbm = relayToTxRevEirp,
                 reverseSensitivityDbm = updatedParams.txSensitivityDbm,
-                fadeMarginDb = updatedParams.fadeMarginDb
+                fadeMarginDb = updatedParams.fadeMarginDb,
+                txCableLossDb = updatedParams.txCableLossDb,
+                rxCableLossDb = updatedParams.relayCableLossDb
             )
             val updatedRxHop = evaluateHop(
                 latA = cand.latitude,
@@ -797,7 +855,9 @@ object RelayBridgeEngine {
                 collectObstructionPeaks = true,
                 reverseEirpDbm = rxToRelayRevEirp,
                 reverseSensitivityDbm = updatedParams.relaySensitivityDbm,
-                fadeMarginDb = updatedParams.fadeMarginDb
+                fadeMarginDb = updatedParams.fadeMarginDb,
+                txCableLossDb = updatedParams.relayCableLossDb,
+                rxCableLossDb = updatedParams.rxCableLossDb
             )
             val worstMargin = min(updatedTxHop.bottleneckLinkMarginDb, updatedRxHop.bottleneckLinkMarginDb)
             val minFresnel = min(updatedTxHop.minFresnelRatio, updatedRxHop.minFresnelRatio)
@@ -978,13 +1038,16 @@ object RelayBridgeEngine {
         collectObstructionPeaks: Boolean = true,
         reverseEirpDbm: Double? = null,
         reverseSensitivityDbm: Double? = null,
-        fadeMarginDb: Double = 0.0
+        fadeMarginDb: Double = 0.0,
+        txCableLossDb: Double = 0.0,
+        rxCableLossDb: Double = 0.0
     ): BridgeHopEvaluation {
         val totalKm = MeshGeoUtils.haversineKm(latA, lonA, latB, lonB).coerceAtLeast(0.01)
         val elevA = grid.sampleElevation(latA, lonA) ?: 0.0
         val elevB = grid.sampleElevation(latB, lonB) ?: 0.0
         val antA = elevA + heightAMeters.coerceAtLeast(0.5)
         val antB = elevB + heightBMeters.coerceAtLeast(0.5)
+        val diffractionProfile = ArrayList<RfPropagation.PathSample>(160)
 
         var worstClearanceMeters = Double.POSITIVE_INFINITY
         var minFresnelRatio = Double.POSITIVE_INFINITY
@@ -1004,11 +1067,8 @@ object RelayBridgeEngine {
         val delta = 2.0 * atan2(sqrt(haversineA), sqrt(max(0.0, 1.0 - haversineA)))
 
         val minSamples = if (collectObstructionPeaks) 96 else HOP_SAMPLE_COUNT
-        val sampleCount = max(minSamples, (totalKm * 3.0).roundToInt()).coerceIn(minSamples, 128)
-        val startIndex = if (collectObstructionPeaks) 0 else 1
-        val endExclusive = if (collectObstructionPeaks) sampleCount else sampleCount - 1
-
-        for (i in startIndex until endExclusive) {
+        val sampleCount = max(minSamples, RfPropagation.sampleCountForDistanceKm(totalKm, 45.0)).coerceIn(minSamples, 256)
+        for (i in 0 until sampleCount) {
             val f = i.toDouble() / (sampleCount - 1)
             val sLat: Double
             val sLon: Double
@@ -1034,15 +1094,12 @@ object RelayBridgeEngine {
             }
             val d1Km = f * totalKm
             val d2Km = (1.0 - f) * totalKm
-            val bulgeM = ((d1Km * d2Km) / (2.0 * EFFECTIVE_EARTH_RADIUS_KM)) * 1000.0
+            val bulgeM = RfPropagation.earthBulgeMeters(d1Km, d2Km)
             val effTerrain = rawTerrain + bulgeM
             val rayElev = antA + (antB - antA) * f
             val clearance = rayElev - effTerrain
-            val f1 = if (d1Km > 0.0 && d2Km > 0.0) {
-                17.32 * sqrt((d1Km * d2Km) / (freqGhz * totalKm))
-            } else {
-                0.0
-            }
+            val f1 = RfPropagation.fresnelRadiusMeters(d1Km, d2Km, freqMhz, totalKm)
+            diffractionProfile.add(RfPropagation.PathSample(d1Km, effTerrain))
             val fresnel60Radius = 0.60 * f1
             val ratio = if (f1 > 0.001) clearance / f1 else 1.0
             val pointStatus = if (isEndpoint) {
@@ -1117,16 +1174,18 @@ object RelayBridgeEngine {
             emptyList()
         }
 
-        val fspl = 20.0 * log10(totalKm) + 20.0 * log10(freqMhz) + 32.44
+        val fspl = RfPropagation.fsplDb(totalKm, freqMhz)
         val diffractionLossDb = if (status != ViewshedPointStatus.CLEAR) {
-            ViewshedEngine.knifeEdgeDiffractionLossDb(minFresnelRatio)
+            RfPropagation.deygoutLossDb(diffractionProfile, antA, antB, freqMhz)
         } else {
             0.0
         }
         val safeFadeMarginDb = fadeMarginDb.coerceAtLeast(0.0)
-        val rssi = eirpDbm - fspl - diffractionLossDb - safeFadeMarginDb
+        val pathLoss = fspl + diffractionLossDb + safeFadeMarginDb
+        val rssi = eirpDbm - txCableLossDb.coerceAtLeast(0.0) - rxCableLossDb.coerceAtLeast(0.0) - pathLoss
         val margin = rssi - sensitivityDbm
-        val reverseRssi = (reverseEirpDbm ?: eirpDbm) - fspl - diffractionLossDb - safeFadeMarginDb
+        val reverseRssi = (reverseEirpDbm ?: eirpDbm) - txCableLossDb.coerceAtLeast(0.0) -
+            rxCableLossDb.coerceAtLeast(0.0) - pathLoss
         val reverseMargin = reverseRssi - (reverseSensitivityDbm ?: sensitivityDbm)
         val bottleneckMargin = min(margin, reverseMargin)
 
@@ -1211,7 +1270,7 @@ object RelayBridgeEngine {
             val terrain = grid.sampleElevation(sLat, sLon) ?: continue
             val d1Km = f * totalKm
             val d2Km = (1.0 - f) * totalKm
-            val bulgeM = ((d1Km * d2Km) / (2.0 * EFFECTIVE_EARTH_RADIUS_KM)) * 1000.0
+            val bulgeM = RfPropagation.earthBulgeMeters(d1Km, d2Km)
             val rayElev = antAMeters + (antBMeters - antAMeters) * f
             val clearance = rayElev - (terrain + bulgeM)
             if (clearance < worstClearance) worstClearance = clearance
@@ -1283,7 +1342,7 @@ object RelayBridgeEngine {
                     Math.toDegrees(destLonRad)
                 ) ?: originElev
 
-                val bulgeM = ((distKm * distKm) / (2.0 * EFFECTIVE_EARTH_RADIUS_KM)) * 1000.0
+                val bulgeM = RfPropagation.earthBulgeMeters(distKm, distKm)
                 val effTerrainElev = rawElev - bulgeM
                 val rxTargetElev = (rawElev + RX_NOMINAL_AGL_METERS) - bulgeM
                 terrainEffElev[sIdx] = effTerrainElev
@@ -1306,7 +1365,7 @@ object RelayBridgeEngine {
                         val d1Km = obsDistM / 1000.0
                         val d2Km = (distM - obsDistM) / 1000.0
                         if (d1Km > 0.0 && d2Km > 0.0) {
-                            val f1 = 17.32 * sqrt((d1Km * d2Km) / (freqGhz * distKm))
+                            val f1 = RfPropagation.fresnelRadiusMeters(d1Km, d2Km, freqMhz, distKm)
                             if (f1 > 0.001) {
                                 val ratio = (rayAtObs - obsElev) / f1
                                 if (ratio < minFresnelRatio) minFresnelRatio = ratio
@@ -1324,7 +1383,7 @@ object RelayBridgeEngine {
                             val d1Km = obsDistM / 1000.0
                             val d2Km = (distM - obsDistM) / 1000.0
                             if (d1Km > 0.0 && d2Km > 0.0) {
-                                val f1 = 17.32 * sqrt((d1Km * d2Km) / (freqGhz * distKm))
+                                val f1 = RfPropagation.fresnelRadiusMeters(d1Km, d2Km, freqMhz, distKm)
                                 if (f1 > 0.001) {
                                     val ratio = (rayAtObs - obsElev) / f1
                                     if (ratio < minFresnelRatio) minFresnelRatio = ratio
@@ -1343,7 +1402,8 @@ object RelayBridgeEngine {
                     val shadowDepthM = horizonElev - rxTargetElev
                     if (shadowDepthM <= DIFFRACTION_MARGIN_METERS) {
                         pointStatus = ViewshedPointStatus.GRAZING.code
-                        val approxF1 = (17.32 * sqrt((distKm * 0.25) / freqGhz)).coerceAtLeast(4.0)
+                        val approxF1 = RfPropagation.fresnelRadiusMeters(distKm * 0.5, distKm * 0.5, freqMhz, distKm)
+                            .coerceAtLeast(4.0)
                         minFresnelRatio = (-shadowDepthM / approxF1).coerceAtMost(0.0)
                     } else {
                         pointStatus = ViewshedPointStatus.OBSTRUCTED.code
@@ -1365,7 +1425,7 @@ object RelayBridgeEngine {
                 hullSize++
 
                 if (pointStatus != ViewshedPointStatus.OBSTRUCTED.code) {
-                    val fspl = 20.0 * log10(distKm) + 20.0 * log10(freqMhz) + 32.44
+                    val fspl = RfPropagation.fsplDb(distKm, freqMhz)
                     val diffractionLossDb = if (pointStatus == ViewshedPointStatus.GRAZING.code) {
                         ViewshedEngine.knifeEdgeDiffractionLossDb(minFresnelRatio)
                     } else {
@@ -1784,6 +1844,40 @@ object RelayBridgeEngine {
         return (2.0 + diffractionGain).coerceIn(2.5, 12.0)
     }
 
+    private fun buildCandidateReason(
+        worstMarginDb: Double,
+        minFresnelRatio: Double,
+        groundElev: Double,
+        onLand: Boolean,
+        roadKm: Double?,
+        txMarginDb: Double,
+        rxMarginDb: Double
+    ): String {
+        val land = if (onLand) "land site" else "water"
+        val road = roadKm?.let { String.format(java.util.Locale.US, ", %.1f km from road", it) }.orEmpty()
+        return String.format(
+            java.util.Locale.US,
+            "%s at %.0f m%s • TX hop %+.1f dB • RX hop %+.1f dB • bottleneck %+.1f dB • F1 %.0f%%",
+            land,
+            groundElev,
+            road,
+            txMarginDb,
+            rxMarginDb,
+            worstMarginDb,
+            minFresnelRatio * 100.0
+        )
+    }
+
+    private fun buildSiteFilterNote(
+        landOnly: Boolean,
+        rejectedWater: Int,
+        rejectedConstraint: Int,
+        kept: Int
+    ): String {
+        val land = if (landOnly) "Land-only" else "Land and water allowed"
+        return "$land • kept $kept sites • excluded $rejectedWater water • $rejectedConstraint other constraints"
+    }
+
     const val LIVE_RIBBON_SAMPLE_COUNT = 48
 
     /**
@@ -1867,11 +1961,11 @@ object RelayBridgeEngine {
             }
             val d1Km = f * totalKm
             val d2Km = (1.0 - f) * totalKm
-            val bulgeM = ((d1Km * d2Km) / (2.0 * EFFECTIVE_EARTH_RADIUS_KM)) * 1000.0
+            val bulgeM = RfPropagation.earthBulgeMeters(d1Km, d2Km)
             val effTerrainM = groundElev + bulgeM
             val rayElevM = antA + (antB - antA) * f
             val f1RadiusM = if (d1Km > 0.0 && d2Km > 0.0) {
-                17.32 * sqrt((d1Km * d2Km) / (freqGhz * totalKm))
+                RfPropagation.fresnelRadiusMeters(d1Km, d2Km, safeFreqMhz, totalKm)
             } else {
                 0.0
             }
@@ -1927,7 +2021,7 @@ object RelayBridgeEngine {
             else -> LiveFresnelLinkTier.CLEAR
         }
 
-        val fspl = 20.0 * log10(totalKm) + 20.0 * log10(safeFreqMhz) + 32.44
+        val fspl = RfPropagation.fsplDb(totalKm, safeFreqMhz)
         val diffractionLossDb = if (tier != LiveFresnelLinkTier.CLEAR) {
             ViewshedEngine.knifeEdgeDiffractionLossDb(minFresnelRatio)
         } else {

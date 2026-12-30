@@ -801,6 +801,27 @@ fun LosProfileDrawer(
                             }
                         }
 
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "Obstruction / pinch: %.2f km • %.5f, %.5f • clearance %+.1f m (%.0f%% F1)",
+                                result.worstSample.distanceFromAKm,
+                                result.worstSample.latitude,
+                                result.worstSample.longitude,
+                                result.worstClearanceMeters,
+                                result.worstClearancePercentFresnel ?: 0.0
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                            modifier = Modifier.testTag("los_obstruction_point")
+                        )
+                        Text(
+                            text = "${result.modelName}. ${result.modelAssumptions}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted,
+                            modifier = Modifier.testTag("los_model_assumptions")
+                        )
+
                         // Responsive Elevation Profile Chart
                         LosElevationProfileChart(
                             result = result,

@@ -33,7 +33,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -124,7 +126,12 @@ fun BridgePlannerScreen(
     onApplySingleFix: (String) -> Unit = {},
     onApplySelectedFixes: () -> Unit = {},
     outreachContactConfig: OutreachContactConfig = OutreachContactConfig(),
-    onSaveCandidateAsNode: ((RelayCandidate) -> Unit)? = null
+    onSaveCandidateAsNode: ((RelayCandidate) -> Unit)? = null,
+    onLandOnlyChange: (Boolean) -> Unit = {},
+    onMinRelayElevationChange: (Float) -> Unit = {},
+    onMaxRoadDistanceChange: (Float) -> Unit = {},
+    onExcludeRadiusChange: (Float) -> Unit = {},
+    onExcludeCenterChange: (Double?, Double?) -> Unit = { _, _ -> }
 ) {
     val plottedNodes = remember(existingNodes) {
         existingNodes.filter { it.hasValidGps }.sortedBy { it.displayLongName.lowercase() }
@@ -393,6 +400,11 @@ fun BridgePlannerScreen(
                                             onOpacityChange = onOpacityChange,
                                             onCalculateBridge = onCalculateBridge,
                                             onDismissError = onDismissError,
+                                            onLandOnlyChange = onLandOnlyChange,
+                                            onMinRelayElevationChange = onMinRelayElevationChange,
+                                            onMaxRoadDistanceChange = onMaxRoadDistanceChange,
+                                            onExcludeRadiusChange = onExcludeRadiusChange,
+                                            onExcludeCenterChange = onExcludeCenterChange,
                                             onToggleTxConfigLock = onToggleTxConfigLock,
                                             onToggleRxConfigLock = onToggleRxConfigLock,
                                             onSliderDragChange = { key, isDragging ->
@@ -615,6 +627,11 @@ internal fun BridgeControlsContent(
     onOpacityChange: (Float) -> Unit,
     onCalculateBridge: () -> Unit,
     onDismissError: () -> Unit,
+    onLandOnlyChange: (Boolean) -> Unit = {},
+    onMinRelayElevationChange: (Float) -> Unit = {},
+    onMaxRoadDistanceChange: (Float) -> Unit = {},
+    onExcludeRadiusChange: (Float) -> Unit = {},
+    onExcludeCenterChange: (Double?, Double?) -> Unit = { _, _ -> },
     onSelectFadeMarginPreset: ((FadeMarginPreset) -> Unit)? = null,
     onToggleTxConfigLock: (() -> Unit)? = null,
     onToggleRxConfigLock: (() -> Unit)? = null,
@@ -730,6 +747,15 @@ internal fun BridgeControlsContent(
         initialAdvancedExpanded = expandRadioCardsByDefault
     )
 
+    BridgeSiteConstraintsCard(
+        uiState = uiState,
+        onLandOnlyChange = onLandOnlyChange,
+        onMinRelayElevationChange = onMinRelayElevationChange,
+        onMaxRoadDistanceChange = onMaxRoadDistanceChange,
+        onExcludeRadiusChange = onExcludeRadiusChange,
+        onExcludeCenterChange = onExcludeCenterChange
+    )
+
     if (onSelectFadeMarginPreset != null) {
         PropagationFadeMarginStrip(
             selectedPreset = uiState.fadeMarginPreset,
@@ -824,6 +850,112 @@ internal fun BridgeObstructionsEmptyPrompt(
                     text = stringResource(R.string.bridge_tab_results),
                     style = MaterialTheme.typography.labelMedium
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BridgeSiteConstraintsCard(
+    uiState: BridgeUiState,
+    onLandOnlyChange: (Boolean) -> Unit,
+    onMinRelayElevationChange: (Float) -> Unit,
+    onMaxRoadDistanceChange: (Float) -> Unit,
+    onExcludeRadiusChange: (Float) -> Unit,
+    onExcludeCenterChange: (Double?, Double?) -> Unit
+) {
+    val palette = LocalTacticalPalette.current
+    Surface(
+        color = palette.level1CardSurface,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(palette.cardBorderWidth, palette.cardBorder, RoundedCornerShape(12.dp))
+            .testTag("bridge_site_constraints_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Relay site constraints",
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Land-only keeps relays off Lake Erie and other water. Rank is still the weaker of the two hop margins.",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textMuted
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Land only", style = MaterialTheme.typography.labelMedium, color = palette.textPrimary)
+                Switch(
+                    checked = uiState.landOnlySites,
+                    onCheckedChange = onLandOnlyChange,
+                    modifier = Modifier.testTag("bridge_land_only_switch")
+                )
+            }
+            Text(
+                text = if (uiState.minRelayElevationMeters > 0.5f) {
+                    String.format(Locale.US, "Min elevation %.0f m", uiState.minRelayElevationMeters)
+                } else {
+                    "Min elevation off"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
+            Slider(
+                value = uiState.minRelayElevationMeters,
+                onValueChange = onMinRelayElevationChange,
+                valueRange = 0f..400f,
+                modifier = Modifier.testTag("bridge_min_elevation_slider")
+            )
+            Text(
+                text = if (uiState.maxDistanceFromRoadKm > 0.05f) {
+                    String.format(Locale.US, "Max road distance %.1f km", uiState.maxDistanceFromRoadKm)
+                } else {
+                    "Road distance off (needs OSM when online)"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
+            Slider(
+                value = uiState.maxDistanceFromRoadKm,
+                onValueChange = onMaxRoadDistanceChange,
+                valueRange = 0f..8f,
+                modifier = Modifier.testTag("bridge_max_road_slider")
+            )
+            Text(
+                text = if (uiState.excludeRadiusKm > 0.05f) {
+                    String.format(Locale.US, "Exclude radius %.1f km", uiState.excludeRadiusKm)
+                } else {
+                    "Exclude area off"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
+            Slider(
+                value = uiState.excludeRadiusKm,
+                onValueChange = onExcludeRadiusChange,
+                valueRange = 0f..5f,
+                modifier = Modifier.testTag("bridge_exclude_radius_slider")
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { onExcludeCenterChange(uiState.txLat, uiState.txLon) },
+                    enabled = uiState.txLat != null && uiState.txLon != null,
+                    modifier = Modifier.testTag("bridge_exclude_tx_button")
+                ) { Text("Exclude near TX") }
+                OutlinedButton(
+                    onClick = { onExcludeCenterChange(uiState.rxLat, uiState.rxLon) },
+                    enabled = uiState.rxLat != null && uiState.rxLon != null,
+                    modifier = Modifier.testTag("bridge_exclude_rx_button")
+                ) { Text("Exclude near RX") }
             }
         }
     }

@@ -112,7 +112,9 @@ object ViewshedEngine {
         grid: TerrariumTileGrid,
         rayCount: Int = RAY_COUNT,
         stepMeters: Double = fineStepMeters(radiusKm),
-        fadeMarginDb: Double = 0.0
+        fadeMarginDb: Double = 0.0,
+        rxAntennaGainDbi: Double = RelayBridgeEngine.DEFAULT_ANTENNA_GAIN_DBI,
+        cableLossDb: Double = 0.0
     ): PolarFieldOutput {
         val clampedRadiusKm = radiusKm.coerceIn(1.0, MAX_SUPPORTED_RADIUS_KM.toDouble())
         val numSteps = max(10, ((clampedRadiusKm * 1000.0) / stepMeters).roundToInt())
@@ -120,7 +122,7 @@ object ViewshedEngine {
         val freqMhz = frequencyMhz.coerceAtLeast(1.0)
         val freqGhz = freqMhz / 1000.0
         val safeFadeMarginDb = fadeMarginDb.coerceAtLeast(0.0)
-        val eirpDbm = txPowerDbm + antennaGainDbi
+        val eirpDbm = txPowerDbm + antennaGainDbi + rxAntennaGainDbi - cableLossDb.coerceAtLeast(0.0)
 
         val originElev = grid.sampleElevation(originLat, originLon) ?: 0.0
         val txElev = originElev + antennaHeightMeters.coerceAtLeast(0.5)
@@ -173,7 +175,7 @@ object ViewshedEngine {
                     Math.toDegrees(destLonRad)
                 ) ?: originElev
 
-                val bulgeM = ((distKm * distKm) / (2.0 * EFFECTIVE_EARTH_RADIUS_KM)) * 1000.0
+                val bulgeM = RfPropagation.earthBulgeMeters(distKm, distKm)
                 val effTerrainElev = rawElev - bulgeM
                 val rxTargetElev = (rawElev + RX_NOMINAL_AGL_METERS) - bulgeM
 
@@ -197,7 +199,7 @@ object ViewshedEngine {
                         val d1Km = obsDistM / 1000.0
                         val d2Km = (distM - obsDistM) / 1000.0
                         if (d1Km > 0.0 && d2Km > 0.0) {
-                            val f1 = 17.32 * sqrt((d1Km * d2Km) / (freqGhz * distKm))
+                            val f1 = RfPropagation.fresnelRadiusMeters(d1Km, d2Km, freqMhz, distKm)
                             if (f1 > 0.001) {
                                 val ratio = (rayAtObs - obsElev) / f1
                                 if (ratio < minFresnelRatio) minFresnelRatio = ratio
@@ -215,7 +217,7 @@ object ViewshedEngine {
                             val d1Km = obsDistM / 1000.0
                             val d2Km = (distM - obsDistM) / 1000.0
                             if (d1Km > 0.0 && d2Km > 0.0) {
-                                val f1 = 17.32 * sqrt((d1Km * d2Km) / (freqGhz * distKm))
+                                val f1 = RfPropagation.fresnelRadiusMeters(d1Km, d2Km, freqMhz, distKm)
                                 if (f1 > 0.001) {
                                     val ratio = (rayAtObs - obsElev) / f1
                                     if (ratio < minFresnelRatio) minFresnelRatio = ratio
@@ -234,7 +236,8 @@ object ViewshedEngine {
                     val shadowDepthM = horizonElev - rxTargetElev
                     if (shadowDepthM <= DIFFRACTION_MARGIN_METERS) {
                         pointStatus = ViewshedPointStatus.GRAZING.code
-                        val approxF1 = (17.32 * sqrt((distKm * 0.25) / freqGhz)).coerceAtLeast(4.0)
+                        val approxF1 = RfPropagation.fresnelRadiusMeters(distKm * 0.5, distKm * 0.5, freqMhz, distKm)
+                            .coerceAtLeast(4.0)
                         minFresnelRatio = (-shadowDepthM / approxF1).coerceAtMost(0.0)
                     } else {
                         pointStatus = ViewshedPointStatus.OBSTRUCTED.code
@@ -263,7 +266,7 @@ object ViewshedEngine {
 
                 val cellOffset = rIdx * numSteps + sIdx
                 if (pointStatus != ViewshedPointStatus.OBSTRUCTED.code) {
-                    val fspl = 20.0 * log10(distKm) + 20.0 * log10(freqMhz) + 32.44
+                    val fspl = RfPropagation.fsplDb(distKm, freqMhz)
                     val diffractionLossDb = if (pointStatus == ViewshedPointStatus.GRAZING.code) {
                         knifeEdgeDiffractionLossDb(minFresnelRatio)
                     } else {
@@ -323,7 +326,7 @@ object ViewshedEngine {
         val radiusKm = params.radiusKm.coerceIn(1, MAX_SUPPORTED_RADIUS_KM).toDouble()
         val stepMeters = fineStepMeters(radiusKm)
         val freqMhz = params.frequencyMhz.coerceAtLeast(1.0)
-        val eirpDbm = params.txPowerDbm + params.antennaGainDbi
+        val eirpDbm = params.txPowerDbm + params.antennaGainDbi + RelayBridgeEngine.DEFAULT_ANTENNA_GAIN_DBI
 
         val output = computePolarField(
             originLat = params.originLat,
@@ -513,12 +516,7 @@ object ViewshedEngine {
      * grazing horizon (0.0 F1) adds ~6.0 dB, rising smoothly into terrain shadow.
      */
     fun knifeEdgeDiffractionLossDb(minFresnelRatio: Double): Double {
-        if (minFresnelRatio >= 0.60) return 0.0
-        val v = (-minFresnelRatio * 1.41421356237).coerceIn(-0.78, 3.5)
-        if (v <= -0.78) return 0.0
-        val term = v - 0.1
-        val loss = 6.9 + 20.0 * log10(sqrt(term * term + 1.0) + term)
-        return loss.coerceIn(0.0, 28.0)
+        return RfPropagation.knifeEdgeLossDbFromFresnelRatio(minFresnelRatio)
     }
 
     const val STRONG_RSSI_DBM = -60.0
