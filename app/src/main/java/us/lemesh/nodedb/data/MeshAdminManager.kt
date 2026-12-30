@@ -134,6 +134,8 @@ data class TelemetryPollUiState(
 data class RadioProfileSnapshot(
     val firmwareVersion: String? = null,
     val hwModel: String? = null,
+    val ownerLongName: String? = null,
+    val ownerShortName: String? = null,
     val deviceConfig: Config.DeviceConfig? = null,
     val loraConfig: Config.LoRaConfig? = null,
     val telemetryConfig: ModuleConfig.TelemetryConfig? = null,

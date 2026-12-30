@@ -19,8 +19,8 @@ Classifications:
 | 5 | Position sharing and map | Live map, GPS tracks, phone location share to the radio, fixed-position set/clear | Must-have | Phone GPS can be sent to a GPS-less radio, and fixed position can be set or removed. |
 | 6 | Waypoints | Send, receive, list, map markers, expiry | Nice-to-have | Waypoints persist locally and expire. |
 | 7 | Channel management | Channel QR/URL import and export, profile clone to the connected radio | Must-have | Primary/secondary slot editing UI is still thinner than stock. Follow-up. |
-| 8 | Device configs | Connected-radio sheet shows and edits device, position, power, network, display, LoRa, and Bluetooth sections | Must-have | Every handshake config section is retained and shown. Writable controls cover the daily fields. |
-| 9 | Module configs | Connected-radio sheet edits MQTT and toggles neighbor info, range test, store-and-forward, serial, external notification, detection sensor, and paxcounter | Must-have | Canned-message contents stay on the radio; the sheet shows whether that module config was received. |
+| 8 | Device configs | Connected-radio sheet edits role, rebroadcast, LoRa region/preset, position, power, network, display, and Bluetooth | Must-have | Opening the sheet refreshes every config section from the radio. |
+| 9 | Module configs | Connected-radio sheet edits telemetry intervals and MQTT, and toggles canned messages, neighbor info, range test, store-and-forward, serial, external notification, detection sensor, and paxcounter | Must-have | Module sections are refreshed from the radio when the sheet opens. |
 | 10 | PKI, security config, admin keys | Public key, hidden private key, admin-key list, managed mode | Must-have | Admin keys can be added from the security section. |
 | 11 | Remote admin | Session-passkey + PKI/admin-channel flow, get/set, owner, reboot, traceroute, position request, routing-error explanations | Must-have | Implemented in this round. |
 | 12 | Traceroute | Request, HUD, history replay, forward/return map plot, per-hop SNR, unplaced-hop badges, hop count and RTT | Must-have | Implemented as a map experience in this round. |

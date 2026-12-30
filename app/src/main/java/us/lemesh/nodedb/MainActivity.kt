@@ -618,6 +618,7 @@ class MainActivity : ComponentActivity() {
                     onStopRangeTest = viewModel::stopRangeTest,
                     localProfileSnapshot = localProfileSnapshot,
                     meshWaypoints = meshWaypoints,
+                    onRefreshLocalRadioConfigs = viewModel::refreshLocalRadioConfigs,
                     onApplyLocalRadioConfig = viewModel::applyLocalRadioConfig,
                     onApplyLocalModuleConfig = viewModel::applyLocalModuleConfig,
                     onSetLocalOwner = viewModel::setLocalOwner,

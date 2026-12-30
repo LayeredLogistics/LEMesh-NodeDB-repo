@@ -2011,6 +2011,74 @@ class MeshtasticBleRepository(
 
     private fun localRadioTarget(): Long? = _uiState.value.myNodeNum
 
+    fun markUsbSerialConnected() {
+        _uiState.update {
+            it.copy(
+                status = BleConnectionStatus.CONNECTED,
+                connectedDeviceName = it.connectedDeviceName ?: "USB serial radio"
+            )
+        }
+    }
+
+    suspend fun refreshLocalRadioConfigs(): Boolean {
+        val target = localRadioTarget() ?: return false
+        val configTypes = listOf(
+            org.meshtastic.proto.AdminMessage.ConfigType.DEVICE_CONFIG,
+            org.meshtastic.proto.AdminMessage.ConfigType.POSITION_CONFIG,
+            org.meshtastic.proto.AdminMessage.ConfigType.POWER_CONFIG,
+            org.meshtastic.proto.AdminMessage.ConfigType.NETWORK_CONFIG,
+            org.meshtastic.proto.AdminMessage.ConfigType.DISPLAY_CONFIG,
+            org.meshtastic.proto.AdminMessage.ConfigType.LORA_CONFIG,
+            org.meshtastic.proto.AdminMessage.ConfigType.BLUETOOTH_CONFIG,
+            org.meshtastic.proto.AdminMessage.ConfigType.SECURITY_CONFIG
+        )
+        val moduleTypes = listOf(
+            org.meshtastic.proto.AdminMessage.ModuleConfigType.MQTT_CONFIG,
+            org.meshtastic.proto.AdminMessage.ModuleConfigType.SERIAL_CONFIG,
+            org.meshtastic.proto.AdminMessage.ModuleConfigType.EXTNOTIF_CONFIG,
+            org.meshtastic.proto.AdminMessage.ModuleConfigType.STOREFORWARD_CONFIG,
+            org.meshtastic.proto.AdminMessage.ModuleConfigType.RANGETEST_CONFIG,
+            org.meshtastic.proto.AdminMessage.ModuleConfigType.TELEMETRY_CONFIG,
+            org.meshtastic.proto.AdminMessage.ModuleConfigType.CANNEDMSG_CONFIG,
+            org.meshtastic.proto.AdminMessage.ModuleConfigType.NEIGHBORINFO_CONFIG,
+            org.meshtastic.proto.AdminMessage.ModuleConfigType.DETECTIONSENSOR_CONFIG,
+            org.meshtastic.proto.AdminMessage.ModuleConfigType.PAXCOUNTER_CONFIG
+        )
+        var anyOk = sendAdminAndWait { packetId, passkey ->
+            MeshtasticBleParser.buildAdminGetOwnerPacket(
+                targetNodeNum = target,
+                packetId = packetId,
+                sessionPasskey = passkey,
+                pkiEncrypted = false
+            )
+        }.ok
+        configTypes.forEach { type ->
+            val ok = sendAdminAndWait { packetId, passkey ->
+                MeshtasticBleParser.buildAdminGetConfigPacket(
+                    targetNodeNum = target,
+                    configType = type,
+                    packetId = packetId,
+                    sessionPasskey = passkey,
+                    pkiEncrypted = false
+                )
+            }.ok
+            anyOk = anyOk || ok
+        }
+        moduleTypes.forEach { type ->
+            val ok = sendAdminAndWait { packetId, passkey ->
+                MeshtasticBleParser.buildAdminGetModuleConfigPacket(
+                    targetNodeNum = target,
+                    moduleType = type,
+                    packetId = packetId,
+                    sessionPasskey = passkey,
+                    pkiEncrypted = false
+                )
+            }.ok
+            anyOk = anyOk || ok
+        }
+        return anyOk
+    }
+
     suspend fun applyLocalRadioConfig(config: ProtoConfig): Boolean {
         val target = localRadioTarget() ?: return false
         val result = sendAdminAndWait { packetId, passkey ->
@@ -2021,6 +2089,21 @@ class MeshtasticBleRepository(
                 sessionPasskey = passkey,
                 pkiEncrypted = false
             )
+        }
+        if (result.ok) {
+            _localProfileSnapshot.update { snap ->
+                snap.copy(
+                    deviceConfig = config.device ?: snap.deviceConfig,
+                    loraConfig = config.lora ?: snap.loraConfig,
+                    positionConfig = config.position ?: snap.positionConfig,
+                    powerConfig = config.power ?: snap.powerConfig,
+                    networkConfig = config.network ?: snap.networkConfig,
+                    displayConfig = config.display ?: snap.displayConfig,
+                    bluetoothConfig = config.bluetooth ?: snap.bluetoothConfig,
+                    securityConfig = config.security ?: snap.securityConfig,
+                    capturedAtMs = clockMs()
+                )
+            }
         }
         return result.ok
     }
@@ -2036,12 +2119,29 @@ class MeshtasticBleRepository(
                 pkiEncrypted = false
             )
         }
+        if (result.ok) {
+            _localProfileSnapshot.update { snap ->
+                snap.copy(
+                    telemetryConfig = moduleConfig.telemetry ?: snap.telemetryConfig,
+                    mqttConfig = moduleConfig.mqtt ?: snap.mqttConfig,
+                    serialConfig = moduleConfig.serial ?: snap.serialConfig,
+                    externalNotificationConfig = moduleConfig.external_notification ?: snap.externalNotificationConfig,
+                    storeForwardConfig = moduleConfig.store_forward ?: snap.storeForwardConfig,
+                    rangeTestConfig = moduleConfig.range_test ?: snap.rangeTestConfig,
+                    cannedMessageConfig = moduleConfig.canned_message ?: snap.cannedMessageConfig,
+                    neighborInfoConfig = moduleConfig.neighbor_info ?: snap.neighborInfoConfig,
+                    detectionSensorConfig = moduleConfig.detection_sensor ?: snap.detectionSensorConfig,
+                    paxcounterConfig = moduleConfig.paxcounter ?: snap.paxcounterConfig,
+                    capturedAtMs = clockMs()
+                )
+            }
+        }
         return result.ok
     }
 
     suspend fun setLocalOwner(longName: String, shortName: String): Boolean {
         val target = localRadioTarget() ?: return false
-        return sendAdminAndWait { packetId, passkey ->
+        val result = sendAdminAndWait { packetId, passkey ->
             MeshtasticBleParser.buildAdminSetOwnerPacket(
                 targetNodeNum = target,
                 longName = longName,
@@ -2050,7 +2150,13 @@ class MeshtasticBleRepository(
                 sessionPasskey = passkey,
                 pkiEncrypted = false
             )
-        }.ok
+        }
+        if (result.ok) {
+            _localProfileSnapshot.update {
+                it.copy(ownerLongName = longName, ownerShortName = shortName, capturedAtMs = clockMs())
+            }
+        }
+        return result.ok
     }
 
     suspend fun runLocalAdminAction(action: LocalRadioAdminAction): Boolean {
@@ -2230,8 +2336,51 @@ class MeshtasticBleRepository(
         }
         diagnostic.adminResponse?.let { admin ->
             rememberSessionPasskey(admin.sessionPasskey)
-            val activeTarget = _remoteAdminState.value.targetNodeNum
             val myNum = _uiState.value.myNodeNum
+            if (myNum != null && (admin.fromNodeNum == myNum || admin.fromNodeNum == 0L)) {
+                admin.config?.let { cfg ->
+                    _localProfileSnapshot.update { snap ->
+                        snap.copy(
+                            deviceConfig = cfg.device ?: snap.deviceConfig,
+                            loraConfig = cfg.lora ?: snap.loraConfig,
+                            positionConfig = cfg.position ?: snap.positionConfig,
+                            powerConfig = cfg.power ?: snap.powerConfig,
+                            networkConfig = cfg.network ?: snap.networkConfig,
+                            displayConfig = cfg.display ?: snap.displayConfig,
+                            bluetoothConfig = cfg.bluetooth ?: snap.bluetoothConfig,
+                            securityConfig = cfg.security ?: snap.securityConfig,
+                            capturedAtMs = clockMs()
+                        )
+                    }
+                }
+                if (!admin.ownerLongName.isNullOrBlank() || !admin.ownerShortName.isNullOrBlank()) {
+                    _localProfileSnapshot.update { snap ->
+                        snap.copy(
+                            ownerLongName = admin.ownerLongName ?: snap.ownerLongName,
+                            ownerShortName = admin.ownerShortName ?: snap.ownerShortName,
+                            capturedAtMs = clockMs()
+                        )
+                    }
+                }
+                admin.moduleConfig?.let { modCfg ->
+                    _localProfileSnapshot.update { snap ->
+                        snap.copy(
+                            telemetryConfig = modCfg.telemetry ?: snap.telemetryConfig,
+                            mqttConfig = modCfg.mqtt ?: snap.mqttConfig,
+                            serialConfig = modCfg.serial ?: snap.serialConfig,
+                            externalNotificationConfig = modCfg.external_notification ?: snap.externalNotificationConfig,
+                            storeForwardConfig = modCfg.store_forward ?: snap.storeForwardConfig,
+                            rangeTestConfig = modCfg.range_test ?: snap.rangeTestConfig,
+                            cannedMessageConfig = modCfg.canned_message ?: snap.cannedMessageConfig,
+                            neighborInfoConfig = modCfg.neighbor_info ?: snap.neighborInfoConfig,
+                            detectionSensorConfig = modCfg.detection_sensor ?: snap.detectionSensorConfig,
+                            paxcounterConfig = modCfg.paxcounter ?: snap.paxcounterConfig,
+                            capturedAtMs = clockMs()
+                        )
+                    }
+                }
+            }
+            val activeTarget = _remoteAdminState.value.targetNodeNum
             val fromMatchesTarget = activeTarget != null && (
                 admin.fromNodeNum == activeTarget ||
                     admin.fromNodeNum == 0L ||

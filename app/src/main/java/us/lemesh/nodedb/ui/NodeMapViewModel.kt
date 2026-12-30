@@ -1140,6 +1140,9 @@ class NodeMapViewModel @JvmOverloads constructor(
         }
     }
 
+    suspend fun refreshLocalRadioConfigs(): Boolean =
+        bleRepository?.refreshLocalRadioConfigs() == true
+
     suspend fun applyLocalRadioConfig(config: org.meshtastic.proto.Config): Boolean =
         bleRepository?.applyLocalRadioConfig(config) == true
 
@@ -1224,6 +1227,7 @@ class NodeMapViewModel @JvmOverloads constructor(
         val connected = runtime.usbSerialTransport.connect(device)
         if (!connected) return "Could not open the USB serial radio."
         runtime.bleRepository.usbSerialSender = { payload -> runtime.usbSerialTransport.writeToRadio(payload) }
+        runtime.bleRepository.markUsbSerialConnected()
         val wrote = runtime.bleRepository.transmitToRadioPayload(
             us.lemesh.nodedb.data.MeshtasticBleParser.buildWantConfigPacket(
                 (System.currentTimeMillis() and 0x7FFFFFFF).toInt().coerceAtLeast(1)

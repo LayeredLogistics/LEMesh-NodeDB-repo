@@ -579,6 +579,7 @@ fun MeshRfWorkspaceScreen(
     onStopRangeTest: (() -> Unit)? = null,
     localProfileSnapshot: RadioProfileSnapshot = RadioProfileSnapshot(),
     meshWaypoints: List<us.lemesh.nodedb.data.MeshWaypoint> = emptyList(),
+    onRefreshLocalRadioConfigs: (suspend () -> Boolean)? = null,
     onApplyLocalRadioConfig: (suspend (org.meshtastic.proto.Config) -> Boolean)? = null,
     onApplyLocalModuleConfig: (suspend (org.meshtastic.proto.ModuleConfig) -> Boolean)? = null,
     onSetLocalOwner: (suspend (String, String) -> Boolean)? = null,
@@ -3116,6 +3117,7 @@ fun MeshRfWorkspaceScreen(
                 if (showConnectedRadioSettings) {
                     ConnectedRadioSettingsSheet(
                         snapshot = localProfileSnapshot,
+                        onRefresh = { onRefreshLocalRadioConfigs?.invoke() == true },
                         onApplyConfig = { onApplyLocalRadioConfig?.invoke(it) == true },
                         onApplyModuleConfig = { onApplyLocalModuleConfig?.invoke(it) == true },
                         onSetOwner = { longName, shortName -> onSetLocalOwner?.invoke(longName, shortName) == true },
