@@ -36,11 +36,19 @@ import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -132,7 +140,8 @@ fun HorizonNodesTab(
     onTracerouteAction: ((MeshNode) -> Unit)?,
     onPollTelemetryAction: ((MeshNode, TelemetryPollType) -> Unit)?,
     onRemoteAdminAction: ((MeshNode) -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showAdvancedDetails: Boolean = true
 ) {
     NodeDirectorySheetContent(
         allNodes = allNodes,
@@ -155,6 +164,7 @@ fun HorizonNodesTab(
         nodeMultiSampleAverages = nodeMultiSampleAverages,
         tracerouteCooldownSec = tracerouteCooldownSec,
         showCloseButton = false,
+        showAdvancedDetails = showAdvancedDetails,
         modifier = modifier
             .fillMaxSize()
             .testTag("horizon_nodes_tab")
@@ -169,7 +179,8 @@ fun HorizonNetworkTab(
     onOpenLiveSync: () -> Unit,
     modifier: Modifier = Modifier,
     networkState: us.lemesh.nodedb.network.LemNetworkUiState = us.lemesh.nodedb.network.LemNetworkUiState(),
-    onOpenNetworkSettings: () -> Unit = {}
+    onOpenNetworkSettings: () -> Unit = {},
+    networkUplinkOptIn: Boolean = true
 ) {
     val context = LocalContext.current
     Column(
@@ -298,7 +309,15 @@ fun HorizonNetworkTab(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("MQTT login", color = HorizonColors.textMain, fontWeight = FontWeight.SemiBold)
-                    Text("Use your own broker credentials. The ingest token never ships in the app.", color = HorizonColors.textSub, fontSize = 12.sp)
+                    Text(
+                        if (networkUplinkOptIn) {
+                            "Use your own broker credentials. The ingest token never ships in the app."
+                        } else {
+                            "Network uplink is off. Turn it on in About if you want community map updates. Nothing is uploaded without consent."
+                        },
+                        color = HorizonColors.textSub,
+                        fontSize = 12.sp
+                    )
                 }
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = HorizonColors.textSub)
             }
@@ -369,11 +388,19 @@ val HorizonToolsCatalog = listOf(
     HorizonToolTile("topology", "3D topology", "Live mesh terrain view", Icons.Rounded.Hub)
 )
 
+private val BEGINNER_TOOL_IDS = setOf("antenna", "field", "traceroute", "exports", "telemetry", "waypoints")
+
+fun horizonToolsFor(showAdvancedDetails: Boolean): List<HorizonToolTile> =
+    if (showAdvancedDetails) HorizonToolsCatalog else HorizonToolsCatalog.filter { it.id in BEGINNER_TOOL_IDS }
+
 @Composable
 fun HorizonToolsHub(
     onOpenTool: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showAdvancedDetails: Boolean = true
 ) {
+    var helpToolId by remember { mutableStateOf<String?>(null) }
+    val tiles = horizonToolsFor(showAdvancedDetails)
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -382,7 +409,11 @@ fun HorizonToolsHub(
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text("Tools", style = MaterialTheme.typography.headlineSmall, color = HorizonColors.textMain, fontWeight = FontWeight.Bold)
-            Text("RF and field workbench", color = HorizonColors.textSub, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (showAdvancedDetails) "RF and field workbench" else "Everyday field tools. Turn on advanced details for planners and admin.",
+                color = HorizonColors.textSub,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
         Column(
             modifier = Modifier
@@ -392,7 +423,7 @@ fun HorizonToolsHub(
                 .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            HorizonToolsCatalog.chunked(2).forEach { rowTiles ->
+            tiles.chunked(2).forEach { rowTiles ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -412,9 +443,18 @@ fun HorizonToolsHub(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(tile.icon, contentDescription = null, tint = HorizonColors.accent, modifier = Modifier.size(22.dp))
-                                Text(tile.title, color = HorizonColors.textMain, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(tile.subtitle, color = HorizonColors.textSub, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(tile.icon, contentDescription = tile.title, tint = HorizonColors.accent, modifier = Modifier.size(22.dp))
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    IconButton(
+                                        onClick = { helpToolId = tile.id },
+                                        modifier = Modifier.testTag("tools_help_${tile.id}")
+                                    ) {
+                                        Icon(Icons.Rounded.HelpOutline, contentDescription = "What is ${tile.title}?", tint = HorizonColors.textSub)
+                                    }
+                                }
+                                Text(tile.title, color = HorizonColors.textMain, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(tile.subtitle, color = HorizonColors.textSub, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -424,6 +464,15 @@ fun HorizonToolsHub(
                 }
             }
         }
+    }
+    helpToolId?.let { id ->
+        val tile = HorizonToolsCatalog.firstOrNull { it.id == id }
+        AlertDialog(
+            onDismissRequest = { helpToolId = null },
+            title = { Text(tile?.title ?: "What is this?") },
+            text = { Text(toolHelpText(id)) },
+            confirmButton = { TextButton(onClick = { helpToolId = null }) { Text("Close") } }
+        )
     }
 }
 

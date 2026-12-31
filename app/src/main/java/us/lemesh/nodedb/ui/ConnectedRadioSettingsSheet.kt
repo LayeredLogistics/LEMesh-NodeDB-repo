@@ -59,7 +59,8 @@ fun ConnectedRadioSettingsSheet(
     onSetFixedPosition: suspend (Double, Double) -> Boolean,
     onRemoveFixedPosition: suspend () -> Boolean,
     onConnectUsb: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    locationSharingOptIn: Boolean = true
 ) {
     val palette = LocalTacticalPalette.current
     val scope = rememberCoroutineScope()
@@ -220,8 +221,22 @@ fun ConnectedRadioSettingsSheet(
                 )
                 scope.launch { report(onApplyConfig(Config(position = position)), "Position settings sent.") }
             }) { Text("Save position") }
-            Button(onClick = { scope.launch { report(onSharePhoneLocation(), "Phone location sent to the radio.") } }) {
+            Button(
+                onClick = {
+                    scope.launch {
+                        if (!locationSharingOptIn) {
+                            status = "Location sharing is off. Turn it on in About before sending this phone's position."
+                        } else {
+                            report(onSharePhoneLocation(), "Phone location sent to the radio.")
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("share_phone_location")
+            ) {
                 Text("Share phone location")
+            }
+            if (!locationSharingOptIn) {
+                Text("Shared position stays off until you opt in. Default shared precision is coarse, not exact GPS.")
             }
             OutlinedTextField(fixedLat, { fixedLat = it }, label = { Text("Fixed latitude") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(fixedLon, { fixedLon = it }, label = { Text("Fixed longitude") }, modifier = Modifier.fillMaxWidth())

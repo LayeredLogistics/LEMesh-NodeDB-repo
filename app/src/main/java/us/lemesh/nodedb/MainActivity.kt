@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -57,7 +58,9 @@ import us.lemesh.nodedb.data.MeshMessageEntity
 import us.lemesh.nodedb.data.MeshUnreadBadgeState
 import us.lemesh.nodedb.data.MeshtasticBleRepository
 import us.lemesh.nodedb.data.NotificationPrefsRepository
+import us.lemesh.nodedb.data.BleConnectionStatus
 import us.lemesh.nodedb.data.OfflineDemPackManager
+import us.lemesh.nodedb.data.PublicExperienceStore
 import us.lemesh.nodedb.data.RfEnvironmentStateHolder
 import us.lemesh.nodedb.data.SurveyTrailRecorder
 import us.lemesh.nodedb.data.TelemetryHistoryRepository
@@ -76,6 +79,7 @@ import us.lemesh.nodedb.ui.LiveSyncActions
 import us.lemesh.nodedb.ui.MeshCommsActions
 import us.lemesh.nodedb.ui.MeshModeActions
 import us.lemesh.nodedb.ui.MeshRfWorkspaceScreen
+import us.lemesh.nodedb.ui.OnboardingScreen
 import us.lemesh.nodedb.ui.NodeMapViewModel
 import us.lemesh.nodedb.ui.NodeSiteConfigState
 import us.lemesh.nodedb.ui.NotificationSettingsActions
@@ -319,6 +323,8 @@ class MainActivity : ComponentActivity() {
             val flashIntensity by viewModel.flashIntensity.collectAsStateWithLifecycle()
             val outreachContactConfig by viewModel.outreachContactConfig.collectAsStateWithLifecycle()
             val brandingConfig by viewModel.brandingConfig.collectAsStateWithLifecycle()
+            val publicStore = remember { PublicExperienceStore(applicationContext).also { it.initialize() } }
+            var publicExperience by remember { mutableStateOf(publicStore.snapshot()) }
             HorizonTheme(
                 highContrastCabMode = highContrastCabMode,
                 themeMode = themeMode,
@@ -347,6 +353,12 @@ class MainActivity : ComponentActivity() {
                 val liveSyncState by workspaceStateViewModel.liveSyncRepository.uiState.collectAsStateWithLifecycle()
                 val networkState by workspaceStateViewModel.lemNetworkRepository.uiState.collectAsStateWithLifecycle()
                 val bleSyncState by workspaceStateViewModel.bleRepository.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(bleSyncState.status, publicExperience.eriePresetPending) {
+                    if (publicExperience.eriePresetPending && bleSyncState.status == BleConnectionStatus.CONNECTED) {
+                        applyPendingEriePreset(publicStore)
+                        publicExperience = publicStore.snapshot()
+                    }
+                }
                 val notificationConfig by workspaceStateViewModel.notificationPrefsRepository.config.collectAsStateWithLifecycle()
                 val bleAlertPrefs by workspaceStateViewModel.notificationPrefsRepository.bleAlertPreferences.collectAsStateWithLifecycle()
                 val surveyTrailState by workspaceStateViewModel.surveyTrailRecorder.state.collectAsStateWithLifecycle()
@@ -529,6 +541,22 @@ class MainActivity : ComponentActivity() {
                     exportLidarGeoTiffLauncher.launch(lidarViewModel.suggestedGeoTiffFileName())
                 }
 
+                if (!publicExperience.onboardingCompleted) {
+                    OnboardingScreen(
+                        bleSyncState = bleSyncState,
+                        onStartScan = workspaceStateViewModel.bleRepository::startScan,
+                        onConnectDevice = workspaceStateViewModel.bleRepository::connectToDevice,
+                        onFinished = { longName, shortName, locationSharing, uplink, applyErie ->
+                            publicStore.setLocationSharingOptIn(locationSharing)
+                            publicStore.setNetworkUplinkOptIn(uplink)
+                            publicStore.setOnboardingCompleted(true)
+                            if (applyErie) {
+                                publicStore.markEriePresetPending(true, longName, shortName)
+                            }
+                            publicExperience = publicStore.snapshot()
+                        }
+                    )
+                } else {
                 MeshRfWorkspaceScreen(
                     activeMode = coordinatorState.activeMode,
                     viewportState = viewportState,
@@ -734,8 +762,34 @@ class MainActivity : ComponentActivity() {
                     onDismissNetworkPrompt = workspaceStateViewModel.lemNetworkRepository::dismissPrompt,
                     onUpdateNetworkPrefs = workspaceStateViewModel.lemNetworkRepository::updatePrefs
                 )
+                }
             }
         }
+    }
+
+    private suspend fun applyPendingEriePreset(store: PublicExperienceStore) {
+        val pending = store.snapshot()
+        val ble = workspaceStateViewModel.bleRepository
+        val currentLora = ble.localProfileSnapshot.value.loraConfig ?: org.meshtastic.proto.Config.LoRaConfig()
+        viewModel.applyLocalRadioConfig(
+            org.meshtastic.proto.Config(
+                lora = currentLora.copy(
+                    region = org.meshtastic.proto.Config.LoRaConfig.RegionCode.US,
+                    modem_preset = org.meshtastic.proto.Config.LoRaConfig.ModemPreset.LONG_FAST,
+                    use_preset = true
+                )
+            )
+        )
+        if (pending.reducedPositionPrecision) {
+            ble.applyReducedPrimaryChannelPrecision()
+        }
+        if (pending.pendingOwnerLongName.isNotBlank() || pending.pendingOwnerShortName.isNotBlank()) {
+            viewModel.setLocalOwner(
+                pending.pendingOwnerLongName.ifBlank { "Mesh Horizon" },
+                pending.pendingOwnerShortName.ifBlank { "MH" }
+            )
+        }
+        store.markEriePresetPending(false)
     }
 
     private fun handleSelectViewshedRangePreset(preset: ViewshedRangePreset) {
