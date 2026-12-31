@@ -124,6 +124,7 @@ class MeshAppRuntime private constructor(appContext: Context) {
         }
         runtimeScope.launch {
             bleRepository.localProfileSnapshot.collect { snap ->
+                MeshtasticChannelKeyring.updateFromRadio(snap.channels)
                 lemNetworkRepository.onChannels(
                     snap.channels.map {
                         us.lemesh.nodedb.network.LemChannelUplinkSetting(
@@ -172,6 +173,16 @@ class MeshAppRuntime private constructor(appContext: Context) {
         runtimeScope.launch {
             lemNetworkRepository.incomingUpdates.collect { updates ->
                 nodePersistenceRepository.upsertLiveUpdates(updates)
+            }
+        }
+        runtimeScope.launch {
+            lemNetworkRepository.incomingTextMessages.collect { event ->
+                bleRepository.ingestExternalTextMessage(event)
+            }
+        }
+        runtimeScope.launch {
+            lemNetworkRepository.decodedTracerouteEvents.collect { trace ->
+                bleRepository.ingestExternalTraceroute(trace)
             }
         }
         runtimeScope.launch {

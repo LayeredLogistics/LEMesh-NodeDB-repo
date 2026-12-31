@@ -59,6 +59,16 @@ class LemNetworkRepository(
     private val _incomingUpdates = MutableSharedFlow<List<LiveTelemetryUpdate>>(extraBufferCapacity = 32)
     val incomingUpdates: SharedFlow<List<LiveTelemetryUpdate>> = _incomingUpdates.asSharedFlow()
 
+    private val _incomingTextMessages =
+        MutableSharedFlow<us.lemesh.nodedb.data.IncomingTextMessageEvent>(extraBufferCapacity = 32)
+    val incomingTextMessages: SharedFlow<us.lemesh.nodedb.data.IncomingTextMessageEvent> =
+        _incomingTextMessages.asSharedFlow()
+
+    private val _decodedTracerouteEvents =
+        MutableSharedFlow<us.lemesh.nodedb.data.DecodedTraceroute>(extraBufferCapacity = 16)
+    val decodedTracerouteEvents: SharedFlow<us.lemesh.nodedb.data.DecodedTraceroute> =
+        _decodedTracerouteEvents.asSharedFlow()
+
     @Volatile private var session: LemMqttSession? = null
     private var loopJob: Job? = null
     private var apiJob: Job? = null
@@ -206,15 +216,26 @@ class LemNetworkRepository(
             return
         }
         val envelope = LemServiceEnvelope.decode(payload) ?: return
-        val key = LemServiceEnvelope.packetIdKey(envelope.packet)
+        val decrypted = envelope.copy(
+            packet = us.lemesh.nodedb.data.MeshtasticPacketDecryptor.decryptIfNeeded(envelope.packet)
+        )
+        val key = LemServiceEnvelope.packetIdKey(decrypted.packet)
         if (!deduper.shouldAccept(key, viaNetwork = true)) return
-        val fromId = LemNodeIds.format(envelope.packet.from.toLong() and 0xFFFFFFFFL)
+        val fromId = LemNodeIds.format(decrypted.packet.from.toLong() and 0xFFFFFFFFL)
         val rfAt = lastRfHeardMs[fromId] ?: 0L
-        val updates = LemEnvelopeDecoder.toLiveUpdates(envelope, myNodeNum).map { upd ->
+        val updates = LemEnvelopeDecoder.toLiveUpdates(decrypted, myNodeNum).map { upd ->
             if (clockMs() - rfAt < 15 * 60_000L) upd.copy(viaMqtt = false) else upd.copy(viaMqtt = true)
+        }
+        us.lemesh.nodedb.data.MeshtasticBleParser.decodeIncomingTextMessage(decrypted.packet)?.let { event ->
+            scope.launch { _incomingTextMessages.emit(event) }
+        }
+        us.lemesh.nodedb.data.MeshtasticBleParser.decodeTracerouteFromPacket(decrypted.packet, myNodeNum)?.let { trace ->
+            scope.launch { _decodedTracerouteEvents.emit(trace) }
         }
         if (updates.isNotEmpty()) {
             scope.launch { _incomingUpdates.emit(updates) }
+            _uiState.update { it.copy(packetsReceived = it.packetsReceived + 1) }
+        } else {
             _uiState.update { it.copy(packetsReceived = it.packetsReceived + 1) }
         }
     }

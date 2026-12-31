@@ -726,7 +726,7 @@ private fun TraceroutePopupHopRow(
             snrColor = rememberTracerouteSnrThemeColor(hop.snrDb)
         }
         else -> {
-            snrLabel = "? dB"
+            snrLabel = ""
             snrColor = palette.textSecondary
         }
     }
@@ -752,16 +752,31 @@ private fun TraceroutePopupHopRow(
             )
         }
 
-        Text(
-            text = hop.longName,
-            style = MaterialTheme.typography.bodySmall,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = palette.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = hop.longName,
+                style = MaterialTheme.typography.bodySmall,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val hex = MeshtasticBleParser.formatNodeId(
+                MeshtasticBleParser.unsignedNodeNum(hop.nodeNum)
+            ).removePrefix("!").lowercase()
+            if (hop.longName.isNotBlank() && !hop.longName.equals(hex, ignoreCase = true) &&
+                !hop.longName.equals("!$hex", ignoreCase = true)
+            ) {
+                Text(
+                    text = hex,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    color = palette.textMuted,
+                    maxLines = 1
+                )
+            }
+        }
 
         if (!isChainStart && hop.snrDb != null && hop.snrDb.isFinite()) {
             val snrFraction = ((hop.snrDb + 20f) / 35f).coerceIn(0.06f, 1f)
@@ -782,7 +797,7 @@ private fun TraceroutePopupHopRow(
             }
         }
 
-        Surface(
+        if (snrLabel.isNotBlank()) Surface(
             color = snrColor.copy(alpha = 0.14f),
             shape = RoundedCornerShape(6.dp),
             border = BorderStroke(1.dp, snrColor.copy(alpha = 0.55f))

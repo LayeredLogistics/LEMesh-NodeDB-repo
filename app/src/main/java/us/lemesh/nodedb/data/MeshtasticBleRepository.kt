@@ -397,6 +397,14 @@ class MeshtasticBleRepository(
         registerBluetoothAdapterStateReceiver()
     }
 
+    fun ingestExternalTextMessage(event: IncomingTextMessageEvent) {
+        _incomingTextMessages.tryEmit(event)
+    }
+
+    fun ingestExternalTraceroute(trace: DecodedTraceroute) {
+        recordDecodedTraceroute(trace)
+    }
+
     private fun registerBluetoothAdapterStateReceiver() {
         val ctx = appContext ?: return
         val receiver = object : BroadcastReceiver() {

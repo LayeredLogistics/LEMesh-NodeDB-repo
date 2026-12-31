@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -60,7 +61,9 @@ fun NetworkSettingsSheet(
 
     HorizonModalBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("network_settings_sheet")
+        modifier = Modifier
+            .statusBarsPadding()
+            .testTag("network_settings_sheet")
     ) {
         Column(
             modifier = Modifier

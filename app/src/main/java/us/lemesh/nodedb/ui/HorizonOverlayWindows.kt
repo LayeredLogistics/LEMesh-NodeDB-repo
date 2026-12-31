@@ -2,6 +2,7 @@ package us.lemesh.nodedb.ui
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BottomSheetDefaults
@@ -57,7 +58,9 @@ fun HorizonModalBottomSheet(
         properties = properties,
     ) {
         HideImeOnBackHandler()
-        content()
+        androidx.compose.foundation.layout.Column(modifier = Modifier.imePadding()) {
+            content()
+        }
     }
 }
 

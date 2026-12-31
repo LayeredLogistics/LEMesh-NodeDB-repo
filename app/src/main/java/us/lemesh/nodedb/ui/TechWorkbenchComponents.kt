@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -846,7 +847,9 @@ fun TechSiteSpecModalSheet(
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
         contentColor = palette.textPrimary,
-        modifier = Modifier.testTag("tech_spec_modal_sheet")
+        modifier = Modifier
+            .statusBarsPadding()
+            .testTag("tech_spec_modal_sheet")
     ) {
         Column(
             modifier = Modifier

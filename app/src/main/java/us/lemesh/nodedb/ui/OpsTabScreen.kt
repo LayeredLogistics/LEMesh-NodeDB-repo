@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -110,6 +111,7 @@ fun OpsTabScreen(
     onShowMessage: (String) -> Unit = {},
     topContentPadding: Dp = 0.dp,
     bottomNavInsetPadding: Dp = 0.dp,
+    applyTopSystemBarPadding: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val horizonColors = HorizonTheme.colors
@@ -131,6 +133,15 @@ fun OpsTabScreen(
             .fillMaxSize()
             .background(horizonColors.backdrop)
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .then(
+                if (applyTopSystemBarPadding) {
+                    Modifier
+                        .statusBarsPadding()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+                } else {
+                    Modifier
+                }
+            )
             .testTag("ops_tab_screen")
     ) {
         val isWide = maxWidth >= 600.dp

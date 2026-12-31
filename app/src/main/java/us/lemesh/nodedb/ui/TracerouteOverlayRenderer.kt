@@ -70,24 +70,55 @@ internal data class TracerouteRenderGeometry(
 internal fun tracerouteNodeHex(nodeNum: Int): String =
     MeshtasticBleParser.formatNodeId(MeshtasticBleParser.unsignedNodeNum(nodeNum))
 
-internal fun formatTracerouteNodeShortName(
+internal data class TracerouteNodeDisplay(
+    val longName: String,
+    val shortName: String,
+    val hexId: String,
+    val known: Boolean
+) {
+    val hexDigits: String get() = hexId.removePrefix("!").lowercase()
+    val primaryLabel: String
+        get() = if (known) "$longName ($shortName)" else hexDigits
+}
+
+internal fun resolveTracerouteNodeDisplay(
     nodeNum: Int,
     allNodes: List<MeshNode>,
     selfNode: MeshNode? = null
-): String {
+): TracerouteNodeDisplay {
     val uNum = MeshtasticBleParser.unsignedNodeNum(nodeNum)
     val hex = MeshtasticBleParser.formatNodeId(uNum)
+    val hexDigits = hex.removePrefix("!").lowercase()
+    if (MeshtasticBleParser.isUnknownTracerouteNodeNum(nodeNum)) {
+        return TracerouteNodeDisplay("UNK", "UNK", hex, known = false)
+    }
     val match = selfNode?.takeIf {
         (uNum > 0L && it.num == uNum) || it.id.equals(hex, ignoreCase = true)
     } ?: allNodes.firstOrNull {
         (uNum > 0L && it.num == uNum) || it.id.equals(hex, ignoreCase = true)
     }
-    if (MeshtasticBleParser.isUnknownTracerouteNodeNum(nodeNum)) return "UNK"
-    return match?.displayShortName?.takeIf { it.isNotBlank() } ?: hex.takeLast(4)
+    val longName = match?.longName?.trim().orEmpty()
+    val shortName = match?.shortName?.trim().orEmpty()
+    val known = longName.isNotBlank() || shortName.isNotBlank()
+    return TracerouteNodeDisplay(
+        longName = longName.ifBlank { shortName }.ifBlank { hexDigits },
+        shortName = shortName.ifBlank { longName.take(4) }.ifBlank { hexDigits },
+        hexId = hex,
+        known = known
+    )
+}
+
+internal fun formatTracerouteNodeShortName(
+    nodeNum: Int,
+    allNodes: List<MeshNode>,
+    selfNode: MeshNode? = null
+): String {
+    val display = resolveTracerouteNodeDisplay(nodeNum, allNodes, selfNode)
+    return if (display.known) display.shortName else display.hexDigits
 }
 
 internal fun formatTracerouteSnrText(snrDb: Float?): String =
-    snrDb?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "? dB"
+    snrDb?.let { String.format(Locale.US, "%+.1f dB", it) }.orEmpty()
 
 internal fun formatTracerouteSnrValueOnly(snrDb: Float?): String =
     snrDb?.let { String.format(Locale.US, "%+.1f", it) } ?: "?"
@@ -297,7 +328,12 @@ internal fun resolveTracerouteGeometry(
     stopSourceChain.forEachIndexed { idx, nodeNum ->
         val point = findGps(nodeNum)
         if (point != null && seenStopNums.add(nodeNum)) {
-            val callsign = formatTracerouteNodeShortName(nodeNum, allNodes, selfNode).take(4)
+            val display = resolveTracerouteNodeDisplay(nodeNum, allNodes, selfNode)
+            val callsign = if (display.known) {
+                "${display.shortName} ${display.longName} ${display.hexDigits}"
+            } else {
+                display.hexDigits
+            }
             stopBadges.add(
                 ResolvedStopBadge(
                     point = point,
@@ -419,6 +455,9 @@ internal class TracerouteMapOverlay(
         }
 
         val combinedPairsDrawn = HashSet<UnorderedPairKey>()
+        val occupied = ArrayList<RectF>()
+        val zoom = mapView.zoomLevelDouble
+        val showSecondaryLabels = zoom >= 12.0
 
         if (drawForward) {
             geometry.forwardSegments.forEach { seg ->
@@ -452,22 +491,28 @@ internal class TracerouteMapOverlay(
                 val key = pairKey(seg.fromNodeNum, seg.toNodeNum)
                 val matchingReturn = if (drawReturn) returnByPair[key] else null
                 val pillLabel = if (matchingReturn != null && combinedPairsDrawn.add(key)) {
-                    "${formatTracerouteSnrValueOnly(seg.snrDb)} / ${formatTracerouteSnrText(matchingReturn.snrDb)}"
+                    listOfNotNull(
+                        seg.snrDb?.let { formatTracerouteSnrValueOnly(it) },
+                        matchingReturn.snrDb?.let { formatTracerouteSnrText(it) }
+                    ).joinToString(" / ")
                 } else {
                     formatTracerouteSnrText(seg.snrDb)
                 }
-                pillBorderPaint.color = colorInt
-                pillTextPaint.color = colorInt
-                drawSnrPill(
-                    canvas = canvas,
-                    cx = (x1 + x2) * 0.5f,
-                    cy = (y1 + y2) * 0.5f - if (matchingReturn != null) 8f * density else 0f,
-                    label = pillLabel,
-                    density = density,
-                    fillPaint = pillFillPaint,
-                    borderPaint = pillBorderPaint,
-                    textPaint = pillTextPaint
-                )
+                if (pillLabel.isNotBlank() && showSecondaryLabels) {
+                    pillBorderPaint.color = colorInt
+                    pillTextPaint.color = colorInt
+                    drawSnrPill(
+                        canvas = canvas,
+                        cx = (x1 + x2) * 0.5f,
+                        cy = (y1 + y2) * 0.5f - if (matchingReturn != null) 8f * density else 0f,
+                        label = pillLabel,
+                        density = density,
+                        fillPaint = pillFillPaint,
+                        borderPaint = pillBorderPaint,
+                        textPaint = pillTextPaint,
+                        occupied = occupied
+                    )
+                }
             }
         }
 
@@ -514,18 +559,22 @@ internal class TracerouteMapOverlay(
                     paint = arrowPaint
                 )
 
-                if (!overlapsForward || !combinedPairsDrawn.contains(key)) {
+                val returnLabel = formatTracerouteSnrText(seg.snrDb)
+                if (returnLabel.isNotBlank() && showSecondaryLabels &&
+                    (!overlapsForward || !combinedPairsDrawn.contains(key))
+                ) {
                     pillBorderPaint.color = returnColor
                     pillTextPaint.color = returnColor
                     drawSnrPill(
                         canvas = canvas,
                         cx = (x1 + x2) * 0.5f,
                         cy = (y1 + y2) * 0.5f + 12f * density,
-                        label = "RET ${formatTracerouteSnrText(seg.snrDb)}",
+                        label = "RET $returnLabel",
                         density = density,
                         fillPaint = pillFillPaint,
                         borderPaint = pillBorderPaint,
-                        textPaint = pillTextPaint
+                        textPaint = pillTextPaint,
+                        occupied = occupied
                     )
                 }
             }
@@ -562,7 +611,9 @@ internal class TracerouteMapOverlay(
                     density = density,
                     fillPaint = stopFill,
                     borderPaint = stopBorder,
-                    textPaint = stopText
+                    textPaint = stopText,
+                    occupied = occupied,
+                    force = true
                 )
             }
         }
@@ -581,22 +632,24 @@ internal class TracerouteMapOverlay(
                 color = TRACEROUTE_COLOR_MARGINAL
                 textSize = 10f * density
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                textAlign = Paint.Align.CENTER
+                textAlign = Paint.Align.LEFT
             }
-            geometry.unplacedHops.forEachIndexed { index, hop ->
-                projection.toPixels(hop.estimatedPoint, pA)
-                val cx = pA.x.toFloat() + (if (hop.isReturnLeg) 18f else -18f) * density
-                val cy = pA.y.toFloat() + (22f + index * 16f) * density
-                drawSnrPill(
-                    canvas = canvas,
-                    cx = cx,
-                    cy = cy,
-                    label = "UNPLACED ${hop.callsign}",
-                    density = density,
-                    fillPaint = unplacedFill,
-                    borderPaint = unplacedBorder,
-                    textPaint = unplacedText
-                )
+            val lines = geometry.unplacedHops.map { hop ->
+                val leg = if (hop.isReturnLeg) "R" else "F"
+                "$leg${hop.hopNumber} ${hop.callsign}"
+            }
+            val pad = 8f * density
+            val lineH = 14f * density
+            val width = (lines.maxOf { unplacedText.measureText(it) } + pad * 2f).coerceAtLeast(96f * density)
+            val height = pad * 2f + lineH * (lines.size + 1)
+            val left = 12f * density
+            val top = canvas.height - height - 72f * density
+            val rect = RectF(left, top, left + width, top + height)
+            canvas.drawRoundRect(rect, 6f * density, 6f * density, unplacedFill)
+            canvas.drawRoundRect(rect, 6f * density, 6f * density, unplacedBorder)
+            canvas.drawText("Unplaced hops", left + pad, top + pad + 10f * density, unplacedText)
+            lines.forEachIndexed { index, line ->
+                canvas.drawText(line, left + pad, top + pad + lineH * (index + 2), unplacedText)
             }
         }
     }
@@ -639,23 +692,35 @@ internal class TracerouteMapOverlay(
         density: Float,
         fillPaint: Paint,
         borderPaint: Paint,
-        textPaint: Paint
+        textPaint: Paint,
+        occupied: MutableList<RectF>? = null,
+        force: Boolean = false
     ) {
+        if (label.isBlank()) return
         val padH = 6f * density
         val textW = textPaint.measureText(label)
         val pillW = max(textW + padH * 2f, 36f * density)
         val pillH = 18f * density
-        val rect = RectF(
+        var rect = RectF(
             cx - pillW / 2f,
             cy - pillH / 2f,
             cx + pillW / 2f,
             cy + pillH / 2f
         )
+        if (occupied != null && !force) {
+            var attempts = 0
+            while (attempts < 4 && occupied.any { RectF.intersects(it, rect) }) {
+                rect = RectF(rect.left, rect.top - pillH - 2f * density, rect.right, rect.bottom - pillH - 2f * density)
+                attempts++
+            }
+            if (occupied.any { RectF.intersects(it, rect) }) return
+        }
+        occupied?.add(RectF(rect))
         val corner = 5f * density
         canvas.drawRoundRect(rect, corner, corner, fillPaint)
         canvas.drawRoundRect(rect, corner, corner, borderPaint)
         val textY = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-        canvas.drawText(label, cx, textY, textPaint)
+        canvas.drawText(label, rect.centerX(), textY, textPaint)
     }
 }
 

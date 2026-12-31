@@ -14,7 +14,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +43,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -204,6 +211,8 @@ fun Topology3DScreen(
         }
     }
 
+    BackHandler(enabled = showLayers) { showLayers = false }
+
     DisposableEffect(Unit) {
         bridge.onReady = { pushInit() }
         bridge.onNodeTap = { selectedHex = it }
@@ -261,7 +270,14 @@ fun Topology3DScreen(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize().background(Color(0xFF061018)).testTag("topology_3d_screen")) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF061018))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .testTag("topology_3d_screen")
+    ) {
         val adaptive = rememberHorizonAdaptiveInfo(maxWidth, maxHeight)
         val twoPane = adaptive.useTwoPane && !presentation
         Row(Modifier.fillMaxSize()) {
@@ -354,16 +370,44 @@ fun Topology3DScreen(
                     }
                 }
                 if (showLayers && !presentation) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0x66000000))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { showLayers = false }
+                            )
+                            .testTag("topology_3d_settings_scrim")
+                    )
                     Surface(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(12.dp)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures { _, dragAmount ->
+                                    if (dragAmount > 24f) showLayers = false
+                                }
+                            }
+                            .testTag("topology_3d_settings_panel"),
                         shape = RoundedCornerShape(16.dp),
                         color = Color(0xF210202C)
                     ) {
                         Column(Modifier.padding(12.dp)) {
-                            Text("Layers", color = Color(0xFFF3FAFD), fontWeight = FontWeight.SemiBold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Layers", color = Color(0xFFF3FAFD), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                IconButton(
+                                    onClick = { showLayers = false },
+                                    modifier = Modifier.testTag("topology_3d_settings_close")
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Close 3D settings", tint = Color(0xFFF3FAFD))
+                                }
+                            }
                             LayerSwitch("Links", layers.showLinks) { layers = layers.copy(showLinks = it) }
                             LayerSwitch("Packets", layers.showPackets) { layers = layers.copy(showPackets = it) }
                             LayerSwitch("Traceroutes", layers.showTraceroutes) { layers = layers.copy(showTraceroutes = it) }
