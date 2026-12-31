@@ -5,13 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -59,9 +59,11 @@ fun NetworkSettingsSheet(
     var apiBase by remember { mutableStateOf(state.prefs.apiBaseUrl) }
     var label by remember { mutableStateOf(state.prefs.customNetworkLabel) }
 
-    ModalBottomSheet(
+    HorizonModalBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("network_settings_sheet")
+        modifier = Modifier
+            .statusBarsPadding()
+            .testTag("network_settings_sheet")
     ) {
         Column(
             modifier = Modifier
@@ -171,7 +173,7 @@ fun NetworkCredentialPrompt(
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onSkip, modifier = Modifier.testTag("network_credential_prompt")) {
+    HorizonModalBottomSheet(onDismissRequest = onSkip, modifier = Modifier.testTag("network_credential_prompt")) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

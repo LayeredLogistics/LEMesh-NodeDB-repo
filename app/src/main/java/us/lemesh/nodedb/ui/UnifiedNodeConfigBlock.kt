@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.SolarPower
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -977,7 +976,7 @@ internal fun UnifiedNodeConfigBlock(
     }
 
     if (showSaveDialog) {
-        AlertDialog(
+        HorizonAlertDialog(
             onDismissRequest = { showSaveDialog = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
             containerColor = palette.level3FloatingHud,

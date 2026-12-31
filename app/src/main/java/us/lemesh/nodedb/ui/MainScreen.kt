@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -613,7 +612,7 @@ fun MainScreen(
     }
 
     if (showClearConfirmDialog) {
-        AlertDialog(
+        HorizonAlertDialog(
             onDismissRequest = { showClearConfirmDialog = false },
             containerColor = HorizonColors.surfaceCard,
             titleContentColor = HorizonColors.textMain,
@@ -693,7 +692,7 @@ fun MainScreen(
 
     val pendingImport = uiState.pendingImport
     if (pendingImport != null) {
-        AlertDialog(
+        HorizonAlertDialog(
             onDismissRequest = onDismissPendingImport,
             containerColor = HorizonColors.surfaceCard,
             titleContentColor = HorizonColors.textMain,

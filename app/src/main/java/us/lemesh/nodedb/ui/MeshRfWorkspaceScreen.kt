@@ -1197,7 +1197,9 @@ fun MeshRfWorkspaceScreen(
         activeMode != WorkspaceMode.MESH ||
         showTopology3d
 
-    BackHandler(enabled = canHandleCustomBack) {
+    val imeVisible = rememberImeVisible()
+    HideImeOnBackHandler()
+    BackHandler(enabled = canHandleCustomBack && ImeBackPolicy.shouldDispatchBack(imeVisible)) {
         when {
             showTopology3d -> showTopology3d = false
             isContextMenuExpanded -> isContextMenuExpanded = false
@@ -1876,7 +1878,7 @@ fun MeshRfWorkspaceScreen(
                             showNodeDirectorySheet = true
                         },
                         applySystemBarPadding = isWideScreen,
-                        applyTopSystemBarPadding = !isWideScreen,
+                        applyTopSystemBarPadding = true,
                         applyLeftDisplayCutoutPadding = !isWideScreen,
                         enableBackHandler = false,
                         onExportCsv = {
@@ -1972,6 +1974,7 @@ fun MeshRfWorkspaceScreen(
                                 }
                             },
                             topContentPadding = topHudHeightDp,
+                            applyTopSystemBarPadding = isWideScreen,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .zIndex(0f)
@@ -2245,7 +2248,7 @@ fun MeshRfWorkspaceScreen(
                         }
 
                         if (showMapLayersPopover) {
-                            androidx.compose.material3.ModalBottomSheet(
+                            HorizonModalBottomSheet(
                                 onDismissRequest = { showMapLayersPopover = false },
                                 sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
                                 containerColor = LocalTacticalPalette.current.level0Backdrop,
@@ -2847,10 +2850,15 @@ fun MeshRfWorkspaceScreen(
                     onClick = { showNetworkSettings = true },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
-                NetworkHealthCard(
-                    health = networkState.health,
-                    apiSource = networkState.apiSource
-                )
+                if (networkState.health != null) {
+                    NetworkHealthCard(
+                        health = networkState.health,
+                        apiSource = networkState.apiSource,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = topHudHeightDp + 8.dp, start = 8.dp, end = 72.dp)
+                    )
+                }
 
                 if (networkState.showCredentialPrompt) {
                     NetworkCredentialPrompt(

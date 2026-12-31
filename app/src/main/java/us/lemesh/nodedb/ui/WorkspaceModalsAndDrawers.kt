@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -1475,7 +1474,7 @@ internal fun WorkspaceModalsHost(
     }
 
     if (showClearConfirmDialog) {
-        AlertDialog(
+        HorizonAlertDialog(
             onDismissRequest = { showClearConfirmDialog = false },
             containerColor = palette.level3FloatingHud,
             titleContentColor = palette.textPrimary,
@@ -1523,7 +1522,7 @@ internal fun WorkspaceModalsHost(
     }
 
     meshState.pendingImport?.let { pending ->
-        AlertDialog(
+        HorizonAlertDialog(
             onDismissRequest = onDismissPendingImport,
             containerColor = palette.level3FloatingHud,
             titleContentColor = palette.textPrimary,

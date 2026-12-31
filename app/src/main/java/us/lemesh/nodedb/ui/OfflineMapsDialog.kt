@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Terrain
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -75,7 +74,7 @@ internal fun OfflineMapsDialog(
     val activeDownload = uiState.activeDownload
     val palette = LocalTacticalPalette.current
 
-    AlertDialog(
+    HorizonAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.level3FloatingHud,
         titleContentColor = palette.textPrimary,

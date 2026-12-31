@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,11 +50,13 @@ fun AboutSheet(
 ) {
     val palette = LocalTacticalPalette.current
     var taps by remember { mutableIntStateOf(0) }
-    ModalBottomSheet(
+    HorizonModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = palette.level0Backdrop,
-        modifier = Modifier.testTag("about_sheet")
+        modifier = Modifier
+            .statusBarsPadding()
+            .testTag("about_sheet")
     ) {
         Column(
             modifier = Modifier
@@ -64,6 +66,23 @@ fun AboutSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("About MeshHorizon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = "MeshHorizon works with Meshtastic radios and is not affiliated with or endorsed by Meshtastic LLC.",
+                color = palette.textSecondary
+            )
+            Text(
+                text = "Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.",
+                color = palette.textSecondary,
+                modifier = Modifier.testTag("about_meshtastic_trademark_notice")
+            )
+            var showLicenses by remember { mutableStateOf(false) }
+            TextButton(
+                onClick = { showLicenses = true },
+                modifier = Modifier.testTag("about_open_source_licenses")
+            ) { Text("Open-source licenses") }
+            if (showLicenses) {
+                OpenSourceLicensesSheet(onDismiss = { showLicenses = false })
+            }
             Text(
                 text = "Version ${BuildConfig.VERSION_NAME}",
                 color = palette.textSecondary,
@@ -117,7 +136,7 @@ fun BrandingSettingsSheet(
         }
     }
 
-    ModalBottomSheet(
+    HorizonModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = palette.level0Backdrop,

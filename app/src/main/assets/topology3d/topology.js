@@ -258,7 +258,13 @@
       el.style.left = tip.x + "px";
       el.style.top = tip.y + "px";
       el.style.fontSize = font + "px";
-      el.textContent = node.shortName || node.longName || id;
+      var hex = String(id || "").replace(/^!/, "");
+      if (node.longName && node.shortName && node.longName !== hex && node.shortName !== hex) {
+        el.textContent = node.longName + " (" + node.shortName + ")";
+        el.title = hex;
+      } else {
+        el.textContent = node.longName || node.shortName || hex;
+      }
       root.appendChild(el);
       shown += 1;
     });
@@ -271,7 +277,13 @@
         el.className = "hop-label";
         el.style.left = mid.x + "px";
         el.style.top = (mid.y - 18) + "px";
-        el.textContent = (hop.isReturn ? "R" : "F") + (idx + 1) + " " + (hop.snr == null ? "?" : (Math.round(hop.snr * 10) / 10) + " dB");
+        var fromNode = state.nodes[hop.from] || {};
+        var hopName = fromNode.longName || fromNode.shortName || String(hop.from || "").replace(/^!/, "");
+        var hopShort = fromNode.shortName && fromNode.shortName !== hopName ? " (" + fromNode.shortName + ")" : "";
+        var hopHex = String(hop.from || "").replace(/^!/, "");
+        var snrText = hop.snr == null ? "" : " " + (Math.round(hop.snr * 10) / 10) + " dB";
+        el.textContent = (hop.isReturn ? "R" : "F") + (idx + 1) + " " + hopName + hopShort;
+        el.title = hopHex + snrText;
         root.appendChild(el);
       });
     }

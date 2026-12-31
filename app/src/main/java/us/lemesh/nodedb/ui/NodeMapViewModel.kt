@@ -1757,6 +1757,18 @@ class NodeMapViewModel @JvmOverloads constructor(
                     historyRepo.recordTelemetryUpdates(batch)
                 }
             }
+            viewModelScope.launch {
+                val ble = MeshAppRuntime.get(getApplication()).bleRepository
+                repo.incomingTextMessages.collect { event ->
+                    ble.ingestExternalTextMessage(event)
+                }
+            }
+            viewModelScope.launch {
+                val ble = MeshAppRuntime.get(getApplication()).bleRepository
+                repo.decodedTracerouteEvents.collect { trace ->
+                    ble.ingestExternalTraceroute(trace)
+                }
+            }
         }
         runCatching { MeshAppRuntime.get(getApplication()).lemNetworkRepository }.getOrNull()?.let { repo ->
             viewModelScope.launch {

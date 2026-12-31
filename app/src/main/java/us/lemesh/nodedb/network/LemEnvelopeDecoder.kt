@@ -2,6 +2,7 @@ package us.lemesh.nodedb.network
 
 import us.lemesh.nodedb.data.LiveTelemetryUpdate
 import us.lemesh.nodedb.data.MeshtasticBleParser
+import us.lemesh.nodedb.data.MeshtasticPacketDecryptor
 
 /**
  * Decodes a network ServiceEnvelope into NodeDB updates tagged as heard via network.
@@ -13,7 +14,7 @@ object LemEnvelopeDecoder {
         myNodeNum: Long?,
         nowEpochSeconds: Long = System.currentTimeMillis() / 1000L
     ): List<LiveTelemetryUpdate> {
-        val packet = envelope.packet.copy(via_mqtt = true)
+        val packet = MeshtasticPacketDecryptor.decryptIfNeeded(envelope.packet).copy(via_mqtt = true)
         val parsed = MeshtasticBleParser.parseMeshPacket(
             packet = packet,
             myNodeNum = myNodeNum,

@@ -1,6 +1,5 @@
 package us.lemesh.nodedb.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -208,7 +207,7 @@ fun NodeTelemetryStatsScreen(
     val unusedTotalCount = totalNodeCount
 
     if (enableBackHandler) {
-        BackHandler(onBack = onClose)
+        ImeAwareBackHandler(onBack = onClose)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current

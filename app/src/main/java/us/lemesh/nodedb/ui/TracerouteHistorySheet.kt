@@ -34,7 +34,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -117,7 +116,7 @@ fun TracerouteHistorySheet(
     val palette = LocalTacticalPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    HorizonModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
@@ -554,7 +553,12 @@ private fun HopSequenceSection(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            val firstStop = formatTracerouteNodeShortName(hops.first().fromNodeNum, allNodes, selfNode)
+            val firstDisplay = resolveTracerouteNodeDisplay(hops.first().fromNodeNum, allNodes, selfNode)
+            val firstStop = if (firstDisplay.known) {
+                "${firstDisplay.longName} (${firstDisplay.shortName})"
+            } else {
+                firstDisplay.hexDigits
+            }
             Surface(
                 color = palette.level1CardSurface,
                 shape = RoundedCornerShape(5.dp),
@@ -571,14 +575,23 @@ private fun HopSequenceSection(
             }
             hops.forEach { hop ->
                 val snrColor = rememberTracerouteSnrThemeColor(hop.snrDb)
-                val nextStop = formatTracerouteNodeShortName(hop.toNodeNum, allNodes, selfNode)
+                val nextDisplay = resolveTracerouteNodeDisplay(hop.toNodeNum, allNodes, selfNode)
+                val nextStop = if (nextDisplay.known) {
+                    "${nextDisplay.longName} (${nextDisplay.shortName}) ${nextDisplay.hexDigits}"
+                } else {
+                    nextDisplay.hexDigits
+                }
                 Surface(
                     color = snrColor.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(5.dp),
                     border = BorderStroke(1.dp, snrColor.copy(alpha = 0.55f))
                 ) {
                     Text(
-                        text = "\u2192 $nextStop (${formatTracerouteSnrText(hop.snrDb)})",
+                        text = buildString {
+                            append("\u2192 $nextStop")
+                            val snr = formatTracerouteSnrText(hop.snrDb)
+                            if (snr.isNotBlank()) append(" ($snr)")
+                        },
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,

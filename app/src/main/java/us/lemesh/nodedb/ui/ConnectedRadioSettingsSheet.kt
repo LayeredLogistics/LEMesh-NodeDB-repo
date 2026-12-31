@@ -10,15 +10,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -133,11 +132,13 @@ fun ConnectedRadioSettingsSheet(
         status = if (ok) "Radio settings refreshed." else "Connect the radio to refresh every config section."
     }
 
-    ModalBottomSheet(
+    HorizonModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = palette.level0Backdrop,
-        modifier = Modifier.testTag("connected_radio_settings_sheet")
+        modifier = Modifier
+            .statusBarsPadding()
+            .testTag("connected_radio_settings_sheet")
     ) {
         Column(
             modifier = Modifier
@@ -402,7 +403,7 @@ fun ConnectedRadioSettingsSheet(
     }
 
     pendingReset?.let { action ->
-        AlertDialog(
+        HorizonAlertDialog(
             onDismissRequest = { pendingReset = null },
             title = { Text("Confirm ${action.name.lowercase().replace('_', ' ')}") },
             text = { Text("This changes the connected radio immediately.") },

@@ -595,7 +595,15 @@ class TracerouteHistoryAndTelemetryRedesignTest {
         assertEquals(3, geometry.forwardSegments.size)
         assertEquals(1, geometry.returnSegments.size)
         assertEquals(4, geometry.stopBadges.size)
-        assertEquals(listOf("1 • BASE", "2 • REL1", "3 • REL2", "4 • DEST"), geometry.stopBadges.map { "${it.stopNumber} • ${it.callsign}" })
+        assertEquals(
+            listOf(
+                "1 • BASE Base Station 00000065",
+                "2 • REL1 Relay One 000000ca",
+                "3 • REL2 Relay Two 0000012f",
+                "4 • DEST Destination 00000194"
+            ),
+            geometry.stopBadges.map { "${it.stopNumber} • ${it.callsign}" }
+        )
         assertEquals(TRACEROUTE_COLOR_GOOD, colorForTracerouteSnr(geometry.forwardSegments[0].snrDb))
         assertEquals(TRACEROUTE_COLOR_MARGINAL, colorForTracerouteSnr(geometry.forwardSegments[1].snrDb))
         assertEquals(TRACEROUTE_COLOR_WEAK, colorForTracerouteSnr(geometry.forwardSegments[2].snrDb))

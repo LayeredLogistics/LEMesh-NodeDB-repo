@@ -1,5 +1,11 @@
 # LEMesh Horizon
 
+MeshHorizon works with Meshtastic radios and is not affiliated with or endorsed by Meshtastic LLC.
+
+Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
+
+This project is licensed under the GNU General Public License v3.0 because it depends on `org.meshtastic:protobufs-jvm` (GPL-3.0). See [LICENSE](LICENSE).
+
 **Lake Effect Mesh ([lemesh.us](https://lemesh.us))** — Android Kotlin & Jetpack Compose **915 MHz Viewshed & Relay Planner** (installed launcher label: **MeshHorizon**) for LoRa RF propagation, terrain viewsheds, Fresnel line-of-sight profiling, observed-vs-predicted link diagnostics, and 2-node relay bridge planning built around Meshtastic NodeDB exports and live telemetry feeds.
 
 ---

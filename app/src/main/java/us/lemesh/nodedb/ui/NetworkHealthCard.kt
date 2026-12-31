@@ -38,19 +38,23 @@ fun NetworkHealthCard(
             style = MaterialTheme.typography.bodySmall
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            HorizonStatTile(label = "Active 1h", value = health?.activeNodes1h?.toString() ?: "--", modifier = Modifier.weight(1f))
-            HorizonStatTile(label = "Active 24h", value = health?.activeNodes24h?.toString() ?: "--", modifier = Modifier.weight(1f))
-            HorizonStatTile(label = "Pkts/h", value = health?.packetsPerHour?.toString() ?: "--", modifier = Modifier.weight(1f))
+            health?.activeNodes1h?.let { HorizonStatTile(label = "Active 1h", value = it.toString(), modifier = Modifier.weight(1f)) }
+            health?.activeNodes24h?.let { HorizonStatTile(label = "Active 24h", value = it.toString(), modifier = Modifier.weight(1f)) }
+            health?.packetsPerHour?.let { HorizonStatTile(label = "Pkts/h", value = it.toString(), modifier = Modifier.weight(1f)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            HorizonStatTile(label = "Gateways", value = health?.gatewaysOnline?.toString() ?: "--", modifier = Modifier.weight(1f))
-            HorizonStatTile(
-                label = "Avg ChUtil",
-                value = health?.avgChUtil?.let { String.format(Locale.US, "%.1f", it) } ?: "--",
-                unit = if (health?.avgChUtil != null) "%" else "",
-                modifier = Modifier.weight(1f)
-            )
-            HorizonStatTile(label = "Last packet", value = health?.lastPacketAt ?: "--", modifier = Modifier.weight(1f))
+            health?.gatewaysOnline?.let { HorizonStatTile(label = "Gateways", value = it.toString(), modifier = Modifier.weight(1f)) }
+            health?.avgChUtil?.let {
+                HorizonStatTile(
+                    label = "Avg ChUtil",
+                    value = String.format(Locale.US, "%.1f", it),
+                    unit = "%",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            health?.lastPacketAt?.takeIf { it.isNotBlank() }?.let {
+                HorizonStatTile(label = "Last packet", value = it, modifier = Modifier.weight(1f))
+            }
         }
     }
 }

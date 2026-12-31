@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,7 +56,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
@@ -219,7 +217,7 @@ internal fun RemoteAdminSheet(
         runCatching { MeshtasticChannelUrlCodec.generateQrBitmap(currentShareUrl, 420) }.getOrNull()
     }
 
-    ModalBottomSheet(
+    HorizonModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
@@ -888,7 +886,7 @@ internal fun RemoteAdminSheet(
     }
 
     if (showRebootConfirm) {
-        AlertDialog(
+        HorizonAlertDialog(
             onDismissRequest = { showRebootConfirm = false },
             containerColor = palette.level3FloatingHud,
             title = { Text("Confirm Remote Reboot") },
@@ -960,7 +958,7 @@ private fun ProfileDiffConfirmationDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LocalTacticalPalette.current
-    AlertDialog(
+    HorizonAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.level3FloatingHud,
         titleContentColor = palette.textPrimary,

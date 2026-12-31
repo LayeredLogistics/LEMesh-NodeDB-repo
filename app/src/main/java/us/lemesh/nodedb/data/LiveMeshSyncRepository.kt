@@ -629,6 +629,12 @@ class LiveMeshSyncRepository(
     private val _incomingUpdates = MutableSharedFlow<List<LiveTelemetryUpdate>>(extraBufferCapacity = 32)
     val incomingUpdates: SharedFlow<List<LiveTelemetryUpdate>> = _incomingUpdates.asSharedFlow()
 
+    private val _incomingTextMessages = MutableSharedFlow<IncomingTextMessageEvent>(extraBufferCapacity = 32)
+    val incomingTextMessages: SharedFlow<IncomingTextMessageEvent> = _incomingTextMessages.asSharedFlow()
+
+    private val _decodedTracerouteEvents = MutableSharedFlow<DecodedTraceroute>(extraBufferCapacity = 16)
+    val decodedTracerouteEvents: SharedFlow<DecodedTraceroute> = _decodedTracerouteEvents.asSharedFlow()
+
     @Volatile
     private var activeSocket: Socket? = null
     private var syncJob: Job? = null
@@ -777,14 +783,7 @@ class LiveMeshSyncRepository(
                     if (MqttV311WireCodec.isPublish(header)) {
                         val decoded = MqttV311WireCodec.decodePublishBody(header and 0x0F, body)
                         if (decoded != null && decoded.payload.isNotEmpty()) {
-                            val text = runCatching { String(decoded.payload, Charsets.UTF_8) }.getOrNull()
-                            if (!text.isNullOrBlank() && (text.trimStart().startsWith("{") || text.trimStart().startsWith("["))) {
-                                us.lemesh.nodedb.feature.topology3d.TopologyEventBus.offerMqttJson(text, decoded.topic)
-                                val updates = LiveTelemetryPayloadParser.parsePayload(text)
-                                if (updates.isNotEmpty()) {
-                                    emitUpdates(updates)
-                                }
-                            }
+                            handleMqttPayload(decoded.payload, decoded.topic)
                         }
                     }
                 }
@@ -846,6 +845,42 @@ class LiveMeshSyncRepository(
                 }
                 delay(backoffMs)
                 backoffMs = (backoffMs * 2L).coerceAtMost(30_000L)
+            }
+        }
+    }
+
+    private suspend fun handleMqttPayload(payload: ByteArray, topic: String?) {
+        val text = runCatching { String(payload, Charsets.UTF_8) }.getOrNull()
+        val looksLikeJson = !text.isNullOrBlank() &&
+            (text.trimStart().startsWith("{") || text.trimStart().startsWith("["))
+        if (looksLikeJson) {
+            us.lemesh.nodedb.feature.topology3d.TopologyEventBus.offerMqttJson(text!!, topic)
+            val updates = LiveTelemetryPayloadParser.parsePayload(text)
+            if (updates.isNotEmpty()) {
+                emitUpdates(updates)
+            }
+            return
+        }
+        val envelope = us.lemesh.nodedb.network.LemServiceEnvelope.decode(payload) ?: return
+        val decodedPacket = MeshtasticPacketDecryptor.decryptIfNeeded(envelope.packet)
+        val updates = us.lemesh.nodedb.network.LemEnvelopeDecoder.toLiveUpdates(
+            envelope = envelope.copy(packet = decodedPacket),
+            myNodeNum = null
+        )
+        MeshtasticBleParser.decodeIncomingTextMessage(decodedPacket)?.let { event ->
+            _incomingTextMessages.tryEmit(event)
+        }
+        MeshtasticBleParser.decodeTracerouteFromPacket(decodedPacket)?.let { trace ->
+            _decodedTracerouteEvents.tryEmit(trace)
+        }
+        if (updates.isNotEmpty()) {
+            emitUpdates(updates)
+        } else {
+            _uiState.update { state ->
+                state.copy(
+                    packetsReceived = state.packetsReceived + 1,
+                    lastPacketEpochSeconds = System.currentTimeMillis() / 1000L
+                )
             }
         }
     }

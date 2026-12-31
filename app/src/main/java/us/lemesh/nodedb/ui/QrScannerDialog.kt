@@ -38,7 +38,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import us.lemesh.nodedb.data.MeshtasticChannelUrlCodec
@@ -65,7 +64,7 @@ internal fun LiveQrScannerDialog(
     }
 
     val palette = LocalTacticalPalette.current
-    Dialog(onDismissRequest = onDismiss) {
+    HorizonDialog(onDismissRequest = onDismiss) {
         Surface(
             color = palette.level3FloatingHud,
             contentColor = palette.textPrimary,

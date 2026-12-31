@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Waves
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,7 +42,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -98,7 +96,7 @@ fun SaveViewshedLayerDialog(
     var selectedMode by remember { mutableStateOf(LayerRenderMode.TINT) }
     val palette = LocalTacticalPalette.current
 
-    AlertDialog(
+    HorizonAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.level3FloatingHud,
         titleContentColor = palette.textPrimary,
@@ -320,7 +318,7 @@ fun SavedViewshedLayersSheet(
     val showOpacitySlider = layers.isNotEmpty() || aggregateConfig != null
     val palette = LocalTacticalPalette.current
 
-    ModalBottomSheet(
+    HorizonModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
@@ -1047,7 +1045,7 @@ private fun DeleteLayerConfirmationDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LocalTacticalPalette.current
-    AlertDialog(
+    HorizonAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.level3FloatingHud,
         titleContentColor = palette.textPrimary,
