@@ -85,6 +85,9 @@ class PersistentNotificationServiceTest {
         assertTrue(defaults.showLastHeardNode)
         assertTrue(defaults.showPacketRate)
         assertTrue(defaults.showNoiseFloor)
+        assertTrue(defaults.showCollapsedBattery)
+        assertTrue(defaults.showCollapsedNodesHeard)
+        assertTrue(defaults.showCollapsedMqtt)
 
         repo1.updateConfig {
             it.copy(
@@ -237,12 +240,17 @@ class PersistentNotificationServiceTest {
             surveyState = SurveyTrailState(isRecording = false),
             nowMs = nowMs
         )
-        assertEquals("LEMesh Live • NF -- dBm • 1 nodes (30m)", snap30m.title)
+        assertEquals("Connected · EERIE", snap30m.title)
+        assertTrue(snap30m.collapsedText.contains("Connected · EERIE"))
+        assertTrue(snap30m.collapsedText.contains("91%"))
+        assertTrue(snap30m.collapsedText.contains("nodes"))
+        assertTrue(snap30m.collapsedText.contains("MQTT"))
+        assertFalse(snap30m.collapsedText.contains("Ch "))
         assertEquals("Survey On", snap30m.surveyActionLabel)
         assertTrue(snap30m.inboxLines.any { it.contains("Noise Floor: -- dBm (Awaiting) • ChUtil: --%") })
         assertTrue(snap30m.inboxLines.any { it.contains("91%") && it.contains("4.18V") })
         assertTrue(snap30m.inboxLines.any { it.contains("70.5°F") && it.contains("1015 hPa") && it.contains("48% RH") })
-        assertTrue(snap30m.inboxLines.any { it.contains("1 rx") && it.contains("1 active nodes") })
+        assertTrue(snap30m.inboxLines.any { it.contains("2 rx") && it.contains("2 active nodes") })
         assertTrue(snap30m.inboxLines.any { it.contains("Last Heard: HCT1 (+6.5 dB") })
 
         // Packet-estimated noise floor title & InboxStyle line
@@ -257,7 +265,9 @@ class PersistentNotificationServiceTest {
             surveyState = SurveyTrailState(isRecording = false),
             nowMs = nowMs
         )
-        assertEquals("LEMesh Live • NF ~-108 dBm • 1 nodes (30m)", snapEstNf.title)
+        assertEquals("Connected · EERIE", snapEstNf.title)
+        assertFalse(snapEstNf.collapsedText.contains("Ch 12.4%"))
+        assertFalse(snapEstNf.collapsedText.contains("ChUtil"))
         assertTrue(snapEstNf.inboxLines.any { it == "Noise Floor: -108 dBm (Packet Est.) • ChUtil: 12.4%" })
 
         // Hardware LocalStats noise floor title & InboxStyle line
@@ -272,7 +282,9 @@ class PersistentNotificationServiceTest {
             surveyState = SurveyTrailState(isRecording = false),
             nowMs = nowMs
         )
-        assertEquals("LEMesh Live • NF -118 dBm • 1 nodes (30m)", snapHwNf.title)
+        assertEquals("Connected · EERIE", snapHwNf.title)
+        assertFalse(snapHwNf.collapsedText.contains("Ch 14.5%"))
+        assertFalse(snapHwNf.collapsedText.contains("ChUtil"))
         assertTrue(snapHwNf.inboxLines.any { it == "Noise Floor: -118 dBm (Hardware) • ChUtil: 14.5%" })
 
         // Reconnecting state & hidden sensor toggles (including showNoiseFloor = false)
@@ -290,7 +302,7 @@ class PersistentNotificationServiceTest {
             surveyState = SurveyTrailState(isRecording = true),
             nowMs = nowMs
         )
-        assertEquals("BLE Reconnecting...", snapReconnect.title)
+        assertEquals("Reconnecting…", snapReconnect.title)
         assertEquals("Survey Off", snapReconnect.surveyActionLabel)
         assertFalse(snapReconnect.inboxLines.any { it.contains("Noise Floor:") })
         assertFalse(snapReconnect.inboxLines.any { it.contains("Local Radio:") })
@@ -305,7 +317,7 @@ class PersistentNotificationServiceTest {
             surveyState = SurveyTrailState(isRecording = false),
             nowMs = nowMs
         )
-        assertEquals("LEMesh Live • EERIE • 1 nodes (30m)", snapRadioNameFallback.title)
+        assertEquals("Connected · EERIE", snapRadioNameFallback.title)
     }
 
     @Test
@@ -326,9 +338,10 @@ class PersistentNotificationServiceTest {
         assertTrue((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
         assertEquals(Notification.CATEGORY_SERVICE, notification.category)
         assertEquals(3, notification.actions.size)
-        assertEquals("Sync Now", notification.actions[0].title.toString())
-        assertEquals("Survey On", notification.actions[1].title.toString())
+        assertEquals("Open map", notification.actions[0].title.toString())
+        assertEquals("Message", notification.actions[1].title.toString())
         assertEquals("Disconnect", notification.actions[2].title.toString())
+        assertTrue((notification.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0)
 
         val controller = Robolectric.buildService(MeshBleForegroundService::class.java).create()
         val service = controller.get()
@@ -396,7 +409,10 @@ class PersistentNotificationServiceTest {
                             onSetShowLocalEnvironment = { config = config.copy(showLocalEnvironment = it) },
                             onSetShowPacketRate = { config = config.copy(showPacketRate = it) },
                             onSetShowLastHeardNode = { config = config.copy(showLastHeardNode = it) },
-                            onSetShowNoiseFloor = { config = config.copy(showNoiseFloor = it) }
+                            onSetShowNoiseFloor = { config = config.copy(showNoiseFloor = it) },
+                            onSetShowCollapsedBattery = { config = config.copy(showCollapsedBattery = it) },
+                            onSetShowCollapsedNodesHeard = { config = config.copy(showCollapsedNodesHeard = it) },
+                            onSetShowCollapsedMqtt = { config = config.copy(showCollapsedMqtt = it) }
                         )
                     )
                 }
@@ -411,20 +427,16 @@ class PersistentNotificationServiceTest {
         composeRule.onNodeWithTag("notif_window_240m").performScrollTo().performClick()
         assertEquals(240, config.activeWindowMinutes)
 
-        composeRule.onNodeWithTag("notif_toggle_noise_floor").performScrollTo().performClick()
-        assertFalse(config.showNoiseFloor)
+        composeRule.onNodeWithTag("notif_toggle_collapsed_battery").performScrollTo().performClick()
+        assertFalse(config.showCollapsedBattery)
 
-        composeRule.onNodeWithTag("notif_toggle_battery").performScrollTo().performClick()
-        assertFalse(config.showLocalBattery)
+        composeRule.onNodeWithTag("notif_toggle_collapsed_chutil").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("notif_toggle_environment").performScrollTo().performClick()
-        assertFalse(config.showLocalEnvironment)
+        composeRule.onNodeWithTag("notif_toggle_collapsed_nodes").performScrollTo().performClick()
+        assertFalse(config.showCollapsedNodesHeard)
 
-        composeRule.onNodeWithTag("notif_toggle_packet_rate").performScrollTo().performClick()
-        assertFalse(config.showPacketRate)
-
-        composeRule.onNodeWithTag("notif_toggle_last_heard").performScrollTo().performClick()
-        assertFalse(config.showLastHeardNode)
+        composeRule.onNodeWithTag("notif_toggle_collapsed_mqtt").performScrollTo().performClick()
+        assertFalse(config.showCollapsedMqtt)
 
         composeRule.onNodeWithTag("notif_enabled_switch").performScrollTo().performClick()
         assertFalse(config.enabled)

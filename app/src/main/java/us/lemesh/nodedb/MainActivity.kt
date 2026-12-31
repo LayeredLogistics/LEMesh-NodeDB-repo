@@ -1328,6 +1328,9 @@ class MainActivity : ComponentActivity() {
         onSetShowPacketRate = workspaceStateViewModel.notificationPrefsRepository::setShowPacketRate,
         onSetShowLastHeardNode = workspaceStateViewModel.notificationPrefsRepository::setShowLastHeardNode,
         onSetShowNoiseFloor = workspaceStateViewModel.notificationPrefsRepository::setShowNoiseFloor,
+        onSetShowCollapsedBattery = workspaceStateViewModel.notificationPrefsRepository::setShowCollapsedBattery,
+        onSetShowCollapsedNodesHeard = workspaceStateViewModel.notificationPrefsRepository::setShowCollapsedNodesHeard,
+        onSetShowCollapsedMqtt = workspaceStateViewModel.notificationPrefsRepository::setShowCollapsedMqtt,
         onToggleSurveyTrail = { workspaceStateViewModel.surveyTrailRecorder.toggleSurvey() },
         onClearSurveyTrail = workspaceStateViewModel.surveyTrailRecorder::clearTrail
     )
@@ -1391,6 +1394,9 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         when (intent.getStringExtra(EXTRA_WIDGET_ACTION)) {
             WIDGET_ACTION_MAP -> workspaceStateViewModel.coordinator.switchMode(WorkspaceMode.MESH)
+            WIDGET_ACTION_MESSAGE -> workspaceStateViewModel.requestOpenCommsConversation(
+                us.lemesh.nodedb.data.MeshMessageEntity.channelConversationKey(0)
+            )
             WIDGET_ACTION_DRIVE_TEST -> workspaceStateViewModel.surveyTrailRecorder.toggleSurvey()
             WIDGET_ACTION_TRACEROUTE -> {
                 val snapshotFavorite = us.lemesh.nodedb.data.WidgetSnapshotStore(this).read().favorite.nodeNum
@@ -1437,5 +1443,6 @@ class MainActivity : ComponentActivity() {
         const val WIDGET_ACTION_DRIVE_TEST = "drive_test"
         const val WIDGET_ACTION_TRACEROUTE = "traceroute_favorite"
         const val WIDGET_ACTION_MAP = "open_map"
+        const val WIDGET_ACTION_MESSAGE = "open_message"
     }
 }

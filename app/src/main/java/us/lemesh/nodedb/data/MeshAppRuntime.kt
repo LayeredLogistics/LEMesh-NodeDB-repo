@@ -6,8 +6,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -71,6 +74,13 @@ class MeshAppRuntime private constructor(appContext: Context) {
         bleRepository = bleRepository,
         scope = runtimeScope
     )
+
+    private val _mqttConnected = MutableStateFlow(false)
+    val mqttConnected: StateFlow<Boolean> = _mqttConnected.asStateFlow()
+
+    fun setMqttConnected(connected: Boolean) {
+        _mqttConnected.value = connected
+    }
 
     val liveTravelTracker: LiveTravelTracker = LiveTravelTracker(
         context = context,
