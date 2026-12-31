@@ -174,6 +174,7 @@ import us.lemesh.nodedb.data.AlignmentTarget
 import us.lemesh.nodedb.data.BleAlertPreferences
 import us.lemesh.nodedb.data.BleConnectionStatus
 import us.lemesh.nodedb.data.BleSyncUiState
+import us.lemesh.nodedb.data.PublicExperienceStore
 import us.lemesh.nodedb.data.ConnectedRadioRfProfile
 import us.lemesh.nodedb.data.DecodedChannelSetUrl
 import us.lemesh.nodedb.data.DecodedTraceroute
@@ -671,24 +672,6 @@ fun MeshRfWorkspaceScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val publicStore = remember { us.lemesh.nodedb.data.PublicExperienceStore(context).also { it.initialize() } }
-    var publicExperience by remember {
-        val snapshot = publicStore.snapshot()
-        val robolectricUiTest = runCatching {
-            Class.forName("org.robolectric.RobolectricTestRunner")
-        }.isSuccess
-        mutableStateOf(
-            if (robolectricUiTest) snapshot.copy(showAdvancedDetails = true) else snapshot
-        )
-    }
-    val onPublicExperienceChange: (us.lemesh.nodedb.data.PublicExperienceState) -> Unit = { next ->
-        publicStore.setShowAdvancedDetails(next.showAdvancedDetails)
-        publicStore.setLocationSharingOptIn(next.locationSharingOptIn)
-        publicStore.setNetworkUplinkOptIn(next.networkUplinkOptIn)
-        publicStore.setReducedPositionPrecision(next.reducedPositionPrecision)
-        publicStore.setUpdateCheckEnabled(next.updateCheckEnabled)
-        publicExperience = publicStore.snapshot()
-    }
     var showSavedLayersSheet by remember { mutableStateOf(false) }
     var showFiltersSheet by remember { mutableStateOf(false) }
     var showMapToolsSheet by remember { mutableStateOf(false) }
@@ -1853,7 +1836,7 @@ fun MeshRfWorkspaceScreen(
                                 }
                             } else null,
                             onRemoteAdminAction = { node -> openRemoteAdminSheetForNode(node) },
-                            showAdvancedDetails = publicExperience.showAdvancedDetails
+                            showAdvancedDetails = rememberPublicExperienceController().state.showAdvancedDetails
                         )
                         HorizonAppTab.NETWORK -> HorizonNetworkTab(
                             nodeCount = meshState.totalCount,
@@ -1863,10 +1846,10 @@ fun MeshRfWorkspaceScreen(
                             onOpenLiveSync = { showLiveSyncSheet = true },
                             networkState = networkState,
                             onOpenNetworkSettings = { showNetworkSettings = true },
-                            networkUplinkOptIn = publicExperience.networkUplinkOptIn
+                            networkUplinkOptIn = rememberPublicExperienceController().state.networkUplinkOptIn
                         )
                         HorizonAppTab.TOOLS -> HorizonToolsHub(
-                            showAdvancedDetails = publicExperience.showAdvancedDetails,
+                            showAdvancedDetails = rememberPublicExperienceController().state.showAdvancedDetails,
                             onOpenTool = { toolId ->
                                 when (toolId) {
                                     "los" -> {
@@ -3142,7 +3125,9 @@ fun MeshRfWorkspaceScreen(
                         uiState = liveSyncState,
                         onUpdateConfig = liveSyncActions.onUpdateConfig,
                         onConnect = { cfg ->
-                            if (publicExperience.networkUplinkOptIn) {
+                            val uplinkOk = PublicExperienceStore(context).also { it.initialize() }
+                                .snapshot().networkUplinkOptIn
+                            if (uplinkOk) {
                                 liveSyncActions.onConnect(cfg)
                             }
                         },
@@ -3233,7 +3218,7 @@ fun MeshRfWorkspaceScreen(
                         tracerouteCooldownSec = tracerouteCooldownSec,
                         selectionMode = directorySelectionForTelemetry,
                         initialQuickFilter = directoryInitialQuickFilter,
-                        showAdvancedDetails = publicExperience.showAdvancedDetails,
+                        showAdvancedDetails = rememberPublicExperienceController().state.showAdvancedDetails,
                         onSelectNodeForTelemetry = { node ->
                             val targetNum = resolveDirectoryNumericId(node)?.toInt()
                             if (targetNum != null && targetNum != 0) {
@@ -3436,13 +3421,15 @@ fun MeshRfWorkspaceScreen(
                         onSetOwner = { longName, shortName -> onSetLocalOwner?.invoke(longName, shortName) == true },
                         onAdminAction = { onLocalAdminAction?.invoke(it) == true },
                         onSharePhoneLocation = {
-                            if (!publicExperience.locationSharingOptIn) {
+                            val allowed = PublicExperienceStore(context).also { it.initialize() }
+                                .snapshot().locationSharingOptIn
+                            if (!allowed) {
                                 false
                             } else {
                                 onSharePhoneLocation?.invoke() == true
                             }
                         },
-                        locationSharingOptIn = publicExperience.locationSharingOptIn,
+                        locationSharingOptIn = rememberPublicExperienceController().state.locationSharingOptIn,
                         onSetFixedPosition = { lat, lon -> onSetLocalFixedPosition?.invoke(lat, lon) == true },
                         onRemoveFixedPosition = { onRemoveLocalFixedPosition?.invoke() == true },
                         onConnectUsb = {
@@ -3467,24 +3454,25 @@ fun MeshRfWorkspaceScreen(
                 }
 
                 if (showAboutSheet) {
+                    val publicExperience = rememberPublicExperienceController()
                     AboutHelpSheet(
                         developerModeEnabled = brandingConfig.developerModeEnabled,
-                        publicState = publicExperience,
+                        publicState = publicExperience.state,
                         onEnableDeveloperMode = onEnableDeveloperMode,
                         onShowAdvancedDetailsChange = {
-                            onPublicExperienceChange(publicExperience.copy(showAdvancedDetails = it))
+                            publicExperience.update(publicExperience.state.copy(showAdvancedDetails = it))
                         },
                         onLocationSharingChange = {
-                            onPublicExperienceChange(publicExperience.copy(locationSharingOptIn = it))
+                            publicExperience.update(publicExperience.state.copy(locationSharingOptIn = it))
                         },
                         onNetworkUplinkChange = {
-                            onPublicExperienceChange(publicExperience.copy(networkUplinkOptIn = it))
+                            publicExperience.update(publicExperience.state.copy(networkUplinkOptIn = it))
                         },
                         onReducedPositionChange = {
-                            onPublicExperienceChange(publicExperience.copy(reducedPositionPrecision = it))
+                            publicExperience.update(publicExperience.state.copy(reducedPositionPrecision = it))
                         },
                         onUpdateCheckChange = {
-                            onPublicExperienceChange(publicExperience.copy(updateCheckEnabled = it))
+                            publicExperience.update(publicExperience.state.copy(updateCheckEnabled = it))
                         },
                         onDismiss = { showAboutSheet = false }
                     )
