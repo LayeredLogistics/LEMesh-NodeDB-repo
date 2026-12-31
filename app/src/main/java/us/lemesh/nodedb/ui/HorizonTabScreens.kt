@@ -177,6 +177,7 @@ fun HorizonNetworkTab(
             .fillMaxSize()
             .background(HorizonColors.backdrop)
             .padding(16.dp)
+            .verticalScroll(rememberScrollState())
             .testTag("horizon_network_tab"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -238,6 +239,32 @@ fun HorizonNetworkTab(
                 liveSyncState.config.transport.name,
                 Modifier.weight(1f)
             )
+        }
+        networkState.health?.let { health ->
+            Surface(
+                color = HorizonColors.surfaceCard,
+                shape = HorizonShapes.CardShape,
+                border = BorderStroke(HorizonColors.borderWidthCard, HorizonColors.borderCard),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("horizon_network_health_compact")
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Network health", color = HorizonColors.textMain, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = listOfNotNull(
+                            health.activeNodes1h?.let { "$it active 1h" },
+                            health.activeNodes24h?.let { "$it active 24h" },
+                            health.packetsPerHour?.let { "$it pkt/h" },
+                            health.gatewaysOnline?.let { "$it gateways" },
+                            health.avgChUtil?.let { String.format(java.util.Locale.US, "ch %.1f%%", it) },
+                            health.lastPacketAt?.takeIf { it.isNotBlank() }?.let { "last $it" }
+                        ).joinToString(" · ").ifBlank { "Health source ${health.source.ifBlank { networkState.apiSource }}" },
+                        color = HorizonColors.textSub,
+                        fontSize = 12.sp
+                    )
+                }
+            }
         }
         Surface(
             color = HorizonColors.surfaceCard,

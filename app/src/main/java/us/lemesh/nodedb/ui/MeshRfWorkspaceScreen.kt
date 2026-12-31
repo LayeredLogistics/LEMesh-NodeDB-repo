@@ -2764,6 +2764,28 @@ fun MeshRfWorkspaceScreen(
                             }
                         }
 
+                        val rfPinsActive = meshState.isLosMode ||
+                            activeMode == WorkspaceMode.VIEWSHED ||
+                            activeMode == WorkspaceMode.BRIDGE
+                        if (rfPinsActive && appTab == HorizonAppTab.MAP) {
+                            OutlinedButton(
+                                onClick = {
+                                    when {
+                                        meshState.isLosMode -> meshActions.onClearLosEndpoints()
+                                        activeMode == WorkspaceMode.BRIDGE -> bridgeActions.onResetAll()
+                                        viewshedRangePreset.isLidar -> lidarActions.onResetPins()
+                                        else -> viewshedActions.onClearAllAndStartFresh()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = topHudHeightDp + 8.dp, end = 12.dp)
+                                    .testTag("rf_clear_pins")
+                            ) {
+                                Text("Clear pins")
+                            }
+                        }
+
                         if (!isWideScreen && activeMode in setOf(WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)) {
                             TacticalWorkspaceDrawerHost(
                                 activeMode = activeMode,
@@ -3056,16 +3078,6 @@ fun MeshRfWorkspaceScreen(
                     onClick = { showNetworkSettings = true },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
-                if (networkState.health != null) {
-                    NetworkHealthCard(
-                        health = networkState.health,
-                        apiSource = networkState.apiSource,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = topHudHeightDp + 8.dp, start = 8.dp, end = 72.dp)
-                    )
-                }
-
                 if (networkState.showCredentialPrompt) {
                     NetworkCredentialPrompt(
                         onSave = onSaveNetworkCredentials,

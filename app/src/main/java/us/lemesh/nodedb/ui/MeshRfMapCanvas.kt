@@ -416,12 +416,10 @@ fun MeshRfMapCanvas(
                 val activeRxPoint: GeoPoint?
                 when (mode) {
                     WorkspaceMode.MESH -> {
-                        activeTxPoint = if (viewshedTxLat != null && viewshedTxLon != null) {
-                            GeoPoint(viewshedTxLat, viewshedTxLon)
-                        } else null
-                        activeRxPoint = if (viewshedRxLat != null && viewshedRxLon != null) {
-                            GeoPoint(viewshedRxLat, viewshedRxLon)
-                        } else null
+                        // Home map stays clean. Persisted viewshed/bridge pins belong
+                        // only to an active RF tool, not to the everyday map.
+                        activeTxPoint = null
+                        activeRxPoint = null
                     }
                     WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> {
                         activeTxPoint = null
@@ -878,7 +876,7 @@ fun MeshRfMapCanvas(
                     )
                 }
 
-                if (mode != WorkspaceMode.TELEMETRY) {
+                if (rfEndpointPinsVisibleForMode(mode)) {
                     appendTxRxEndpointOverlay(
                         context = mapView.context,
                         mapView = mapView,
@@ -1193,3 +1191,8 @@ private fun applyTilesOverlayStyle(mapView: MapView, baseLayer: MapBaseLayer) {
         tilesOverlay.loadingBackgroundColor = 0xFF090E14.toInt()
     }
 }
+
+internal fun rfEndpointPinsVisibleOnHomeMap(): Boolean = false
+
+internal fun rfEndpointPinsVisibleForMode(mode: WorkspaceMode): Boolean =
+    mode == WorkspaceMode.VIEWSHED || mode == WorkspaceMode.BRIDGE
