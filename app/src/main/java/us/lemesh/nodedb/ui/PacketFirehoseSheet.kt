@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,7 +66,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -634,7 +632,7 @@ internal fun PacketFirehoseSheet(
         displayedSourcePackets.count { it.isRoutingError }
     }
 
-    ModalBottomSheet(
+    HorizonModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
@@ -1903,7 +1901,7 @@ internal fun RawPacketInspectorDialog(
         }
     }
 
-    AlertDialog(
+    HorizonAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.level3FloatingHud,
         titleContentColor = palette.textPrimary,

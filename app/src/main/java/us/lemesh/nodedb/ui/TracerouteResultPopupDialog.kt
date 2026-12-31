@@ -69,7 +69,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import us.lemesh.nodedb.R
@@ -221,7 +220,7 @@ fun TracerouteResultPopupDialog(
     val animatedBorderWidth = lerp(1.5.dp, 3.0.dp, glowProgress)
     val animatedBorderColor = lerp(palette.cardBorder, accentColor, glowProgress)
 
-    Dialog(
+    HorizonDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {

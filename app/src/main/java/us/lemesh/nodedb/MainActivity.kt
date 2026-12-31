@@ -63,6 +63,7 @@ import us.lemesh.nodedb.data.SurveyTrailRecorder
 import us.lemesh.nodedb.data.TelemetryHistoryRepository
 import us.lemesh.nodedb.data.TelemetryTimeframe
 import us.lemesh.nodedb.feature.rfplanner.bridge.MeshMessageNotificationManager
+import us.lemesh.nodedb.ui.HideImeOnBackHandler
 import us.lemesh.nodedb.ui.BleAlertSettingsActions
 import us.lemesh.nodedb.ui.BleSyncActions
 import us.lemesh.nodedb.ui.BridgeModeActions
@@ -325,6 +326,7 @@ class MainActivity : ComponentActivity() {
                 oledBlack = oledBlack,
                 flashIntensity = flashIntensity
             ) {
+                HideImeOnBackHandler()
                 val effectiveDarkTheme = HorizonColors.isDark
                 val rootView = LocalView.current
                 LaunchedEffect(effectiveDarkTheme) {

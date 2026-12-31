@@ -46,7 +46,6 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,7 +55,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -146,7 +144,7 @@ internal fun MeshCommsSheet(
 ) {
     val palette = LocalTacticalPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    HorizonModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = palette.level0Backdrop,
@@ -1213,7 +1211,7 @@ private fun DmRecipientPickerDialog(
     val favorites = remember(candidates) { candidates.filter { it.second.isFavorite } }
     val others = remember(candidates) { candidates.filterNot { it.second.isFavorite } }
 
-    AlertDialog(
+    HorizonAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.level3FloatingHud,
         titleContentColor = palette.textPrimary,

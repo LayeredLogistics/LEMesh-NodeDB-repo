@@ -1197,7 +1197,9 @@ fun MeshRfWorkspaceScreen(
         activeMode != WorkspaceMode.MESH ||
         showTopology3d
 
-    BackHandler(enabled = canHandleCustomBack) {
+    val imeVisible = rememberImeVisible()
+    HideImeOnBackHandler()
+    BackHandler(enabled = canHandleCustomBack && ImeBackPolicy.shouldDispatchBack(imeVisible)) {
         when {
             showTopology3d -> showTopology3d = false
             isContextMenuExpanded -> isContextMenuExpanded = false
@@ -2245,7 +2247,7 @@ fun MeshRfWorkspaceScreen(
                         }
 
                         if (showMapLayersPopover) {
-                            androidx.compose.material3.ModalBottomSheet(
+                            HorizonModalBottomSheet(
                                 onDismissRequest = { showMapLayersPopover = false },
                                 sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
                                 containerColor = LocalTacticalPalette.current.level0Backdrop,

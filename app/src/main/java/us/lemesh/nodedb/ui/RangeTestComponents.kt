@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.rounded.Radar
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -75,7 +74,7 @@ internal fun ConfirmRangeTestTxDialog(
 
     val palette = LocalTacticalPalette.current
 
-    AlertDialog(
+    HorizonAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         containerColor = palette.level3FloatingHud,

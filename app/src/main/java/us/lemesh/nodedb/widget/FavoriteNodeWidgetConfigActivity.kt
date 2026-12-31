@@ -42,6 +42,7 @@ class FavoriteNodeWidgetConfigActivity : ComponentActivity() {
         setResult(RESULT_CANCELED)
         setContent {
             HorizonTheme {
+                us.lemesh.nodedb.ui.HideImeOnBackHandler()
                 val scope = rememberCoroutineScope()
                 val nodes by produceState(initialValue = emptyList<MeshNode>()) {
                     value = withContext(Dispatchers.IO) {
