@@ -325,14 +325,6 @@ class MainActivity : ComponentActivity() {
             val brandingConfig by viewModel.brandingConfig.collectAsStateWithLifecycle()
             val publicStore = remember { PublicExperienceStore(applicationContext).also { it.initialize() } }
             var publicExperience by remember { mutableStateOf(publicStore.snapshot()) }
-            fun persistPublic(next: us.lemesh.nodedb.data.PublicExperienceState) {
-                publicStore.setShowAdvancedDetails(next.showAdvancedDetails)
-                publicStore.setLocationSharingOptIn(next.locationSharingOptIn)
-                publicStore.setNetworkUplinkOptIn(next.networkUplinkOptIn)
-                publicStore.setReducedPositionPrecision(next.reducedPositionPrecision)
-                publicStore.setUpdateCheckEnabled(next.updateCheckEnabled)
-                publicExperience = publicStore.snapshot()
-            }
             HorizonTheme(
                 highContrastCabMode = highContrastCabMode,
                 themeMode = themeMode,
@@ -768,9 +760,7 @@ class MainActivity : ComponentActivity() {
                     onTestNetworkConnection = { user, pass -> workspaceStateViewModel.lemNetworkRepository.testConnection(user, pass) },
                     onSignOutNetwork = workspaceStateViewModel.lemNetworkRepository::signOut,
                     onDismissNetworkPrompt = workspaceStateViewModel.lemNetworkRepository::dismissPrompt,
-                    onUpdateNetworkPrefs = workspaceStateViewModel.lemNetworkRepository::updatePrefs,
-                    publicExperience = publicExperience,
-                    onPublicExperienceChange = ::persistPublic
+                    onUpdateNetworkPrefs = workspaceStateViewModel.lemNetworkRepository::updatePrefs
                 )
                 }
             }

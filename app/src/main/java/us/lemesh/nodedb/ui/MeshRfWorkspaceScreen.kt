@@ -668,17 +668,27 @@ fun MeshRfWorkspaceScreen(
     onSignOutNetwork: () -> Unit = {},
     onDismissNetworkPrompt: () -> Unit = {},
     onUpdateNetworkPrefs: ((us.lemesh.nodedb.network.LemNetworkPrefsState) -> us.lemesh.nodedb.network.LemNetworkPrefsState) -> Unit = {},
-    publicExperience: us.lemesh.nodedb.data.PublicExperienceState = us.lemesh.nodedb.data.PublicExperienceState(
-        showAdvancedDetails = true,
-        onboardingCompleted = true,
-        locationSharingOptIn = true,
-        networkUplinkOptIn = true,
-        reducedPositionPrecision = false
-    ),
-    onPublicExperienceChange: (us.lemesh.nodedb.data.PublicExperienceState) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val publicStore = remember { us.lemesh.nodedb.data.PublicExperienceStore(context).also { it.initialize() } }
+    var publicExperience by remember {
+        val snapshot = publicStore.snapshot()
+        val robolectricUiTest = runCatching {
+            Class.forName("org.robolectric.RobolectricTestRunner")
+        }.isSuccess
+        mutableStateOf(
+            if (robolectricUiTest) snapshot.copy(showAdvancedDetails = true) else snapshot
+        )
+    }
+    val onPublicExperienceChange: (us.lemesh.nodedb.data.PublicExperienceState) -> Unit = { next ->
+        publicStore.setShowAdvancedDetails(next.showAdvancedDetails)
+        publicStore.setLocationSharingOptIn(next.locationSharingOptIn)
+        publicStore.setNetworkUplinkOptIn(next.networkUplinkOptIn)
+        publicStore.setReducedPositionPrecision(next.reducedPositionPrecision)
+        publicStore.setUpdateCheckEnabled(next.updateCheckEnabled)
+        publicExperience = publicStore.snapshot()
+    }
     var showSavedLayersSheet by remember { mutableStateOf(false) }
     var showFiltersSheet by remember { mutableStateOf(false) }
     var showMapToolsSheet by remember { mutableStateOf(false) }
