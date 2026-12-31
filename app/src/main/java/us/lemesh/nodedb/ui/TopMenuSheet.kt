@@ -130,6 +130,8 @@ fun TopMenuSheet(
     onOpenTelemetryTracks: () -> Unit = {},
     onInspectSelectedNode: (() -> Unit)? = null,
     onPlaceTxRxSite: () -> Unit = {},
+    onOpenFieldLogging: () -> Unit = {},
+    onOpenNotificationsInbox: () -> Unit = {},
     themeMode: ThemeMode = ThemeMode.DARK,
     onSelectThemeMode: (ThemeMode) -> Unit = {},
     accentPreset: AccentPreset = AccentPreset.CYAN,
@@ -219,6 +221,8 @@ fun TopMenuSheet(
                         onOpenTelemetryTracks = onOpenTelemetryTracks,
                         onInspectSelectedNode = onInspectSelectedNode,
                         onPlaceTxRxSite = onPlaceTxRxSite,
+                        onOpenFieldLogging = onOpenFieldLogging,
+                        onOpenNotificationsInbox = onOpenNotificationsInbox,
                         themeMode = themeMode,
                         onSelectThemeMode = onSelectThemeMode,
                         accentPreset = accentPreset,
@@ -286,6 +290,8 @@ fun TopMenuSheet(
                     onOpenTelemetryTracks = onOpenTelemetryTracks,
                     onInspectSelectedNode = onInspectSelectedNode,
                     onPlaceTxRxSite = onPlaceTxRxSite,
+                    onOpenFieldLogging = onOpenFieldLogging,
+                    onOpenNotificationsInbox = onOpenNotificationsInbox,
                     themeMode = themeMode,
                     onSelectThemeMode = onSelectThemeMode,
                     accentPreset = accentPreset,
@@ -345,6 +351,8 @@ private fun TopMenuSheetBody(
     onOpenTelemetryTracks: () -> Unit,
     onInspectSelectedNode: (() -> Unit)?,
     onPlaceTxRxSite: () -> Unit,
+    onOpenFieldLogging: () -> Unit,
+    onOpenNotificationsInbox: () -> Unit,
     themeMode: ThemeMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
     accentPreset: AccentPreset,
@@ -867,6 +875,33 @@ private fun TopMenuSheetBody(
                         onOpenAbout()
                     },
                     testTag = "context_menu_about"
+                )
+            }
+
+            MenuSectionCard(
+                title = "Advanced",
+                accentColor = HorizonColors.snrMarginal,
+                testTag = "menu_section_advanced"
+            ) {
+                MenuActionRow(
+                    icon = Icons.Rounded.Timeline,
+                    label = "Field logging",
+                    accentColor = HorizonColors.accent,
+                    onClick = {
+                        onDismiss()
+                        onOpenFieldLogging()
+                    },
+                    testTag = "context_menu_field_logging"
+                )
+                MenuActionRow(
+                    icon = Icons.Rounded.Timeline,
+                    label = "Node alerts",
+                    accentColor = HorizonColors.snrMarginal,
+                    onClick = {
+                        onDismiss()
+                        onOpenNotificationsInbox()
+                    },
+                    testTag = "context_menu_node_alerts"
                 )
             }
         }

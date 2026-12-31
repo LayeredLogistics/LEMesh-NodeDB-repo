@@ -324,7 +324,9 @@ class ActiveStudySessionSyncTest {
         composeRule.onNodeWithTag("viewshed_place_tx_button").assertDoesNotExist()
 
         // Switching to Viewshed via bottom nav and expanding drawer arms TX placement
-        composeRule.onNodeWithTag("nav_tab_viewshed").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_viewshed").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("viewshed_drawer_toggle").assertIsDisplayed().performClick()
         composeRule.waitForIdle()

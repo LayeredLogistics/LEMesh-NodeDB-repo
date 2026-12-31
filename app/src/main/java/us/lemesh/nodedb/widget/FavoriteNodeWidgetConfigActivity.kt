@@ -66,7 +66,7 @@ class FavoriteNodeWidgetConfigActivity : ComponentActivity() {
                         HorizonCard {
                             Text(text = "No nodes stored yet", color = HorizonColors.textMain)
                             Text(
-                                text = "Open MeshHorizon, connect or import a NodeDB, then reconfigure this widget.",
+                                text = "Open Mesh Horizon, connect or import a NodeDB, then reconfigure this widget.",
                                 color = HorizonColors.textDim
                             )
                         }

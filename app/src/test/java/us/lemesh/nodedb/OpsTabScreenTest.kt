@@ -121,9 +121,11 @@ class OpsTabScreenTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("nav_tab_ops").assertIsDisplayed()
-        composeRule.onNodeWithText("Ops").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_ops").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_ops").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_field").performClick()
         composeRule.waitForIdle()
 
         assertEquals(WorkspaceMode.OPS, activeMode)
@@ -155,7 +157,7 @@ class OpsTabScreenTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("nav_tab_ops").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_tools").assertIsDisplayed()
         composeRule.onNodeWithTag("ops_wide_two_column_grid").assertIsDisplayed()
         composeRule.onNodeWithTag("ops_triage_section").assertIsDisplayed()
         composeRule.onNodeWithTag("ops_drivetest_section").assertIsDisplayed()

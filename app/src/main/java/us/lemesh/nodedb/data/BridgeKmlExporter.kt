@@ -87,7 +87,7 @@ object BridgeKmlExporter {
         ).filterNotNull().joinToString(" • ")
 
         sb.appendLine(
-            "    <description><![CDATA[LEMesh Horizon Bridge Study • Exported $exportedAtIso • " +
+            "    <description><![CDATA[Mesh Horizon Bridge Study • Exported $exportedAtIso • " +
                 "Frequency: ${String.format(Locale.US, "%.3f MHz", freqMhz)} • " +
                 "Altitude Mode: ${escapeXml(altitudeMode.label)}<br/>" +
                 "${escapeXml(contactLine)}]]></description>"

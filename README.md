@@ -1,12 +1,12 @@
-# LEMesh Horizon
+# Mesh Horizon
 
-MeshHorizon works with Meshtastic radios and is not affiliated with or endorsed by Meshtastic LLC.
+Mesh Horizon works with Meshtastic radios and is not affiliated with or endorsed by Meshtastic LLC.
 
 Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.
 
 This project is licensed under the GNU General Public License v3.0 because it depends on `org.meshtastic:protobufs-jvm` (GPL-3.0). See [LICENSE](LICENSE).
 
-**Lake Effect Mesh ([lemesh.us](https://lemesh.us))** — Android Kotlin & Jetpack Compose **915 MHz Viewshed & Relay Planner** (installed launcher label: **MeshHorizon**) for LoRa RF propagation, terrain viewsheds, Fresnel line-of-sight profiling, observed-vs-predicted link diagnostics, and 2-node relay bridge planning built around Meshtastic NodeDB exports and live telemetry feeds.
+**Mesh Horizon**, by Lake Effect Mesh ([lemesh.us](https://lemesh.us)), is the official Android client for the Erie, PA Meshtastic network. It is a Kotlin and Jetpack Compose daily driver meant to replace the stock Meshtastic app for local users paired with one companion carry node, while keeping RF planning tools for viewsheds, Fresnel line-of-sight, and relay bridges.
 
 ---
 
@@ -24,8 +24,8 @@ This project is licensed under the GNU General Public License v3.0 because it de
 - **Bidirectional Link Budgets, 2-Node Relay Bridge Finder & Antenna Alignment HUD**
   - Models independent TX, RX, and Relay transmit power (default `22 dBm`), antenna gain (default `3.0 dBi`), receiver sensitivity (`-130 dBm`), and mast heights (`AGL`), with land-only relay search that excludes Lake Erie and other water, optional elevation / road / exclude-area constraints, and ranking by two-way hop margin.
 - **Field & Outreach Exports**
-  - **Host Outreach Spec Card (`.png`)**: Branded `LEMesh Horizon • lemesh.us` property-owner coverage cards that omit personal handheld nodes, mask portable sites (~1 km), and never embed property photos.
-  - **KML (`.kml`)**: Color-coded `LEMesh Horizon • lemesh.us` placemarks, node specs, notes, RF sightlines, Fresnel paths, and viewshed boundaries ready for Google My Maps and Google Earth.
+  - **Host Outreach Spec Card (`.png`)**: Branded `Mesh Horizon • lemesh.us` property-owner coverage cards that omit personal handheld nodes, mask portable sites (~1 km), and never embed property photos.
+  - **KML (`.kml`)**: Color-coded `Mesh Horizon • lemesh.us` placemarks, node specs, notes, RF sightlines, Fresnel paths, and viewshed boundaries ready for Google My Maps and Google Earth.
   - **NodeDB JSON Backup (`.json`)**: Full Meshtastic-compatible backup preserving manual nodes, edited specs, notes, and custom color overrides.
   - **GeoJSON (`.geojson`)** & **Annotated 2× PNG** map snapshots with watermarked Lake Effect Mesh emblem branding.
 
@@ -80,11 +80,11 @@ Without release-signing environment variables, a local release build falls back 
 
 ## APK signing and phone updates
 
-GitHub Actions signs every published LEMesh Horizon APK with one persistent release key. The keystore and passwords live only in repository secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) and are never committed. CI fails if those secrets are missing, instead of shipping a differently signed APK.
+GitHub Actions signs every published Mesh Horizon APK with one persistent release key. The keystore and passwords live only in repository secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) and are never committed. CI fails if those secrets are missing, instead of shipping a differently signed APK.
 
 `versionCode` is `1000 +` the GitHub Actions run number, so each new CI build is newer than the last and can install over it.
 
-**One-time install note:** the first APK signed with this new key will not install over older builds that used a changing debug key. Export a NodeDB backup from the app first, uninstall the old MeshHorizon / LEMesh Horizon install, then install the new APK. After that, later CI builds install as updates and keep app data.
+**One-time install note:** the first APK signed with this new key will not install over older builds that used a changing debug key. Export a NodeDB backup from the app first, uninstall the old MeshHorizon / LEMesh Horizon install, then install the new APK. After that, later CI builds install as updates and keep app data. The application id stays `com.lemesh.nodedbmap` so later Mesh Horizon builds install over the previous app.
 
 Local builds without the signing environment variables still work and use debug signing.
 

@@ -1,7 +1,12 @@
 <resources>
-    <string name="app_name">MeshHorizon</string>
-    <string name="app_full_title">LEMesh Horizon</string>
-    <string name="app_subtitle">915 MHz Viewshed &amp; Relay Planner</string>
+    <string name="app_name">Mesh Horizon</string>
+    <string name="app_full_title">Mesh Horizon</string>
+    <string name="app_subtitle">by Lake Effect Mesh</string>
+    <string name="nav_map">Map</string>
+    <string name="nav_chats">Chats</string>
+    <string name="nav_nodes">Nodes</string>
+    <string name="nav_network">Network</string>
+    <string name="nav_tools">Tools</string>
     <string name="widget_mesh_status_label">Mesh status</string>
     <string name="widget_mesh_status_desc">Nodes heard, online count, and last packet time.</string>
     <string name="widget_favorite_label">Favorite telemetry</string>

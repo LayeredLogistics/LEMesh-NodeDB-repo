@@ -134,7 +134,7 @@ class VisualReadabilityOverhaulTest {
 
         assertEquals(StandardTacticalPalette, capturedPalette)
         assertFalse(capturedPalette!!.isHighContrastCabMode)
-        assertEquals(1.5.dp, capturedPalette!!.cardBorderWidth)
+        assertEquals(1.dp, capturedPalette!!.cardBorderWidth)
         assertEquals(Color(0xFF10202C), capturedSurfaceCard)
         assertEquals(Color(0xFF0A1720), capturedSurfaceWell)
 

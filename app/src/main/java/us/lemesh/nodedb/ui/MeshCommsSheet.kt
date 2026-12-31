@@ -194,7 +194,9 @@ internal fun MeshCommsSheetContent(
     onRetryMessage: suspend (MeshMessageEntity) -> Result<Long> = { Result.success(0L) },
     tapbacks: Map<Long, List<us.lemesh.nodedb.data.MessageTapback>> = emptyMap(),
     onTapback: (MeshMessageEntity, String) -> Unit = { _, _ -> },
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    embedded: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
     val context = LocalContext.current
@@ -305,11 +307,11 @@ internal fun MeshCommsSheetContent(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.92f)
+            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.fillMaxHeight(0.92f))
             .background(palette.level0Backdrop)
-            .navigationBarsPadding()
+            .then(if (embedded) Modifier else Modifier.navigationBarsPadding())
             .testTag("mesh_comms_sheet")
     ) {
         Surface(
@@ -371,17 +373,19 @@ internal fun MeshCommsSheetContent(
                             )
                         }
                     }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("comms_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close Mesh Comms",
-                            tint = palette.textSecondary
-                        )
+                    if (!embedded) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("comms_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close Mesh Comms",
+                                tint = palette.textSecondary
+                            )
+                        }
                     }
                 }
 

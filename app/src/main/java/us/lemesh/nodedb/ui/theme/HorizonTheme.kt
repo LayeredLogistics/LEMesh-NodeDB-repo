@@ -263,13 +263,13 @@ object HorizonDimens {
     val SpaceXl = 24.dp
     val ScreenMargin = 16.dp
     val HudGap = 12.dp
-    val CardPadding = 14.dp
-    val BorderWidth = 1.5.dp
+    val CardPadding = 12.dp
+    val BorderWidth = 1.dp
     val TickerHeight = 26.dp
     val TopHudHeight = 52.dp
     val TopSubBarHeight = 48.dp
     val NavRailWidth = 68.dp
-    val BottomNavHeight = 56.dp
+    val BottomNavHeight = 64.dp
     val CoverMinTouch = 48.dp
     val ExpandedDetailPane = 360.dp
 }

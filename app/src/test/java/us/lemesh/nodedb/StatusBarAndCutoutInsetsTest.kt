@@ -109,7 +109,7 @@ class StatusBarAndCutoutInsetsTest {
         }
         composeRule.waitForIdle()
 
-        val safeBackdropBounds = composeRule.onNodeWithTag("top_chrome_safe_area_backdrop")
+        val radioBarBounds = composeRule.onNodeWithTag("horizon_radio_status_bar")
             .assertIsDisplayed()
             .fetchSemanticsNode()
             .boundsInRoot
@@ -123,12 +123,12 @@ class StatusBarAndCutoutInsetsTest {
             .boundsInRoot
 
         assertTrue(
-            "Expected top chrome backdrop to extend edge-to-edge behind status bar (top=${safeBackdropBounds.top})",
-            safeBackdropBounds.top <= 1f
+            "Expected radio status bar to extend edge-to-edge behind status bar (top=${radioBarBounds.top})",
+            radioBarBounds.top <= 1f
         )
         assertTrue(
-            "Expected unified_horizon_top_card (${topCardBounds.top}) strictly below camera cutout (${cutoutTopPx})",
-            topCardBounds.top >= cutoutTopPx - 1f
+            "Expected unified_horizon_top_card (${topCardBounds.top}) below radio bar (${radioBarBounds.bottom}) and camera cutout (${cutoutTopPx})",
+            topCardBounds.top >= radioBarBounds.bottom - 1f && topCardBounds.top >= cutoutTopPx - 1f
         )
         assertTrue(
             "Expected top-right GIS cluster (${topRightClusterBounds.top}) below top card (${topCardBounds.bottom})",
@@ -186,6 +186,10 @@ class StatusBarAndCutoutInsetsTest {
         }
         composeRule.waitForIdle()
 
+        val radioBarBounds = composeRule.onNodeWithTag("horizon_radio_status_bar")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
         val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card")
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -196,8 +200,12 @@ class StatusBarAndCutoutInsetsTest {
             .boundsInRoot
 
         assertTrue(
-            "Expected wide unified_horizon_top_card (${topCardBounds.top}) below top cutout ($cutoutTopPx)",
-            topCardBounds.top >= cutoutTopPx - 1f
+            "Expected wide radio status bar (${radioBarBounds.top}) at the top edge",
+            radioBarBounds.top <= 1f
+        )
+        assertTrue(
+            "Expected wide unified_horizon_top_card (${topCardBounds.top}) below radio bar and top cutout ($cutoutTopPx)",
+            topCardBounds.top >= radioBarBounds.bottom - 1f && topCardBounds.top >= cutoutTopPx - 1f
         )
         assertTrue(
             "Expected wide nav_tab_map (${firstRailItemBounds.top}) below top cutout ($cutoutTopPx)",

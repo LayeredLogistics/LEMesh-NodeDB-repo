@@ -188,6 +188,7 @@ import us.lemesh.nodedb.data.LinkDiagnosticTier
 import us.lemesh.nodedb.data.LiveFresnelRibbonData
 import us.lemesh.nodedb.data.LivePacketEvent
 import us.lemesh.nodedb.data.LiveSyncConfig
+import us.lemesh.nodedb.data.LiveSyncStatus
 import us.lemesh.nodedb.data.LiveSyncUiState
 import us.lemesh.nodedb.data.LiveTravelTelemetry
 import us.lemesh.nodedb.data.LiveTravelTracker
@@ -206,6 +207,7 @@ import us.lemesh.nodedb.data.DriveTestPingInterval
 import us.lemesh.nodedb.data.NodeMultiSampleAverages
 import us.lemesh.nodedb.data.NodeTemplateEntity
 import us.lemesh.nodedb.data.NodeTelemetryUiState
+import us.lemesh.nodedb.data.NodeTriageEvaluator
 import us.lemesh.nodedb.data.NodeVoltageSampleRow
 import us.lemesh.nodedb.data.OfflineDemPreset
 import us.lemesh.nodedb.data.OfflineDemUiState
@@ -684,6 +686,9 @@ fun MeshRfWorkspaceScreen(
     var showTracerouteHistorySheet by rememberSaveable { mutableStateOf(false) }
     var showMeshCommsSheet by remember { mutableStateOf(false) }
     var showTopology3d by rememberSaveable { mutableStateOf(false) }
+    var appTabId by rememberSaveable { mutableStateOf(HorizonAppTab.MAP.id) }
+    val appTab = HorizonAppTab.fromId(appTabId)
+    var showNotificationsInbox by rememberSaveable { mutableStateOf(false) }
     var showConfirmRangeTestDialog by remember { mutableStateOf(false) }
     var showRemoteAdminSheet by remember { mutableStateOf(false) }
     var showOutreachSettingsSheet by remember { mutableStateOf(false) }
@@ -840,6 +845,34 @@ fun MeshRfWorkspaceScreen(
 
     val displayAllNodes = remember(meshState.allNodes, liveTravelTelemetry) {
         LiveTravelTracker.applyLiveTravelToDisplayNodes(meshState.allNodes, liveTravelTelemetry)
+    }
+    val nodeAlertInbox = remember(displayAllNodes, voltageHistory6hByNodeNum, bleLiveNodeLastHeardMs) {
+        NodeTriageEvaluator.evaluate(
+            nodes = displayAllNodes,
+            voltageHistory6hByNodeNum = voltageHistory6hByNodeNum,
+            liveHeardMsByNodeNum = bleLiveNodeLastHeardMs
+        )
+    }
+    val selectedNavTab = when {
+        activeMode == WorkspaceMode.TELEMETRY -> HorizonAppTab.NODES
+        activeMode == WorkspaceMode.OPS -> HorizonAppTab.TOOLS
+        activeMode == WorkspaceMode.VIEWSHED || activeMode == WorkspaceMode.BRIDGE -> HorizonAppTab.MAP
+        else -> appTab
+    }
+    val selectAppTab: (HorizonAppTab) -> Unit = { tab ->
+        inspectedRfNode = null
+        showNotificationsInbox = false
+        appTabId = tab.id
+        if (tab == HorizonAppTab.MAP && (activeMode == WorkspaceMode.TELEMETRY || activeMode == WorkspaceMode.OPS)) {
+            onSwitchMode(WorkspaceMode.MESH)
+        } else if (tab != HorizonAppTab.MAP && tab != HorizonAppTab.TOOLS &&
+            (activeMode == WorkspaceMode.TELEMETRY || activeMode == WorkspaceMode.OPS ||
+                activeMode == WorkspaceMode.VIEWSHED || activeMode == WorkspaceMode.BRIDGE)
+        ) {
+            onSwitchMode(WorkspaceMode.MESH)
+        } else if (tab == HorizonAppTab.TOOLS && activeMode != WorkspaceMode.OPS) {
+            if (activeMode != WorkspaceMode.MESH) onSwitchMode(WorkspaceMode.MESH)
+        }
     }
     val displayFilteredNodes = remember(meshState.filteredMapNodes, liveTravelTelemetry) {
         LiveTravelTracker.applyLiveTravelToDisplayNodes(meshState.filteredMapNodes, liveTravelTelemetry)
@@ -1027,6 +1060,8 @@ fun MeshRfWorkspaceScreen(
         directorySelectionForTelemetry = false
         directoryInitialQuickFilter = DirectoryQuickFilter.ALL
         showMeshCommsSheet = false
+        appTabId = HorizonAppTab.MAP.id
+        showNotificationsInbox = false
         showTracerouteHistorySheet = false
         isContextMenuExpanded = false
         showLiveSyncSheet = false
@@ -1072,7 +1107,8 @@ fun MeshRfWorkspaceScreen(
         showPacketFirehoseSheet = false
         showLiveSyncSheet = false
         showTracerouteHistorySheet = false
-        showMeshCommsSheet = true
+        showMeshCommsSheet = false
+        appTabId = HorizonAppTab.CHATS.id
         onConsumePendingOpenCommsConversation(convKey)
     }
 
@@ -1195,7 +1231,9 @@ fun MeshRfWorkspaceScreen(
                 meshState.isMeasureMode
             )) ||
         activeMode != WorkspaceMode.MESH ||
-        showTopology3d
+        showTopology3d ||
+        appTab != HorizonAppTab.MAP ||
+        showNotificationsInbox
 
     val imeVisible = rememberImeVisible()
     HideImeOnBackHandler()
@@ -1207,6 +1245,7 @@ fun MeshRfWorkspaceScreen(
             showMapLayersPopover -> showMapLayersPopover = false
             selectedDriveTestPoint != null -> selectedDriveTestPoint = null
             isNodeInspectorOpen -> dismissNodeInspector()
+            showNotificationsInbox -> showNotificationsInbox = false
             showAlignmentHud -> showAlignmentHud = false
             meshState.editingDraft != null -> meshActions.onDismissNodeEditor()
             activeMode == WorkspaceMode.MESH && spiderfiedState != null -> onClearSpiderfy()
@@ -1214,7 +1253,16 @@ fun MeshRfWorkspaceScreen(
             activeMode == WorkspaceMode.MESH && meshState.isAddNodeMode -> meshActions.onToggleAddNodeMode()
             activeMode == WorkspaceMode.MESH && meshState.isLosMode -> meshActions.onToggleLosMode()
             activeMode == WorkspaceMode.MESH && meshState.isMeasureMode -> meshActions.onToggleMeasureMode()
+            activeMode == WorkspaceMode.TELEMETRY -> {
+                onSwitchMode(WorkspaceMode.MESH)
+                appTabId = HorizonAppTab.NODES.id
+            }
+            activeMode == WorkspaceMode.OPS -> {
+                onSwitchMode(WorkspaceMode.MESH)
+                appTabId = HorizonAppTab.TOOLS.id
+            }
             activeMode != WorkspaceMode.MESH -> onSwitchMode(WorkspaceMode.MESH)
+            appTab != HorizonAppTab.MAP -> appTabId = HorizonAppTab.MAP.id
         }
     }
 
@@ -1627,12 +1675,14 @@ fun MeshRfWorkspaceScreen(
                     commsInitialTab = if (commsUnreadBadge.hasUnreadDm) CommsThreadTab.DIRECT else CommsThreadTab.CHANNELS
                     commsInitialChannelIndex = 0
                     commsInitialDmPeerNodeNum = commsSummaries.firstOrNull { it.isDm && it.unreadCount > 0 }?.peerNodeNum
-                    showMeshCommsSheet = true
+                    showMeshCommsSheet = false
+                    appTabId = HorizonAppTab.CHATS.id
                 },
                 onOpenNodeDirectory = {
                     directorySelectionForTelemetry = false
                     directoryInitialQuickFilter = DirectoryQuickFilter.ALL
-                    showNodeDirectorySheet = true
+                    showNodeDirectorySheet = false
+                    appTabId = HorizonAppTab.NODES.id
                 },
                 activeStudySession = activeStudySession,
                 onEditStudyTx = { editingStudyEndpointRole = "TX" },
@@ -1690,7 +1740,159 @@ fun MeshRfWorkspaceScreen(
                     animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                     label = "mapControlsBottomPadding"
                 )
-                if (activeMode == WorkspaceMode.TELEMETRY) {
+                if (showNotificationsInbox) {
+                    HorizonNotificationsInbox(
+                        alerts = nodeAlertInbox,
+                        onInspectNode = { node ->
+                            showNotificationsInbox = false
+                            openInspectorForNode(node)
+                        },
+                        onDismiss = { showNotificationsInbox = false }
+                    )
+                } else if (activeMode != WorkspaceMode.TELEMETRY &&
+                    activeMode != WorkspaceMode.OPS &&
+                    appTab != HorizonAppTab.MAP
+                ) {
+                    when (appTab) {
+                        HorizonAppTab.CHATS -> HorizonChatsTab(
+                            allNodes = displayAllNodes,
+                            selfNode = meshState.selfNode,
+                            bleSyncState = bleSyncState,
+                            channels = commsChannels,
+                            summaries = commsSummaries,
+                            observeMessages = commsActions.observeMessages,
+                            liveTravelTelemetry = liveTravelTelemetry,
+                            initialTab = commsInitialTab,
+                            initialChannelIndex = commsInitialChannelIndex,
+                            initialDmPeerNodeNum = commsInitialDmPeerNodeNum,
+                            onActiveConversationChange = commsActions.onActiveConversationChange,
+                            onClearConversation = commsActions.onClearConversation,
+                            onSendMessage = commsActions.onSendMessage,
+                            onRetryMessage = commsActions.onRetryMessage,
+                            tapbacks = commsActions.tapbacks,
+                            onTapback = commsActions.onTapback
+                        )
+                        HorizonAppTab.NODES -> HorizonNodesTab(
+                            allNodes = displayAllNodes,
+                            selfNode = meshState.selfNode,
+                            bleSyncState = bleSyncState,
+                            bleLiveNodeLastHeardMs = bleLiveNodeLastHeardMs,
+                            liveTravelTelemetry = liveTravelTelemetry,
+                            viewshedState = viewshedState,
+                            bridgeState = bridgeState,
+                            nodeMultiSampleAverages = nodeMultiSampleAverages,
+                            tracerouteCooldownSec = tracerouteCooldownSec,
+                            onToggleFavorite = meshActions.onToggleNodeFavorite,
+                            onMapAction = { node ->
+                                appTabId = HorizonAppTab.MAP.id
+                                if (activeMode != WorkspaceMode.MESH) onSwitchMode(WorkspaceMode.MESH)
+                                if (node.hasValidGps) meshActions.onCenterOnNode(node)
+                                openInspectorForNode(node)
+                            },
+                            onSetTxAction = { node ->
+                                if (node.isConfigLocked || !node.hasValidGps) false
+                                else {
+                                    meshActions.onAssignViewshedFromNode(node)
+                                    meshActions.onAssignBridgeA(node)
+                                    true
+                                }
+                            },
+                            onSetRxAction = { node ->
+                                if (node.isConfigLocked || !node.hasValidGps) false
+                                else {
+                                    meshActions.onAssignViewshedRx(node)
+                                    meshActions.onAssignBridgeB(node)
+                                    true
+                                }
+                            },
+                            onDmAction = { node ->
+                                val peerNum = resolveDirectoryNumericId(node)
+                                if (peerNum != null && peerNum > 0L) {
+                                    commsInitialTab = CommsThreadTab.DIRECT
+                                    commsInitialDmPeerNodeNum = peerNum
+                                    appTabId = HorizonAppTab.CHATS.id
+                                }
+                            },
+                            onStatsAction = { node ->
+                                val targetNum = resolveDirectoryNumericId(node)?.toInt()
+                                if (targetNum != null && targetNum != 0) {
+                                    telemetryStatsNodeNum = targetNum
+                                    onSelectTelemetryNodeNum(targetNum)
+                                    onSwitchMode(WorkspaceMode.TELEMETRY)
+                                }
+                            },
+                            onTracerouteAction = { node ->
+                                val probe = onRequestTracerouteProbe
+                                if (probe != null) probe(node) else {
+                                    val targetNum = resolveDirectoryNumericId(node)?.toInt()
+                                    if (targetNum != null && targetNum != 0) onSendTraceroute(targetNum)
+                                }
+                            },
+                            onPollTelemetryAction = if (onPollNodeTelemetry != null) {
+                                { node: MeshNode, pollType: TelemetryPollType ->
+                                    val targetNum = resolveDirectoryNumericId(node)
+                                    if (targetNum != null && targetNum > 0L) onPollNodeTelemetry(targetNum, pollType)
+                                }
+                            } else null,
+                            onRemoteAdminAction = { node -> openRemoteAdminSheetForNode(node) }
+                        )
+                        HorizonAppTab.NETWORK -> HorizonNetworkTab(
+                            nodeCount = meshState.totalCount,
+                            liveSyncState = liveSyncState,
+                            mqttSynced = liveSyncState.status == LiveSyncStatus.CONNECTED ||
+                                networkState.status == us.lemesh.nodedb.network.LemConnectionStatus.CONNECTED,
+                            onOpenLiveSync = { showLiveSyncSheet = true },
+                            networkState = networkState,
+                            onOpenNetworkSettings = { showNetworkSettings = true }
+                        )
+                        HorizonAppTab.TOOLS -> HorizonToolsHub(
+                            onOpenTool = { toolId ->
+                                when (toolId) {
+                                    "los" -> {
+                                        appTabId = HorizonAppTab.MAP.id
+                                        if (activeMode != WorkspaceMode.MESH) onSwitchMode(WorkspaceMode.MESH)
+                                        if (!meshState.isLosMode) meshActions.onToggleLosMode()
+                                    }
+                                    "viewshed", "heatmap" -> {
+                                        appTabId = HorizonAppTab.MAP.id
+                                        onSwitchMode(WorkspaceMode.VIEWSHED)
+                                    }
+                                    "bridge" -> {
+                                        appTabId = HorizonAppTab.MAP.id
+                                        onSwitchMode(WorkspaceMode.BRIDGE)
+                                    }
+                                    "antenna" -> {
+                                        appTabId = HorizonAppTab.MAP.id
+                                        if (activeMode != WorkspaceMode.MESH) onSwitchMode(WorkspaceMode.MESH)
+                                        showAlignmentHud = true
+                                    }
+                                    "field" -> onSwitchMode(WorkspaceMode.OPS)
+                                    "traceroute" -> {
+                                        appTabId = HorizonAppTab.MAP.id
+                                        if (activeMode != WorkspaceMode.MESH) onSwitchMode(WorkspaceMode.MESH)
+                                        showTracerouteHistorySheet = true
+                                    }
+                                    "firehose" -> showPacketFirehoseSheet = true
+                                    "admin" -> openRemoteAdminSheetForNode(null)
+                                    "lidar" -> {
+                                        appTabId = HorizonAppTab.MAP.id
+                                        onSelectViewshedRangePreset(ViewshedRangePreset.LIDAR_2KM)
+                                        onSwitchMode(WorkspaceMode.VIEWSHED)
+                                    }
+                                    "exports" -> showExportDialog = true
+                                    "telemetry" -> onSwitchMode(WorkspaceMode.TELEMETRY)
+                                    "waypoints" -> showWaypointSheet = true
+                                    "topology" -> {
+                                        appTabId = HorizonAppTab.MAP.id
+                                        if (activeMode != WorkspaceMode.MESH) onSwitchMode(WorkspaceMode.MESH)
+                                        showTopology3d = true
+                                    }
+                                }
+                            }
+                        )
+                        HorizonAppTab.MAP -> Unit
+                    }
+                } else if (activeMode == WorkspaceMode.TELEMETRY) {
                     val recordedNodeNumsFlow = remember(telemetryHistoryRepository) {
                         telemetryHistoryRepository?.observeRecordedNodeNums() ?: flowOf(emptyList())
                     }
@@ -1869,13 +2071,16 @@ fun MeshRfWorkspaceScreen(
                             commsInitialTab = if (commsUnreadBadge.hasUnreadDm) CommsThreadTab.DIRECT else CommsThreadTab.CHANNELS
                             commsInitialChannelIndex = 0
                             commsInitialDmPeerNodeNum = commsSummaries.firstOrNull { it.isDm && it.unreadCount > 0 }?.peerNodeNum
-                            showMeshCommsSheet = true
+                            showMeshCommsSheet = false
+                            appTabId = HorizonAppTab.CHATS.id
                         },
                         totalNodeCount = meshState.totalCount,
                         onOpenNodeDirectory = {
                             directorySelectionForTelemetry = false
                             directoryInitialQuickFilter = DirectoryQuickFilter.ALL
-                            showNodeDirectorySheet = true
+                            showNodeDirectorySheet = false
+                            onSwitchMode(WorkspaceMode.MESH)
+                            appTabId = HorizonAppTab.NODES.id
                         },
                         applySystemBarPadding = isWideScreen,
                         applyTopSystemBarPadding = true,
@@ -2559,6 +2764,28 @@ fun MeshRfWorkspaceScreen(
                             }
                         }
 
+                        val rfPinsActive = meshState.isLosMode ||
+                            activeMode == WorkspaceMode.VIEWSHED ||
+                            activeMode == WorkspaceMode.BRIDGE
+                        if (rfPinsActive && appTab == HorizonAppTab.MAP) {
+                            OutlinedButton(
+                                onClick = {
+                                    when {
+                                        meshState.isLosMode -> meshActions.onClearLosEndpoints()
+                                        activeMode == WorkspaceMode.BRIDGE -> bridgeActions.onResetAll()
+                                        viewshedRangePreset.isLidar -> lidarActions.onResetPins()
+                                        else -> viewshedActions.onClearAllAndStartFresh()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = topHudHeightDp + 8.dp, end = 12.dp)
+                                    .testTag("rf_clear_pins")
+                            ) {
+                                Text("Clear pins")
+                            }
+                        }
+
                         if (!isWideScreen && activeMode in setOf(WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)) {
                             TacticalWorkspaceDrawerHost(
                                 activeMode = activeMode,
@@ -2772,7 +2999,8 @@ fun MeshRfWorkspaceScreen(
                                 dismissNodeInspector()
                                 commsInitialTab = CommsThreadTab.DIRECT
                                 commsInitialDmPeerNodeNum = peerNum
-                                showMeshCommsSheet = true
+                                showMeshCommsSheet = false
+                                appTabId = HorizonAppTab.CHATS.id
                             }
                         },
                         onToggleNeighborLinks = meshActions.onToggleNeighborLinks,
@@ -2850,16 +3078,6 @@ fun MeshRfWorkspaceScreen(
                     onClick = { showNetworkSettings = true },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
-                if (networkState.health != null) {
-                    NetworkHealthCard(
-                        health = networkState.health,
-                        apiSource = networkState.apiSource,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(top = topHudHeightDp + 8.dp, start = 8.dp, end = 72.dp)
-                    )
-                }
-
                 if (networkState.showCredentialPrompt) {
                     NetworkCredentialPrompt(
                         onSave = onSaveNetworkCredentials,
@@ -3039,7 +3257,9 @@ fun MeshRfWorkspaceScreen(
                                 showNodeDirectorySheet = false
                                 commsInitialTab = CommsThreadTab.DIRECT
                                 commsInitialDmPeerNodeNum = peerNum
-                                showMeshCommsSheet = true
+                                showMeshCommsSheet = false
+                                showNodeDirectorySheet = false
+                                appTabId = HorizonAppTab.CHATS.id
                             }
                         },
                         onStatsAction = { node ->
@@ -3394,6 +3614,12 @@ fun MeshRfWorkspaceScreen(
                     .fillMaxSize()
                     .testTag("workspace_tabletop_layout")
             ) {
+                HorizonRadioStatusBar(
+                    bleSyncState = bleSyncState,
+                    unreadAlertCount = nodeAlertInbox.size,
+                    onOpenRadioSheet = { showLiveSyncSheet = true },
+                    onOpenNotifications = { showNotificationsInbox = true }
+                )
                 mainContentArea(
                     Modifier
                         .weight(1f)
@@ -3408,18 +3634,26 @@ fun MeshRfWorkspaceScreen(
                         .background(HorizonColors.borderCard.copy(alpha = 0.55f))
                         .testTag("workspace_tabletop_hinge")
                 )
-                WorkspaceBottomNavigationBar(
-                    activeMode = activeMode,
-                    onSelectMode = { target ->
-                        inspectedRfNode = null
-                        onSwitchMode(target)
-                    },
+                HorizonBottomNavigationBar(
+                    selectedTab = selectedNavTab,
+                    onSelectTab = selectAppTab,
+                    unreadChatCount = commsUnreadBadge.totalUnread,
                     modifier = Modifier.zIndex(20f)
                 )
             }
         } else if (isWideScreen) {
             Column(modifier = Modifier.fillMaxSize()) {
-                if (activeMode != WorkspaceMode.TELEMETRY && activeMode != WorkspaceMode.OPS) {
+                HorizonRadioStatusBar(
+                    bleSyncState = bleSyncState,
+                    unreadAlertCount = nodeAlertInbox.size,
+                    onOpenRadioSheet = { showLiveSyncSheet = true },
+                    onOpenNotifications = { showNotificationsInbox = true }
+                )
+                if (activeMode != WorkspaceMode.TELEMETRY &&
+                    activeMode != WorkspaceMode.OPS &&
+                    appTab == HorizonAppTab.MAP &&
+                    !showNotificationsInbox
+                ) {
                     renderWorkspaceTopOverlay(
                         true,
                         false,
@@ -3433,17 +3667,10 @@ fun MeshRfWorkspaceScreen(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    WorkspaceNavigationRail(
-                        activeMode = activeMode,
-                        onSelectMode = { target ->
-                            inspectedRfNode = null
-                            onSwitchMode(target)
-                        },
-                        modifier = Modifier.zIndex(20f)
-                    )
-                    VerticalDivider(
-                        thickness = HorizonDimens.BorderWidth,
-                        color = HorizonColors.borderCard,
+                    HorizonNavigationRail(
+                        selectedTab = selectedNavTab,
+                        onSelectTab = selectAppTab,
+                        unreadChatCount = commsUnreadBadge.totalUnread,
                         modifier = Modifier.zIndex(20f)
                     )
                     mainContentArea(
@@ -3461,6 +3688,12 @@ fun MeshRfWorkspaceScreen(
                     .fillMaxSize()
                     .testTag("workspace_cover_layout")
             ) {
+                HorizonRadioStatusBar(
+                    bleSyncState = bleSyncState,
+                    unreadAlertCount = nodeAlertInbox.size,
+                    onOpenRadioSheet = { showLiveSyncSheet = true },
+                    onOpenNotifications = { showNotificationsInbox = true }
+                )
                 mainContentArea(
                     Modifier
                         .weight(1f)
@@ -3468,12 +3701,10 @@ fun MeshRfWorkspaceScreen(
                         .clipToBounds()
                         .zIndex(0f)
                 )
-                WorkspaceBottomNavigationBar(
-                    activeMode = activeMode,
-                    onSelectMode = { target ->
-                        inspectedRfNode = null
-                        onSwitchMode(target)
-                    },
+                HorizonBottomNavigationBar(
+                    selectedTab = selectedNavTab,
+                    onSelectTab = selectAppTab,
+                    unreadChatCount = commsUnreadBadge.totalUnread,
                     modifier = Modifier.zIndex(20f)
                 )
             }
@@ -3587,6 +3818,11 @@ fun MeshRfWorkspaceScreen(
                         viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
                     }
                 },
+                onOpenFieldLogging = {
+                    appTabId = HorizonAppTab.TOOLS.id
+                    onSwitchMode(WorkspaceMode.OPS)
+                },
+                onOpenNotificationsInbox = { showNotificationsInbox = true },
                 themeMode = themeMode,
                 onSelectThemeMode = onSelectThemeMode,
                 accentPreset = accentPreset,

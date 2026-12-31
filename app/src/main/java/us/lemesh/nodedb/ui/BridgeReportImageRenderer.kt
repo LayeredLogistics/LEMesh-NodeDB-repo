@@ -858,7 +858,7 @@ object BridgeReportImageRenderer {
                     direct.bottleneckLinkMarginDb
                 )
             } else {
-                "Tap Solve Bridge in LEMesh Horizon to rank top 5 relay locations."
+                "Tap Solve Bridge in Mesh Horizon to rank top 5 relay locations."
             }
             canvas.drawText(msg, tableL + 12f, rowTop + 26f, infoPaint)
             return
@@ -981,7 +981,7 @@ object BridgeReportImageRenderer {
         }
         canvas.drawText(clipText(secondLine, contactPaint, rect.width() - 280f), rect.left + 24f, rect.top + 76f, contactPaint)
 
-        val rightNote = "LEMesh Horizon"
+        val rightNote = "Mesh Horizon"
         val rightPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (isDark) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt()
             textSize = 17f

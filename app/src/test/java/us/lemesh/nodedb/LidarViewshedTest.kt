@@ -493,7 +493,9 @@ class LidarViewshedTest {
             }
         }
 
-        composeRule.onNodeWithTag("nav_tab_viewshed").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_viewshed").performClick()
         composeRule.waitForIdle()
         assertEquals(WorkspaceMode.VIEWSHED, activeModeState.value)
 

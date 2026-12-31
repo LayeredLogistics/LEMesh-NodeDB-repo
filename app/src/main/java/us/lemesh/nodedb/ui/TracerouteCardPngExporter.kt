@@ -521,7 +521,7 @@ object TracerouteCardPngExporter {
                 headerTitlePaint
             )
 
-            val domainText = BrandingRuntime.snapshot.attributionLine().ifBlank { "MeshHorizon" }
+            val domainText = BrandingRuntime.snapshot.attributionLine().ifBlank { "Mesh Horizon" }
             val tsText = "  •  ${formatReportTimestamp(record.timestampMs)}"
             val subY = bannerRect.top + 88f
             canvas.drawText(domainText, contentLeft, subY, headerDomainPaint)

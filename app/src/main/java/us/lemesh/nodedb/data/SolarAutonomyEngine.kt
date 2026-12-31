@@ -311,7 +311,7 @@ object SolarAutonomyEngine {
         val presetLine = modemPresetText ?: node?.modemPreset ?: "LONG_FAST ($frequencyMhzText)"
 
         return buildString {
-            appendLine("=== LEMesh Horizon Site Deployment Spec ===")
+            appendLine("=== Mesh Horizon Site Deployment Spec ===")
             appendLine("Site: $siteTitle" + (node?.id?.let { " ($it)" } ?: ""))
             appendLine("Coords: $coordsLine | Ground ASL: $groundAslLine")
             appendLine("RF: $presetLine | Mast AGL: $mastAglLine | Gain: $gainLine | TX: $txPowerLine")

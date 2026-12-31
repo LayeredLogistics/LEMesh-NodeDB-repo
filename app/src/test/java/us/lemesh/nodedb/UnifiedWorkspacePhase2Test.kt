@@ -462,15 +462,18 @@ class UnifiedWorkspacePhase2Test {
         }
 
         composeRule.onNodeWithTag("nav_tab_map").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_viewshed").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_bridge").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_tab_tools").assertIsDisplayed()
         composeRule.onNodeWithTag("workspace_side_panel").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("nav_tab_viewshed").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_viewshed").performClick()
         composeRule.waitForIdle()
         assertEquals(WorkspaceMode.VIEWSHED, compactMode)
 
-        composeRule.onNodeWithTag("nav_tab_bridge").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_bridge").performClick()
         composeRule.waitForIdle()
         assertEquals(WorkspaceMode.BRIDGE, compactMode)
     }
@@ -812,7 +815,9 @@ class UnifiedWorkspacePhase2Test {
         composeRule.onNodeWithTag("tactical_bottom_drawer").assertDoesNotExist()
 
         // Switch to Viewshed and expand bottom drawer -> spans full width and stays capped <= 48% of main content area.
-        composeRule.onNodeWithTag("nav_tab_viewshed").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_viewshed").performClick()
         composeRule.waitForIdle()
         val viewshedCollapsedBounds = composeRule.onNodeWithTag("tactical_bottom_drawer").fetchSemanticsNode().boundsInRoot
         assertTrue(viewshedCollapsedBounds.width >= topCardBounds.width)
@@ -826,7 +831,9 @@ class UnifiedWorkspacePhase2Test {
         )
 
         // Switch to Bridge Finder (drawer remains HALF) -> height must stay capped <= 48% of main content area.
-        composeRule.onNodeWithTag("nav_tab_bridge").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_bridge").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("bridge_tx_site_card").assertExists()
         val bridgeDockBounds = composeRule.onNodeWithTag("tactical_bottom_drawer").fetchSemanticsNode().boundsInRoot
@@ -953,15 +960,11 @@ class UnifiedWorkspacePhase2Test {
         assertTrue(topRightClusterBounds.left >= navRailBounds.right - 1f)
         assertTrue(bottomRightClusterBounds.left >= navRailBounds.right - 1f)
 
-        // Expanded inner screens open a list-detail directory instead of a cramped 380dp sheet.
+        // Directory toolbar opens the Nodes tab, which uses list-detail on expanded inner screens.
         composeRule.onNodeWithTag("node_directory_toolbar_pill").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("node_directory_modal").assertIsDisplayed()
-        composeRule.onNodeWithTag("node_directory_list_detail").assertIsDisplayed()
-        composeRule.onNodeWithTag("node_directory_detail_pane").assertIsDisplayed()
-        val modalBounds = composeRule.onNodeWithTag("node_directory_modal").fetchSemanticsNode().boundsInRoot
-        val minWidthPx = with(composeRule.density) { 560.dp.toPx() }
-        assertTrue(modalBounds.width >= minWidthPx - 4f)
+        composeRule.onNodeWithTag("horizon_nodes_tab").assertIsDisplayed()
+        composeRule.onNodeWithTag("node_directory_search_input").assertIsDisplayed()
     }
 
     @Test
