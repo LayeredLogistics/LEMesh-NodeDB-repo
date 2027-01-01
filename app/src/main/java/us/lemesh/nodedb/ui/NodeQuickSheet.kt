@@ -38,7 +38,9 @@ fun NodeQuickPeekContent(
     modifier: Modifier = Modifier
 ) {
     val samples = rememberMergedNodeTelemetryHistory(node, TelemetryTimeframe.H24)
-    val rf = NodeMetricSnapshots.rfLink(node, samples, showAdvancedDetails = false)
+    val rf = runCatching {
+        NodeMetricSnapshots.rfLink(node, samples, showAdvancedDetails = false)
+    }.getOrNull()
     val quality = SignalQuality.fromSnr(node.snr)
     val roleOrHardware = node.role?.takeIf { it.isNotBlank() }
         ?: node.hwModel?.takeIf { it.isNotBlank() }
@@ -103,7 +105,7 @@ fun NodeQuickPeekContent(
                 )
             }
             MetricSparkline(
-                values = rf.sparkline,
+                values = rf?.sparkline.orEmpty(),
                 color = HorizonColors.accent,
                 modifier = Modifier
                     .weight(1f)
