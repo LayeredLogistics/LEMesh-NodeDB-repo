@@ -481,11 +481,10 @@ class TracerouteHistoryAndTelemetryRedesignTest {
         assertEquals(1, historyClicked)
         assertEquals(1, clearClicked)
 
-        composeRule.onNodeWithTag("inspector_send_traceroute_button").assertIsNotEnabled()
-        composeRule.onNodeWithText("Trace (24s)").assertIsDisplayed()
-        composeRule.onNodeWithTag("inspector_tab_2").performClick()
+        composeRule.onNodeWithTag("inspector_send_traceroute_button").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithText("Trace (24s)").performScrollTo().assertIsDisplayed()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inspector_traceroute_history_button").performClick()
+        composeRule.onNodeWithTag("inspector_traceroute_history_button").performScrollTo().performClick()
         assertEquals(2, historyClicked)
 
         composeRule.onNodeWithTag("node_directory_card_${targetNode.stableKey}").performScrollTo().assertIsDisplayed()
