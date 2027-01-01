@@ -11,7 +11,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -369,13 +368,13 @@ class TracerouteVisualizationTest {
         // Inspector button states (disconnected vs connected + pending badge)
         uiStep = 1
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inspector_send_traceroute_button").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("inspector_send_traceroute_button").assertIsDisplayed().assertIsNotEnabled()
         composeRule.runOnUiThread { isConnected = true }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inspector_send_traceroute_button").performScrollTo().assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("inspector_send_traceroute_button").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals("!44444444", sentToNode?.id)
-        composeRule.onNodeWithTag("inspector_traceroute_pending_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inspector_traceroute_pending_badge").assertIsDisplayed()
 
         // ActiveTracerouteBanner filter toggles, warning, and clear action
         uiStep = 2

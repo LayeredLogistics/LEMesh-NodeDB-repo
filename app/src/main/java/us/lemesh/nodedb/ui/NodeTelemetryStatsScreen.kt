@@ -186,7 +186,6 @@ fun NodeTelemetryStatsScreen(
     telemetryUiState: NodeTelemetryUiState? = null,
     allNodeSamples: List<TelemetrySampleEntity> = samples,
     onSwitchNodeClick: (() -> Unit)? = null,
-    allowNodeSwitch: Boolean = true,
     onProbeSignalNoiseFloor: ((Int) -> Unit)? = null,
     onSendTraceroute: ((Int) -> Unit)? = null,
     tracerouteCooldownSec: Int = 0,
@@ -327,8 +326,7 @@ fun NodeTelemetryStatsScreen(
                         onSelectNodeNum = onSelectNodeNum,
                         onToggleNodeFavorite = onToggleNodeFavorite,
                         onSwitchNodeClick = onSwitchNodeClick,
-                        onOpenNodeDirectory = onOpenNodeDirectory,
-                        allowNodeSwitch = allowNodeSwitch
+                        onOpenNodeDirectory = onOpenNodeDirectory
                     )
                 }
             }

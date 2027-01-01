@@ -362,6 +362,7 @@ class OutreachCardExportTest {
             }
         }
 
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_share_card_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()

@@ -728,6 +728,7 @@ class RangeTestAndAdminTest {
         composeRule.onNodeWithTag("inspector_poll_pending_badge").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("INA219 Power Rails").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("12.60V / 420mA").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_remote_admin_button").performScrollTo().performClick()
         assertTrue(inspAdmin)
