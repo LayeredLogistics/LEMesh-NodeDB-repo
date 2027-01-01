@@ -1855,10 +1855,13 @@ fun MeshRfWorkspaceScreen(
                             onPacketTickerEnabledChange = { enabled ->
                                 packetTickerStore.setEnabled(enabled)
                                 packetTickerEnabled = enabled
-                            }
+                            },
+                            radioLabel = bleSyncState.connectedShortName?.let { "Radio $it" }
+                                ?: if (bleSyncState.status == BleConnectionStatus.CONNECTED) "Radio connected" else "Radio offline",
+                            neighborLinkCount = directedNeighborEdges.size
                         )
                         HorizonAppTab.TOOLS -> HorizonToolsHub(
-                            showAdvancedDetails = rememberPublicExperienceController().state.showAdvancedDetails,
+                            showAdvancedDetails = brandingConfig.developerModeEnabled,
                             onOpenTool = { toolId ->
                                 when (toolId) {
                                     "los" -> {
@@ -1879,7 +1882,8 @@ fun MeshRfWorkspaceScreen(
                                         if (activeMode != WorkspaceMode.MESH) onSwitchMode(WorkspaceMode.MESH)
                                         showAlignmentHud = true
                                     }
-                                    "field" -> onSwitchMode(WorkspaceMode.OPS)
+                                    "field", "survey", "breadcrumbs" -> onSwitchMode(WorkspaceMode.OPS)
+                                    "range" -> sheets.showConfirmRangeTestDialog = true
                                     "traceroute" -> {
                                         appTabId = HorizonAppTab.MAP.id
                                         if (activeMode != WorkspaceMode.MESH) onSwitchMode(WorkspaceMode.MESH)
@@ -2745,44 +2749,37 @@ fun MeshRfWorkspaceScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         showCardChrome = true
                                     )
-                                    meshState.isLosMode -> LosProfileDrawer(
-                                        pointA = meshState.losPointA,
-                                        pointB = meshState.losPointB,
-                                        selfNode = meshState.selfNode,
-                                        txHeightText = meshState.losTxHeightText,
-                                        rxHeightText = meshState.losRxHeightText,
+                                    meshState.isLosMode -> RfToolPeekSheet(
+                                        title = "Line of sight",
+                                        heightFeet = ((meshState.losTxHeightText.toFloatOrNull() ?: 2f) / 0.3048f),
+                                        powerDbm = meshState.losTxPowerText.toFloatOrNull() ?: 22f,
+                                        gainDbi = meshState.losTxGainText.toFloatOrNull() ?: 3f,
                                         frequencyText = meshState.losFrequencyText,
-                                        result = meshState.losResult,
-                                        isLoading = meshState.isLosLoading,
-                                        errorMessage = meshState.losErrorMessage,
-                                        isExpanded = meshState.isLosDrawerExpanded,
-                                        onToggleExpanded = meshActions.onToggleLosDrawerExpanded,
-                                        onTxHeightChange = meshActions.onLosTxHeightChange,
-                                        onRxHeightChange = meshActions.onLosRxHeightChange,
-                                        onFrequencyChange = meshActions.onLosFrequencyChange,
-                                        onUseSelfAsPointA = meshActions.onUseSelfAsLosPointA,
-                                        onSwapEndpoints = meshActions.onSwapLosEndpoints,
-                                        onClearEndpoints = meshActions.onClearLosEndpoints,
-                                        onRetryElevation = meshActions.onRetryLosElevation,
-                                        onUseFlatFallback = meshActions.onUseFlatTerrainFallback,
-                                        onDone = meshActions.onToggleLosMode,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        txPowerText = meshState.losTxPowerText,
-                                        txGainText = meshState.losTxGainText,
-                                        rxGainText = meshState.losRxGainText,
-                                        sensitivityText = meshState.losSensitivityText,
-                                        onTxPowerChange = meshActions.onLosTxPowerChange,
-                                        onTxGainChange = meshActions.onLosTxGainChange,
-                                        onRxGainChange = meshActions.onLosRxGainChange,
-                                        onSensitivityChange = meshActions.onLosSensitivityChange,
-                                        onApplyMastFix = meshActions.onApplyLosMastFix,
-                                        isOfflineTileMissing = meshState.isLosOfflineTileMissing,
-                                        onOpenOfflineMaps = { sheets.showOfflineMapsDialog = true },
-                                        observedDiagnostic = meshState.losObservedDiagnostic,
+                                        cableLossDb = 0f,
+                                        rxGainDbi = meshState.losRxGainText.toFloatOrNull() ?: 3f,
                                         fadeMarginPreset = meshState.fadeMarginPreset,
-                                        onSelectFadeMarginPreset = onSelectFadeMarginPreset,
-                                        showCardChrome = true,
-                                        connectedRfProfile = connectedRadioRfProfile
+                                        resultText = meshState.losResult?.let {
+                                            "${it.viabilityTier.name.lowercase().replace('_', ' ')} · ${"%.1f".format(it.totalDistanceKm)} km"
+                                        } ?: meshState.losErrorMessage,
+                                        runLabel = "Run line of sight",
+                                        runTestTag = "los_run_button",
+                                        onHeightFeetChange = { feet -> meshActions.onLosTxHeightChange((feet * 0.3048f).toString()) },
+                                        onPowerChange = { meshActions.onLosTxPowerChange(it.toString()) },
+                                        onGainChange = { meshActions.onLosTxGainChange(it.toString()) },
+                                        onFrequencyChange = meshActions.onLosFrequencyChange,
+                                        onCableLossChange = {},
+                                        onRxGainChange = { meshActions.onLosRxGainChange(it.toString()) },
+                                        onFadeMarginChange = { preset -> onSelectFadeMarginPreset?.invoke(preset) },
+                                        onRun = {
+                                            val a = meshState.losPointA
+                                            val b = meshState.losPointB
+                                            if (a != null && b != null) meshActions.onAnalyzeLosBetweenNodes(
+                                                a.node ?: meshState.selfNode ?: return@RfToolPeekSheet,
+                                                b.node ?: return@RfToolPeekSheet
+                                            )
+                                        },
+                                        onClear = meshActions.onClearLosEndpoints,
+                                        modifier = Modifier.fillMaxWidth().testTag("los_profile_drawer")
                                     )
                                     meshState.isMeasureMode -> RfLinkRulerBar(
                                         anchorA = meshState.measureAnchorA,
@@ -5367,41 +5364,29 @@ private fun TacticalWorkspaceDrawerHost(
                                         onEditTx = onEditStudyTx,
                                         onEditRx = onEditStudyRx
                                     )
-                                    ViewshedControlsContent(
-                                        uiState = viewshedState,
-                                        plottedNodes = plottedGpsNodes,
-                                        onSelectTxNode = viewshedActions.onSelectExistingNode,
-                                        onSelectRxNode = viewshedActions.onSelectRxNode,
-                                        onAntennaHeightChange = viewshedActions.onAntennaHeightChange,
-                                        onRxAntennaHeightChange = viewshedActions.onRxAntennaHeightChange,
-                                        onRadiusKmChange = viewshedActions.onRadiusKmChange,
+                                    RfToolPeekSheet(
+                                        title = "Viewshed",
+                                        heightFeet = (viewshedState.antennaHeightMeters / 0.3048f),
+                                        powerDbm = viewshedState.txPowerDbm,
+                                        gainDbi = viewshedState.antennaGainDbi,
+                                        frequencyText = viewshedState.frequencyText,
+                                        cableLossDb = viewshedState.txSiteConfig?.cableLossDb?.toFloat() ?: 0f,
+                                        rxGainDbi = viewshedState.rxAntennaGainDbi,
+                                        fadeMarginPreset = viewshedState.fadeMarginPreset,
+                                        resultText = viewshedState.currentResult?.let {
+                                            "Coverage ${"%.1f".format(it.coveredAreaKm2)} km² · range ${"%.1f".format(it.maxUnobstructedRangeKm)} km"
+                                        } ?: viewshedState.errorMessage,
+                                        runLabel = "Run viewshed",
+                                        runTestTag = "calculate_coverage_button",
+                                        onHeightFeetChange = { feet -> viewshedActions.onAntennaHeightChange(feet * 0.3048f) },
+                                        onPowerChange = viewshedActions.onTxPowerChange,
+                                        onGainChange = viewshedActions.onAntennaGainChange,
                                         onFrequencyChange = viewshedActions.onFrequencyChange,
-                                        onTxPowerChange = viewshedActions.onTxPowerChange,
-                                        onAntennaGainChange = viewshedActions.onAntennaGainChange,
-                                        onSensitivityChange = viewshedActions.onSensitivityChange,
-                                        onRxPowerChange = viewshedActions.onRxPowerChange,
-                                        onRxAntennaGainChange = viewshedActions.onRxAntennaGainChange,
-                                        onRxSensitivityChange = viewshedActions.onRxSensitivityChange,
-                                        onOpacityChange = viewshedActions.onOpacityChange,
-                                        onCalculateCoverage = viewshedActions.onCalculateCoverage,
-                                        onOpenSaveLayerDialog = onOpenSaveLayerDialog,
-                                        onTogglePinSnapshot = viewshedActions.onTogglePinSnapshot,
-                                        onToggleShowSnapshotOnMap = viewshedActions.onToggleShowSnapshotOnMap,
-                                        onSendToBridge = viewshedActions.onSendToBridge,
-                                        onDismissError = viewshedActions.onDismissError,
-                                        onSelectFadeMarginPreset = onSelectFadeMarginPreset,
-                                        onToggleTxConfigLock = viewshedActions.onToggleTxConfigLock,
-                                        onToggleRxConfigLock = viewshedActions.onToggleRxConfigLock,
-                                        onToggleTxFollowMe = viewshedActions.onToggleTxFollowMe,
-                                        onToggleRxFollowMe = viewshedActions.onToggleRxFollowMe,
-                                        onToggleRibbonPreview = viewshedActions.onToggleRibbonPreview,
-                                        onPlaceTxClick = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
-                                        onPlaceRxClick = { viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
-                                        connectedRfProfile = connectedRadioRfProfile,
-                                        onSliderDragChange = { key, isDragging ->
-                                            draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
-                                        },
-                                        expandRadioCardsByDefault = isWideScreen
+                                        onCableLossChange = {},
+                                        onRxGainChange = viewshedActions.onRxAntennaGainChange,
+                                        onFadeMarginChange = { preset -> onSelectFadeMarginPreset?.invoke(preset) },
+                                        onRun = viewshedActions.onCalculateCoverage,
+                                        onClear = viewshedActions.onClearAllAndStartFresh
                                     )
                                     if (viewshedState.areBothEndpointsSet) {
                                         RxLinkCheckCard(
@@ -5492,46 +5477,29 @@ private fun TacticalWorkspaceDrawerHost(
                                 )
                                 when (bridgeState.activeDrawerTab) {
                                     BridgeDrawerTab.RESULTS -> {
-                                        BridgeControlsContent(
-                                            uiState = bridgeState,
-                                            plottedNodes = plottedGpsNodes,
-                                            onSelectTxNode = bridgeActions.onSelectTxNode,
-                                            onSelectRxNode = bridgeActions.onSelectRxNode,
-                                            onTxHeightChange = bridgeActions.onTxHeightChange,
-                                            onRxHeightChange = bridgeActions.onRxHeightChange,
-                                            onRelayHeightChange = bridgeActions.onRelayHeightChange,
-                                            onRadiusKmChange = bridgeActions.onRadiusKmChange,
+                                        RfToolPeekSheet(
+                                            title = "Bridge finder",
+                                            heightFeet = bridgeState.txAntennaHeightMeters / 0.3048f,
+                                            powerDbm = bridgeState.txPowerDbm,
+                                            gainDbi = bridgeState.txAntennaGainDbi,
+                                            frequencyText = bridgeState.frequencyText,
+                                            cableLossDb = bridgeState.txSiteConfig?.cableLossDb?.toFloat() ?: 0f,
+                                            rxGainDbi = bridgeState.rxAntennaGainDbi,
+                                            fadeMarginPreset = bridgeState.fadeMarginPreset,
+                                            resultText = bridgeState.currentResult?.let {
+                                                "Direct path ${"%.1f".format(it.directDistanceKm)} km"
+                                            } ?: bridgeState.errorMessage,
+                                            runLabel = "Run bridge finder",
+                                            runTestTag = "find_best_bridge_button",
+                                            onHeightFeetChange = { feet -> bridgeActions.onTxHeightChange(feet * 0.3048f) },
+                                            onPowerChange = bridgeActions.onTxPowerChange,
+                                            onGainChange = bridgeActions.onTxAntennaGainChange,
                                             onFrequencyChange = bridgeActions.onFrequencyChange,
-                                            onTxPowerChange = bridgeActions.onTxPowerChange,
-                                            onTxAntennaGainChange = bridgeActions.onTxAntennaGainChange,
-                                            onTxSensitivityChange = bridgeActions.onTxSensitivityChange,
-                                            onRxPowerChange = bridgeActions.onRxPowerChange,
-                                            onRxAntennaGainChange = bridgeActions.onRxAntennaGainChange,
-                                            onRxSensitivityChange = bridgeActions.onRxSensitivityChange,
-                                            onRelayPowerChange = bridgeActions.onRelayPowerChange,
-                                            onRelayAntennaGainChange = bridgeActions.onRelayAntennaGainChange,
-                                            onRelaySensitivityChange = bridgeActions.onRelaySensitivityChange,
-                                            onOpacityChange = bridgeActions.onOpacityChange,
-                                            onCalculateBridge = bridgeActions.onCalculateBridge,
-                                            onDismissError = bridgeActions.onDismissError,
-                                            onLandOnlyChange = bridgeActions.onLandOnlyChange,
-                                            onMinRelayElevationChange = bridgeActions.onMinRelayElevationChange,
-                                            onMaxRoadDistanceChange = bridgeActions.onMaxRoadDistanceChange,
-                                            onExcludeRadiusChange = bridgeActions.onExcludeRadiusChange,
-                                            onExcludeCenterChange = bridgeActions.onExcludeCenterChange,
-                                            onSelectFadeMarginPreset = onSelectFadeMarginPreset,
-                                            onToggleTxConfigLock = bridgeActions.onToggleTxConfigLock,
-                                            onToggleRxConfigLock = bridgeActions.onToggleRxConfigLock,
-                                            onToggleTxFollowMe = bridgeActions.onToggleTxFollowMe,
-                                            onToggleRxFollowMe = bridgeActions.onToggleRxFollowMe,
-                                            onToggleRibbonPreview = bridgeActions.onToggleRibbonPreview,
-                                            onPlaceTxClick = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX) },
-                                            onPlaceRxClick = { bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX) },
-                                            connectedRfProfile = connectedRadioRfProfile,
-                                            onSliderDragChange = { key, isDragging ->
-                                                draggingSliders = updateDraggingSliders(draggingSliders, key, isDragging)
-                                            },
-                                            expandRadioCardsByDefault = isWideScreen
+                                            onCableLossChange = {},
+                                            onRxGainChange = bridgeActions.onRxAntennaGainChange,
+                                            onFadeMarginChange = { preset -> onSelectFadeMarginPreset?.invoke(preset) },
+                                            onRun = bridgeActions.onCalculateBridge,
+                                            onClear = bridgeActions.onResetAll
                                         )
                                         if (bridgeState.currentResult != null) {
                                             BridgeScorecardSection(

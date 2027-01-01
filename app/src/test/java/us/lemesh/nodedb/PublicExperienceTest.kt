@@ -54,7 +54,8 @@ class PublicExperienceTest {
     @Test
     fun beginnerToolsHidePowerUserTiles() {
         val beginner = horizonToolsFor(false).map { it.id }
-        assertTrue(beginner.contains("field"))
+        assertTrue(beginner.contains("survey"))
+        assertTrue(beginner.contains("los"))
         assertFalse(beginner.contains("firehose"))
         assertFalse(beginner.contains("admin"))
         assertTrue(horizonToolsFor(true).any { it.id == "firehose" })

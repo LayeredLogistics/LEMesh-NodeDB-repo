@@ -125,7 +125,7 @@ class OpsTabScreenTest {
         composeRule.onNodeWithTag("nav_tab_ops").assertDoesNotExist()
         composeRule.onNodeWithTag("nav_tab_tools").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("tools_tile_field").performClick()
+        composeRule.onNodeWithTag("tools_tile_survey").performClick()
         composeRule.waitForIdle()
 
         assertEquals(WorkspaceMode.OPS, activeMode)
