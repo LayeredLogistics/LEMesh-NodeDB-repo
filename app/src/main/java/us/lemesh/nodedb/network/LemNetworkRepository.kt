@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,7 +39,11 @@ class LemNetworkRepository(
         primaryBase = { prefs.state.value.apiBaseUrl },
         fallbackBase = { prefs.state.value.fallbackApiBaseUrl }
     ),
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
+            Log.w(TAG, "Lake Effect network work failed", error)
+        }
+    ),
     private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
     private val appContext = context.applicationContext
@@ -104,7 +110,7 @@ class LemNetworkRepository(
             start()
         }
         val robolectric = android.os.Build.FINGERPRINT.contains("robolectric", ignoreCase = true)
-        if (!robolectric) {
+        if (!robolectric || LemApiRuntimeFlags.forceApiPoll) {
             startApiPoll()
         }
     }
@@ -369,40 +375,48 @@ class LemNetworkRepository(
     }
 
     private suspend fun pollApi(bbox: DoubleArray?) {
-        val snap = runCatching { api.fetchNetworkSnapshot() }.getOrNull()
-        val health = snap?.health ?: runCatching { api.fetchHealth() }.getOrNull()
-        val box = bbox ?: lastCoverageBbox ?: doubleArrayOf(-80.6, 41.8, -79.6, 42.4)
-        loadCoverage(box[0], box[1], box[2], box[3])
-        val nodes = snap?.nodes.orEmpty().toMutableList()
-        nodes.take(8).forEach { node ->
-            val id = node.nodeId.ifBlank { return@forEach }
-            val telem = runCatching { api.fetchTelemetry(id, "device") }.getOrNull()
-                ?.let { LemReadApiParser.parseTelemetryUpdate(it) }
-            if (telem != null) nodes.add(telem)
-        }
-        if (nodes.isNotEmpty()) {
-            _incomingUpdates.emit(nodes)
-        }
-        val since = java.time.Instant.ofEpochMilli(clockMs() - 24L * 60L * 60L * 1000L).toString()
-        val linksBody = runCatching { api.fetchLinks(since) }.getOrNull()
-        val links = linksBody?.let { LemReadApiParser.parseLinks(it) }.orEmpty()
-        if (links.isNotEmpty()) _incomingLinks.emit(links)
-        val traces = runCatching { api.fetchTraceroutes(limit = 20) }.getOrNull()
-            ?.let { LemReadApiParser.parseTraceroutes(it) }
-            .orEmpty()
-        traces.forEach { _incomingApiTraceroutes.emit(it) }
-        _uiState.update {
-            it.copy(
-                health = health ?: it.health,
-                apiSource = snap?.source ?: it.apiSource
-            )
+        try {
+            val snap = runCatching { api.fetchNetworkSnapshot() }.getOrNull()
+            val health = snap?.health ?: runCatching { api.fetchHealth() }.getOrNull()
+            val box = bbox ?: lastCoverageBbox ?: doubleArrayOf(-80.6, 41.8, -79.6, 42.4)
+            loadCoverage(box[0], box[1], box[2], box[3])
+            val nodes = snap?.nodes.orEmpty().toMutableList()
+            nodes.take(8).forEach { node ->
+                val id = node.nodeId.ifBlank { return@forEach }
+                val telem = runCatching { api.fetchTelemetry(id, "device") }.getOrNull()
+                    ?.let { body -> runCatching { LemReadApiParser.parseTelemetryUpdate(body) }.getOrNull() }
+                if (telem != null) nodes.add(telem)
+            }
+            if (nodes.isNotEmpty()) {
+                _incomingUpdates.emit(nodes)
+            }
+            val since = java.time.Instant.ofEpochMilli(clockMs() - 24L * 60L * 60L * 1000L).toString()
+            val linksBody = runCatching { api.fetchLinks(since) }.getOrNull()
+            val links = linksBody?.let { body ->
+                runCatching { LemReadApiParser.parseLinks(body) }.getOrDefault(emptyList())
+            }.orEmpty()
+            if (links.isNotEmpty()) _incomingLinks.emit(links)
+            val traces = runCatching { api.fetchTraceroutes(limit = 20) }.getOrNull()
+                ?.let { body -> runCatching { LemReadApiParser.parseTraceroutes(body) }.getOrDefault(emptyList()) }
+                .orEmpty()
+            traces.forEach { _incomingApiTraceroutes.emit(it) }
+            _uiState.update {
+                it.copy(
+                    health = health ?: it.health,
+                    apiSource = snap?.source ?: it.apiSource
+                )
+            }
+        } catch (error: Throwable) {
+            Log.w(TAG, "Website backfill failed", error)
         }
     }
 
     private suspend fun loadCoverage(west: Double, south: Double, east: Double, north: Double) {
         val key = listOf(west, south, east, north).joinToString(",") { String.format(java.util.Locale.US, "%.2f", it) }
         val cached = coverageCache[key]
-        val coverage = cached ?: runCatching { api.fetchCoverage(west, south, east, north, 8) }.getOrDefault(emptyList())
+        val coverage = cached ?: runCatching { api.fetchCoverage(west, south, east, north, 8) }
+            .onFailure { Log.w(TAG, "Coverage fetch failed", it) }
+            .getOrDefault(emptyList())
         if (cached == null && coverage.isNotEmpty()) {
             coverageCache[key] = coverage
             if (coverageCache.size > 24) {
@@ -562,6 +576,10 @@ class LemNetworkRepository(
         loopJob = null
         session?.close()
         session = null
+    }
+
+    companion object {
+        private const val TAG = "LemNetwork"
     }
 
     private fun redact(raw: String, creds: LemMqttCredentials?): String {

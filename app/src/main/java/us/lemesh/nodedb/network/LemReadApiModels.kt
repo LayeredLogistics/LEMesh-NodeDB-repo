@@ -88,34 +88,36 @@ object LemReadApiParser {
         } ?: return parseSnapshotMeshJson(json).nodes
         return buildList {
             for (i in 0 until arr.length()) {
-                val n = arr.optJSONObject(i) ?: continue
-                val id = LemNodeIds.normalize(
-                    n.optNullableString("id") ?: n.optNullableString("nodeId")
-                ) ?: continue
-                val lastPos = n.optJSONObject("lastPosition")
-                val telem = n.optJSONObject("latestTelemetry")
-                val device = telem?.optJSONObject("device") ?: telem
-                add(
-                    LiveTelemetryUpdate(
-                        nodeNum = LemNodeIds.nodeNum(id),
-                        nodeId = id,
-                        longName = n.optNullableString("name") ?: n.optNullableString("longName"),
-                        shortName = n.optNullableString("shortName"),
-                        role = n.optNullableString("role"),
-                        hwModel = n.optNullableString("hardware") ?: n.optNullableString("hwModel"),
-                        latitude = n.optNullableDouble("lat") ?: lastPos?.optNullableDouble("lat")
-                            ?: lastPos?.optNullableDouble("latitude"),
-                        longitude = n.optNullableDouble("lon") ?: lastPos?.optNullableDouble("lon")
-                            ?: lastPos?.optNullableDouble("longitude"),
-                        lastHeard = parseEpochSeconds(firstPresent(n, "lastHeard", "lastSeen")),
-                        batteryLevel = n.optNullableInt("battery") ?: device?.optNullableInt("battery")
-                            ?: device?.optNullableInt("batteryLevel"),
-                        voltage = device?.optNullableDouble("voltage"),
-                        channelUtilization = device?.optNullableDouble("channelUtilization")
-                            ?: device?.optNullableDouble("chUtil"),
-                        viaMqtt = true
+                runCatching {
+                    val n = arr.optJSONObject(i) ?: return@runCatching
+                    val id = LemNodeIds.normalize(
+                        n.optNullableString("id") ?: n.optNullableString("nodeId")
+                    ) ?: return@runCatching
+                    val lastPos = n.optJSONObject("lastPosition")
+                    val telem = n.optJSONObject("latestTelemetry")
+                    val device = telem?.optJSONObject("device") ?: telem
+                    add(
+                        LiveTelemetryUpdate(
+                            nodeNum = LemNodeIds.nodeNum(id),
+                            nodeId = id,
+                            longName = n.optNullableString("name") ?: n.optNullableString("longName"),
+                            shortName = n.optNullableString("shortName"),
+                            role = n.optNullableString("role"),
+                            hwModel = n.optNullableString("hardware") ?: n.optNullableString("hwModel"),
+                            latitude = n.optNullableDouble("lat") ?: lastPos?.optNullableDouble("lat")
+                                ?: lastPos?.optNullableDouble("latitude"),
+                            longitude = n.optNullableDouble("lon") ?: lastPos?.optNullableDouble("lon")
+                                ?: lastPos?.optNullableDouble("longitude"),
+                            lastHeard = parseEpochSeconds(firstPresent(n, "lastHeard", "lastSeen")),
+                            batteryLevel = n.optNullableInt("battery") ?: device?.optNullableInt("battery")
+                                ?: device?.optNullableInt("batteryLevel"),
+                            voltage = device?.optNullableDouble("voltage"),
+                            channelUtilization = device?.optNullableDouble("channelUtilization")
+                                ?: device?.optNullableDouble("chUtil"),
+                            viaMqtt = true
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -145,7 +147,10 @@ object LemReadApiParser {
 
     private fun parseCellArray(arr: JSONArray): List<LemCoverageCell> = buildList {
         for (i in 0 until arr.length()) {
-            parseCell(arr.optJSONObject(i) ?: continue)?.let(::add)
+            val cell = runCatching {
+                arr.optJSONObject(i)?.let(::parseCell)
+            }.getOrNull()
+            if (cell != null) add(cell)
         }
     }
 
@@ -169,40 +174,45 @@ object LemReadApiParser {
         } ?: return emptyList()
         return buildList {
             for (i in 0 until arr.length()) {
-                val link = arr.optJSONObject(i) ?: continue
-                val from = LemNodeIds.nodeNum(link.optNullableString("from"))?.toInt() ?: continue
-                val to = LemNodeIds.nodeNum(link.optNullableString("to"))?.toInt() ?: continue
-                if (from == 0 || to == 0 || from == to) continue
-                val snr = link.optNullableDouble("snrLast") ?: link.optNullableDouble("snrAvg") ?: continue
-                val seenMs = parseEpochMillis(firstPresent(link, "lastRx", "lastSeen")) ?: continue
-                add(
-                    us.lemesh.nodedb.data.NeighborEdgeEntity(
-                        fromNodeNum = from,
-                        toNodeNum = to,
-                        snrDb = snr.toFloat(),
-                        lastObservedMs = seenMs
+                runCatching {
+                    val link = arr.optJSONObject(i) ?: return@runCatching
+                    val from = LemNodeIds.nodeNum(link.optNullableString("from"))?.toInt() ?: return@runCatching
+                    val to = LemNodeIds.nodeNum(link.optNullableString("to"))?.toInt() ?: return@runCatching
+                    if (from == 0 || to == 0 || from == to) return@runCatching
+                    val snr = link.optNullableDouble("snrLast") ?: link.optNullableDouble("snrAvg") ?: return@runCatching
+                    val seenMs = parseEpochMillis(firstPresent(link, "lastRx", "lastSeen")) ?: return@runCatching
+                    add(
+                        us.lemesh.nodedb.data.NeighborEdgeEntity(
+                            fromNodeNum = from,
+                            toNodeNum = to,
+                            snrDb = snr.toFloat(),
+                            lastObservedMs = seenMs
+                        )
                     )
-                )
+                }
             }
         }
     }
 
     fun parseTelemetryUpdate(json: String): LiveTelemetryUpdate? {
-        val obj = runCatching { JSONObject(json) }.getOrNull() ?: return null
-        val id = LemNodeIds.normalize(obj.optNullableString("node")) ?: return null
-        val points = obj.optJSONArray("points") ?: return null
-        val last = (0 until points.length()).mapNotNull { points.optJSONObject(it) }.lastOrNull() ?: return null
-        return LiveTelemetryUpdate(
-            nodeNum = LemNodeIds.nodeNum(id),
-            nodeId = id,
-            batteryLevel = last.optNullableInt("batteryLevel") ?: last.optNullableInt("battery"),
-            voltage = last.optNullableDouble("voltage"),
-            channelUtilization = last.optNullableDouble("channelUtilization") ?: last.optNullableDouble("chUtil"),
-            airUtilTx = last.optNullableDouble("airUtilTx"),
-            uptimeSeconds = last.optNullableInt("uptimeSeconds")?.toLong(),
-            lastHeard = parseEpochSeconds(last.opt("at")),
-            viaMqtt = true
-        )
+        return runCatching {
+            val obj = JSONObject(json)
+            val id = LemNodeIds.normalize(obj.optNullableString("node")) ?: return@runCatching null
+            val points = obj.optJSONArray("points") ?: return@runCatching null
+            val last = (0 until points.length()).mapNotNull { points.optJSONObject(it) }.lastOrNull()
+                ?: return@runCatching null
+            LiveTelemetryUpdate(
+                nodeNum = LemNodeIds.nodeNum(id),
+                nodeId = id,
+                batteryLevel = last.optNullableInt("batteryLevel") ?: last.optNullableInt("battery"),
+                voltage = last.optNullableDouble("voltage"),
+                channelUtilization = last.optNullableDouble("channelUtilization") ?: last.optNullableDouble("chUtil"),
+                airUtilTx = last.optNullableDouble("airUtilTx"),
+                uptimeSeconds = last.optNullableInt("uptimeSeconds")?.toLong(),
+                lastHeard = parseEpochSeconds(last.opt("at")),
+                viaMqtt = true
+            )
+        }.getOrNull()
     }
 
     fun parseTraceroutes(json: String): List<us.lemesh.nodedb.data.DecodedTraceroute> {
@@ -215,36 +225,38 @@ object LemReadApiParser {
         } ?: return emptyList()
         return buildList {
             for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val from = LemNodeIds.nodeNum(obj.optNullableString("from") ?: obj.optNullableString("requester"))?.toInt()
-                    ?: continue
-                val to = LemNodeIds.nodeNum(obj.optNullableString("to") ?: obj.optNullableString("responder") ?: obj.optNullableString("target"))?.toInt()
-                    ?: continue
-                val atMs = parseEpochMillis(firstPresent(obj, "at", "timestamp", "lastSeen")) ?: continue
-                val hops = parseHopNodes(obj.optJSONArray("hops") ?: obj.optJSONArray("route") ?: obj.optJSONArray("forward"))
-                val path = if (hops.isEmpty()) listOf(from, to) else hops
-                val legs = path.zipWithNext().mapIndexed { index, (a, b) ->
-                    us.lemesh.nodedb.data.TracerouteHopLeg(
-                        fromNodeNum = a,
-                        toNodeNum = b,
-                        snrDb = null,
-                        isReturnLeg = false,
-                        hopIndex = index
+                runCatching {
+                    val obj = arr.optJSONObject(i) ?: return@runCatching
+                    val from = LemNodeIds.nodeNum(obj.optNullableString("from") ?: obj.optNullableString("requester"))?.toInt()
+                        ?: return@runCatching
+                    val to = LemNodeIds.nodeNum(obj.optNullableString("to") ?: obj.optNullableString("responder") ?: obj.optNullableString("target"))?.toInt()
+                        ?: return@runCatching
+                    val atMs = parseEpochMillis(firstPresent(obj, "at", "timestamp", "lastSeen")) ?: return@runCatching
+                    val hops = parseHopNodes(obj.optJSONArray("hops") ?: obj.optJSONArray("route") ?: obj.optJSONArray("forward"))
+                    val path = if (hops.isEmpty()) listOf(from, to) else hops
+                    val legs = path.zipWithNext().mapIndexed { index, (a, b) ->
+                        us.lemesh.nodedb.data.TracerouteHopLeg(
+                            fromNodeNum = a,
+                            toNodeNum = b,
+                            snrDb = null,
+                            isReturnLeg = false,
+                            hopIndex = index
+                        )
+                    }
+                    if (legs.isEmpty()) return@runCatching
+                    add(
+                        us.lemesh.nodedb.data.DecodedTraceroute(
+                            packetId = obj.optNullableInt("packetId") ?: obj.optNullableInt("id") ?: (atMs / 1000L).toInt(),
+                            timestampMs = atMs,
+                            requesterNodeNum = from,
+                            responderNodeNum = to,
+                            forwardHops = legs,
+                            returnHops = emptyList(),
+                            hasReturnPath = false,
+                            isComplete = true
+                        )
                     )
                 }
-                if (legs.isEmpty()) continue
-                add(
-                    us.lemesh.nodedb.data.DecodedTraceroute(
-                        packetId = obj.optNullableInt("packetId") ?: obj.optNullableInt("id") ?: (atMs / 1000L).toInt(),
-                        timestampMs = atMs,
-                        requesterNodeNum = from,
-                        responderNodeNum = to,
-                        forwardHops = legs,
-                        returnHops = emptyList(),
-                        hasReturnPath = false,
-                        isComplete = true
-                    )
-                )
             }
         }
     }

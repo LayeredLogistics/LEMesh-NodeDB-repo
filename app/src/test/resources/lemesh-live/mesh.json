@@ -1,0 +1,480 @@
+{
+    "generatedAt": "2027-01-01T06:22:56+00:00",
+    "nodes": [
+        {
+            "id": "!22c4d05d",
+            "name": "Toasty McToasterson",
+            "role": "CLIENT_MUTE",
+            "hardware": "THINKNODE_M3",
+            "lastHeard": "2027-01-01T06:22:56+00:00",
+            "battery": 100,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": {
+                "temperature": 29,
+                "relativeHumidity": 19,
+                "barometricPressure": null,
+                "windSpeed": null,
+                "windDirection": null
+            }
+        },
+        {
+            "id": "!927bb577",
+            "name": "Meshtastic 1974",
+            "role": null,
+            "hardware": "HELTEC_WSL_V3",
+            "lastHeard": "2027-01-01T06:22:27+00:00",
+            "battery": null,
+            "lat": 42.107,
+            "lon": -80.118,
+            "precisionBits": 15,
+            "approximate": true,
+            "environment": null
+        },
+        {
+            "id": "!9090bc8d",
+            "name": "PrindleRd (lemesh.us)",
+            "role": null,
+            "hardware": "NRF52_UNKNOWN",
+            "lastHeard": "2027-01-01T06:21:48+00:00",
+            "battery": 80,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": null
+        },
+        {
+            "id": "!3b7f32ab",
+            "name": "ErieWX- Greengarden ",
+            "role": "SENSOR",
+            "hardware": "HELTEC_V4",
+            "lastHeard": "2027-01-01T06:20:36+00:00",
+            "battery": 80,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": {
+                "temperature": 2.6,
+                "relativeHumidity": 63,
+                "barometricPressure": null,
+                "windSpeed": null,
+                "windDirection": null
+            }
+        },
+        {
+            "id": "!a7765d9b",
+            "name": "Crooked Antenna",
+            "role": null,
+            "hardware": "HELTEC_V4",
+            "lastHeard": "2027-01-01T06:13:45+00:00",
+            "battery": null,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": null
+        },
+        {
+            "id": "!97c3d132",
+            "name": "Harborcreek Tower",
+            "role": null,
+            "hardware": "TBEAM_1_WATT",
+            "lastHeard": "2027-01-01T06:05:13+00:00",
+            "battery": null,
+            "lat": 42.172,
+            "lon": -79.947,
+            "precisionBits": 15,
+            "approximate": true,
+            "environment": null
+        },
+        {
+            "id": "!5466db6f",
+            "name": "Lake Effect Observer ",
+            "role": "CLIENT_MUTE",
+            "hardware": "THINKNODE_M3",
+            "lastHeard": "2027-01-01T06:04:15+00:00",
+            "battery": 100,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": {
+                "temperature": 15.1,
+                "relativeHumidity": 27,
+                "barometricPressure": null,
+                "windSpeed": null,
+                "windDirection": null
+            }
+        },
+        {
+            "id": "!0404d570",
+            "name": "Harborcreek Weather 1",
+            "role": "SENSOR",
+            "hardware": "HELTEC_WSL_V3",
+            "lastHeard": "2027-01-01T06:00:08+00:00",
+            "battery": 93,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": {
+                "temperature": 1.4,
+                "relativeHumidity": 61,
+                "barometricPressure": null,
+                "windSpeed": null,
+                "windDirection": null
+            }
+        },
+        {
+            "id": "!c0c8622b",
+            "name": "Rooftop Unit ",
+            "role": null,
+            "hardware": "RAK3401",
+            "lastHeard": "2027-01-01T05:57:38+00:00",
+            "battery": 94,
+            "lat": 42.107,
+            "lon": -80.118,
+            "precisionBits": 15,
+            "approximate": true,
+            "environment": null
+        },
+        {
+            "id": "!2b22a10c",
+            "name": "Emilio Lopez",
+            "role": "CLIENT_BASE",
+            "hardware": "HELTEC_MESH_NODE_T114",
+            "lastHeard": "2027-01-01T05:55:44+00:00",
+            "battery": 92,
+            "lat": 42.146,
+            "lon": -80,
+            "precisionBits": 15,
+            "approximate": true,
+            "environment": null
+        },
+        {
+            "id": "!24be652e",
+            "name": "SirWismesh (lemesh.us)",
+            "role": "CLIENT_MUTE",
+            "hardware": "WISMESH_TAG",
+            "lastHeard": "2027-01-01T05:38:17+00:00",
+            "battery": 48,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": null
+        },
+        {
+            "id": "!f6fc53a4",
+            "name": "New base",
+            "role": null,
+            "hardware": "HELTEC_V3",
+            "lastHeard": "2027-01-01T05:25:06+00:00",
+            "battery": null,
+            "lat": 42.074,
+            "lon": -80.137,
+            "precisionBits": 13,
+            "approximate": true,
+            "environment": null
+        },
+        {
+            "id": "!fad4f77d",
+            "name": "RakAttack",
+            "role": null,
+            "hardware": "RAK4631",
+            "lastHeard": "2027-01-01T05:23:36+00:00",
+            "battery": 90,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": null
+        },
+        {
+            "id": "!beaed5aa",
+            "name": "Meshtastic 9fbd",
+            "role": null,
+            "hardware": "PRIVATE_HW",
+            "lastHeard": "2027-01-01T05:17:40+00:00",
+            "battery": 94,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": null
+        },
+        {
+            "id": "!2ff6e04e",
+            "name": "ezbreezeesolarnode",
+            "role": null,
+            "hardware": "XIAO_NRF52_KIT",
+            "lastHeard": "2027-01-01T05:06:16+00:00",
+            "battery": 88,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": null
+        },
+        {
+            "id": "!5d27d29b",
+            "name": "SkipShot1 (lemesh.us)",
+            "role": null,
+            "hardware": "HELTEC_V4",
+            "lastHeard": "2027-01-01T04:57:07+00:00",
+            "battery": 100,
+            "lat": 42.172,
+            "lon": -79.947,
+            "precisionBits": 15,
+            "approximate": true,
+            "environment": null
+        },
+        {
+            "id": "!ad3d52ab",
+            "name": "!ad3d52ab",
+            "role": null,
+            "hardware": null,
+            "lastHeard": "2027-01-01T01:19:40+00:00",
+            "battery": 18,
+            "lat": 43.036,
+            "lon": -80.891,
+            "precisionBits": 32,
+            "approximate": false,
+            "environment": null
+        },
+        {
+            "id": "!00000000",
+            "name": "!00000000",
+            "role": null,
+            "hardware": null,
+            "lastHeard": "2027-01-01T01:19:40+00:00",
+            "battery": null,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": null
+        },
+        {
+            "id": "!0240e7fc",
+            "name": "!0240e7fc",
+            "role": null,
+            "hardware": null,
+            "lastHeard": "2027-01-01T01:03:27+00:00",
+            "battery": 97,
+            "lat": null,
+            "lon": null,
+            "precisionBits": null,
+            "approximate": false,
+            "environment": null
+        },
+        {
+            "id": "!0d2388cd",
+            "name": "!0d2388cd",
+            "role": null,
+            "hardware": null,
+            "lastHeard": "2027-01-01T01:03:26+00:00",
+            "battery": null,
+            "lat": 42.867,
+            "lon": -80.732,
+            "precisionBits": 32,
+            "approximate": false,
+            "environment": null
+        },
+        {
+            "id": "!b9f9d2b9",
+            "name": "Green Button",
+            "role": null,
+            "hardware": "MESH_TRACKER_X1",
+            "lastHeard": "2026-12-31T23:52:25+00:00",
+            "battery": null,
+            "lat": 42.074,
+            "lon": -80.137,
+            "precisionBits": 13,
+            "approximate": true,
+            "environment": null
+        }
+    ],
+    "links": [
+        {
+            "from": "!97c3d132",
+            "to": "!22c4d05d",
+            "snr": 6,
+            "rssi": -44
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!9090bc8d",
+            "snr": 7,
+            "rssi": -28
+        },
+        {
+            "from": "!927bb577",
+            "to": "!3b7f32ab",
+            "snr": 6.25,
+            "rssi": -59
+        },
+        {
+            "from": "!b9f9d2b9",
+            "to": "!a7765d9b",
+            "snr": -16.25,
+            "rssi": -95
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!5466db6f",
+            "snr": 6.25,
+            "rssi": -39
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!0404d570",
+            "snr": 7,
+            "rssi": -40
+        },
+        {
+            "from": "!927bb577",
+            "to": "!c0c8622b",
+            "snr": 6.25,
+            "rssi": -53
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!2b22a10c",
+            "snr": 7.25,
+            "rssi": -19
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!24be652e",
+            "snr": 6.75,
+            "rssi": -49
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!f6fc53a4",
+            "snr": 6,
+            "rssi": -28
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!fad4f77d",
+            "snr": 6.5,
+            "rssi": -29
+        },
+        {
+            "from": "!927bb577",
+            "to": "!9090bc8d",
+            "snr": 6,
+            "rssi": -56
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!beaed5aa",
+            "snr": 5,
+            "rssi": -61
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!2ff6e04e",
+            "snr": 7,
+            "rssi": -28
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!5d27d29b",
+            "snr": 6,
+            "rssi": -21
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!ad3d52ab",
+            "snr": 5.25,
+            "rssi": -29
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!0240e7fc",
+            "snr": 6.25,
+            "rssi": -20
+        },
+        {
+            "from": "!97c3d132",
+            "to": "!0d2388cd",
+            "snr": 7,
+            "rssi": -29
+        },
+        {
+            "from": "!927bb577",
+            "to": "!5d27d29b",
+            "snr": -16.5,
+            "rssi": -108
+        },
+        {
+            "from": "!927bb577",
+            "to": "!24be652e",
+            "snr": 6.5,
+            "rssi": -56
+        },
+        {
+            "from": "!927bb577",
+            "to": "!f6fc53a4",
+            "snr": 5.25,
+            "rssi": -62
+        },
+        {
+            "from": "!927bb577",
+            "to": "!beaed5aa",
+            "snr": 6,
+            "rssi": -77
+        }
+    ],
+    "gateways": [
+        {
+            "id": "!97c3d132",
+            "name": "Harborcreek Tower",
+            "role": null,
+            "hardware": "TBEAM_1_WATT",
+            "battery": null,
+            "lastHeard": "2027-01-01T06:05:13+00:00",
+            "lastSeen": "2027-01-01T06:22:56+00:00"
+        },
+        {
+            "id": "!927bb577",
+            "name": "Meshtastic 1974",
+            "role": null,
+            "hardware": "HELTEC_WSL_V3",
+            "battery": null,
+            "lastHeard": "2027-01-01T06:22:27+00:00",
+            "lastSeen": "2027-01-01T06:22:27+00:00"
+        },
+        {
+            "id": "!b9f9d2b9",
+            "name": "Green Button",
+            "role": null,
+            "hardware": "MESH_TRACKER_X1",
+            "battery": null,
+            "lastHeard": "2026-12-31T23:52:25+00:00",
+            "lastSeen": "2027-01-01T06:13:45+00:00"
+        }
+    ],
+    "stats": {
+        "activeNodes24h": 21,
+        "lastPacketAt": "2027-01-01T06:22:56+00:00",
+        "nodes": 21,
+        "infrastructure": 0,
+        "packets24h": 390,
+        "roles": {
+            "CLIENT_MUTE": 3,
+            "UNKNOWN": 15,
+            "SENSOR": 2,
+            "CLIENT_BASE": 1
+        },
+        "channelUtilization": 2.38,
+        "airUtilTx": 0.18
+    }
+}

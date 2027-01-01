@@ -1,6 +1,8 @@
 package us.lemesh.nodedb.data
 
 import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,7 +29,11 @@ import us.lemesh.nodedb.feature.rfplanner.bridge.MeshMessageNotificationManager
  */
 class MeshAppRuntime private constructor(appContext: Context) {
     private val context: Context = appContext.applicationContext
-    private val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val runtimeScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
+            Log.w("MeshAppRuntime", "Background runtime work failed", error)
+        }
+    )
 
     val rfPlannerDatabase: RfPlannerDatabase = RfPlannerDatabase.getInstance(context)
 
@@ -182,7 +188,8 @@ class MeshAppRuntime private constructor(appContext: Context) {
         }
         runtimeScope.launch {
             lemNetworkRepository.incomingUpdates.collect { updates ->
-                nodePersistenceRepository.upsertLiveUpdates(updates)
+                runCatching { nodePersistenceRepository.upsertLiveUpdates(updates) }
+                    .onFailure { Log.w("MeshAppRuntime", "Website node backfill write failed", it) }
             }
         }
         runtimeScope.launch {
@@ -213,7 +220,8 @@ class MeshAppRuntime private constructor(appContext: Context) {
         }
         runtimeScope.launch {
             lemNetworkRepository.incomingApiTraceroutes.collect { trace ->
-                bleRepository.ingestNetworkTraceroute(trace)
+                runCatching { bleRepository.ingestNetworkTraceroute(trace) }
+                    .onFailure { Log.w("MeshAppRuntime", "Website traceroute backfill failed", it) }
             }
         }
         runtimeScope.launch {
