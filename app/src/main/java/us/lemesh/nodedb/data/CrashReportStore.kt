@@ -36,7 +36,8 @@ class CrashReportStore(
         )
     }
 
-    fun writeCoroutineException(scopeName: String, error: Throwable): File {
+    fun writeCoroutineException(scopeName: String, error: Throwable): File? {
+        if (error is android.database.sqlite.SQLiteDatabaseLockedException) return null
         return writeReport(
             kind = "coroutine",
             threadName = scopeName,
@@ -59,7 +60,7 @@ class CrashReportStore(
     }
 
     fun consumeLatestForPrompt(): CrashReport? {
-        val latest = latestReport() ?: return null
+        val latest = listReports().firstOrNull { it.body.contains("Kind: uncaught") } ?: return null
         val marker = File(directory, PROMPT_MARKER)
         val alreadyShown = runCatching { marker.readText().trim() }.getOrNull()
         if (alreadyShown == latest.fileName) return null

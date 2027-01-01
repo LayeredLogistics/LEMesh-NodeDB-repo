@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +34,9 @@ class MeshAppRuntime private constructor(appContext: Context) {
     private val runtimeScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
             Log.w("MeshAppRuntime", "Background runtime work failed", error)
-            runCatching { CrashReportStore.from(appContext).writeCoroutineException("mesh-app-runtime", error) }
+            if (error !is android.database.sqlite.SQLiteDatabaseLockedException) {
+                runCatching { CrashReportStore.from(appContext).writeCoroutineException("mesh-app-runtime", error) }
+            }
         }
     )
 
@@ -452,6 +455,12 @@ class MeshAppRuntime private constructor(appContext: Context) {
         }
     }
 
+    private fun shutdown() {
+        runCatching { runtimeScope.cancel() }
+        runCatching { bleRepository.close() }
+        runCatching { lemNetworkRepository.close() }
+    }
+
     private fun syncServiceFor(
         ctx: Context,
         status: BleConnectionStatus,
@@ -480,6 +489,7 @@ class MeshAppRuntime private constructor(appContext: Context) {
                 if (synced != null && synced.context === appCtx) {
                     synced
                 } else {
+                    synced?.shutdown()
                     MeshAppRuntime(appCtx).also { instance = it }
                 }
             }

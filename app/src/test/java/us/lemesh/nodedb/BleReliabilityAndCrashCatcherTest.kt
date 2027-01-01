@@ -158,6 +158,12 @@ class BleReliabilityAndCrashCatcherTest {
         store.writeCoroutineException("mesh-app-runtime", RuntimeException("scope failed"))
         assertEquals(3, store.listReports().size)
         assertTrue(store.latestReport()!!.body.contains("Kind: coroutine"))
+        assertTrue(store.listReports().any { it.body.contains("Kind: uncaught") })
+        store.writeCoroutineException(
+            "mesh-app-runtime",
+            android.database.sqlite.SQLiteDatabaseLockedException("database is locked")
+        )
+        assertEquals(3, store.listReports().size)
         dir.deleteRecursively()
     }
 

@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -569,6 +570,15 @@ class LemNetworkRepository(
             else -> LemNetworkMetering.OFFLINE
         }
         return LemDevicePowerState(batteryPercent = pct, charging = charging, metering = metering)
+    }
+
+    fun close() {
+        apiJob?.cancel()
+        apiJob = null
+        coverageJob?.cancel()
+        coverageJob = null
+        stopSession()
+        scope.cancel()
     }
 
     private fun stopSession() {
