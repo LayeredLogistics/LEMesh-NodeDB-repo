@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import us.lemesh.nodedb.BuildConfig
 import java.io.File
+import java.io.FileOutputStream
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat
@@ -98,7 +99,11 @@ class CrashReportStore(
             appendLine()
             append(stack)
         }.take(MAX_REPORT_CHARS)
-        file.writeText(body)
+        FileOutputStream(file).use { output ->
+            output.write(body.toByteArray(Charsets.UTF_8))
+            output.flush()
+            output.fd.sync()
+        }
         file.setLastModified(now)
         trimOldReports()
         return file
