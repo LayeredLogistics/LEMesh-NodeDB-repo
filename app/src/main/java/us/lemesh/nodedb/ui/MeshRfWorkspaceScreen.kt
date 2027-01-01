@@ -129,7 +129,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -680,26 +679,26 @@ fun MeshRfWorkspaceScreen(
     val sheets = remember { WorkspaceSheetFlags() }
     val packetTickerStore = remember { PacketTickerStore(context) }
     var packetTickerEnabled by remember { mutableStateOf(packetTickerStore.isEnabled()) }
-    var showNodeDirectorySheet by rememberSaveable(key = "showNodeDirectorySheet") { mutableStateOf(false) }
-    var directorySelectionForTelemetry by rememberSaveable(key = "directorySelectionForTelemetry") { mutableStateOf(false) }
-    var directoryInitialQuickFilter by rememberSaveable(key = "directoryInitialQuickFilter") { mutableStateOf(DirectoryQuickFilter.ALL) }
-    var showTracerouteHistorySheet by rememberSaveable(key = "showTracerouteHistorySheet") { mutableStateOf(false) }
-    var showTopology3d by rememberSaveable(key = "showTopology3d") { mutableStateOf(false) }
-    var showTraceroutesLayer by rememberSaveable(key = "showTraceroutesLayer") { mutableStateOf(false) }
-    var nodeSheetExpanded by rememberSaveable(key = "nodeSheetExpanded") { mutableStateOf(false) }
-    var appTabId by rememberSaveable(key = "appTabId") { mutableStateOf(HorizonAppTab.MAP.id) }
+    var showNodeDirectorySheet by rememberSaveableBoolean("showNodeDirectorySheet", false)
+    var directorySelectionForTelemetry by rememberSaveableBoolean("directorySelectionForTelemetry", false)
+    var directoryInitialQuickFilter by rememberSaveableEnum("directoryInitialQuickFilter", DirectoryQuickFilter.ALL)
+    var showTracerouteHistorySheet by rememberSaveableBoolean("showTracerouteHistorySheet", false)
+    var showTopology3d by rememberSaveableBoolean("showTopology3d", false)
+    var showTraceroutesLayer by rememberSaveableBoolean("showTraceroutesLayer", false)
+    var nodeSheetExpanded by rememberSaveableBoolean("nodeSheetExpanded", false)
+    var appTabId by rememberSaveableString("appTabId", HorizonAppTab.MAP.id)
     val appTab = HorizonAppTab.fromId(appTabId)
-    var showNotificationsInbox by rememberSaveable(key = "showNotificationsInbox") { mutableStateOf(false) }
-    var showBridgeExportSheet by rememberSaveable(key = "showBridgeExportSheet") { mutableStateOf(false) }
+    var showNotificationsInbox by rememberSaveableBoolean("showNotificationsInbox", false)
+    var showBridgeExportSheet by rememberSaveableBoolean("showBridgeExportSheet", false)
     var exportingTracerouteRecord by remember { mutableStateOf<TracerouteRecordEntity?>(null) }
-    var editingStudyEndpointRole by rememberSaveable(key = "editingStudyEndpointRole") { mutableStateOf<String?>(null) }
+    var editingStudyEndpointRole by rememberSaveableNullableString("editingStudyEndpointRole", null)
     var outreachTargetNode by remember { mutableStateOf<MeshNode?>(null) }
     var remoteAdminInitialTab by remember { mutableIntStateOf(0) }
     var remoteAdminTargetNode by remember { mutableStateOf<MeshNode?>(null) }
     var commsInitialTab by remember { mutableStateOf(CommsThreadTab.CHANNELS) }
     var commsInitialChannelIndex by remember { mutableIntStateOf(0) }
     var commsInitialDmPeerNodeNum by remember { mutableStateOf<Long?>(null) }
-    var telemetryStatsNodeNum by rememberSaveable(key = "telemetryStatsNodeNum") { mutableStateOf<Int?>(null) }
+    var telemetryStatsNodeNum by rememberSaveableNullableInt("telemetryStatsNodeNum", null)
     val nodeDetailNav = remember { NodeDetailNavState() }
     var techSandboxConfig by remember { mutableStateOf(SolarHardwareConfig.DEFAULT_SANDBOX) }
     var localTechLoraBenchConfig by remember { mutableStateOf(LoraBenchConfig()) }
@@ -711,15 +710,15 @@ fun MeshRfWorkspaceScreen(
     var showAlignmentHud by remember { mutableStateOf(false) }
     var alignmentTarget by remember { mutableStateOf<AlignmentTarget?>(null) }
     var inspectedRfNode by remember { mutableStateOf<MeshNode?>(null) }
-    var isNodeInspectorOpen by rememberSaveable(key = "isNodeInspectorOpen") { mutableStateOf(false) }
+    var isNodeInspectorOpen by rememberSaveableBoolean("isNodeInspectorOpen", false)
     var inspectorFallbackNode by remember { mutableStateOf<MeshNode?>(null) }
     var isContextMenuExpanded by remember { mutableStateOf(false) }
     var showMapStyleGridPopover by remember { mutableStateOf(false) }
     var showMapLayersPopover by remember { mutableStateOf(false) }
-    var drawerDetent by rememberSaveable(key = "drawerDetent") { mutableStateOf(TacticalDrawerDetent.PEEK) }
+    var drawerDetent by rememberSaveableEnum("drawerDetent", TacticalDrawerDetent.PEEK)
     var drawerVisibleHeightDp by remember { mutableStateOf(0.dp) }
     var fitTracerouteRequestId by remember { mutableLongStateOf(0L) }
-    var traceroutePathFilter by rememberSaveable(key = "traceroutePathFilter") { mutableStateOf(TraceroutePathFilter.BOTH) }
+    var traceroutePathFilter by rememberSaveableEnum("traceroutePathFilter", TraceroutePathFilter.BOTH)
     var activeMapView by remember { mutableStateOf<MapView?>(null) }
 
     LaunchedEffect(activeMode) {
@@ -737,7 +736,7 @@ fun MeshRfWorkspaceScreen(
     val bridgeUndoActionLabel = stringResource(R.string.bridge_undo_action)
     val followMeClearedFormat = stringResource(R.string.follow_me_link_cleared_snackbar)
     val trailClearedMessage = stringResource(R.string.clear_trail_snackbar)
-    var cameraFollowMode by rememberSaveable(key = "cameraFollowMode") { mutableStateOf(CameraFollowMode.FREE_PAN) }
+    var cameraFollowMode by rememberSaveableEnum("cameraFollowMode", CameraFollowMode.FREE_PAN)
     var selectedDriveTestPoint by remember { mutableStateOf<SurveyTrailPoint?>(null) }
     var wasRangeTestActive by remember { mutableStateOf(rangeTestState.isActive) }
 
