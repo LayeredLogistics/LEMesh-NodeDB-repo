@@ -1040,6 +1040,8 @@ internal fun WorkspaceModalsHost(
     showSaveLayerDialog: Boolean,
     showExportDialog: Boolean,
     showNodeInspector: Boolean,
+    nodeInspectorExpanded: Boolean = true,
+    onExpandNodeInspector: () -> Unit = {},
     inspectorFallbackNode: MeshNode? = null,
     inspectedRfNode: MeshNode?,
     onOpenNodeInspector: (MeshNode) -> Unit,
@@ -1394,7 +1396,9 @@ internal fun WorkspaceModalsHost(
             onApplyRemoteAdminConfig = onApplyRemoteAdminConfig,
             onRebootRemoteAdminNode = onRebootRemoteAdminNode,
             onOpenRemoteAdminProfilesQr = onOpenRemoteAdminProfilesQr,
-            connectedRfProfile = connectedRfProfile
+            connectedRfProfile = connectedRfProfile,
+            expanded = nodeInspectorExpanded,
+            onExpand = onExpandNodeInspector
         )
     }
 
