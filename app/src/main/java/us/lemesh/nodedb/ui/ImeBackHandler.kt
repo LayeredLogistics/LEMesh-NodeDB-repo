@@ -4,26 +4,24 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.View
-import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * When the soft keyboard is visible, system back / the keyboard-hide control must
@@ -35,21 +33,32 @@ object ImeBackPolicy {
     fun shouldDispatchBack(imeVisible: Boolean): Boolean = !imeVisible
 }
 
+/**
+ * Tracks IME visibility without reading [androidx.compose.foundation.layout.WindowInsets]
+ * during composition. Reading those insets from the activity root recomposes the whole
+ * map on every keyboard animation frame, and writing Compose state from a layout
+ * listener can keep the main thread busy until the app has to be force-closed.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun rememberImeVisible(): Boolean {
     val composeImeVisible = WindowInsets.isImeVisible
-    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
     val view = LocalView.current
-    var windowImeVisible by remember(view) { mutableStateOf(view.isImeVisibleNow()) }
+    val windowImeVisible = remember(view) { mutableStateOf(view.isImeVisibleNow()) }
 
     DisposableEffect(view) {
-        val observer = view.viewTreeObserver
-        val listener = ViewTreeObserver.OnGlobalLayoutListener {
-            windowImeVisible = view.isImeVisibleNow()
+        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            val visible = view.isImeVisibleNow()
+            if (visible != windowImeVisible.value) {
+                view.post {
+                    if (view.isAttachedToWindow) {
+                        windowImeVisible.value = view.isImeVisibleNow()
+                    }
+                }
+            }
         }
+        val observer = view.viewTreeObserver
         observer.addOnGlobalLayoutListener(listener)
-        windowImeVisible = view.isImeVisibleNow()
         onDispose {
             if (observer.isAlive) {
                 observer.removeOnGlobalLayoutListener(listener)
@@ -57,14 +66,19 @@ fun rememberImeVisible(): Boolean {
         }
     }
 
-    return composeImeVisible || imeBottomPx > 0 || windowImeVisible
+    return composeImeVisible || windowImeVisible.value
 }
 
 @Composable
 fun HideImeOnBackHandler() {
     val imeVisible = rememberImeVisible()
     val hideIme = rememberHideImeAction()
-    BackHandler(enabled = ImeBackPolicy.shouldHideImeOnly(imeVisible), onBack = hideIme)
+    val view = LocalView.current
+    BackHandler(enabled = ImeBackPolicy.shouldHideImeOnly(imeVisible)) {
+        if (view.isImeVisibleNow() || imeVisible) {
+            hideIme()
+        }
+    }
 }
 
 @Composable
@@ -73,9 +87,10 @@ fun ImeAwareBackHandler(
     onBack: () -> Unit
 ) {
     val imeVisible = rememberImeVisible()
+    val view = LocalView.current
     HideImeOnBackHandler()
     BackHandler(
-        enabled = enabled && ImeBackPolicy.shouldDispatchBack(imeVisible),
+        enabled = enabled && ImeBackPolicy.shouldDispatchBack(imeVisible) && !view.isImeVisibleNow(),
         onBack = onBack
     )
 }
@@ -88,12 +103,13 @@ fun ImeAwareBackHandler(
 fun rememberImeAwareDismissRequest(onDismissRequest: () -> Unit): () -> Unit {
     val imeVisible = rememberImeVisible()
     val hideIme = rememberHideImeAction()
+    val view = LocalView.current
     val latestImeVisible = rememberUpdatedState(imeVisible)
     val latestHideIme = rememberUpdatedState(hideIme)
     val latestDismiss = rememberUpdatedState(onDismissRequest)
-    return remember {
+    return remember(view) {
         {
-            if (ImeBackPolicy.shouldHideImeOnly(latestImeVisible.value)) {
+            if (view.isImeVisibleNow() || ImeBackPolicy.shouldHideImeOnly(latestImeVisible.value)) {
                 latestHideIme.value()
             } else {
                 latestDismiss.value()
@@ -109,14 +125,34 @@ fun rememberHideImeAction(): () -> Unit {
     val view = LocalView.current
     return remember(keyboardController, focusManager, view) {
         {
-            keyboardController?.hide()
-            focusManager.clearFocus(force = true)
-            val window = view.context.findActivity()?.window
-            if (window != null) {
-                WindowCompat.getInsetsController(window, view)
-                    .hide(WindowInsetsCompat.Type.ime())
+            hideImeWithoutBlocking(view) {
+                keyboardController?.hide()
+                val window = view.context.findActivity()?.window
+                if (window != null) {
+                    WindowCompat.getInsetsController(window, view)
+                        .hide(WindowInsetsCompat.Type.ime())
+                }
+                // Clear focus after the keyboard has started hiding. Doing it
+                // synchronously inside back dispatch can refocus the field and
+                // re-show the Samsung keyboard, which then sends back again.
+                view.post {
+                    if (view.isAttachedToWindow && !view.isImeVisibleNow()) {
+                        focusManager.clearFocus(force = true)
+                    }
+                }
             }
         }
+    }
+}
+
+private val hideInFlight = AtomicBoolean(false)
+
+private fun hideImeWithoutBlocking(view: View, hide: () -> Unit) {
+    if (!hideInFlight.compareAndSet(false, true)) return
+    try {
+        hide()
+    } finally {
+        view.post { hideInFlight.set(false) }
     }
 }
 
@@ -129,7 +165,7 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private fun View.isImeVisibleNow(): Boolean {
+internal fun View.isImeVisibleNow(): Boolean {
     val insets = ViewCompat.getRootWindowInsets(this) ?: return false
     return insets.isVisible(WindowInsetsCompat.Type.ime()) ||
         insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0

@@ -151,6 +151,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -1229,9 +1230,14 @@ fun MeshRfWorkspaceScreen(
         appTab != HorizonAppTab.MAP ||
         showNotificationsInbox
 
-    val imeVisible = rememberImeVisible()
+    val imeBackView = LocalView.current
+    val hideImeForBack = rememberHideImeAction()
     HideImeOnBackHandler()
-    BackHandler(enabled = canHandleCustomBack && ImeBackPolicy.shouldDispatchBack(imeVisible)) {
+    BackHandler(enabled = canHandleCustomBack) {
+        if (imeBackView.isImeVisibleNow()) {
+            hideImeForBack()
+            return@BackHandler
+        }
         when {
             nodeDetailNav.deepDiveGroupId != null -> nodeDetailNav.closeDeepDive()
             showTopology3d -> showTopology3d = false
