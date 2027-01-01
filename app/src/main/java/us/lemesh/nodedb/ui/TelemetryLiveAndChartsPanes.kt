@@ -124,6 +124,7 @@ internal fun TelemetryPinnedNodeHeader(
     onToggleNodeFavorite: (Int) -> Unit,
     onSwitchNodeClick: (() -> Unit)?,
     onOpenNodeDirectory: (() -> Unit)?,
+    allowNodeSwitch: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -235,7 +236,7 @@ internal fun TelemetryPinnedNodeHeader(
                 }
             }
 
-            Box {
+            if (allowNodeSwitch) Box {
                 OutlinedButton(
                     onClick = {
                         when {

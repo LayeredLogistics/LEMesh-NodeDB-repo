@@ -175,12 +175,10 @@ class NodeInspectorTelemetryOrderTest {
         composeRule.onNodeWithTag("inspector_poll_telemetry_button").assertDoesNotExist()
 
         // RF & Admin tab holds site lock toggle
-        composeRule.onNodeWithTag("inspector_tab_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_config_lock_toggle").performScrollTo().assertIsDisplayed()
 
         // Actions tab holds Send DM, History, Edit, and Admin
-        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_lower_action_row").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("inspector_send_dm_button").performScrollTo().assertIsDisplayed()
@@ -239,10 +237,10 @@ class NodeInspectorTelemetryOrderTest {
         composeRule.waitForIdle()
 
         // Collapsed one-row headers exist with Poll actions, without metric tiles or empty filler strings
-        composeRule.onNodeWithTag("inspector_device_telemetry_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("inspector_environment_telemetry_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("inspector_refresh_device_telemetry_button").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("inspector_refresh_env_telemetry_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("inspector_device_telemetry_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inspector_environment_telemetry_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inspector_refresh_device_telemetry_button").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("inspector_refresh_env_telemetry_button").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(listOf(TelemetryPollType.DEVICE, TelemetryPollType.ENVIRONMENT), polled)
 
         composeRule.onNodeWithText("Battery").assertDoesNotExist()
@@ -260,7 +258,6 @@ class NodeInspectorTelemetryOrderTest {
         assertTrue(deviceBounds.bottom < envBounds.top)
         assertTrue(envBounds.bottom < rfBounds.top)
 
-        composeRule.onNodeWithTag("inspector_tab_1").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_config_lock_toggle").performScrollTo().assertIsDisplayed()
     }
@@ -314,7 +311,7 @@ class NodeInspectorTelemetryOrderTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("inspector_device_telemetry_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("inspector_device_telemetry_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("INA219 Power Rails").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("inspector_environment_telemetry_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("inspector_rf_link_metrics_card").performScrollTo().assertIsDisplayed()
@@ -435,7 +432,7 @@ class NodeInspectorTelemetryOrderTest {
         composeRule.onNodeWithTag("inspector_refresh_device_telemetry_button").assertIsNotEnabled().performClick()
         composeRule.onNodeWithTag("inspector_refresh_env_telemetry_button").assertIsNotEnabled().performClick()
         composeRule.onNodeWithTag("inspector_refresh_signal_nf_button").assertIsNotEnabled().performClick()
-        composeRule.onNodeWithTag("inspector_send_traceroute_button").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithTag("inspector_send_traceroute_button").performScrollTo().assertIsNotEnabled().performClick()
 
         assertEquals(1, pollCalls.size)
         assertEquals(0, nfCalls)

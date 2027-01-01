@@ -467,7 +467,6 @@ class ManualNodeAndKmlExportTest {
 
         composeRule.onNodeWithText("MANUAL").assertIsDisplayed()
         composeRule.onNodeWithText("Check battery voltage monthly").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_edit_node_button").performScrollTo().performClick()
         composeRule.waitForIdle()

@@ -631,7 +631,9 @@ fun NodeInspectorContent(
 ) {
     val palette = LocalTacticalPalette.current
     val clipboardManager = LocalClipboardManager.current
-    var selectedTab by rememberSaveable(node.stableKey) { mutableStateOf(0) }
+    val showAdvancedDetails = rememberPublicExperienceController().state.showAdvancedDetails
+    val historySamples = rememberMergedNodeTelemetryHistory(node, us.lemesh.nodedb.data.TelemetryTimeframe.H24)
+    val openMetricDeepDive = LocalOpenNodeMetricDeepDive.current
     var rawJsonExpanded by remember(node.id, node.num) { mutableStateOf(false) }
     var otaAdminExpanded by remember(node.stableKey) { mutableStateOf(false) }
     var confirmRebootPending by remember(node.stableKey) { mutableStateOf(false) }
@@ -806,24 +808,19 @@ fun NodeInspectorContent(
             }
         }
 
-        // 3-Tab Segmented Switcher (48.dp)
-        TacticalSegmentedBar(
-            options = listOf(
-                stringResource(R.string.node_inspector_tab_live),
-                stringResource(R.string.node_inspector_tab_rf_admin),
-                stringResource(R.string.node_inspector_tab_actions)
-            ),
-            selectedIndex = selectedTab,
-            onSelect = { selectedTab = it },
-            accentColor = accentColor,
-            testTagPrefix = "inspector_tab"
+        NodeDetailMetricTiles(
+            node = node,
+            samples = historySamples,
+            showAdvancedDetails = showAdvancedDetails,
+            onOpenGroup = { group ->
+                openMetricDeepDive?.invoke(group) ?: onOpenTelemetryHistory?.invoke(node)
+            }
         )
 
-        when (selectedTab) {
+        if (showAdvancedDetails) {
             // ================================================================
-            // TAB 0: LIVE TELEMETRY & RF LINK METRICS
+            // ADVANCED: LIVE TELEMETRY & RF LINK METRICS
             // ================================================================
-            0 -> {
                 val hasDeviceBody = hasDeviceTelemetry || isPollingDevice
                 val deviceUpdateKey = listOf(
                     dm?.batteryLevel,
@@ -1152,7 +1149,6 @@ fun NodeInspectorContent(
                     node.viaMqtt
                 )
 
-                val showTracePill = !node.isSelf && onSendTraceroute != null
                 InspectorSectionCard(
                     title = "RF Link Metrics",
                     icon = Icons.Default.Radar,
@@ -1162,27 +1158,8 @@ fun NodeInspectorContent(
                     identityKey = node.stableKey,
                     updatedBadgeTestTag = "inspector_rf_updated_pill",
                     modifier = Modifier.testTag("inspector_rf_link_metrics_card"),
-                    headerActions = if (showTracePill || signalNfAction != null) {
+                    headerActions = if (signalNfAction != null) {
                         {
-                            if (showTracePill && onSendTraceroute != null) {
-                                val traceEnabled = canProbeNode && tracerouteCooldownSec <= 0
-                                val traceLabel = if (tracerouteCooldownSec > 0) {
-                                    stringResource(R.string.traceroute_trace_cooldown_fmt, tracerouteCooldownSec)
-                                } else {
-                                    stringResource(R.string.probe_trace_short)
-                                }
-                                InspectorCardHeaderPillButton(
-                                    label = traceLabel,
-                                    icon = Icons.Rounded.Timeline,
-                                    accentColor = HorizonColors.snrStrong,
-                                    enabled = traceEnabled,
-                                    isCooldown = tracerouteCooldownSec > 0,
-                                    isSpinning = false,
-                                    contentDescription = stringResource(R.string.probe_traceroute),
-                                    testTag = "inspector_send_traceroute_button",
-                                    onClick = { onSendTraceroute(node) }
-                                )
-                            }
                             if (signalNfAction != null) {
                                 val nfEnabled = canProbeNode && !isProbingSignalNf && noiseCooldownSec <= 0
                                 val nfLabel = when {
@@ -1266,14 +1243,6 @@ fun NodeInspectorContent(
                     TacticalCardFooter(
                         text = "Last Heard: ${MeshGeoUtils.formatRelativeTime(node.lastHeard)} (${MeshGeoUtils.formatAbsoluteTime(node.lastHeard)})"
                     )
-                    if (isTraceroutePending) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        InspectorPendingBanner(
-                            text = stringResource(R.string.traceroute_awaiting_reply),
-                            accentColor = HorizonColors.snrMarginal,
-                            testTag = "inspector_traceroute_pending_badge"
-                        )
-                    }
                     if (isProbingSignalNf) {
                         Spacer(modifier = Modifier.height(8.dp))
                         InspectorPendingBanner(
@@ -1370,34 +1339,6 @@ fun NodeInspectorContent(
                             }
                         }
 
-                        if (onOpenTelemetryHistory != null) {
-                            OutlinedButton(
-                                onClick = { onOpenTelemetryHistory(node) },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                border = BorderStroke(1.dp, HorizonColors.accent.copy(alpha = 0.75f)),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = HorizonColors.accent.copy(alpha = 0.10f),
-                                    contentColor = HorizonColors.accent
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("inspector_telemetry_history_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Timeline,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.inspector_telemetry_history),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -1427,47 +1368,10 @@ fun NodeInspectorContent(
                 }
             }
 
+        if (showAdvancedDetails) {
             // ================================================================
-            // TAB 1: RF & ADMIN
+            // ADVANCED: RF & ADMIN
             // ================================================================
-            1 -> {
-                if (onToggleNodeConfigLock != null) {
-                    val lockColor = if (node.isConfigLocked) HorizonColors.snrMarginal else palette.textSecondary
-                    OutlinedButton(
-                        onClick = { onToggleNodeConfigLock(node, !node.isConfigLocked) },
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        border = BorderStroke(
-                            palette.cardBorderWidth,
-                            if (node.isConfigLocked) HorizonColors.snrMarginal.copy(alpha = 0.8f) else palette.cardBorder
-                        ),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (node.isConfigLocked) HorizonColors.snrMarginal.copy(alpha = 0.14f) else palette.level1CardSurface,
-                            contentColor = lockColor
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("inspector_config_lock_toggle")
-                    ) {
-                        Icon(
-                            imageVector = if (node.isConfigLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(
-                                if (node.isConfigLocked) R.string.inspector_unlock_site_config else R.string.inspector_lock_site_config
-                            ),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
                 // Directly visible RF & Site Config Card (no nested collapsed accordion)
                 if (onUpdateNodeRfConfig != null) {
                     TacticalStatusCard(
@@ -2064,9 +1968,45 @@ fun NodeInspectorContent(
             }
 
             // ================================================================
-            // TAB 2: ACTIONS (2-Column Grid of >=48.dp Tactical Buttons)
+            // ACTIONS (always reachable, stock-parity)
             // ================================================================
-            else -> {
+                if (onToggleNodeConfigLock != null) {
+                    val lockColor = if (node.isConfigLocked) HorizonColors.snrMarginal else palette.textSecondary
+                    OutlinedButton(
+                        onClick = { onToggleNodeConfigLock(node, !node.isConfigLocked) },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        border = BorderStroke(
+                            palette.cardBorderWidth,
+                            if (node.isConfigLocked) HorizonColors.snrMarginal.copy(alpha = 0.8f) else palette.cardBorder
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (node.isConfigLocked) HorizonColors.snrMarginal.copy(alpha = 0.14f) else palette.level1CardSurface,
+                            contentColor = lockColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("inspector_config_lock_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (node.isConfigLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(
+                                if (node.isConfigLocked) R.string.inspector_unlock_site_config else R.string.inspector_lock_site_config
+                            ),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 if (node.hasValidGps) {
                     InspectorSectionCard(
                         title = stringResource(R.string.rf_assign_sites_title),
@@ -2270,6 +2210,65 @@ fun NodeInspectorContent(
                     accentColor = HorizonColors.accent
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (!node.isSelf && onSendTraceroute != null) {
+                            val traceEnabled = canProbeNode && tracerouteCooldownSec <= 0
+                            OutlinedButton(
+                                onClick = { onSendTraceroute(node) },
+                                enabled = traceEnabled,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                border = BorderStroke(1.dp, HorizonColors.snrStrong.copy(alpha = 0.8f)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = HorizonColors.snrStrong.copy(alpha = 0.12f),
+                                    contentColor = HorizonColors.snrStrong
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("inspector_send_traceroute_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Timeline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (tracerouteCooldownSec > 0) {
+                                        stringResource(R.string.traceroute_trace_cooldown_fmt, tracerouteCooldownSec)
+                                    } else {
+                                        stringResource(R.string.probe_traceroute)
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        if (isTraceroutePending) {
+                            InspectorPendingBanner(
+                                text = stringResource(R.string.traceroute_awaiting_reply),
+                                accentColor = HorizonColors.snrMarginal,
+                                testTag = "inspector_traceroute_pending_badge"
+                            )
+                        }
+                        if (onPollTelemetryNow != null) {
+                            val pollEnabled = canProbeNode && !isPollingDevice && deviceCooldownSec <= 0
+                            OutlinedButton(
+                                onClick = { onPollTelemetryNow(node, TelemetryPollType.DEVICE) },
+                                enabled = pollEnabled,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("inspector_actions_poll_telemetry_button")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.probe_poll_short),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                         if (showSendDm) {
                             Row(
                                 modifier = Modifier
@@ -2526,8 +2525,6 @@ fun NodeInspectorContent(
                         }
                     }
                 }
-            }
-        }
     }
 }
 

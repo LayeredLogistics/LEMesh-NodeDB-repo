@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -639,7 +641,6 @@ class HardwarePresetsAndConfigUiTest {
         assertEquals(null, syncedNode)
 
         // Switch to RF & Admin tab while locked -> shows inline lock banner + Unlock button
-        composeRule.onNodeWithTag("inspector_tab_1").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_rf_locked_banner").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("inspector_apply_ota_button").let { /* ota still collapsed */ }
@@ -648,7 +649,13 @@ class HardwarePresetsAndConfigUiTest {
         assertFalse(nodeState.isConfigLocked)
 
         // Now unlocked -> tapping RAK 1W preset triggers live onUpdateNodeRfConfig
-        composeRule.onNodeWithTag("board_preset_rak_1w").performScrollTo().performClick()
+        composeRule.onNodeWithTag("unified_preset_strip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("unified_preset_strip")
+            .performScrollToNode(hasTestTag("board_preset_rak_1w"))
+        composeRule.onNodeWithTag("board_preset_rak_1w")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
         composeRule.waitForIdle()
         assertEquals(30.0, lastRfUpdate?.txPowerDbm ?: 0.0, 1e-4)
 
