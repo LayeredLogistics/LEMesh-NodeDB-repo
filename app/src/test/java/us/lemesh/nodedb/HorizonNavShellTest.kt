@@ -99,7 +99,7 @@ class HorizonNavShellTest {
         composeRule.onNodeWithTag("nav_tab_network").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("horizon_network_tab").assertIsDisplayed()
-        composeRule.onNodeWithText("Lake Effect Network").assertIsDisplayed()
+        composeRule.onNodeWithTag("horizon_network_radio_status").assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav_tab_chats").performClick()
         composeRule.waitForIdle()

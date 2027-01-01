@@ -216,6 +216,19 @@ class LaunchCrashLiveApiTest {
             .edit()
             .putString("last_device_address", "AA:BB:CC:DD:EE:FF")
             .commit()
+        us.lemesh.nodedb.data.RfSiteProfileStore(context).save(
+            us.lemesh.nodedb.data.RfSiteProfile(
+                id = "rooftop",
+                name = "Rooftop 5dBi 30ft",
+                heightFeet = 30f,
+                powerDbm = 22f,
+                gainDbi = 5f
+            )
+        )
+        context.getSharedPreferences("mesh_horizon_rf_site_profiles", Context.MODE_PRIVATE)
+            .edit()
+            .putString("profiles", """[{"id":"rooftop","name":"Rooftop 5dBi 30ft","heightFeet":30,"powerDbm":22,"gainDbi":5}]""")
+            .commit()
     }
 
     private fun seedExistingNodeDb() {

@@ -51,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,16 +147,17 @@ internal fun TracerouteExportPreviewSheetContent(
     val coroutineScope = rememberCoroutineScope()
 
     val horizonColors = HorizonTheme.colors
-    var cardTheme by rememberSaveable(record.id, record.packetId) {
-        mutableStateOf(TracerouteExportCardTheme.AUTO)
-    }
+    var cardTheme by rememberSaveableEnum(
+        "tracerouteExportTheme_${record.id}_${record.packetId}",
+        TracerouteExportCardTheme.AUTO
+    )
     val isLightCard = when (cardTheme) {
         TracerouteExportCardTheme.AUTO -> !horizonColors.isDark
         TracerouteExportCardTheme.DARK -> false
         TracerouteExportCardTheme.LIGHT -> true
     }
 
-    var hideCoordinates by rememberSaveable(record.id, record.packetId) { mutableStateOf(false) }
+    var hideCoordinates by rememberSaveableBoolean("tracerouteExportHideCoords_${record.id}_${record.packetId}", false)
     var jitterLatDeg by remember(record.id, record.packetId) { mutableStateOf(0.0) }
     var jitterLonDeg by remember(record.id, record.packetId) { mutableStateOf(0.0) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }

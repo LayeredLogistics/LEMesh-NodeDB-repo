@@ -85,7 +85,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -554,7 +553,7 @@ internal fun PacketFirehoseSheet(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
-    var selectedTab by rememberSaveable { mutableStateOf(DiagnosticsSheetTab.FIREHOSE) }
+    var selectedTab by rememberSaveableEnum("firehoseSelectedTab", DiagnosticsSheetTab.FIREHOSE)
     var localFilterState by remember { mutableStateOf(FirehoseFilterState()) }
     val activeFilter = filterState ?: localFilterState
     val updateFilter: (FirehoseFilterState) -> Unit = { next ->
@@ -565,11 +564,11 @@ internal fun PacketFirehoseSheet(
         }
     }
 
-    var isPaused by rememberSaveable { mutableStateOf(false) }
+    var isPaused by rememberSaveableBoolean("firehosePaused", false)
     var pausedPacketsSnapshot by remember { mutableStateOf<List<LivePacketEvent>>(emptyList()) }
     var pausedLogsSnapshot by remember { mutableStateOf<List<FirmwareLogLine>>(emptyList()) }
     var inspectedPacket by remember { mutableStateOf<LivePacketEvent?>(null) }
-    var logSearchQuery by rememberSaveable { mutableStateOf("") }
+    var logSearchQuery by rememberSaveableString("firehoseSearchQuery", "")
     var copiedLogsFeedback by remember { mutableStateOf(false) }
 
     LaunchedEffect(copiedLogsFeedback) {
@@ -946,7 +945,7 @@ private fun PacketFirehoseTabContent(
     onInspectNode: ((MeshNode) -> Unit)? = null
 ) {
     val listState = rememberLazyListState()
-    var isFilterBarExpanded by rememberSaveable { mutableStateOf(true) }
+    var isFilterBarExpanded by rememberSaveableBoolean("firehoseFilterBarExpanded", true)
     var nodeDropdownExpanded by remember { mutableStateOf(false) }
 
     val availableNodeOptions = remember(sourcePackets, allNodes) {
@@ -1543,7 +1542,7 @@ private fun PacketEventCard(
     onInspectSourceNode: (() -> Unit)? = null
 ) {
     val palette = LocalTacticalPalette.current
-    var isRawExpanded by rememberSaveable(event.id) { mutableStateOf(false) }
+    var isRawExpanded by rememberSaveableBoolean("firehoseRaw_${event.id}", false)
     val isAlertOrError = event.isRoutingError || event.isSystemAlert
     val borderColor = when {
         event.isSystemAlert -> HorizonColors.snrWeak.copy(alpha = 0.85f)

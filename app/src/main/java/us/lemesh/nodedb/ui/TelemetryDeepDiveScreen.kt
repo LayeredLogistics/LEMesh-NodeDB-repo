@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -296,9 +295,7 @@ fun TelemetryDeepDiveHost(
     group: NodeMetricGroup,
     onClose: () -> Unit
 ) {
-    var timeframe by rememberSaveable(node.stableKey, group.id) {
-        mutableStateOf(TelemetryTimeframe.H24)
-    }
+    var timeframe by rememberSaveableEnum("telemetryDeepDive_${node.stableKey}_${group.id}", TelemetryTimeframe.H24)
     val samples = rememberMergedNodeTelemetryHistory(node, timeframe)
     val showAdvanced = rememberPublicExperienceController().state.showAdvancedDetails
     TelemetryDeepDiveScreen(

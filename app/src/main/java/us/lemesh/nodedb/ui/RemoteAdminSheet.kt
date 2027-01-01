@@ -69,7 +69,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,11 +138,11 @@ internal fun RemoteAdminSheet(
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedTab by rememberSaveable(initialTabIndex) { mutableIntStateOf(initialTabIndex.coerceIn(0, 1)) }
+    var selectedTab by rememberSaveableInt("remoteAdminSelectedTab", initialTabIndex.coerceIn(0, 1))
     var showRebootConfirm by remember { mutableStateOf(false) }
 
-    var profileNameInput by rememberSaveable { mutableStateOf("Field Profile") }
-    var urlInput by rememberSaveable { mutableStateOf("") }
+    var profileNameInput by rememberSaveableString("remoteAdminProfileName", "Field Profile")
+    var urlInput by rememberSaveableString("remoteAdminUrl", "")
     var importFeedback by remember { mutableStateOf<String?>(null) }
 
     var pendingCloneTarget by remember { mutableStateOf<Pair<RadioProfileEntity, List<ProfileDiffItem>>?>(null) }
@@ -387,12 +386,14 @@ internal fun RemoteAdminSheet(
                         }
                     }
 
-                    var ownerLong by rememberSaveable(remoteAdminState.targetNodeNum) {
-                        mutableStateOf(remoteAdminState.ownerLongName)
-                    }
-                    var ownerShort by rememberSaveable(remoteAdminState.targetNodeNum) {
-                        mutableStateOf(remoteAdminState.ownerShortName)
-                    }
+                    var ownerLong by rememberSaveableString(
+                        "remoteAdminOwnerLong_${remoteAdminState.targetNodeNum}",
+                        remoteAdminState.ownerLongName
+                    )
+                    var ownerShort by rememberSaveableString(
+                        "remoteAdminOwnerShort_${remoteAdminState.targetNodeNum}",
+                        remoteAdminState.ownerShortName
+                    )
                     OutlinedTextField(
                         value = ownerLong,
                         onValueChange = { ownerLong = it.take(39) },

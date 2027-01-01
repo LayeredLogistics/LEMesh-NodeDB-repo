@@ -75,7 +75,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1070,9 +1069,7 @@ fun RfRadioParamsSection(
     connectedRfProfile: us.lemesh.nodedb.data.ConnectedRadioRfProfile = us.lemesh.nodedb.data.ConnectedRadioRfProfile.DEFAULT,
     initialAdvancedExpanded: Boolean = false
 ) {
-    var advancedExpanded by rememberSaveable(radiusTagPrefix, initialAdvancedExpanded) {
-        mutableStateOf(initialAdvancedExpanded)
-    }
+    var advancedExpanded by rememberSaveableBoolean("rfPlannerAdvanced_$radiusTagPrefix", initialAdvancedExpanded)
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(

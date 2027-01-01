@@ -59,7 +59,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -468,14 +467,15 @@ fun NodeDirectorySheetContent(
     @Suppress("UNUSED_VARIABLE")
     val unusedCooldown = tracerouteCooldownSec
 
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var sortOptionName by rememberSaveable { mutableStateOf(NodeDirectorySortOption.LAST_HEARD_DESC.name) }
-    var pinFavoritesFirst by rememberSaveable { mutableStateOf(true) }
-    var selectedQuickFilterName by rememberSaveable(initialQuickFilter) {
-        mutableStateOf(initialQuickFilter.name)
-    }
+    var searchQuery by rememberSaveableString("nodeDirectorySearch", "")
+    var sortOptionName by rememberSaveableString("nodeDirectorySort", NodeDirectorySortOption.LAST_HEARD_DESC.name)
+    var pinFavoritesFirst by rememberSaveableBoolean("nodeDirectoryPinFavorites", true)
+    var selectedQuickFilterName by rememberSaveableString(
+        "nodeDirectoryQuickFilter_${initialQuickFilter.name}",
+        initialQuickFilter.name
+    )
     var sortMenuExpanded by remember { mutableStateOf(false) }
-    var selectedDetailKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDetailKey by rememberSaveableNullableString("nodeDirectoryDetailKey", null)
 
     val sortOption = remember(sortOptionName) {
         NodeDirectorySortOption.entries.firstOrNull { it.name == sortOptionName }

@@ -298,6 +298,7 @@ data class MeshModeActions(
     val onRetryLosElevation: () -> Unit = {},
     val onUseFlatTerrainFallback: () -> Unit = {},
     val onAnalyzeLosBetweenNodes: (MeshNode, MeshNode) -> Unit = { _, _ -> },
+    val onRerunLos: () -> Unit = {},
     val onInspectFresnelSightline: (MeshNode) -> Unit = {},
     val onFitBounds: () -> Unit = {},
     val onDismissError: () -> Unit = {},
@@ -362,6 +363,7 @@ data class ViewshedModeActions(
     val onFrequencyChange: (String) -> Unit = {},
     val onTxPowerChange: (Float) -> Unit = {},
     val onAntennaGainChange: (Float) -> Unit = {},
+    val onTxCableLossChange: (Float) -> Unit = {},
     val onSensitivityChange: (Float) -> Unit = {},
     val onRxPowerChange: (Float) -> Unit = {},
     val onRxAntennaGainChange: (Float) -> Unit = {},
@@ -409,6 +411,7 @@ data class BridgeModeActions(
     val onFrequencyChange: (String) -> Unit = {},
     val onTxPowerChange: (Float) -> Unit = {},
     val onTxAntennaGainChange: (Float) -> Unit = {},
+    val onTxCableLossChange: (Float) -> Unit = {},
     val onTxSensitivityChange: (Float) -> Unit = {},
     val onRxPowerChange: (Float) -> Unit = {},
     val onRxAntennaGainChange: (Float) -> Unit = {},
@@ -723,6 +726,40 @@ fun MeshRfWorkspaceScreen(
     LaunchedEffect(activeMode) {
         if (activeMode !in setOf(WorkspaceMode.VIEWSHED, WorkspaceMode.BRIDGE)) {
             drawerVisibleHeightDp = 0.dp
+        }
+    }
+    LaunchedEffect(
+        activeMode,
+        viewshedRangePreset,
+        viewshedState.hasTxSet,
+        viewshedState.hasRxSet,
+        viewshedState.placementMode,
+        bridgeState.hasTxSet,
+        bridgeState.hasRxSet,
+        bridgeState.placementMode,
+        lidarState.hasTxSet,
+        lidarState.placementMode
+    ) {
+        when (activeMode) {
+            WorkspaceMode.VIEWSHED -> {
+                if (viewshedRangePreset.isLidar) {
+                    if (!lidarState.hasTxSet && lidarState.placementMode == PinPlacementMode.NONE) {
+                        lidarActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
+                    }
+                } else if (viewshedState.placementMode == PinPlacementMode.NONE) {
+                    when {
+                        !viewshedState.hasTxSet -> viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
+                        !viewshedState.hasRxSet -> viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX)
+                    }
+                }
+            }
+            WorkspaceMode.BRIDGE -> if (bridgeState.placementMode == PinPlacementMode.NONE) {
+                when {
+                    !bridgeState.hasTxSet -> bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)
+                    !bridgeState.hasRxSet -> bridgeActions.onTogglePlacementMode(PinPlacementMode.PLACE_RX)
+                }
+            }
+            else -> Unit
         }
     }
     var liveCanvasZoom by remember { mutableDoubleStateOf(viewportState.cameraZoom ?: 13.0) }
@@ -2770,14 +2807,7 @@ fun MeshRfWorkspaceScreen(
                                         onCableLossChange = {},
                                         onRxGainChange = { meshActions.onLosRxGainChange(it.toString()) },
                                         onFadeMarginChange = { preset -> onSelectFadeMarginPreset?.invoke(preset) },
-                                        onRun = {
-                                            val a = meshState.losPointA
-                                            val b = meshState.losPointB
-                                            if (a != null && b != null) meshActions.onAnalyzeLosBetweenNodes(
-                                                a.node ?: meshState.selfNode ?: return@RfToolPeekSheet,
-                                                b.node ?: return@RfToolPeekSheet
-                                            )
-                                        },
+                                        onRun = { meshActions.onRerunLos() },
                                         onClear = meshActions.onClearLosEndpoints,
                                         modifier = Modifier.fillMaxWidth().testTag("los_profile_drawer")
                                     )
@@ -5382,7 +5412,7 @@ private fun TacticalWorkspaceDrawerHost(
                                         onPowerChange = viewshedActions.onTxPowerChange,
                                         onGainChange = viewshedActions.onAntennaGainChange,
                                         onFrequencyChange = viewshedActions.onFrequencyChange,
-                                        onCableLossChange = {},
+                                        onCableLossChange = viewshedActions.onTxCableLossChange,
                                         onRxGainChange = viewshedActions.onRxAntennaGainChange,
                                         onFadeMarginChange = { preset -> onSelectFadeMarginPreset?.invoke(preset) },
                                         onRun = viewshedActions.onCalculateCoverage,
@@ -5495,7 +5525,7 @@ private fun TacticalWorkspaceDrawerHost(
                                             onPowerChange = bridgeActions.onTxPowerChange,
                                             onGainChange = bridgeActions.onTxAntennaGainChange,
                                             onFrequencyChange = bridgeActions.onFrequencyChange,
-                                            onCableLossChange = {},
+                                            onCableLossChange = bridgeActions.onTxCableLossChange,
                                             onRxGainChange = bridgeActions.onRxAntennaGainChange,
                                             onFadeMarginChange = { preset -> onSelectFadeMarginPreset?.invoke(preset) },
                                             onRun = bridgeActions.onCalculateBridge,

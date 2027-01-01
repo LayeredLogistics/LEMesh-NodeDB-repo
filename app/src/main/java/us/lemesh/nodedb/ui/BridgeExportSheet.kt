@@ -54,7 +54,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,11 +130,11 @@ internal fun BridgeExportSheetContent(
     val defaultTitle = remember(bridgeState.txLabel, bridgeState.rxLabel) {
         BridgeKmlExporter.defaultStudyTitle(bridgeState)
     }
-    var studyTitle by rememberSaveable(defaultTitle) { mutableStateOf(defaultTitle) }
-    var activeTab by rememberSaveable { mutableStateOf(BridgeExportFormatTab.PNG) }
-    var reportTheme by rememberSaveable { mutableStateOf(BridgeReportTheme.DAYLIGHT_REPORT) }
-    var includeBanner by rememberSaveable { mutableStateOf(true) }
-    var kmlAltitudeMode by rememberSaveable { mutableStateOf(KmlAltitudeMode.CLAMP_TO_GROUND) }
+    var studyTitle by rememberSaveableString("bridgeExportStudyTitle", defaultTitle)
+    var activeTab by rememberSaveableEnum("bridgeExportActiveTab", BridgeExportFormatTab.PNG)
+    var reportTheme by rememberSaveableEnum("bridgeExportReportTheme", BridgeReportTheme.DAYLIGHT_REPORT)
+    var includeBanner by rememberSaveableBoolean("bridgeExportIncludeBanner", true)
+    var kmlAltitudeMode by rememberSaveableEnum("bridgeExportKmlAltitude", KmlAltitudeMode.CLAMP_TO_GROUND)
     var isActionBusy by remember { mutableStateOf(false) }
 
     Column(

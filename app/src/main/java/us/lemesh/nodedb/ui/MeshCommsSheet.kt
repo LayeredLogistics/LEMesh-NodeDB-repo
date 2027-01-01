@@ -74,7 +74,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -212,12 +211,13 @@ internal fun MeshCommsSheetContent(
         hasNotifPermission = granted || MeshtasticBleRepository.hasNotificationPermission(context)
     }
 
-    var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
-    var selectedChannelIndex by rememberSaveable(initialChannelIndex) { mutableIntStateOf(initialChannelIndex.coerceIn(0, 7)) }
+    var selectedTab by rememberSaveableEnum("commsSelectedTab", initialTab)
+    var selectedChannelIndex by rememberSaveableInt("commsSelectedChannel", initialChannelIndex.coerceIn(0, 7))
     val dmSummaries = remember(summaries) { summaries.filter { it.isDm } }
-    var selectedDmPeerNodeNum by rememberSaveable(initialDmPeerNodeNum) {
-        mutableStateOf(initialDmPeerNodeNum ?: dmSummaries.firstOrNull()?.peerNodeNum)
-    }
+    var selectedDmPeerNodeNum by rememberSaveableNullableLong(
+        "commsSelectedDmPeer",
+        initialDmPeerNodeNum ?: dmSummaries.firstOrNull()?.peerNodeNum
+    )
     LaunchedEffect(initialTab, initialChannelIndex, initialDmPeerNodeNum) {
         selectedTab = initialTab
         selectedChannelIndex = initialChannelIndex.coerceIn(0, 7)
@@ -231,8 +231,8 @@ internal fun MeshCommsSheetContent(
         }
     }
 
-    var draftText by rememberSaveable { mutableStateOf("") }
-    var includeGpsSuffix by rememberSaveable { mutableStateOf(false) }
+    var draftText by rememberSaveableString("commsDraftText", "")
+    var includeGpsSuffix by rememberSaveableBoolean("commsIncludeGpsSuffix", false)
     var showNewDmPicker by remember { mutableStateOf(false) }
     var sendErrorText by remember { mutableStateOf<String?>(null) }
 

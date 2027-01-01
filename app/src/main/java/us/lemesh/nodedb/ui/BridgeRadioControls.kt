@@ -50,7 +50,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,8 +117,8 @@ fun SiteRadioAndMastCard(
     initialExpanded: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    var rfExpanded by rememberSaveable(tagPrefix, initialExpanded) { mutableStateOf(initialExpanded) }
-    var pickerExpanded by rememberSaveable(tagPrefix) { mutableStateOf(false) }
+    var rfExpanded by rememberSaveableBoolean("bridgeRadioExpanded_$tagPrefix", initialExpanded)
+    var pickerExpanded by rememberSaveableBoolean("bridgeRadioPicker_$tagPrefix", false)
 
     val titleText = if (label.isBlank() || label == "Unset") {
         "$role Radio & Mast"
@@ -526,7 +525,7 @@ fun BridgeRelayRadioCard(
 ) {
     val palette = LocalTacticalPalette.current
     val relayGreen = HorizonColors.snrStrong
-    var rfExpanded by rememberSaveable(tagPrefix, initialExpanded) { mutableStateOf(initialExpanded) }
+    var rfExpanded by rememberSaveableBoolean("bridgeRelayRadioExpanded_$tagPrefix", initialExpanded)
 
     Surface(
         color = palette.level1CardSurface,

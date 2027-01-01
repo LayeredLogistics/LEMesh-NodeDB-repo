@@ -66,7 +66,7 @@ class RfSiteProfileStore(context: Context) {
     }
 
     companion object {
-        private const val PREFS = "mesh_horizon_rf_site_profiles"
-        private const val KEY = "profiles"
+        const val PREFS = "mesh_horizon_rf_site_profiles"
+        const val KEY = "profiles"
     }
 }

@@ -47,7 +47,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,7 +114,7 @@ fun OpsTabScreen(
     modifier: Modifier = Modifier
 ) {
     val horizonColors = HorizonTheme.colors
-    var selectedTriageFilter by rememberSaveable { mutableStateOf(TriageFilter.ALL) }
+    var selectedTriageFilter by rememberSaveableEnum("opsTriageFilter", TriageFilter.ALL)
 
     val allAlerts = remember(allNodes, voltageHistory6hByNodeNum, bleLiveNodeLastHeardMs) {
         NodeTriageEvaluator.evaluate(

@@ -3989,6 +3989,13 @@ class NodeMapViewModel @JvmOverloads constructor(
         }
     }
 
+    fun rerunLos() {
+        val state = _uiState.value
+        val pointA = state.losPointA ?: return
+        val pointB = state.losPointB ?: return
+        fetchAndAnalyzeLos(pointA, pointB)
+    }
+
     fun analyzeLosBetweenNodes(nodeA: MeshNode, nodeB: MeshNode) {
         if (!nodeA.hasValidGps || !nodeB.hasValidGps) return
         val endpointA = LosEndpoint(

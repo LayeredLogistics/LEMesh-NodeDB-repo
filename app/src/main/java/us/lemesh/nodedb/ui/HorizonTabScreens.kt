@@ -422,7 +422,7 @@ fun HorizonToolsHub(
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text("Tools", style = MaterialTheme.typography.headlineSmall, color = HorizonColors.textMain, fontWeight = FontWeight.Bold)
             Text(
-                if (showAdvancedDetails) "RF and field workbench" else "Everyday field tools. Turn on advanced details for planners and admin.",
+                if (showAdvancedDetails) "RF and field workbench" else "Everyday field tools. Developer tools stay hidden until developer mode is on.",
                 color = HorizonColors.textSub,
                 style = MaterialTheme.typography.bodyMedium
             )
