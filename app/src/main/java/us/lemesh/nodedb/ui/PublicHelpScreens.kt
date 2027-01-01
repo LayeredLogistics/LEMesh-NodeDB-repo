@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import us.lemesh.nodedb.BuildConfig
 import us.lemesh.nodedb.data.AppUpdateChecker
+import us.lemesh.nodedb.data.CrashReportStore
 import us.lemesh.nodedb.data.FriendlyErrors
 import us.lemesh.nodedb.data.ProblemReport
 import us.lemesh.nodedb.data.PublicExperienceState
@@ -176,13 +177,42 @@ fun AboutHelpSheet(
             ) { Text("Check for updates") }
             TextButton(
                 onClick = {
-                    val body = ProblemReport.redactedDiagnostics(context)
+                    val crashStore = CrashReportStore.from(context)
+                    val crashNotes = crashStore.listReports().joinToString("\n\n") { it.body }
+                    val body = ProblemReport.redactedDiagnostics(
+                        context = context,
+                        extraNotes = if (crashNotes.isBlank()) "" else "Recent crash reports:\n$crashNotes"
+                    )
                     if (!ProblemReport.composeEmail(context, body)) {
                         ProblemReport.openIssueLink(context, body)
                     }
                 },
                 modifier = Modifier.testTag("about_report_problem")
             ) { Text("Report a problem") }
+            val recentCrashes = remember { CrashReportStore.from(context).listReports() }
+            if (recentCrashes.isNotEmpty()) {
+                Text(
+                    text = "Recent crash reports",
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    modifier = Modifier.testTag("about_recent_crash_reports")
+                )
+                recentCrashes.forEach { report ->
+                    TextButton(
+                        onClick = { shareCrashReport(context, report.body) },
+                        modifier = Modifier.testTag("about_share_crash_${report.fileName}")
+                    ) {
+                        Text("Share ${report.fileName}")
+                    }
+                }
+            }
+            if (developerModeEnabled) {
+                Text(
+                    text = "Developer mode keeps crash reports on this phone only. BLE drops are listed in the radio sheet event log.",
+                    color = palette.textSecondary,
+                    modifier = Modifier.testTag("about_developer_crash_hint")
+                )
+            }
             TextButton(onClick = { showLicenses = true }, modifier = Modifier.testTag("about_open_source_licenses")) {
                 Text("Open-source licenses")
             }

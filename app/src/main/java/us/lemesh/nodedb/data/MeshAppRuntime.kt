@@ -33,6 +33,7 @@ class MeshAppRuntime private constructor(appContext: Context) {
     private val runtimeScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
             Log.w("MeshAppRuntime", "Background runtime work failed", error)
+            runCatching { CrashReportStore.from(appContext).writeCoroutineException("mesh-app-runtime", error) }
         }
     )
 
