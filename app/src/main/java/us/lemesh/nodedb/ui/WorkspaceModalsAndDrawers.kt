@@ -57,7 +57,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -184,7 +183,7 @@ internal fun WorkspaceTopFloatingOverlay(
     showCommandBar: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    var isTopCardExpanded by rememberSaveable { mutableStateOf(initialTopCardExpanded) }
+    var isTopCardExpanded by rememberSaveableBoolean("workspaceTopCardExpanded", initialTopCardExpanded)
     val palette = LocalTacticalPalette.current
     val viewshedEnabledLayersCount = viewshedState.savedLayers.count { it.isEnabled }
     val headerLayersCount = when (activeMode) {

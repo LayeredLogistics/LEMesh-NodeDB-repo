@@ -5,8 +5,8 @@ import us.lemesh.nodedb.data.CrashReportStore
 
 class MeshHorizonApplication : Application() {
     override fun onCreate() {
-        super.onCreate()
         installCrashCatcher()
+        super.onCreate()
     }
 
     private fun installCrashCatcher() {
