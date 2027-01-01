@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import us.lemesh.nodedb.feature.rfplanner.bridge.MeshBleForegroundService
 import us.lemesh.nodedb.feature.rfplanner.bridge.MeshMessageNotificationManager
@@ -188,8 +189,14 @@ class MeshAppRuntime private constructor(appContext: Context) {
         }
         runtimeScope.launch {
             lemNetworkRepository.incomingUpdates.collect { updates ->
-                runCatching { nodePersistenceRepository.upsertLiveUpdates(updates) }
-                    .onFailure { Log.w("MeshAppRuntime", "Website node backfill write failed", it) }
+                var lastError: Throwable? = null
+                repeat(4) { attempt ->
+                    val written = runCatching { nodePersistenceRepository.upsertLiveUpdates(updates) }
+                    if (written.isSuccess) return@collect
+                    lastError = written.exceptionOrNull()
+                    delay(40L * (attempt + 1))
+                }
+                Log.w("MeshAppRuntime", "Website node backfill write failed", lastError)
             }
         }
         runtimeScope.launch {

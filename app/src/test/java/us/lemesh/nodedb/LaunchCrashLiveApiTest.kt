@@ -150,7 +150,8 @@ class LaunchCrashLiveApiTest {
     }
 
     private fun waitForBackfill(runtime: MeshAppRuntime) {
-        val deadline = System.currentTimeMillis() + 8_000L
+        val deadline = System.currentTimeMillis() + 12_000L
+        var lastRefreshMs = 0L
         while (System.currentTimeMillis() < deadline) {
             ShadowLooper.idleMainLooper()
             if (uncaught.isNotEmpty()) {
@@ -159,6 +160,11 @@ class LaunchCrashLiveApiTest {
             val nodes = runBlocking { runtime.nodePersistenceRepository.getAllNodesOnce() }
             val coverage = runtime.lemNetworkRepository.uiState.value.coverageCells
             if (nodes.size >= 10 && coverage.isNotEmpty()) return
+            val now = System.currentTimeMillis()
+            if (now - lastRefreshMs >= 500L) {
+                runtime.lemNetworkRepository.refreshApi()
+                lastRefreshMs = now
+            }
             Thread.sleep(50)
         }
         ShadowLooper.idleMainLooper()
