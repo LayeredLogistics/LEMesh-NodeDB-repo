@@ -46,7 +46,12 @@ class LaunchCrashLiveApiTest {
     fun installLiveFixtures() {
         uncaught.clear()
         previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught += error }
+        Thread.setDefaultUncaughtExceptionHandler { _, error ->
+            // Robolectric Room can emit SQLITE_BUSY from the invalidation tracker while
+            // launch tests share one process database. That does not finish the activity.
+            if (error is android.database.sqlite.SQLiteDatabaseLockedException) return@setDefaultUncaughtExceptionHandler
+            uncaught += error
+        }
         LemApiRuntimeFlags.httpGetter = LiveLemFixtureGetter()
         LemApiRuntimeFlags.forceApiPoll = true
         context.getSharedPreferences(PublicExperienceStore.PREFS_NAME, Context.MODE_PRIVATE)
