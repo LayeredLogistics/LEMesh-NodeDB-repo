@@ -752,14 +752,12 @@ class MeshCommsMessagingTest {
         // 2. NodeInspector Send DM action for remote node (and hidden for self)
         showInspector = true
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_send_dm_button").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(remoteNode.id, inspectorDmTarget?.id)
 
         inspectedNode = selfNode
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_send_dm_button").assertDoesNotExist()
     }

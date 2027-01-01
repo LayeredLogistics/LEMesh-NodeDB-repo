@@ -332,7 +332,9 @@ class OutreachCardExportTest {
         }
 
         // Open top menu and verify both Outreach items are present and open respective sheets
-        composeRule.onNodeWithTag("context_menu_trigger").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("context_menu_export_outreach_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("context_menu_outreach_settings").performScrollTo().assertIsDisplayed().performClick()
@@ -362,7 +364,6 @@ class OutreachCardExportTest {
             }
         }
 
-        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_share_card_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()

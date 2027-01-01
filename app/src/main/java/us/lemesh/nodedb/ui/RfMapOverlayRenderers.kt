@@ -460,7 +460,19 @@ internal fun addMeshMapOverlays(
         }
     }
 
-    midpointLabels.forEach { mapView.overlays.add(it) }
+    midpointLabels.forEach { label ->
+        val anchor = label.position
+        val collides = nodes.any { node ->
+            val lat = node.latitude
+            val lon = node.longitude
+            lat != null && lon != null &&
+                MeshGeoUtils.haversineKm(anchor.latitude, anchor.longitude, lat, lon) < 0.12
+        }
+        if (collides) {
+            label.position = GeoPoint(anchor.latitude + 0.0014, anchor.longitude + 0.0010)
+        }
+        mapView.overlays.add(label)
+    }
 
     val priorityKeys = buildSet {
         measureAnchorA?.let { add(it.stableKey) }

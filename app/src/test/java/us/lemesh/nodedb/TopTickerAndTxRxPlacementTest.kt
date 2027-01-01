@@ -275,7 +275,9 @@ class TopTickerAndTxRxPlacementTest {
         composeRule.onNodeWithTag("viewshed_place_tx_button").assertDoesNotExist()
         composeRule.onNodeWithTag("bridge_place_tx_button").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("context_menu_trigger").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("context_menu_place_tx_rx_site").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
@@ -606,7 +608,9 @@ class TopTickerAndTxRxPlacementTest {
 
         // MESH tab: enter TX placement via Menu, place TX on node
         composeRule.onNodeWithTag("persistent_tx_rx_placement_strip").assertDoesNotExist()
-        composeRule.onNodeWithTag("context_menu_trigger").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("context_menu_place_tx_rx_site").performClick()
         composeRule.waitForIdle()
@@ -1011,13 +1015,15 @@ class TopTickerAndTxRxPlacementTest {
             )
             composeRule.waitForIdle()
 
-            val topCardNode = composeRule.onNodeWithTag("unified_horizon_top_card").assertIsDisplayed()
-            val syncBadgeNode = composeRule.onNodeWithTag("live_sync_toolbar_badge").assertIsDisplayed()
-
+            val topCardNode = if (tab == WorkspaceMode.MESH) {
+                composeRule.onNodeWithTag("unified_horizon_top_card").assertDoesNotExist()
+                composeRule.onNodeWithTag("horizon_radio_status_bar").assertIsDisplayed()
+            } else {
+                composeRule.onNodeWithTag("unified_horizon_top_card").assertIsDisplayed()
+            }
+            // Keep the displayed node for bounds below.
             val topCardBounds = topCardNode.fetchSemanticsNode().boundsInRoot
-            val syncBounds = syncBadgeNode.fetchSemanticsNode().boundsInRoot
             assertTrue("Expected top HUD pinned near top on $tab, top=${topCardBounds.top}", topCardBounds.top >= 0f && topCardBounds.height > 0f)
-            assertTrue("Expected sync badge inside top HUD on $tab", syncBounds.top >= topCardBounds.top - 1f && syncBounds.bottom <= topCardBounds.bottom + 1f)
         }
 
         // Switching to Telemetry hides the map HUD cleanly and switching back restores it + opens Packet Firehose
@@ -1051,8 +1057,11 @@ class TopTickerAndTxRxPlacementTest {
         )
         viewportState = viewportState.copy(cameraZoom = 14.0, centerFocusRequestId = viewportState.centerFocusRequestId + 1)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("unified_horizon_top_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("context_menu_trigger").performClick()
+        composeRule.onNodeWithTag("horizon_radio_status_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("unified_horizon_top_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("context_menu_packet_firehose").performScrollTo().performClick()
         composeRule.waitForIdle()

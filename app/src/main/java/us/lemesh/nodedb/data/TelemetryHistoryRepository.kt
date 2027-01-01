@@ -113,7 +113,8 @@ enum class TelemetryTimeframe(
     H24("24H", 24L * 3_600_000L),
     D7("7D", 7L * 86_400_000L),
     D30("30D", 30L * 86_400_000L),
-    ALL("All", null);
+    ALL("All", null),
+    H1("1H", 3_600_000L);
 
     fun sinceTimestampMs(nowMs: Long = System.currentTimeMillis()): Long {
         val d = durationMs ?: return 0L

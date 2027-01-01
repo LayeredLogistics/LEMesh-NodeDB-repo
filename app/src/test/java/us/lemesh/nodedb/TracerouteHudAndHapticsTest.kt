@@ -272,7 +272,7 @@ class TracerouteHudAndHapticsTest {
         composeRule.onNodeWithTag("active_traceroute_hud_filter_both").assertIsDisplayed()
 
         // Verify HUD strip is directly under UnifiedHorizonTopCard and above map_top_right_gis_cluster
-        val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card").getUnclippedBoundsInRoot()
+        val topCardBounds = composeRule.onNodeWithTag("horizon_radio_status_bar").getUnclippedBoundsInRoot()
         val hudBounds = composeRule.onNodeWithTag("active_traceroute_hud_strip").getUnclippedBoundsInRoot()
         val clusterBounds = composeRule.onNodeWithTag("map_top_right_gis_cluster").getUnclippedBoundsInRoot()
         assertTrue(
@@ -294,7 +294,9 @@ class TracerouteHudAndHapticsTest {
         assertTrue(clearBounds.bottom - clearBounds.top >= 48.dp)
 
         // Open Node Directory sheet while switching off-map, then show global popup and tap Full Map
-        composeRule.onNodeWithTag("context_menu_trigger").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("context_menu_vibrate_traceroute_toggle")
             .performScrollTo()
@@ -308,7 +310,7 @@ class TracerouteHudAndHapticsTest {
         // Close menu drawer and open Node Directory via toolbar pill, then pop global popup while on OPS mode
         composeRule.onNodeWithTag("top_menu_close_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("node_directory_toolbar_pill").performClick()
+        composeRule.onNodeWithTag("horizon_node_search").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("horizon_nodes_tab").assertIsDisplayed()
         activeMode = WorkspaceMode.OPS

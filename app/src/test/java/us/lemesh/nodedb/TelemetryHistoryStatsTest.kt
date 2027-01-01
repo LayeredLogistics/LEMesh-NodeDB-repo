@@ -759,7 +759,9 @@ class TelemetryHistoryStatsTest {
             }
         }
 
-        composeRule.onNodeWithTag("context_menu_trigger").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("context_menu_telemetry_tracks").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -1312,7 +1314,9 @@ class TelemetryHistoryStatsTest {
         }
 
         // Open selected node inspector from bottom-right menu, then tap Telemetry & GPS History
-        composeRule.onNodeWithTag("context_menu_trigger").performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("context_menu_inspect_node").performScrollTo().performClick()
         composeRule.waitForIdle()

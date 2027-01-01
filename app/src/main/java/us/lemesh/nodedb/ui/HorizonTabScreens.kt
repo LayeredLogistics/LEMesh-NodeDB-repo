@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -180,7 +181,9 @@ fun HorizonNetworkTab(
     modifier: Modifier = Modifier,
     networkState: us.lemesh.nodedb.network.LemNetworkUiState = us.lemesh.nodedb.network.LemNetworkUiState(),
     onOpenNetworkSettings: () -> Unit = {},
-    networkUplinkOptIn: Boolean = true
+    networkUplinkOptIn: Boolean = true,
+    packetTickerEnabled: Boolean = false,
+    onPacketTickerEnabledChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     Column(
@@ -323,6 +326,33 @@ fun HorizonNetworkTab(
             }
         }
         Surface(
+            color = HorizonColors.surfaceCard,
+            shape = HorizonShapes.CardShape,
+            border = BorderStroke(HorizonColors.borderWidthCard, HorizonColors.borderCard),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .testTag("horizon_network_packet_ticker_toggle")
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Packet ticker", color = HorizonColors.textMain, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Off by default. Turn on to show the live packet bar on the map.",
+                        color = HorizonColors.textSub,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = packetTickerEnabled,
+                    onCheckedChange = onPacketTickerEnabledChange
+                )
+            }
+        }
+        Surface(
             onClick = {
                 runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://lemesh.us")))
@@ -385,10 +415,11 @@ val HorizonToolsCatalog = listOf(
     HorizonToolTile("exports", "Exports", "KML, PNG, NodeDB, GPX", Icons.Rounded.Share),
     HorizonToolTile("telemetry", "Node telemetry", "History charts and tracks", Icons.Rounded.Radar),
     HorizonToolTile("waypoints", "Waypoints", "Drop, share, and expire pins", Icons.Rounded.Map),
-    HorizonToolTile("topology", "3D topology", "Live mesh terrain view", Icons.Rounded.Hub)
+    HorizonToolTile("topology", "3D topology", "Live mesh terrain view", Icons.Rounded.Hub),
+    HorizonToolTile("settings", "Settings", "Map, radio, and about", Icons.Rounded.Tune)
 )
 
-private val BEGINNER_TOOL_IDS = setOf("antenna", "field", "traceroute", "exports", "telemetry", "waypoints")
+private val BEGINNER_TOOL_IDS = setOf("antenna", "field", "traceroute", "exports", "telemetry", "waypoints", "settings")
 
 fun horizonToolsFor(showAdvancedDetails: Boolean): List<HorizonToolTile> =
     if (showAdvancedDetails) HorizonToolsCatalog else HorizonToolsCatalog.filter { it.id in BEGINNER_TOOL_IDS }

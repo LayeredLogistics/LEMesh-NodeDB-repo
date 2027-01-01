@@ -326,12 +326,16 @@ class TracerouteResultPopupTest {
         var popupState by androidx.compose.runtime.mutableStateOf<TracerouteRecordEntity?>(partialRecord)
         var autoPopupEnabled by androidx.compose.runtime.mutableStateOf(true)
         var switchedToMode by androidx.compose.runtime.mutableStateOf<WorkspaceMode?>(null)
+        var activeMode by androidx.compose.runtime.mutableStateOf(WorkspaceMode.OPS)
 
         composeRule.setContent {
             HorizonTheme {
                 MeshRfWorkspaceScreen(
-                    activeMode = WorkspaceMode.OPS,
-                    onSwitchMode = { switchedToMode = it },
+                    activeMode = activeMode,
+                    onSwitchMode = {
+                        switchedToMode = it
+                        activeMode = it
+                    },
                     autoShowTraceroutePopup = autoPopupEnabled,
                     onToggleAutoShowTraceroutePopup = { autoPopupEnabled = !autoPopupEnabled },
                     activeTraceroutePopup = popupState,
@@ -352,7 +356,11 @@ class TracerouteResultPopupTest {
         assertNull(switchedToMode)
 
         // Open Menu and verify "Auto-Popup Traceroute Results" switch
-        composeRule.onNodeWithTag("context_menu_trigger").performClick()
+        activeMode = WorkspaceMode.MESH
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("context_menu_auto_popup_traceroute_toggle")

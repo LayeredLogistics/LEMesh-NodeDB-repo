@@ -113,10 +113,8 @@ class StatusBarAndCutoutInsetsTest {
             .assertIsDisplayed()
             .fetchSemanticsNode()
             .boundsInRoot
-        val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card")
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-            .boundsInRoot
+        composeRule.onNodeWithTag("unified_horizon_top_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("horizon_node_search").assertIsDisplayed()
         val topRightClusterBounds = composeRule.onNodeWithTag("map_top_right_gis_cluster")
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -127,12 +125,12 @@ class StatusBarAndCutoutInsetsTest {
             radioBarBounds.top <= 1f
         )
         assertTrue(
-            "Expected unified_horizon_top_card (${topCardBounds.top}) below radio bar (${radioBarBounds.bottom}) and camera cutout (${cutoutTopPx})",
-            topCardBounds.top >= radioBarBounds.bottom - 1f && topCardBounds.top >= cutoutTopPx - 1f
+            "Expected radio status content below camera cutout (${cutoutTopPx})",
+            radioBarBounds.bottom >= cutoutTopPx - 1f
         )
         assertTrue(
-            "Expected top-right GIS cluster (${topRightClusterBounds.top}) below top card (${topCardBounds.bottom})",
-            topRightClusterBounds.top >= topCardBounds.bottom + 4f
+            "Expected top-right GIS cluster (${topRightClusterBounds.top}) below radio bar (${radioBarBounds.bottom})",
+            topRightClusterBounds.top >= radioBarBounds.bottom + 4f
         )
 
         // Switch to Telemetry tab and verify Selected Node bar clears the cutout and status bar.
@@ -190,10 +188,7 @@ class StatusBarAndCutoutInsetsTest {
             .assertIsDisplayed()
             .fetchSemanticsNode()
             .boundsInRoot
-        val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card")
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-            .boundsInRoot
+        composeRule.onNodeWithTag("unified_horizon_top_card").assertDoesNotExist()
         val firstRailItemBounds = composeRule.onNodeWithTag("nav_tab_map")
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -204,8 +199,8 @@ class StatusBarAndCutoutInsetsTest {
             radioBarBounds.top <= 1f
         )
         assertTrue(
-            "Expected wide unified_horizon_top_card (${topCardBounds.top}) below radio bar and top cutout ($cutoutTopPx)",
-            topCardBounds.top >= radioBarBounds.bottom - 1f && topCardBounds.top >= cutoutTopPx - 1f
+            "Expected wide radio status bar to clear the top cutout ($cutoutTopPx)",
+            radioBarBounds.bottom >= cutoutTopPx - 1f
         )
         assertTrue(
             "Expected wide nav_tab_map (${firstRailItemBounds.top}) below top cutout ($cutoutTopPx)",

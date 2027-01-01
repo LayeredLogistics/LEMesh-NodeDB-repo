@@ -610,7 +610,6 @@ class LidarViewshedTest {
             }
         }
 
-        composeRule.onNodeWithTag("inspector_tab_2").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("LiDAR").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("inspector_lidar_street_button").performScrollTo().performClick()

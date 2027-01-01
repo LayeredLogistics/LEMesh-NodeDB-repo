@@ -498,7 +498,7 @@ class MapStyleAndControlPillTest {
 
         // Split corner clusters remain vertically separated with an open middle-right edge
         val density = composeRule.density
-        val topHud = composeRule.onNodeWithTag("unified_horizon_top_card").fetchSemanticsNode().boundsInRoot
+        val topHud = composeRule.onNodeWithTag("horizon_radio_status_bar").fetchSemanticsNode().boundsInRoot
         val topCluster = composeRule.onNodeWithTag("map_top_right_gis_cluster").fetchSemanticsNode().boundsInRoot
         val bottomCluster = composeRule.onNodeWithTag("map_bottom_right_camera_cluster").fetchSemanticsNode().boundsInRoot
         with(density) {

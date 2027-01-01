@@ -572,7 +572,6 @@ class TechToolsSolarAndMigrationTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("inspector_tab_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inspector_solar_autonomy_pill").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("WINTER-PROOF", substring = true).assertIsDisplayed()
