@@ -669,6 +669,7 @@ fun MeshRfWorkspaceScreen(
     onSignOutNetwork: () -> Unit = {},
     onDismissNetworkPrompt: () -> Unit = {},
     onUpdateNetworkPrefs: ((us.lemesh.nodedb.network.LemNetworkPrefsState) -> us.lemesh.nodedb.network.LemNetworkPrefsState) -> Unit = {},
+    onCoverageBoundsChange: (Double, Double, Double, Double) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1561,6 +1562,7 @@ fun MeshRfWorkspaceScreen(
                 onStartupZoomStarted = curMeshActions.onStartupZoomStarted,
                 onSaveCameraState = curMeshActions.onSaveCameraState,
                 onLiveCameraMetricsChange = props.onLiveCameraMetricsChange,
+                onVisibleBoundsChange = props.onVisibleBoundsChange,
                 onMapViewReady = { activeMapView = it },
                 liveTravelTelemetry = props.liveTravelTelemetry,
                 cameraFollowMode = props.cameraFollowMode,
@@ -2225,6 +2227,7 @@ fun MeshRfWorkspaceScreen(
                                     liveCanvasZoom = zoom
                                     liveCanvasBearingDeg = bearing
                                 },
+                                onVisibleBoundsChange = onCoverageBoundsChange,
                                 liveTravelTelemetry = liveTravelTelemetry,
                                 cameraFollowMode = cameraFollowMode,
                                 onUserPanGesture = {
@@ -5077,6 +5080,7 @@ private data class PersistentMapCanvasProps(
     val onUpdateSpiderfySpokes: (List<SpiderfySpoke>) -> Unit = {},
     val onClearSpiderfy: () -> Unit = {},
     val onLiveCameraMetricsChange: (Double, Float) -> Unit = { _, _ -> },
+    val onVisibleBoundsChange: (Double, Double, Double, Double) -> Unit = { _, _, _, _ -> },
     val liveTravelTelemetry: LiveTravelTelemetry = LiveTravelTelemetry(),
     val cameraFollowMode: CameraFollowMode = CameraFollowMode.FREE_PAN,
     val onUserPanGesture: () -> Unit = {},

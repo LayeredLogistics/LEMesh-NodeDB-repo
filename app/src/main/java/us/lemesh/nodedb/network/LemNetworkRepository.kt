@@ -69,6 +69,16 @@ class LemNetworkRepository(
     val decodedTracerouteEvents: SharedFlow<us.lemesh.nodedb.data.DecodedTraceroute> =
         _decodedTracerouteEvents.asSharedFlow()
 
+    private val _incomingLinks =
+        MutableSharedFlow<List<us.lemesh.nodedb.data.NeighborEdgeEntity>>(extraBufferCapacity = 8)
+    val incomingLinks: SharedFlow<List<us.lemesh.nodedb.data.NeighborEdgeEntity>> =
+        _incomingLinks.asSharedFlow()
+
+    private val _incomingApiTraceroutes =
+        MutableSharedFlow<us.lemesh.nodedb.data.DecodedTraceroute>(extraBufferCapacity = 16)
+    val incomingApiTraceroutes: SharedFlow<us.lemesh.nodedb.data.DecodedTraceroute> =
+        _incomingApiTraceroutes.asSharedFlow()
+
     @Volatile private var session: LemMqttSession? = null
     private var loopJob: Job? = null
     private var apiJob: Job? = null
@@ -78,6 +88,9 @@ class LemNetworkRepository(
     private var channels: List<LemChannelUplinkSetting> = emptyList()
     private var radioMqtt = LemRadioMqttState()
     private var lastRfHeardMs = HashMap<String, Long>()
+    private val coverageCache = LinkedHashMap<String, List<LemCoverageCell>>()
+    private var coverageJob: Job? = null
+    @Volatile private var lastCoverageBbox: DoubleArray? = null
 
     init {
         queue.replaceAll(queueStore.load())
@@ -334,6 +347,17 @@ class LemNetworkRepository(
         scope.launch { pollApi(bbox) }
     }
 
+    fun requestCoverageBbox(west: Double, south: Double, east: Double, north: Double) {
+        if (!west.isFinite() || !south.isFinite() || !east.isFinite() || !north.isFinite()) return
+        if (east <= west || north <= south) return
+        lastCoverageBbox = doubleArrayOf(west, south, east, north)
+        coverageJob?.cancel()
+        coverageJob = scope.launch {
+            delay(450)
+            loadCoverage(west, south, east, north)
+        }
+    }
+
     private fun startApiPoll() {
         if (apiJob?.isActive == true) return
         apiJob = scope.launch {
@@ -347,17 +371,47 @@ class LemNetworkRepository(
     private suspend fun pollApi(bbox: DoubleArray?) {
         val snap = runCatching { api.fetchNetworkSnapshot() }.getOrNull()
         val health = snap?.health ?: runCatching { api.fetchHealth() }.getOrNull()
-        val box = bbox ?: doubleArrayOf(-80.6, 41.8, -79.6, 42.4)
-        val coverage = runCatching { api.fetchCoverage(box[0], box[1], box[2], box[3], 8) }.getOrDefault(emptyList())
-        if (snap != null && snap.nodes.isNotEmpty()) {
-            _incomingUpdates.emit(snap.nodes)
+        val box = bbox ?: lastCoverageBbox ?: doubleArrayOf(-80.6, 41.8, -79.6, 42.4)
+        loadCoverage(box[0], box[1], box[2], box[3])
+        val nodes = snap?.nodes.orEmpty().toMutableList()
+        nodes.take(8).forEach { node ->
+            val id = node.nodeId.ifBlank { return@forEach }
+            val telem = runCatching { api.fetchTelemetry(id, "device") }.getOrNull()
+                ?.let { LemReadApiParser.parseTelemetryUpdate(it) }
+            if (telem != null) nodes.add(telem)
         }
+        if (nodes.isNotEmpty()) {
+            _incomingUpdates.emit(nodes)
+        }
+        val since = java.time.Instant.ofEpochMilli(clockMs() - 24L * 60L * 60L * 1000L).toString()
+        val linksBody = runCatching { api.fetchLinks(since) }.getOrNull()
+        val links = linksBody?.let { LemReadApiParser.parseLinks(it) }.orEmpty()
+        if (links.isNotEmpty()) _incomingLinks.emit(links)
+        val traces = runCatching { api.fetchTraceroutes(limit = 20) }.getOrNull()
+            ?.let { LemReadApiParser.parseTraceroutes(it) }
+            .orEmpty()
+        traces.forEach { _incomingApiTraceroutes.emit(it) }
         _uiState.update {
             it.copy(
                 health = health ?: it.health,
-                coverageCells = if (coverage.isNotEmpty()) coverage else it.coverageCells,
                 apiSource = snap?.source ?: it.apiSource
             )
+        }
+    }
+
+    private suspend fun loadCoverage(west: Double, south: Double, east: Double, north: Double) {
+        val key = listOf(west, south, east, north).joinToString(",") { String.format(java.util.Locale.US, "%.2f", it) }
+        val cached = coverageCache[key]
+        val coverage = cached ?: runCatching { api.fetchCoverage(west, south, east, north, 8) }.getOrDefault(emptyList())
+        if (cached == null && coverage.isNotEmpty()) {
+            coverageCache[key] = coverage
+            if (coverageCache.size > 24) {
+                val oldest = coverageCache.keys.first()
+                coverageCache.remove(oldest)
+            }
+        }
+        if (coverage.isNotEmpty()) {
+            _uiState.update { it.copy(coverageCells = coverage) }
         }
     }
 

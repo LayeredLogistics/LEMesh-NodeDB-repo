@@ -406,6 +406,16 @@ class MeshtasticBleRepository(
         recordDecodedTraceroute(trace)
     }
 
+    fun ingestNetworkTraceroute(trace: DecodedTraceroute) {
+        _traceroutes.update { current ->
+            if (current.any { it.packetId == trace.packetId && it.requesterNodeNum == trace.requesterNodeNum && it.responderNodeNum == trace.responderNodeNum }) {
+                current
+            } else {
+                (listOf(trace) + current).take(MAX_TRACEROUTE_HISTORY)
+            }
+        }
+    }
+
     private fun registerBluetoothAdapterStateReceiver() {
         val ctx = appContext ?: return
         val receiver = object : BroadcastReceiver() {

@@ -275,4 +275,43 @@ class LemNetworkContractTest {
         assertEquals(6, H3CellGeometry.cellBoundary("882ab57449fffff").size)
         assertEquals(LemNetworkDefaults.MQTT_TLS_PORT, 8883)
     }
+
+    @Test
+    fun liveApiSamples_parseCoverageNodesAndLinks() {
+        val health = LemReadApiParser.parseHealth(
+            """{"activeNodes1h":13,"activeNodes24h":21,"packetsPerHour":33,"gatewaysOnline":3,"avgChUtil":3.24,"lastPacketAt":"2027-01-01T03:42:51+00:00"}"""
+        )
+        assertEquals(13, health!!.activeNodes1h)
+        assertEquals(3.24, health.avgChUtil!!, 0.001)
+
+        val nodes = LemReadApiParser.parseNodes(
+            """{"nodes":[{"id":"!3b7f32ab","name":"ErieWX","lastHeard":"2027-01-01T03:42:51+00:00","lat":42.1,"lon":-80.0}]}"""
+        )
+        assertEquals("!3b7f32ab", nodes.single().nodeId)
+        assertNotNull(nodes.single().lastHeard)
+
+        val cells = LemReadApiParser.parseCoverage(
+            """{"cells":[{"h3":"hex:8:-8000:4866","count":1,"snrAvg":6.75,"rssiAvg":-20,"bestSnr":6.75,"lastSeen":"2027-01-01T03:35:45+00:00"}]}"""
+        )
+        assertEquals("hex:8:-8000:4866", cells.single().h3)
+        val center = us.lemesh.nodedb.network.LemCoverageGeometry.parseLiveHex(cells.single().h3)
+        assertNotNull(center)
+        assertEquals(42.14, center!!.first, 0.05)
+        assertEquals(-80.00, center.second, 0.02)
+
+        val links = LemReadApiParser.parseLinks(
+            """{"links":[{"from":"!927bb577","to":"!3b7f32ab","snrAvg":6.05,"snrLast":6,"count":48,"lastSeen":"2027-01-01T03:42:51+00:00","lastRx":null}]}"""
+        )
+        assertEquals(1, links.size)
+        val epochLinks = LemReadApiParser.parseLinks(
+            """{"links":[{"from":"!927bb577","to":"!3b7f32ab","snrLast":6,"lastSeen":1790000000}]}"""
+        )
+        assertEquals(1_790_000_000_000L, epochLinks.single().lastObservedMs)
+
+        val traces = LemReadApiParser.parseTraceroutes(
+            """{"traceroutes":[{"from":"!927bb577","to":"!3b7f32ab","hops":["!927bb577","!3b7f32ab"],"at":"2027-01-01T03:42:51+00:00"}]}"""
+        )
+        assertEquals(1, traces.size)
+        assertEquals(0x927bb577.toInt(), traces.single().requesterNodeNum)
+    }
 }
