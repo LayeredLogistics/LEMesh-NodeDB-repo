@@ -1784,7 +1784,7 @@ class NodeMapViewModel @JvmOverloads constructor(
         runCatching { MeshAppRuntime.get(getApplication()).lemNetworkRepository }.getOrNull()?.let { repo ->
             viewModelScope.launch {
                 repo.incomingUpdates.collect { batch ->
-                    applyLiveTelemetryUpdates(batch)
+                    runCatching { applyLiveTelemetryUpdates(batch) }
                 }
             }
             viewModelScope.launch {

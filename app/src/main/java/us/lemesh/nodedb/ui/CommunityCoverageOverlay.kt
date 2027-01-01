@@ -22,22 +22,24 @@ class CommunityCoverageOverlay(
 
     override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
         if (shadow || cells.isEmpty()) return
-        val projection = mapView.projection
-        val maxCount = cells.maxOf { it.count }.coerceAtLeast(1)
-        cells.forEach { cell ->
-            val boundary = LemCoverageGeometry.cellBoundary(cell.h3)
-            if (boundary.size < 3) return@forEach
-            val path = Path()
-            boundary.forEachIndexed { index, pt ->
-                val pixel = projection.toPixels(GeoPoint(pt.lat, pt.lon), null)
-                if (index == 0) path.moveTo(pixel.x.toFloat(), pixel.y.toFloat())
-                else path.lineTo(pixel.x.toFloat(), pixel.y.toFloat())
+        runCatching {
+            val projection = mapView.projection ?: return
+            val maxCount = cells.maxOf { it.count }.coerceAtLeast(1)
+            cells.forEach { cell ->
+                val boundary = LemCoverageGeometry.cellBoundary(cell.h3)
+                if (boundary.size < 3) return@forEach
+                val path = Path()
+                boundary.forEachIndexed { index, pt ->
+                    val pixel = projection.toPixels(GeoPoint(pt.lat, pt.lon), null)
+                    if (index == 0) path.moveTo(pixel.x.toFloat(), pixel.y.toFloat())
+                    else path.lineTo(pixel.x.toFloat(), pixel.y.toFloat())
+                }
+                path.close()
+                val intensity = (cell.count.toFloat() / maxCount).coerceIn(0.15f, 1f)
+                fill.color = Color.argb((70 + 120 * intensity).toInt(), 14, 165, 233)
+                canvas.drawPath(path, fill)
+                canvas.drawPath(path, stroke)
             }
-            path.close()
-            val intensity = (cell.count.toFloat() / maxCount).coerceIn(0.15f, 1f)
-            fill.color = Color.argb((70 + 120 * intensity).toInt(), 14, 165, 233)
-            canvas.drawPath(path, fill)
-            canvas.drawPath(path, stroke)
         }
     }
 }

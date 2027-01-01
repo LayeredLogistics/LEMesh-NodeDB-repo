@@ -429,6 +429,7 @@ class UnifiedWorkspacePhase2Test {
             }
         }
 
+        composeRule.onNodeWithTag("inspector_tab_2").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Set TX").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Set Bridge A").performScrollTo().assertIsDisplayed()

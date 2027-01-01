@@ -16,6 +16,20 @@ fun interface LemHttpGetter {
     fun get(url: String): LemHttpResult
 }
 
+/**
+ * Optional override used by Robolectric launch tests so the startup backfill
+ * can be fed recorded lemesh.us payloads without hitting the network.
+ */
+object LemApiRuntimeFlags {
+    @Volatile
+    var httpGetter: LemHttpGetter? = null
+
+    @Volatile
+    var forceApiPoll: Boolean = false
+
+    fun currentGetter(): LemHttpGetter = httpGetter ?: UrlConnectionLemHttpGetter()
+}
+
 class UrlConnectionLemHttpGetter : LemHttpGetter {
     override fun get(url: String): LemHttpResult {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -41,7 +55,7 @@ class UrlConnectionLemHttpGetter : LemHttpGetter {
  * Unknown fields are ignored. Failures fall back rather than crashing.
  */
 class LemReadApiClient(
-    private val http: LemHttpGetter = UrlConnectionLemHttpGetter(),
+    private val http: LemHttpGetter = LemHttpGetter { url -> LemApiRuntimeFlags.currentGetter().get(url) },
     private val primaryBase: () -> String = { LemNetworkDefaults.WEBSITE_URL },
     private val fallbackBase: () -> String = { LemNetworkDefaults.PREVIEW_WEBSITE_URL }
 ) {
@@ -62,7 +76,7 @@ class LemReadApiClient(
         val bbox = listOf(west, south, east, north).joinToString(",")
         val path = "/api/v1/coverage?bbox=${enc(bbox)}&res=$res"
         val api = getFirstAvailable(path) ?: return emptyList()
-        return LemReadApiParser.parseCoverage(api.body)
+        return runCatching { LemReadApiParser.parseCoverage(api.body) }.getOrDefault(emptyList())
     }
 
     fun fetchLinks(sinceIso: String? = null): String? {
@@ -106,8 +120,8 @@ class LemReadApiClient(
     private fun fetchWithFallback(path: String, parse: (String, String) -> LemApiSnapshot): LemApiSnapshot {
         val api = getFirstAvailable(path)
         if (api != null && api.code in 200..299 && looksLikeJson(api.body)) {
-            val parsed = parse(api.body, "api")
-            if (parsed.nodes.isNotEmpty() || api.body.contains("nodes")) return parsed
+            val parsed = runCatching { parse(api.body, "api") }.getOrNull()
+            if (parsed != null && (parsed.nodes.isNotEmpty() || api.body.contains("nodes"))) return parsed
         }
         return fetchSnapshot()
     }
