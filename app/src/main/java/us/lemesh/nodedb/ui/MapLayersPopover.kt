@@ -77,6 +77,13 @@ fun MapLayersPopover(
     onSelectLocationTrackingMode: (LocationTrackingMode) -> Unit,
     showZoomButtons: Boolean = true,
     onToggleShowZoomButtons: () -> Unit = {},
+    showRfSightlines: Boolean = false,
+    onToggleRfSightlines: () -> Unit = {},
+    showTraceroutesLayer: Boolean = false,
+    onToggleTraceroutesLayer: () -> Unit = {},
+    onOpenMapStyle: () -> Unit = {},
+    onOpenTopology3d: () -> Unit = {},
+    onOpenSavedRfLayers: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -98,6 +105,28 @@ fun MapLayersPopover(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            OutlinedButton(
+                onClick = onOpenMapStyle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("map_style_preview_button")
+            ) { Text("Map style") }
+            OutlinedButton(
+                onClick = onOpenTopology3d,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("topology_3d_toggle")
+            ) { Text("3D topology") }
+            OutlinedButton(
+                onClick = onOpenSavedRfLayers,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("layers_popover_saved_rf")
+            ) { Text("Saved RF layers") }
+
             Text(
                 text = stringResource(R.string.layers_popover_overlays_title),
                 fontFamily = JetBrainsMonoFontFamily,
@@ -114,6 +143,24 @@ fun MapLayersPopover(
                 accentColor = HorizonColors.snrMarginal,
                 onToggle = onToggleChUtilHeatmap,
                 testTag = "layers_popover_chutil_heatmap"
+            )
+
+            LayersOverlaySwitchRow(
+                icon = Icons.Rounded.Route,
+                label = "Sightlines",
+                checked = showRfSightlines,
+                accentColor = HorizonColors.accent,
+                onToggle = onToggleRfSightlines,
+                testTag = "layers_popover_sightlines"
+            )
+
+            LayersOverlaySwitchRow(
+                icon = Icons.Rounded.Route,
+                label = "Traceroutes",
+                checked = showTraceroutesLayer,
+                accentColor = HorizonColors.accent,
+                onToggle = onToggleTraceroutesLayer,
+                testTag = "layers_popover_traceroutes"
             )
 
             LayersOverlaySwitchRow(

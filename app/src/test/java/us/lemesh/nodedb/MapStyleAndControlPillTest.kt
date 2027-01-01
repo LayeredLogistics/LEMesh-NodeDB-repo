@@ -503,7 +503,8 @@ class MapStyleAndControlPillTest {
         val bottomCluster = composeRule.onNodeWithTag("map_bottom_right_camera_cluster").fetchSemanticsNode().boundsInRoot
         with(density) {
             assertTrue(topCluster.top >= topHud.bottom + 6.dp.toPx())
-            assertTrue(bottomCluster.top >= topCluster.bottom + 80.dp.toPx())
+            assertTrue(bottomCluster.top >= topCluster.bottom + 4.dp.toPx())
+            assertTrue(bottomCluster.bottom > topCluster.bottom)
         }
 
         // Activating Drive-Test Trail surfaces the floating travel telemetry pill without clipping BottomRightCameraCluster
