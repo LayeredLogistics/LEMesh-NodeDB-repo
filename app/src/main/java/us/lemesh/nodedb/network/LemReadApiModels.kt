@@ -107,7 +107,7 @@ object LemReadApiParser {
                             ?: lastPos?.optNullableDouble("latitude"),
                         longitude = n.optNullableDouble("lon") ?: lastPos?.optNullableDouble("lon")
                             ?: lastPos?.optNullableDouble("longitude"),
-                        lastHeard = parseEpochSeconds(n.opt("lastHeard") ?: n.opt("lastSeen")),
+                        lastHeard = parseEpochSeconds(firstPresent(n, "lastHeard", "lastSeen")),
                         batteryLevel = n.optNullableInt("battery") ?: device?.optNullableInt("battery")
                             ?: device?.optNullableInt("batteryLevel"),
                         voltage = device?.optNullableDouble("voltage"),
@@ -157,8 +157,128 @@ object LemReadApiParser {
             snrAvg = obj.optNullableDouble("snrAvg"),
             rssiAvg = obj.optNullableDouble("rssiAvg"),
             bestSnr = obj.optNullableDouble("bestSnr"),
-            lastSeen = obj.optNullableString("lastSeen")
+            lastSeen = formatSeen(obj.opt("lastSeen"))
         )
+    }
+
+    fun parseLinks(json: String): List<us.lemesh.nodedb.data.NeighborEdgeEntity> {
+        val trimmed = json.trim()
+        val arr = when {
+            trimmed.startsWith("[") -> runCatching { JSONArray(trimmed) }.getOrNull()
+            else -> runCatching { JSONObject(trimmed) }.getOrNull()?.optJSONArray("links")
+        } ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val link = arr.optJSONObject(i) ?: continue
+                val from = LemNodeIds.nodeNum(link.optNullableString("from"))?.toInt() ?: continue
+                val to = LemNodeIds.nodeNum(link.optNullableString("to"))?.toInt() ?: continue
+                if (from == 0 || to == 0 || from == to) continue
+                val snr = link.optNullableDouble("snrLast") ?: link.optNullableDouble("snrAvg") ?: continue
+                val seenMs = parseEpochMillis(firstPresent(link, "lastRx", "lastSeen")) ?: continue
+                add(
+                    us.lemesh.nodedb.data.NeighborEdgeEntity(
+                        fromNodeNum = from,
+                        toNodeNum = to,
+                        snrDb = snr.toFloat(),
+                        lastObservedMs = seenMs
+                    )
+                )
+            }
+        }
+    }
+
+    fun parseTelemetryUpdate(json: String): LiveTelemetryUpdate? {
+        val obj = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val id = LemNodeIds.normalize(obj.optNullableString("node")) ?: return null
+        val points = obj.optJSONArray("points") ?: return null
+        val last = (0 until points.length()).mapNotNull { points.optJSONObject(it) }.lastOrNull() ?: return null
+        return LiveTelemetryUpdate(
+            nodeNum = LemNodeIds.nodeNum(id),
+            nodeId = id,
+            batteryLevel = last.optNullableInt("batteryLevel") ?: last.optNullableInt("battery"),
+            voltage = last.optNullableDouble("voltage"),
+            channelUtilization = last.optNullableDouble("channelUtilization") ?: last.optNullableDouble("chUtil"),
+            airUtilTx = last.optNullableDouble("airUtilTx"),
+            uptimeSeconds = last.optNullableInt("uptimeSeconds")?.toLong(),
+            lastHeard = parseEpochSeconds(last.opt("at")),
+            viaMqtt = true
+        )
+    }
+
+    fun parseTraceroutes(json: String): List<us.lemesh.nodedb.data.DecodedTraceroute> {
+        val trimmed = json.trim()
+        val arr = when {
+            trimmed.startsWith("[") -> runCatching { JSONArray(trimmed) }.getOrNull()
+            else -> runCatching { JSONObject(trimmed) }.getOrNull()?.let {
+                it.optJSONArray("traceroutes") ?: it.optJSONArray("items")
+            }
+        } ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val from = LemNodeIds.nodeNum(obj.optNullableString("from") ?: obj.optNullableString("requester"))?.toInt()
+                    ?: continue
+                val to = LemNodeIds.nodeNum(obj.optNullableString("to") ?: obj.optNullableString("responder") ?: obj.optNullableString("target"))?.toInt()
+                    ?: continue
+                val atMs = parseEpochMillis(firstPresent(obj, "at", "timestamp", "lastSeen")) ?: continue
+                val hops = parseHopNodes(obj.optJSONArray("hops") ?: obj.optJSONArray("route") ?: obj.optJSONArray("forward"))
+                val path = if (hops.isEmpty()) listOf(from, to) else hops
+                val legs = path.zipWithNext().mapIndexed { index, (a, b) ->
+                    us.lemesh.nodedb.data.TracerouteHopLeg(
+                        fromNodeNum = a,
+                        toNodeNum = b,
+                        snrDb = null,
+                        isReturnLeg = false,
+                        hopIndex = index
+                    )
+                }
+                if (legs.isEmpty()) continue
+                add(
+                    us.lemesh.nodedb.data.DecodedTraceroute(
+                        packetId = obj.optNullableInt("packetId") ?: obj.optNullableInt("id") ?: (atMs / 1000L).toInt(),
+                        timestampMs = atMs,
+                        requesterNodeNum = from,
+                        responderNodeNum = to,
+                        forwardHops = legs,
+                        returnHops = emptyList(),
+                        hasReturnPath = false,
+                        isComplete = true
+                    )
+                )
+            }
+        }
+    }
+
+    private fun parseHopNodes(arr: JSONArray?): List<Int> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val raw = arr.opt(i)
+                val id = when (raw) {
+                    is JSONObject -> raw.optNullableString("id") ?: raw.optNullableString("node")
+                    is String -> raw
+                    is Number -> LemNodeIds.format(raw.toLong())
+                    else -> null
+                }
+                LemNodeIds.nodeNum(id)?.toInt()?.let(::add)
+            }
+        }
+    }
+
+    fun parseEpochMillis(raw: Any?): Long? = parseEpochSeconds(raw)?.times(1000L)
+
+    private fun firstPresent(obj: JSONObject, vararg keys: String): Any? {
+        for (key in keys) {
+            if (!obj.has(key) || obj.isNull(key)) continue
+            return obj.opt(key)
+        }
+        return null
+    }
+
+    private fun formatSeen(raw: Any?): String? {
+        if (raw == null || raw == JSONObject.NULL) return null
+        if (raw is String) return raw.takeIf { it.isNotBlank() && it != "null" }
+        return parseEpochSeconds(raw)?.let { java.time.Instant.ofEpochSecond(it).toString() }
     }
 
     private fun parseEpochSeconds(raw: Any?): Long? {
@@ -172,7 +292,8 @@ object LemReadApiParser {
                 raw.toLongOrNull()?.let { v ->
                     return if (v > 10_000_000_000L) v / 1000L else v
                 }
-                return runCatching { java.time.Instant.parse(raw).epochSecond }.getOrNull()
+                runCatching { java.time.Instant.parse(raw).epochSecond }.getOrNull()?.let { return it }
+                return runCatching { java.time.OffsetDateTime.parse(raw).toEpochSecond() }.getOrNull()
             }
         }
         return null

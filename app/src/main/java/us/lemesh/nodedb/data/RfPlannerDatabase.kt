@@ -648,7 +648,12 @@ interface PlannedNodeDao {
             lastRxSnr = if (existing.overrideTelemetry) existing.lastRxSnr else (update.snr ?: existing.lastRxSnr),
             lastRxRssi = if (existing.overrideTelemetry) existing.lastRxRssi else (update.rssi ?: existing.lastRxRssi),
             hopsAway = if (existing.overrideTelemetry) existing.hopsAway else (update.hopsAway ?: existing.hopsAway),
-            viaMqtt = if (existing.overrideTelemetry) existing.viaMqtt else (update.viaMqtt ?: existing.viaMqtt),
+            viaMqtt = when {
+                existing.overrideTelemetry -> existing.viaMqtt
+                existing.viaMqtt == false &&
+                    (existing.lastHeardTimestampMs ?: 0L) >= (incomingLastHeardMs ?: 0L) -> false
+                else -> update.viaMqtt ?: existing.viaMqtt
+            },
             isSelf = if (update.isSelf == true) true else existing.isSelf,
             batteryLevel = update.batteryLevel ?: existing.batteryLevel,
             voltage = update.voltage ?: existing.voltage,

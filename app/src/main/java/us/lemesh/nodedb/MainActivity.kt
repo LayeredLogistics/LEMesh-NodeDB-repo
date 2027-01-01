@@ -760,7 +760,8 @@ class MainActivity : ComponentActivity() {
                     onTestNetworkConnection = { user, pass -> workspaceStateViewModel.lemNetworkRepository.testConnection(user, pass) },
                     onSignOutNetwork = workspaceStateViewModel.lemNetworkRepository::signOut,
                     onDismissNetworkPrompt = workspaceStateViewModel.lemNetworkRepository::dismissPrompt,
-                    onUpdateNetworkPrefs = workspaceStateViewModel.lemNetworkRepository::updatePrefs
+                    onUpdateNetworkPrefs = workspaceStateViewModel.lemNetworkRepository::updatePrefs,
+                    onCoverageBoundsChange = workspaceStateViewModel.lemNetworkRepository::requestCoverageBbox
                 )
                 }
             }

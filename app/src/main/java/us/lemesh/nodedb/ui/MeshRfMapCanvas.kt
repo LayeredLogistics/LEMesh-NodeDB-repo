@@ -177,6 +177,7 @@ fun MeshRfMapCanvas(
     onStartupZoomStarted: () -> Unit = {},
     onSaveCameraState: (Double, Double, Double, Float) -> Unit = { _, _, _, _ -> },
     onLiveCameraMetricsChange: (Double, Float) -> Unit = { _, _ -> },
+    onVisibleBoundsChange: (Double, Double, Double, Double) -> Unit = { _, _, _, _ -> },
     onMapViewReady: (MapView?) -> Unit = {},
     liveTravelTelemetry: LiveTravelTelemetry = LiveTravelTelemetry(),
     cameraFollowMode: CameraFollowMode = CameraFollowMode.FREE_PAN,
@@ -235,6 +236,7 @@ fun MeshRfMapCanvas(
     val currentOnStartupZoomStarted by rememberUpdatedState(onStartupZoomStarted)
     val currentOnSaveCameraState by rememberUpdatedState(onSaveCameraState)
     val currentOnLiveCameraMetricsChange by rememberUpdatedState(onLiveCameraMetricsChange)
+    val currentOnVisibleBoundsChange by rememberUpdatedState(onVisibleBoundsChange)
     val currentOnMapViewReady by rememberUpdatedState(onMapViewReady)
     val currentCameraFollowMode by rememberUpdatedState(cameraFollowMode)
     val currentOnUserPanGesture by rememberUpdatedState(onUserPanGesture)
@@ -322,6 +324,9 @@ fun MeshRfMapCanvas(
                             val zoomNow = zoomLevelDouble
                             liveMapZoom = zoomNow
                             currentOnLiveCameraMetricsChange(zoomNow, mapOrientation)
+                            boundingBox.let { box ->
+                                currentOnVisibleBoundsChange(box.lonWest, box.latSouth, box.lonEast, box.latNorth)
+                            }
                             if (currentHasStartedStartupZoom || currentMode != WorkspaceMode.MESH) {
                                 val center = mapCenter
                                 currentOnSaveCameraState(
@@ -338,6 +343,9 @@ fun MeshRfMapCanvas(
                             val zoomNow = zoomLevelDouble
                             liveMapZoom = zoomNow
                             currentOnLiveCameraMetricsChange(zoomNow, mapOrientation)
+                            boundingBox.let { box ->
+                                currentOnVisibleBoundsChange(box.lonWest, box.latSouth, box.lonEast, box.latNorth)
+                            }
                             if (currentHasStartedStartupZoom || currentMode != WorkspaceMode.MESH) {
                                 val center = mapCenter
                                 currentOnSaveCameraState(

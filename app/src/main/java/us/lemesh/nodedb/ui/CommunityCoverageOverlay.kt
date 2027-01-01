@@ -7,8 +7,8 @@ import android.graphics.Path
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
-import us.lemesh.nodedb.network.H3CellGeometry
 import us.lemesh.nodedb.network.LemCoverageCell
+import us.lemesh.nodedb.network.LemCoverageGeometry
 
 class CommunityCoverageOverlay(
     private val cells: List<LemCoverageCell>
@@ -25,7 +25,7 @@ class CommunityCoverageOverlay(
         val projection = mapView.projection
         val maxCount = cells.maxOf { it.count }.coerceAtLeast(1)
         cells.forEach { cell ->
-            val boundary = H3CellGeometry.cellBoundary(cell.h3)
+            val boundary = LemCoverageGeometry.cellBoundary(cell.h3)
             if (boundary.size < 3) return@forEach
             val path = Path()
             boundary.forEachIndexed { index, pt ->

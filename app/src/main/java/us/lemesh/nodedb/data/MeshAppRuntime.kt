@@ -186,6 +186,22 @@ class MeshAppRuntime private constructor(appContext: Context) {
             }
         }
         runtimeScope.launch {
+            lemNetworkRepository.incomingLinks.collect { links ->
+                if (links.isEmpty()) return@collect
+                runCatching {
+                    val existing = rfPlannerDatabase.neighborEdgeDao().getAllEdgesOnce()
+                        .associateBy { it.fromNodeNum to it.toNodeNum }
+                    val missingOrNewer = links.filter { link ->
+                        val prev = existing[link.fromNodeNum to link.toNodeNum]
+                        prev == null || link.lastObservedMs > prev.lastObservedMs
+                    }
+                    if (missingOrNewer.isNotEmpty()) {
+                        rfPlannerDatabase.neighborEdgeDao().upsertEdges(missingOrNewer)
+                    }
+                }
+            }
+        }
+        runtimeScope.launch {
             lemNetworkRepository.incomingTextMessages.collect { event ->
                 bleRepository.ingestExternalTextMessage(event)
             }
@@ -193,6 +209,11 @@ class MeshAppRuntime private constructor(appContext: Context) {
         runtimeScope.launch {
             lemNetworkRepository.decodedTracerouteEvents.collect { trace ->
                 bleRepository.ingestExternalTraceroute(trace)
+            }
+        }
+        runtimeScope.launch {
+            lemNetworkRepository.incomingApiTraceroutes.collect { trace ->
+                bleRepository.ingestNetworkTraceroute(trace)
             }
         }
         runtimeScope.launch {
