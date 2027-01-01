@@ -257,7 +257,7 @@ data class NodeMapUiState(
     val editedNodeCount: Int = 0,
     val searchQuery: String = "",
     val showMqtt: Boolean = true,
-    val showRfSightlines: Boolean = false,
+    val showRfSightlines: Boolean = true,
     val favoritesOnly: Boolean = false,
     val active24hOnly: Boolean = false,
     val pinFilterMode: MapPinFilterMode = MapPinFilterMode.ALL,
@@ -2543,7 +2543,7 @@ class NodeMapViewModel @JvmOverloads constructor(
             it.copy(
                 searchQuery = "",
                 showMqtt = true,
-                showRfSightlines = false,
+                showRfSightlines = true,
                 favoritesOnly = false,
                 active24hOnly = false,
                 pinFilterMode = MapPinFilterMode.ALL,

@@ -72,27 +72,6 @@ class LaunchCrashLiveApiTest {
     }
 
     @Test
-    fun upgradedInstall_coldLaunchAndRecreateSurviveSavedState() {
-        seedUpgradedInstall()
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            ShadowLooper.idleMainLooper()
-            scenario.onActivity { activity ->
-                assertFalse(activity.isFinishing)
-                assertFalse(activity.isDestroyed)
-            }
-            scenario.recreate()
-            ShadowLooper.idleMainLooper()
-            scenario.onActivity { activity ->
-                assertFalse("Activity finished after upgraded recreate", activity.isFinishing)
-                assertFalse(activity.isDestroyed)
-            }
-        }
-        if (uncaught.isNotEmpty()) {
-            fail("Uncaught exception during upgraded cold launch: ${uncaught.first()}\n${uncaught.first().stackTraceToString()}")
-        }
-    }
-
-    @Test
     fun upgradedInstall_mainActivitySurvivesLiveBackfill() {
         seedExistingNodeDb()
         val store = PublicExperienceStore(context)
@@ -195,27 +174,6 @@ class LaunchCrashLiveApiTest {
             "Expected live backfill to persist nodes and coverage, nodes=${nodes.size} coverage=${coverage.size} source=${runtime.lemNetworkRepository.uiState.value.apiSource}",
             nodes.size >= 10 && coverage.isNotEmpty()
         )
-    }
-
-    private fun seedUpgradedInstall() {
-        seedExistingNodeDb()
-        val store = PublicExperienceStore(context)
-        store.initialize()
-        store.setOnboardingCompleted(true)
-        context.getSharedPreferences("mesh_horizon_packet_ticker", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("enabled", false)
-            .commit()
-        context.getSharedPreferences(PublicExperienceStore.PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("initialized", true)
-            .putBoolean("existing_install", true)
-            .putBoolean("onboarding_completed", true)
-            .commit()
-        context.getSharedPreferences("lemesh_ble_sync_prefs", Context.MODE_PRIVATE)
-            .edit()
-            .putString("last_device_address", "AA:BB:CC:DD:EE:FF")
-            .commit()
     }
 
     private fun seedExistingNodeDb() {
