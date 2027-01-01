@@ -25,6 +25,7 @@ import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -125,6 +126,8 @@ data class BleSyncUiState(
     val isPairing: Boolean = false,
     val lastGattStatus: Int? = null,
     val lastError: String? = null,
+    val connectionReason: String? = null,
+    val bleEventLog: List<String> = emptyList(),
     val localBatteryPercent: Int? = null,
     val localVoltage: Float? = null,
     val localTempCelsius: Float? = null,
@@ -159,7 +162,14 @@ data class BleSyncUiState(
  */
 class MeshtasticBleRepository(
     context: Context? = null,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
+            android.util.Log.w("MeshtasticBleRepository", "Uncaught BLE coroutine exception", error)
+            context?.applicationContext?.let { ctx ->
+                runCatching { CrashReportStore.from(ctx).writeCoroutineException("ble-repository", error) }
+            }
+        }
+    )
 ) {
     private val appContext = context?.applicationContext
     private val prefs = appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -274,7 +284,7 @@ class MeshtasticBleRepository(
     private var activeGatt: BluetoothGatt? = null
 
     @Volatile
-    private var activeGattQueue: GattOperationQueue? = null
+    private var activeGattQueue: BleGattOperationQueue? = null
 
     @Volatile
     private var activeToRadioChar: BluetoothGattCharacteristic? = null
@@ -385,6 +395,15 @@ class MeshtasticBleRepository(
 
     @Volatile
     private var characteristicReadDeferred: CompletableDeferred<ByteArray?>? = null
+
+    @Volatile
+    private var rssiReadDeferred: CompletableDeferred<Boolean>? = null
+
+    @Volatile
+    private var cacheRefreshAttempted = false
+
+    private val bleEventLog = BleEventLog()
+    private val scanThrottle = BleScanThrottle()
 
     private var fromNumChannel = Channel<Unit>(Channel.CONFLATED)
     private var syncRequestChannel = Channel<Unit>(Channel.CONFLATED)
@@ -541,6 +560,13 @@ class MeshtasticBleRepository(
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
 
+        if (!scanThrottle.tryAcquire(clockMs())) {
+            _uiState.update {
+                it.copy(lastError = "BLE scan paused briefly to avoid Android scan throttling. Try again in a few seconds.")
+            }
+            recordBleEvent("scan skipped: throttle window full")
+            return
+        }
         runCatching {
             scanner.startScan(listOf(filter), settings, callback)
         }.onFailure { err ->
@@ -630,7 +656,7 @@ class MeshtasticBleRepository(
             address = saved.address,
             deviceName = saved.name,
             isLaunchAutoConnect = true,
-            useAutoConnect = false
+            useAutoConnect = true
         )
     }
 
@@ -664,7 +690,7 @@ class MeshtasticBleRepository(
         connect(
             deviceAddress = saved.address,
             deviceName = saved.name,
-            useAutoConnect = false
+            useAutoConnect = true
         )
     }
 
@@ -703,7 +729,7 @@ class MeshtasticBleRepository(
                 address = saved.address,
                 deviceName = saved.name,
                 isLaunchAutoConnect = false,
-                useAutoConnect = false,
+                useAutoConnect = true,
                 initialReconnectPhase = BleReconnectPhase.FAST_RECOVERY
             )
         }
@@ -2645,6 +2671,19 @@ class MeshtasticBleRepository(
         useAutoConnect: Boolean,
         initialReconnectPhase: BleReconnectPhase = if (isLaunchAutoConnect) BleReconnectPhase.FAST_RECOVERY else BleReconnectPhase.NONE
     ) {
+        val current = _uiState.value
+        val alreadyHoldingSameRadio = current.connectedAddress.equals(address, ignoreCase = true) &&
+            shouldStayConnected &&
+            activeGatt != null &&
+            (
+                current.status == BleConnectionStatus.CONNECTED ||
+                    current.status == BleConnectionStatus.SYNCING
+                )
+        if (alreadyHoldingSameRadio) {
+            recordBleEvent("skip second connectGatt to $address; already holding this radio")
+            return
+        }
+
         val attemptId = connectionAttemptSeq.incrementAndGet()
         stopScanInternal()
         cancelRetryCountdown()
@@ -2741,6 +2780,8 @@ class MeshtasticBleRepository(
             )
         }
         notifyForegroundServiceStatus(nextStatus)
+        recordBleEvent("connect start $address autoConnect=$useAutoConnect launch=$isLaunchAutoConnect")
+        publishConnectionReason()
 
         connectionJob = scope.launch {
             previousJob?.join()
@@ -2801,10 +2842,11 @@ class MeshtasticBleRepository(
                 }
 
                 cancelRetryCountdown()
-                val connectTimeoutMs = if (isLaunchAutoConnect && !everConnected) {
-                    LAUNCH_CONNECT_TIMEOUT_MS
-                } else {
-                    CONNECT_TIMEOUT_MS
+                val autoConnectThisAttempt = useAutoConnect || everConnected || totalRetryAttempts > 0 || isLaunchAutoConnect
+                val connectTimeoutMs = when {
+                    autoConnectThisAttempt -> AUTO_CONNECT_TIMEOUT_MS
+                    isLaunchAutoConnect && !everConnected -> LAUNCH_CONNECT_TIMEOUT_MS
+                    else -> CONNECT_TIMEOUT_MS
                 }
                 activeLinkEstablishedInEpisode = false
                 val override = sessionRunnerOverride
@@ -2814,7 +2856,7 @@ class MeshtasticBleRepository(
                         address,
                         deviceName,
                         connectTimeoutMs,
-                        useAutoConnect
+                        autoConnectThisAttempt
                     ) {
                         everConnected = true
                         activeLinkEstablishedInEpisode = true
@@ -2828,7 +2870,7 @@ class MeshtasticBleRepository(
                         address = address,
                         deviceName = deviceName,
                         connectTimeoutMs = connectTimeoutMs,
-                        useAutoConnect = useAutoConnect
+                        useAutoConnect = autoConnectThisAttempt
                     ) {
                         everConnected = true
                         activeLinkEstablishedInEpisode = true
@@ -2864,12 +2906,33 @@ class MeshtasticBleRepository(
                 phaseEpisodeAttemptIndex++
                 totalRetryAttempts++
 
+                val consecutiveTransient = if (BleLinkDiagnostics.isTransientGattFailure(sessionResult.gattStatus)) {
+                    totalRetryAttempts
+                } else {
+                    0
+                }
+                val extraBackoffMs = BleLinkDiagnostics.transientFailureBackoffMs(
+                    status = sessionResult.gattStatus,
+                    consecutiveTransientFailures = consecutiveTransient
+                )
+
                 val gattHint = formatGattFailureMessage(
                     gattStatus = sessionResult.gattStatus,
                     isLaunchAutoConnect = isLaunchAutoConnect && !everConnected,
                     explicitFailureMessage = sessionResult.errorMessage
                 )
-                val totalSeconds = ((step.delayMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+                val waitMs = step.delayMs + extraBackoffMs
+                val totalSeconds = ((waitMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+                val dropReason = BleLinkDiagnostics.formatConnectionReason(
+                    status = BleConnectionStatus.RECONNECTING,
+                    gattStatus = sessionResult.gattStatus,
+                    lastError = gattHint,
+                    reconnectAttempt = totalRetryAttempts
+                )
+                recordBleEvent(
+                    "session ended handshake=${sessionResult.handshakeSucceeded} " +
+                        "gatt=${sessionResult.gattStatus} wait=${waitMs}ms autoConnectNext=true"
+                )
                 _uiState.update { state ->
                     state.copy(
                         status = BleConnectionStatus.RECONNECTING,
@@ -2886,15 +2949,17 @@ class MeshtasticBleRepository(
                         lastError = if (!sessionResult.handshakeSucceeded && !wasUnexpectedActiveDrop) {
                             gattHint ?: state.lastError
                         } else if (wasUnexpectedActiveDrop) {
-                            "Lost link to $deviceName — auto-reconnecting..."
+                            dropReason ?: "Lost link to $deviceName — auto-reconnecting..."
                         } else {
                             state.lastError
-                        }
+                        },
+                        connectionReason = dropReason,
+                        bleEventLog = bleEventLog.snapshot()
                     )
                 }
                 notifyForegroundServiceStatus(BleConnectionStatus.RECONNECTING)
 
-                val interruptedNow = runSingleRetryCountdown(waitMs = step.delayMs, attemptId = attemptId)
+                val interruptedNow = runSingleRetryCountdown(waitMs = waitMs, attemptId = attemptId)
                 if (!shouldStayConnected || !shouldAutoReconnectFlag || connectionAttemptSeq.get() != attemptId) {
                     break
                 }
@@ -2977,6 +3042,10 @@ class MeshtasticBleRepository(
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
 
+        if (!scanThrottle.tryAcquire(clockMs())) {
+            recordBleEvent("reconnect scan skipped: throttle window full; connecting by address")
+            return
+        }
         val started = runCatching {
             scanner.startScan(listOf(filter), settings, scanCallback)
             true
@@ -3061,35 +3130,6 @@ class MeshtasticBleRepository(
         val errorMessage: String? = null
     )
 
-    private class GattOperationQueue(private val scope: CoroutineScope) {
-        private val channel = Channel<suspend () -> Unit>(Channel.UNLIMITED)
-        private val workerJob: Job = scope.launch {
-            for (operation in channel) {
-                operation()
-            }
-        }
-
-        suspend fun <T> execute(block: suspend () -> T): T {
-            val result = CompletableDeferred<T>()
-            val sendResult = channel.trySend {
-                try {
-                    result.complete(block())
-                } catch (t: Throwable) {
-                    result.completeExceptionally(t)
-                }
-            }
-            if (sendResult.isFailure) {
-                throw CancellationException("GATT operation queue is closed")
-            }
-            return result.await()
-        }
-
-        fun close() {
-            channel.close()
-            workerJob.cancel()
-        }
-    }
-
     internal data class DiscoveredMeshtasticChars(
         val service: BluetoothGattService?,
         val toRadioChar: BluetoothGattCharacteristic?,
@@ -3165,7 +3205,8 @@ class MeshtasticBleRepository(
         fromNumChannel = Channel(Channel.CONFLATED)
         syncRequestChannel = Channel(Channel.CONFLATED)
 
-        val gattQueue = GattOperationQueue(scope)
+        val gattQueue = BleGattOperationQueue(scope)
+        cacheRefreshAttempted = false
         val bondReceiver = registerBondStateReceiver(ctx, attemptId, address)
         try {
             val callback = createGattCallback(attemptId)
@@ -3180,12 +3221,13 @@ class MeshtasticBleRepository(
             if (connected != true) {
                 val statusCode = lastSessionGattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS }
                     ?: if (connected == null) GATT_CONN_TIMEOUT_STATUS else null
+                recordBleEvent("connectGatt timed out or failed status=$statusCode autoConnect=$useAutoConnect")
                 closeActiveGatt()
                 return GattSessionOutcome(false, gattStatus = statusCode)
             }
 
-            // Cache refresh, 300ms delay, MTU 512, 1500ms discovery fallback, and post-bond
-            // service discovery are driven from BluetoothGattCallback + bondReceiver.
+            recordBleEvent("GATT connected $address; waiting for MTU then service discovery")
+            withTimeoutOrNull(MTU_WAIT_TIMEOUT_MS) { mtuDeferred?.await() }
             val resolvedOutcome = awaitResolvedMeshtasticCharacteristics(
                 device = device,
                 gatt = gatt,
@@ -3306,7 +3348,9 @@ class MeshtasticBleRepository(
                 )
             }
             notifyForegroundServiceStatus(BleConnectionStatus.CONNECTED)
-            runCatching { gatt.readRemoteRssi() }
+            recordBleEvent("handshake complete; PhoneAPI link ready")
+            publishConnectionReason()
+            gattQueue.execute { readRemoteRssiLocked(gatt) }
 
             // Keep draining whenever FromNum or Sync Now signals queued packets, until link drops or cancelled
             val drop = disconnectSignal ?: return GattSessionOutcome(syncedConfig)
@@ -3341,7 +3385,7 @@ class MeshtasticBleRepository(
                             expectedConfigId = null
                         )
                     }
-                    runCatching { gatt.readRemoteRssi() }
+                    runCatching { gattQueue.execute { readRemoteRssiLocked(gatt) } }
                 }
             } finally {
                 syncForwardJob.cancel()
@@ -3474,6 +3518,21 @@ class MeshtasticBleRepository(
                     }
                 }
                 is ServiceDiscoveryOutcome.MissingChars -> {
+                    if (!cacheRefreshAttempted) {
+                        cacheRefreshAttempted = true
+                        recordBleEvent("PhoneAPI chars missing; refreshing GATT cache once")
+                        refreshDeviceCache(gatt)
+                        delayProvider(GATT_CACHE_REFRESH_SETTLE_MS)
+                        initialDiscoverStarted.set(false)
+                        if (initialDiscoverStarted.compareAndSet(false, true)) {
+                            runCatching { gatt.discoverServices() }
+                        }
+                        outcome = receiveNextDiscoveryOutcome(SERVICE_DISCOVERY_TIMEOUT_MS)
+                            ?: return ServiceDiscoveryOutcome.Failed(
+                                lastSessionGattStatus.takeIf { it != BluetoothGatt.GATT_SUCCESS } ?: GATT_CONN_TIMEOUT_STATUS
+                            )
+                        continue
+                    }
                     if (currentBondState != BluetoothDevice.BOND_BONDED && !bondAttempted) {
                         bondAttempted = true
                         while (discoveryEventsChannel.tryReceive().isSuccess) {
@@ -3524,7 +3583,7 @@ class MeshtasticBleRepository(
 
     private suspend fun drainFromRadioLoop(
         gatt: BluetoothGatt,
-        gattQueue: GattOperationQueue,
+        gattQueue: BleGattOperationQueue,
         fromRadioChar: BluetoothGattCharacteristic,
         expectedConfigId: Int?
     ): Boolean {
@@ -4144,9 +4203,24 @@ class MeshtasticBleRepository(
     }
 
     @SuppressLint("MissingPermission")
+    private suspend fun readRemoteRssiLocked(gatt: BluetoothGatt): Boolean {
+        val deferred = CompletableDeferred<Boolean>()
+        rssiReadDeferred = deferred
+        val started = runCatching { gatt.readRemoteRssi() }.getOrDefault(false)
+        val ok = if (started) {
+            withTimeoutOrNull(GATT_OP_TIMEOUT_MS) { deferred.await() } == true
+        } else {
+            false
+        }
+        rssiReadDeferred = null
+        return ok
+    }
+
+    @SuppressLint("MissingPermission")
     private fun createGattCallback(attemptId: Long): BluetoothGattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (connectionAttemptSeq.get() != attemptId) {
+                runCatching { gatt.disconnect() }
                 runCatching { gatt.close() }
                 return
             }
@@ -4154,12 +4228,12 @@ class MeshtasticBleRepository(
                 lastSessionGattStatus = status
             }
             if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
-                // Clear stale GATT table cached by earlier firmware flashes or stock-app sessions
-                refreshDeviceCache(gatt)
                 connectDeferred?.complete(true)
+                recordBleEvent("onConnectionStateChange connected status=$status")
+                runCatching { gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
 
-                // Wait 300ms then request MTU 512 ONLY (do not call discoverServices yet);
-                // arm a 1500ms fallback timer in case peripheral ignores requestMtu.
+                // Request MTU first and wait for onMtuChanged before discoverServices.
+                // A fallback timer covers peripherals that ignore requestMtu.
                 mtuFallbackJob?.cancel()
                 mtuFallbackJob = scope.launch {
                     delay(POST_CONNECT_MTU_DELAY_MS)
@@ -4168,6 +4242,7 @@ class MeshtasticBleRepository(
                     }
                     val mtuStarted = runCatching { gatt.requestMtu(REQUESTED_MTU) }.getOrDefault(false)
                     if (!mtuStarted) {
+                        mtuDeferred?.complete(DEFAULT_BLE_MTU)
                         if (initialDiscoverStarted.compareAndSet(false, true)) {
                             runCatching { gatt.discoverServices() }
                         }
@@ -4175,12 +4250,16 @@ class MeshtasticBleRepository(
                     }
                     delay(MTU_DISCOVER_FALLBACK_DELAY_MS)
                     if (isActive && shouldStayConnected && connectionAttemptSeq.get() == attemptId) {
+                        mtuDeferred?.complete(DEFAULT_BLE_MTU)
                         if (initialDiscoverStarted.compareAndSet(false, true)) {
+                            recordBleEvent("MTU callback missing; discovering services with fallback")
                             runCatching { gatt.discoverServices() }
                         }
                     }
                 }
-            } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED ||
+                (status != BluetoothGatt.GATT_SUCCESS && newState != BluetoothProfile.STATE_CONNECTED)
+            ) {
                 mtuFallbackJob?.cancel()
                 mtuFallbackJob = null
                 connectDeferred?.complete(false)
@@ -4189,12 +4268,11 @@ class MeshtasticBleRepository(
                 descriptorWriteDeferred?.complete(false)
                 characteristicWriteDeferred?.complete(false)
                 characteristicReadDeferred?.complete(null)
+                rssiReadDeferred?.complete(false)
                 discoveryEventsChannel.close()
                 disconnectSignal?.complete(Unit)
-                if (activeGatt === gatt) {
-                    activeGatt = null
-                }
-                runCatching { gatt.close() }
+                recordBleEvent("onConnectionStateChange disconnected status=$status newState=$newState")
+                // Session teardown owns disconnect()+close(); closing here races the next connectGatt.
             }
         }
 
@@ -4206,6 +4284,7 @@ class MeshtasticBleRepository(
 
             mtuFallbackJob?.cancel()
             mtuFallbackJob = null
+            recordBleEvent("onMtuChanged mtu=$negotiated status=$status")
             if (initialDiscoverStarted.compareAndSet(false, true)) {
                 runCatching { gatt.discoverServices() }
             }
@@ -4317,6 +4396,7 @@ class MeshtasticBleRepository(
             if (connectionAttemptSeq.get() == attemptId && status == BluetoothGatt.GATT_SUCCESS) {
                 _uiState.update { it.copy(connectedRssiDbm = rssi) }
             }
+            rssiReadDeferred?.complete(status == BluetoothGatt.GATT_SUCCESS)
         }
     }
 
@@ -4367,11 +4447,31 @@ class MeshtasticBleRepository(
         descriptorWriteDeferred?.complete(false)
         characteristicWriteDeferred?.complete(false)
         characteristicReadDeferred?.complete(null)
+        rssiReadDeferred?.complete(false)
         discoveryEventsChannel.close()
         disconnectSignal?.complete(Unit)
         if (gatt != null) {
             runCatching { gatt.disconnect() }
             runCatching { gatt.close() }
+        }
+    }
+
+    private fun recordBleEvent(message: String) {
+        val snapshot = bleEventLog.append(message, clockMs())
+        _uiState.update { it.copy(bleEventLog = snapshot) }
+    }
+
+    private fun publishConnectionReason() {
+        _uiState.update { state ->
+            state.copy(
+                connectionReason = BleLinkDiagnostics.formatConnectionReason(
+                    status = state.status,
+                    gattStatus = state.lastGattStatus,
+                    lastError = state.lastError,
+                    reconnectAttempt = state.reconnectAttempt
+                ),
+                bleEventLog = bleEventLog.snapshot()
+            )
         }
     }
 
@@ -4475,8 +4575,8 @@ class MeshtasticBleRepository(
         const val VALID_NOISE_FLOOR_MIN_DBM = -145
         const val VALID_NOISE_FLOOR_MAX_DBM = -50
 
-        const val GATT_ERROR_STATUS = 133
-        const val GATT_CONN_TIMEOUT_STATUS = 8
+        const val GATT_ERROR_STATUS = BleLinkDiagnostics.GATT_ERROR_STATUS
+        const val GATT_CONN_TIMEOUT_STATUS = BleLinkDiagnostics.GATT_CONN_TIMEOUT_STATUS
         const val GATT_CONNECT_HINT_133_OR_8 =
             "Could not connect to radio. Make sure the official Meshtastic app is disconnected and the node is awake."
 
@@ -4486,8 +4586,11 @@ class MeshtasticBleRepository(
         private const val SCAN_STOP_SETTLE_MS = 150L
         private const val POST_CONNECT_MTU_DELAY_MS = 300L
         private const val MTU_DISCOVER_FALLBACK_DELAY_MS = 1_500L
-        private const val CONNECT_TIMEOUT_MS = 10_000L
-        private const val LAUNCH_CONNECT_TIMEOUT_MS = 4_500L
+        private const val CONNECT_TIMEOUT_MS = 20_000L
+        private const val LAUNCH_CONNECT_TIMEOUT_MS = 15_000L
+        private const val AUTO_CONNECT_TIMEOUT_MS = 30_000L
+        private const val MTU_WAIT_TIMEOUT_MS = 4_000L
+        private const val GATT_CACHE_REFRESH_SETTLE_MS = 400L
         private const val SERVICE_DISCOVERY_TIMEOUT_MS = 8_000L
         private const val GATT_OP_TIMEOUT_MS = 4_500L
         private const val BOND_TIMEOUT_MS = 40_000L

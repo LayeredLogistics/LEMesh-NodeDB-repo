@@ -333,6 +333,7 @@ class MainActivity : ComponentActivity() {
                 flashIntensity = flashIntensity
             ) {
                 HideImeOnBackHandler()
+                us.lemesh.nodedb.ui.CrashReportHost()
                 val effectiveDarkTheme = HorizonColors.isDark
                 val rootView = LocalView.current
                 LaunchedEffect(effectiveDarkTheme) {

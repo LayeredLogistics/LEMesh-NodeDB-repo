@@ -50,7 +50,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication"
         android:resizeableActivity="true"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        android:name=".MeshHorizonApplication">
         <activity
             android:name=".MainActivity"
             android:exported="true"

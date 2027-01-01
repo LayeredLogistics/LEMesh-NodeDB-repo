@@ -133,7 +133,7 @@ object MeshBleNotificationContentBuilder {
         val isReconnecting = bleState.status == BleConnectionStatus.RECONNECTING
         val title = when (bleState.status) {
             BleConnectionStatus.CONNECTED -> "Connected · $radioName"
-            BleConnectionStatus.RECONNECTING -> "Reconnecting…"
+            BleConnectionStatus.RECONNECTING -> bleState.connectionReason ?: "Reconnecting…"
             BleConnectionStatus.CONNECTING, BleConnectionStatus.SYNCING -> "Connecting…"
             else -> "Mesh Horizon"
         }

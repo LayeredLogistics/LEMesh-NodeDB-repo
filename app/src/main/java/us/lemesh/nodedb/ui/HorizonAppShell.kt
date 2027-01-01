@@ -84,6 +84,8 @@ fun HorizonRadioStatusBar(
         ?: "Radio"
     val connectionLabel = when {
         connected -> "BLE: $shortTag"
+        bleSyncState.status == BleConnectionStatus.RECONNECTING ->
+            bleSyncState.connectionReason ?: "BLE: Reconnecting"
         connecting -> "BLE: Linking"
         else -> "BLE: Offline"
     }

@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -219,6 +220,8 @@ internal fun BleConnectionAndAlertsContent(
             }
             "Attempt #${bleState.reconnectAttempt} • $phaseLabel • ${bleState.connectedDeviceName ?: bleState.savedRadio?.name ?: "Meshtastic"}"
         }
+        bleState.status == BleConnectionStatus.RECONNECTING && !bleState.connectionReason.isNullOrBlank() ->
+            bleState.connectionReason
         bleState.status == BleConnectionStatus.RECONNECTING && bleState.reconnectPhase != BleReconnectPhase.NONE ->
             "${bleState.reconnectPhase.label} • ${bleState.connectedDeviceName ?: bleState.savedRadio?.name ?: "Meshtastic"}"
         bleState.connectedAddress != null ->
@@ -618,6 +621,43 @@ internal fun BleConnectionAndAlertsContent(
                         actions.onDismissError()
                     }
                 )
+            }
+
+            bleState.connectionReason?.takeIf { it.isNotBlank() }?.let { reason ->
+                Text(
+                    text = reason,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 12.sp,
+                    color = palette.textSecondary,
+                    modifier = Modifier.testTag("ble_connection_reason")
+                )
+            }
+
+            if (bleState.bleEventLog.isNotEmpty()) {
+                var showBleLog by remember { mutableStateOf(false) }
+                TextButton(
+                    onClick = { showBleLog = !showBleLog },
+                    modifier = Modifier.testTag("ble_event_log_toggle")
+                ) {
+                    Text(if (showBleLog) "Hide BLE event log" else "Show BLE event log")
+                }
+                if (showBleLog) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ble_event_log"),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        bleState.bleEventLog.takeLast(24).forEach { line ->
+                            Text(
+                                text = line,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 11.sp,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+                }
             }
 
             val savedRadio = bleState.savedRadio
