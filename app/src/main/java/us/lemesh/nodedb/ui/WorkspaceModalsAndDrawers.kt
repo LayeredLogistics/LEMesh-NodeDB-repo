@@ -180,6 +180,8 @@ internal fun WorkspaceTopFloatingOverlay(
     tracerouteHudStripContent: (@Composable () -> Unit)? = null,
     renderHeaderChrome: Boolean = true,
     renderFloatingContent: Boolean = true,
+    showPacketTicker: Boolean = false,
+    showCommandBar: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var isTopCardExpanded by rememberSaveable { mutableStateOf(initialTopCardExpanded) }
@@ -309,19 +311,21 @@ internal fun WorkspaceTopFloatingOverlay(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        TopBleFirehoseTicker(
-                            packetFirehose = packetFirehose,
-                            allNodes = meshState.allNodes,
-                            lastPacketTimestampMs = lastPacketTimestampMs,
-                            bleSyncState = bleSyncState,
-                            liveSyncState = LiveSyncUiState(
-                                status = liveSyncStatus,
-                                config = LiveSyncConfig(transport = liveSyncTransport)
-                            ),
-                            onClick = onOpenPacketFirehose
-                        )
+                        if (showPacketTicker) {
+                            TopBleFirehoseTicker(
+                                packetFirehose = packetFirehose,
+                                allNodes = meshState.allNodes,
+                                lastPacketTimestampMs = lastPacketTimestampMs,
+                                bleSyncState = bleSyncState,
+                                liveSyncState = LiveSyncUiState(
+                                    status = liveSyncStatus,
+                                    config = LiveSyncConfig(transport = liveSyncTransport)
+                                ),
+                                onClick = onOpenPacketFirehose
+                            )
+                        }
 
-                        Box(
+                        if (showCommandBar) Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(if (isWideScreen) Modifier else Modifier.widthIn(max = 640.dp))

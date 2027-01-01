@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material3.Badge
@@ -73,7 +74,9 @@ fun HorizonRadioStatusBar(
     unreadAlertCount: Int,
     onOpenRadioSheet: () -> Unit,
     onOpenNotifications: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    networkConnected: Boolean = false,
+    onOpenSearch: (() -> Unit)? = null
 ) {
     val connected = bleSyncState.status == BleConnectionStatus.CONNECTED
     val connecting = bleSyncState.status == BleConnectionStatus.SYNCING ||
@@ -82,17 +85,14 @@ fun HorizonRadioStatusBar(
     val shortTag = bleSyncState.connectedShortName?.trim()?.takeIf { it.isNotEmpty() }
         ?: bleSyncState.connectedDeviceName?.trim()?.take(8)?.takeIf { it.isNotEmpty() }
         ?: "Radio"
-    val connectionLabel = when {
-        connected -> "BLE: $shortTag"
-        bleSyncState.status == BleConnectionStatus.RECONNECTING ->
-            bleSyncState.connectionReason ?: "BLE: Reconnecting"
-        connecting -> "BLE: Linking"
-        else -> "BLE: Offline"
+    val stateLabel = when {
+        connected -> "Connected"
+        bleSyncState.status == BleConnectionStatus.RECONNECTING -> "Reconnecting"
+        connecting -> "Linking"
+        else -> "Offline"
     }
+    val connectionLabel = "$shortTag · $stateLabel"
     val batteryLabel = bleSyncState.localBatteryPercent?.let { "$it%" } ?: "--"
-    val chUtilLabel = bleSyncState.localChannelUtilPercent?.let {
-        String.format(Locale.US, "%.1f%%", it)
-    } ?: "--"
     val accent = when {
         connected -> HorizonColors.snrStrong
         connecting -> HorizonColors.snrMarginal
@@ -124,7 +124,7 @@ fun HorizonRadioStatusBar(
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .semantics {
-                        contentDescription = "Radio status $connectionLabel, battery $batteryLabel, channel utilization $chUtilLabel"
+                        contentDescription = "Radio $connectionLabel, battery $batteryLabel"
                     }
                     .testTag("horizon_radio_status_pill")
             ) {
@@ -156,13 +156,27 @@ fun HorizonRadioStatusBar(
                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall.tnum(),
                         modifier = Modifier.testTag("horizon_radio_battery")
                     )
-                    Text(
-                        text = "Ch $chUtilLabel",
-                        color = HorizonColors.textSub,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp,
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall.tnum(),
-                        modifier = Modifier.testTag("horizon_radio_chutil")
+                    if (networkConnected) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(HorizonColors.accent, CircleShape)
+                                .testTag("horizon_radio_lem_dot")
+                        )
+                    }
+                }
+            }
+            if (onOpenSearch != null) {
+                IconButton(
+                    onClick = onOpenSearch,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("horizon_node_search")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search nodes",
+                        tint = HorizonColors.textSub
                     )
                 }
             }

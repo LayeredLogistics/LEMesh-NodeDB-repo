@@ -62,7 +62,7 @@ class HorizonNavShellTest {
         composeRule.onNodeWithTag("horizon_radio_status_pill").assertIsDisplayed()
         composeRule.onNodeWithTag("horizon_notifications_bell").assertIsDisplayed()
         org.junit.Assert.assertTrue(
-            composeRule.onAllNodesWithText("BLE: 9fbd").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("9fbd", substring = true).fetchSemanticsNodes().isNotEmpty()
         )
         composeRule.onNodeWithTag("nav_tab_map").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_tab_chats").assertIsDisplayed()

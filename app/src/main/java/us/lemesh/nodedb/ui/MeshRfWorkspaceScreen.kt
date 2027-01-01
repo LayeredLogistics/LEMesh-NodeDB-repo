@@ -225,6 +225,7 @@ import us.lemesh.nodedb.data.RangeTestState
 import us.lemesh.nodedb.data.RelayBridgeEngine
 import us.lemesh.nodedb.data.RelayCandidate
 import us.lemesh.nodedb.data.RemoteAdminUiState
+import us.lemesh.nodedb.data.PacketTickerStore
 import us.lemesh.nodedb.data.RfBenchStressState
 import us.lemesh.nodedb.data.RfViabilityTier
 import us.lemesh.nodedb.data.SolarHardwareConfig
@@ -677,24 +678,26 @@ fun MeshRfWorkspaceScreen(
 ) {
     val context = LocalContext.current
     val sheets = remember { WorkspaceSheetFlags() }
-    var showNodeDirectorySheet by rememberSaveable { mutableStateOf(false) }
-    var directorySelectionForTelemetry by rememberSaveable { mutableStateOf(false) }
-    var directoryInitialQuickFilter by rememberSaveable { mutableStateOf(DirectoryQuickFilter.ALL) }
-    var showTracerouteHistorySheet by rememberSaveable { mutableStateOf(false) }
-    var showTopology3d by rememberSaveable { mutableStateOf(false) }
-    var appTabId by rememberSaveable { mutableStateOf(HorizonAppTab.MAP.id) }
+    val packetTickerStore = remember { PacketTickerStore(context) }
+    var packetTickerEnabled by remember { mutableStateOf(packetTickerStore.isEnabled()) }
+    var showNodeDirectorySheet by rememberSaveable(key = "showNodeDirectorySheet") { mutableStateOf(false) }
+    var directorySelectionForTelemetry by rememberSaveable(key = "directorySelectionForTelemetry") { mutableStateOf(false) }
+    var directoryInitialQuickFilter by rememberSaveable(key = "directoryInitialQuickFilter") { mutableStateOf(DirectoryQuickFilter.ALL) }
+    var showTracerouteHistorySheet by rememberSaveable(key = "showTracerouteHistorySheet") { mutableStateOf(false) }
+    var showTopology3d by rememberSaveable(key = "showTopology3d") { mutableStateOf(false) }
+    var appTabId by rememberSaveable(key = "appTabId") { mutableStateOf(HorizonAppTab.MAP.id) }
     val appTab = HorizonAppTab.fromId(appTabId)
-    var showNotificationsInbox by rememberSaveable { mutableStateOf(false) }
-    var showBridgeExportSheet by rememberSaveable { mutableStateOf(false) }
+    var showNotificationsInbox by rememberSaveable(key = "showNotificationsInbox") { mutableStateOf(false) }
+    var showBridgeExportSheet by rememberSaveable(key = "showBridgeExportSheet") { mutableStateOf(false) }
     var exportingTracerouteRecord by remember { mutableStateOf<TracerouteRecordEntity?>(null) }
-    var editingStudyEndpointRole by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingStudyEndpointRole by rememberSaveable(key = "editingStudyEndpointRole") { mutableStateOf<String?>(null) }
     var outreachTargetNode by remember { mutableStateOf<MeshNode?>(null) }
     var remoteAdminInitialTab by remember { mutableIntStateOf(0) }
     var remoteAdminTargetNode by remember { mutableStateOf<MeshNode?>(null) }
     var commsInitialTab by remember { mutableStateOf(CommsThreadTab.CHANNELS) }
     var commsInitialChannelIndex by remember { mutableIntStateOf(0) }
     var commsInitialDmPeerNodeNum by remember { mutableStateOf<Long?>(null) }
-    var telemetryStatsNodeNum by rememberSaveable { mutableStateOf<Int?>(null) }
+    var telemetryStatsNodeNum by rememberSaveable(key = "telemetryStatsNodeNum") { mutableStateOf<Int?>(null) }
     val nodeDetailNav = remember { NodeDetailNavState() }
     var techSandboxConfig by remember { mutableStateOf(SolarHardwareConfig.DEFAULT_SANDBOX) }
     var localTechLoraBenchConfig by remember { mutableStateOf(LoraBenchConfig()) }
@@ -706,15 +709,15 @@ fun MeshRfWorkspaceScreen(
     var showAlignmentHud by remember { mutableStateOf(false) }
     var alignmentTarget by remember { mutableStateOf<AlignmentTarget?>(null) }
     var inspectedRfNode by remember { mutableStateOf<MeshNode?>(null) }
-    var isNodeInspectorOpen by rememberSaveable { mutableStateOf(false) }
+    var isNodeInspectorOpen by rememberSaveable(key = "isNodeInspectorOpen") { mutableStateOf(false) }
     var inspectorFallbackNode by remember { mutableStateOf<MeshNode?>(null) }
     var isContextMenuExpanded by remember { mutableStateOf(false) }
     var showMapStyleGridPopover by remember { mutableStateOf(false) }
     var showMapLayersPopover by remember { mutableStateOf(false) }
-    var drawerDetent by rememberSaveable { mutableStateOf(TacticalDrawerDetent.PEEK) }
+    var drawerDetent by rememberSaveable(key = "drawerDetent") { mutableStateOf(TacticalDrawerDetent.PEEK) }
     var drawerVisibleHeightDp by remember { mutableStateOf(0.dp) }
     var fitTracerouteRequestId by remember { mutableLongStateOf(0L) }
-    var traceroutePathFilter by rememberSaveable { mutableStateOf(TraceroutePathFilter.BOTH) }
+    var traceroutePathFilter by rememberSaveable(key = "traceroutePathFilter") { mutableStateOf(TraceroutePathFilter.BOTH) }
     var activeMapView by remember { mutableStateOf<MapView?>(null) }
 
     LaunchedEffect(activeMode) {
@@ -732,7 +735,7 @@ fun MeshRfWorkspaceScreen(
     val bridgeUndoActionLabel = stringResource(R.string.bridge_undo_action)
     val followMeClearedFormat = stringResource(R.string.follow_me_link_cleared_snackbar)
     val trailClearedMessage = stringResource(R.string.clear_trail_snackbar)
-    var cameraFollowMode by rememberSaveable { mutableStateOf(CameraFollowMode.FREE_PAN) }
+    var cameraFollowMode by rememberSaveable(key = "cameraFollowMode") { mutableStateOf(CameraFollowMode.FREE_PAN) }
     var selectedDriveTestPoint by remember { mutableStateOf<SurveyTrailPoint?>(null) }
     var wasRangeTestActive by remember { mutableStateOf(rangeTestState.isActive) }
 
@@ -859,7 +862,7 @@ fun MeshRfWorkspaceScreen(
                 activeMode == WorkspaceMode.VIEWSHED || activeMode == WorkspaceMode.BRIDGE)
         ) {
             onSwitchMode(WorkspaceMode.MESH)
-        } else if (tab == HorizonAppTab.TOOLS && activeMode != WorkspaceMode.OPS) {
+        } else if (tab == HorizonAppTab.TOOLS) {
             if (activeMode != WorkspaceMode.MESH) onSwitchMode(WorkspaceMode.MESH)
         }
     }
@@ -1019,6 +1022,7 @@ fun MeshRfWorkspaceScreen(
     }
 
     val openInspectorForNode: (MeshNode) -> Unit = { node ->
+        appTabId = HorizonAppTab.MAP.id
         inspectorFallbackNode = node
         meshActions.onSelectNode(node)
         isNodeInspectorOpen = true
@@ -1704,8 +1708,10 @@ fun MeshRfWorkspaceScreen(
                         )
                     }
                 } else null,
-                renderHeaderChrome = renderHeader,
+                renderHeaderChrome = renderHeader && (activeMode != WorkspaceMode.MESH || packetTickerEnabled),
                 renderFloatingContent = renderFloating,
+                showPacketTicker = packetTickerEnabled,
+                showCommandBar = activeMode != WorkspaceMode.MESH,
                 modifier = overlayModifier
             )
         }
@@ -1838,7 +1844,12 @@ fun MeshRfWorkspaceScreen(
                             onOpenLiveSync = { sheets.showLiveSyncSheet = true },
                             networkState = networkState,
                             onOpenNetworkSettings = { sheets.showNetworkSettings = true },
-                            networkUplinkOptIn = rememberPublicExperienceController().state.networkUplinkOptIn
+                            networkUplinkOptIn = rememberPublicExperienceController().state.networkUplinkOptIn,
+                            packetTickerEnabled = packetTickerEnabled,
+                            onPacketTickerEnabledChange = { enabled ->
+                                packetTickerStore.setEnabled(enabled)
+                                packetTickerEnabled = enabled
+                            }
                         )
                         HorizonAppTab.TOOLS -> HorizonToolsHub(
                             showAdvancedDetails = rememberPublicExperienceController().state.showAdvancedDetails,
@@ -1881,6 +1892,7 @@ fun MeshRfWorkspaceScreen(
                                         onSwitchMode(WorkspaceMode.TELEMETRY)
                                     }
                                     "waypoints" -> sheets.showWaypointSheet = true
+                                    "settings" -> isContextMenuExpanded = true
                                     "topology" -> {
                                         appTabId = HorizonAppTab.MAP.id
                                         if (activeMode != WorkspaceMode.MESH) onSwitchMode(WorkspaceMode.MESH)
@@ -3098,11 +3110,6 @@ fun MeshRfWorkspaceScreen(
                     }
                 } // end else (non-TELEMETRY map modes)
 
-                NetworkStatusIndicator(
-                    state = networkState,
-                    onClick = { sheets.showNetworkSettings = true },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
                 if (networkState.showCredentialPrompt) {
                     NetworkCredentialPrompt(
                         onSave = onSaveNetworkCredentials,
@@ -3693,7 +3700,13 @@ fun MeshRfWorkspaceScreen(
                     bleSyncState = bleSyncState,
                     unreadAlertCount = nodeAlertInbox.size,
                     onOpenRadioSheet = { sheets.showLiveSyncSheet = true },
-                    onOpenNotifications = { showNotificationsInbox = true }
+                    onOpenNotifications = { showNotificationsInbox = true },
+                    networkConnected = networkState.status == us.lemesh.nodedb.network.LemConnectionStatus.CONNECTED,
+                    onOpenSearch = {
+                        directorySelectionForTelemetry = false
+                        directoryInitialQuickFilter = DirectoryQuickFilter.ALL
+                        appTabId = HorizonAppTab.NODES.id
+                    }
                 )
                 mainContentArea(
                     Modifier
@@ -3722,7 +3735,13 @@ fun MeshRfWorkspaceScreen(
                     bleSyncState = bleSyncState,
                     unreadAlertCount = nodeAlertInbox.size,
                     onOpenRadioSheet = { sheets.showLiveSyncSheet = true },
-                    onOpenNotifications = { showNotificationsInbox = true }
+                    onOpenNotifications = { showNotificationsInbox = true },
+                    networkConnected = networkState.status == us.lemesh.nodedb.network.LemConnectionStatus.CONNECTED,
+                    onOpenSearch = {
+                        directorySelectionForTelemetry = false
+                        directoryInitialQuickFilter = DirectoryQuickFilter.ALL
+                        appTabId = HorizonAppTab.NODES.id
+                    }
                 )
                 if (activeMode != WorkspaceMode.TELEMETRY &&
                     activeMode != WorkspaceMode.OPS &&
@@ -3767,7 +3786,13 @@ fun MeshRfWorkspaceScreen(
                     bleSyncState = bleSyncState,
                     unreadAlertCount = nodeAlertInbox.size,
                     onOpenRadioSheet = { sheets.showLiveSyncSheet = true },
-                    onOpenNotifications = { showNotificationsInbox = true }
+                    onOpenNotifications = { showNotificationsInbox = true },
+                    networkConnected = networkState.status == us.lemesh.nodedb.network.LemConnectionStatus.CONNECTED,
+                    onOpenSearch = {
+                        directorySelectionForTelemetry = false
+                        directoryInitialQuickFilter = DirectoryQuickFilter.ALL
+                        appTabId = HorizonAppTab.NODES.id
+                    }
                 )
                 mainContentArea(
                     Modifier
@@ -3888,6 +3913,7 @@ fun MeshRfWorkspaceScreen(
                     }
                 },
                 onPlaceTxRxSite = {
+                    appTabId = HorizonAppTab.MAP.id
                     onSwitchMode(WorkspaceMode.VIEWSHED)
                     if (viewshedState.placementMode != PinPlacementMode.PLACE_TX) {
                         viewshedActions.onTogglePlacementMode(PinPlacementMode.PLACE_TX)

@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import us.lemesh.nodedb.data.MeshAppRuntime
@@ -40,7 +41,7 @@ fun rememberMergedNodeTelemetryHistory(
     }
     val localFlow = remember(repository, nodeNum, timeframe) {
         if (repository != null && nodeNum != null) {
-            repository.observeTelemetrySamples(nodeNum, timeframe)
+            repository.observeTelemetrySamples(nodeNum, timeframe).catch { emit(emptyList()) }
         } else {
             flowOf(emptyList())
         }
@@ -57,15 +58,17 @@ fun rememberMergedNodeTelemetryHistory(
             return@LaunchedEffect
         }
         remoteSamples = withContext(Dispatchers.IO) {
-            fetchRemoteTelemetrySamples(nodeId, nodeNum, timeframe)
+            runCatching { fetchRemoteTelemetrySamples(nodeId, nodeNum, timeframe) }.getOrDefault(emptyList())
         }
     }
 
     return remember(localSamples, remoteSamples, timeframe) {
-        TelemetryHistoryMerger.filterSince(
-            TelemetryHistoryMerger.merge(localSamples, remoteSamples),
-            timeframe
-        )
+        runCatching {
+            TelemetryHistoryMerger.filterSince(
+                TelemetryHistoryMerger.merge(localSamples, remoteSamples),
+                timeframe
+            )
+        }.getOrDefault(emptyList())
     }
 }
 
@@ -82,7 +85,7 @@ internal fun fetchRemoteTelemetrySamples(
         val body = runCatching {
             client.fetchTelemetry(nodeId, metric, sinceIso = since, bucket = bucket)
         }.getOrNull() ?: return@flatMap emptyList()
-        LemReadApiParser.parseTelemetrySamples(body, nodeNum)
+        runCatching { LemReadApiParser.parseTelemetrySamples(body, nodeNum) }.getOrDefault(emptyList())
     }
     return collected
         .groupBy { it.timestampMs }

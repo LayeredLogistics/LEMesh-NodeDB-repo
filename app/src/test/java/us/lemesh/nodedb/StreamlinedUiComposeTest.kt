@@ -189,13 +189,13 @@ class StreamlinedUiComposeTest {
         composeRule.waitForIdle()
 
         // Slim top HUD shows Live Sync badge cleanly without duplicate basemap quick toggle
-        composeRule.onNodeWithTag("unified_horizon_top_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("live_sync_toolbar_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("unified_horizon_top_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("horizon_radio_status_pill").assertIsDisplayed()
         composeRule.onNodeWithTag("basemap_quick_toggle").assertDoesNotExist()
 
-        // Mesh Map renders unobstructed canvas without bottom drawer; Nodes pill opens NodeDirectorySheet search.
+        // Mesh Map renders unobstructed canvas without bottom drawer; search opens the Nodes tab.
         composeRule.onNodeWithTag("tactical_bottom_drawer").assertDoesNotExist()
-        composeRule.onNodeWithTag("node_directory_toolbar_pill").performClick()
+        composeRule.onNodeWithTag("horizon_node_search").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("node_directory_search_input").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_tab_map").performClick()
@@ -205,7 +205,7 @@ class StreamlinedUiComposeTest {
         loaded = true
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("load_json_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("node_directory_toolbar_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("horizon_node_search").assertIsDisplayed()
 
         // Switching to Viewshed shows drawer, presets, Place TX/RX & collapse toggle
         activeMode = WorkspaceMode.VIEWSHED

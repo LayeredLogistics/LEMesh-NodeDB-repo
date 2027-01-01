@@ -19,3 +19,10 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Phase 2 metric models and sheet flags are read by name from Compose state and API parsing.
+-keep class us.lemesh.nodedb.data.NodeMetricGroup { *; }
+-keep class us.lemesh.nodedb.data.MetricHealth { *; }
+-keep class us.lemesh.nodedb.data.TelemetryTimeframe { *; }
+-keep class us.lemesh.nodedb.ui.WorkspaceSheetFlags { *; }
+-keep class us.lemesh.nodedb.ui.NodeDetailNavState { *; }

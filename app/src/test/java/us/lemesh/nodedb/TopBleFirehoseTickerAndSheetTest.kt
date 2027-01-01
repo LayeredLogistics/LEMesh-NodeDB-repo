@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import okio.ByteString.Companion.toByteString
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -51,6 +52,7 @@ import us.lemesh.nodedb.data.LiveSyncUiState
 import us.lemesh.nodedb.data.MeshNode
 import us.lemesh.nodedb.data.MeshtasticBleParser
 import us.lemesh.nodedb.data.MeshtasticBleRepository
+import us.lemesh.nodedb.data.PacketTickerStore
 import us.lemesh.nodedb.ui.BridgeUiState
 import us.lemesh.nodedb.ui.MeshRfWorkspaceScreen
 import us.lemesh.nodedb.ui.NodeMapUiState
@@ -164,6 +166,7 @@ class TopBleFirehoseTickerAndSheetTest {
         ).packetEvent!!
 
         var capturedView: View? = null
+        PacketTickerStore(ApplicationProvider.getApplicationContext()).setEnabled(true)
         composeRule.setContent {
             capturedView = LocalView.current
             LEMeshTheme {
@@ -198,7 +201,7 @@ class TopBleFirehoseTickerAndSheetTest {
             .assertIsDisplayed()
             .fetchSemanticsNode()
             .boundsInRoot
-        val topCardBounds = composeRule.onNodeWithTag("unified_horizon_top_card")
+        val topCardBounds = composeRule.onNodeWithTag("horizon_radio_status_bar")
             .assertIsDisplayed()
             .fetchSemanticsNode()
             .boundsInRoot
@@ -212,12 +215,12 @@ class TopBleFirehoseTickerAndSheetTest {
             tickerBounds.top >= cutoutTopPx - 1f
         )
         assertTrue(
-            "Expected top_ble_firehose_ticker (${tickerBounds.bottom}) directly above unified_horizon_top_card (${topCardBounds.top})",
-            tickerBounds.bottom <= topCardBounds.top + 2f
+            "Expected top_ble_firehose_ticker (${tickerBounds.top}) below radio bar (${topCardBounds.bottom})",
+            tickerBounds.top >= topCardBounds.bottom - 2f
         )
         assertTrue(
-            "Expected map_top_right_gis_cluster (${topRightClusterBounds.top}) below unified_horizon_top_card (${topCardBounds.bottom})",
-            topRightClusterBounds.top >= topCardBounds.bottom + 4f
+            "Expected map_top_right_gis_cluster (${topRightClusterBounds.top}) below packet ticker (${tickerBounds.bottom})",
+            topRightClusterBounds.top >= tickerBounds.bottom + 4f
         )
 
         composeRule.onNodeWithTag("top_ticker_count_badge", useUnmergedTree = true).assertIsDisplayed()

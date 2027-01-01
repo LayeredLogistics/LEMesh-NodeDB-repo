@@ -235,7 +235,9 @@ class VisualReadabilityOverhaulTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("context_menu_trigger").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("nav_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tools_tile_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("top_menu_sheet").assertIsDisplayed()
