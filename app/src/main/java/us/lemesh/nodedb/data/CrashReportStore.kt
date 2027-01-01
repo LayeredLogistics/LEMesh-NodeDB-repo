@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicLong
 
 data class CrashReport(
     val fileName: String,
@@ -28,6 +29,8 @@ class CrashReportStore(
     private val deviceModel: String = "${Build.MANUFACTURER} ${Build.MODEL}",
     private val androidVersion: String = "${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
 ) {
+    private val writeSeq = AtomicLong(seedSequence())
+
     fun writeUncaughtException(thread: Thread, error: Throwable): File {
         return writeReport(
             kind = "uncaught",
@@ -78,15 +81,16 @@ class CrashReportStore(
     private fun writeReport(kind: String, threadName: String, error: Throwable): File {
         directory.mkdirs()
         val now = clockMs()
-        val stamp = FILE_STAMP.format(Date(now))
-        val file = File(directory, "crash_${stamp}_$kind.txt")
+        val stamp = formatStamp(now)
+        val seq = writeSeq.incrementAndGet()
+        val file = File(directory, "crash_${stamp}_${seq.toString().padStart(6, '0')}_$kind.txt")
         val stack = StringWriter().also { writer ->
             error.printStackTrace(PrintWriter(writer))
         }.toString().take(MAX_STACK_CHARS)
         val body = buildString {
             appendLine("Mesh Horizon crash report")
             appendLine("Kind: $kind")
-            appendLine("Timestamp: ${ISO_STAMP.format(Date(now))}")
+            appendLine("Timestamp: ${formatIso(now)}")
             appendLine("App version: $versionName ($versionCode)")
             appendLine("Device: $deviceModel")
             appendLine("Android: $androidVersion")
@@ -95,6 +99,7 @@ class CrashReportStore(
             append(stack)
         }.take(MAX_REPORT_CHARS)
         file.writeText(body)
+        file.setLastModified(now)
         trimOldReports()
         return file
     }
@@ -103,7 +108,39 @@ class CrashReportStore(
         if (!directory.isDirectory) return emptyList()
         return directory.listFiles { file ->
             file.isFile && file.name.startsWith("crash_") && file.name.endsWith(".txt")
-        }?.sortedByDescending { it.lastModified() }.orEmpty()
+        }?.sortedWith(
+            compareByDescending<File> { reportSequence(it.name) }
+                .thenByDescending { reportStamp(it.name) }
+                .thenByDescending { it.name }
+        ).orEmpty()
+    }
+
+    private fun reportStamp(fileName: String): String {
+        // crash_yyyyMMdd_HHmmss_SSS[_seq]_kind.txt
+        val parts = fileName.removePrefix("crash_").removeSuffix(".txt").split('_')
+        return parts.take(3).joinToString("_")
+    }
+
+    private fun reportSequence(fileName: String): Long {
+        val parts = fileName.removePrefix("crash_").removeSuffix(".txt").split('_')
+        return parts.getOrNull(3)?.toLongOrNull() ?: 0L
+    }
+
+    private fun seedSequence(): Long {
+        return reportFiles().maxOfOrNull { reportSequence(it.name) } ?: 0L
+    }
+
+    private fun formatStamp(nowMs: Long): String {
+        val formatter = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        return formatter.format(Date(nowMs))
+    }
+
+    private fun formatIso(nowMs: Long): String {
+        synchronized(ISO_STAMP) {
+            return ISO_STAMP.format(Date(nowMs))
+        }
     }
 
     private fun trimOldReports() {
@@ -119,9 +156,6 @@ class CrashReportStore(
         private const val MAX_STACK_CHARS = 12_000
         private const val MAX_REPORT_CHARS = 16_000
 
-        private val FILE_STAMP = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
         private val ISO_STAMP = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }

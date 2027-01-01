@@ -9,11 +9,13 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,6 +31,23 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class BleReliabilityAndCrashCatcherTest {
+
+    private lateinit var crashDir: File
+
+    @Before
+    fun isolateCrashStore() {
+        crashDir = File.createTempFile("crash_store", "dir").apply {
+            delete()
+            mkdirs()
+        }
+    }
+
+    @After
+    fun clearCrashStore() {
+        if (::crashDir.isInitialized) {
+            crashDir.deleteRecursively()
+        }
+    }
 
     @Test
     fun gattOperationQueue_runsOperationsSerially() = runBlocking {
@@ -119,13 +138,10 @@ class BleReliabilityAndCrashCatcherTest {
 
     @Test
     fun crashReportStore_writesMetadataAndCapsToLastThree() {
-        val dir = File.createTempFile("crash_store", "dir").apply {
-            delete()
-            mkdirs()
-        }
+        crashDir.listFiles()?.forEach { it.delete() }
         var now = 1_700_000_000_000L
         val store = CrashReportStore(
-            directory = dir,
+            directory = crashDir,
             clockMs = { now },
             versionName = "67.0",
             versionCode = 67,
@@ -155,6 +171,7 @@ class BleReliabilityAndCrashCatcherTest {
         assertNotNull(prompt)
         assertNull(store.consumeLatestForPrompt())
 
+        now += 1_000L
         store.writeCoroutineException("mesh-app-runtime", RuntimeException("scope failed"))
         assertEquals(3, store.listReports().size)
         assertTrue(store.latestReport()!!.body.contains("Kind: coroutine"))
@@ -164,17 +181,13 @@ class BleReliabilityAndCrashCatcherTest {
             android.database.sqlite.SQLiteDatabaseLockedException("database is locked")
         )
         assertEquals(3, store.listReports().size)
-        dir.deleteRecursively()
     }
 
     @Test
     fun crashCatcher_chainsPreviousHandlerAfterWritingFile() {
-        val dir = File.createTempFile("crash_handler", "dir").apply {
-            delete()
-            mkdirs()
-        }
+        crashDir.listFiles()?.forEach { it.delete() }
         val store = CrashReportStore(
-            directory = dir,
+            directory = crashDir,
             versionName = "67.0",
             versionCode = 67,
             deviceModel = "Pixel",
@@ -191,6 +204,5 @@ class BleReliabilityAndCrashCatcherTest {
         handler.uncaughtException(Thread.currentThread(), IllegalArgumentException("handler-test"))
         assertTrue(previousCalled.isCompleted)
         assertTrue(store.latestReport()!!.body.contains("handler-test"))
-        dir.deleteRecursively()
     }
 }
