@@ -72,7 +72,7 @@ class CrashReportStore(
         runCatching { File(directory, PROMPT_MARKER).writeText(latest.fileName) }
     }
 
-    fun formatShareText(report: CrashReport = latestReport() ?: return ""): String = report.body
+    fun formatShareText(report: CrashReport? = latestReport()): String = report?.body.orEmpty()
 
     private fun writeReport(kind: String, threadName: String, error: Throwable): File {
         directory.mkdirs()
