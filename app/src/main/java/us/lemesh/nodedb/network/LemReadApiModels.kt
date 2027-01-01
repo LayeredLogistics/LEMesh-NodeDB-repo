@@ -107,7 +107,7 @@ object LemReadApiParser {
                             ?: lastPos?.optNullableDouble("latitude"),
                         longitude = n.optNullableDouble("lon") ?: lastPos?.optNullableDouble("lon")
                             ?: lastPos?.optNullableDouble("longitude"),
-                        lastHeard = parseEpochSeconds(n.opt("lastHeard") ?: n.opt("lastSeen")),
+                        lastHeard = parseEpochSeconds(firstPresent(n, "lastHeard", "lastSeen")),
                         batteryLevel = n.optNullableInt("battery") ?: device?.optNullableInt("battery")
                             ?: device?.optNullableInt("batteryLevel"),
                         voltage = device?.optNullableDouble("voltage"),
@@ -174,7 +174,7 @@ object LemReadApiParser {
                 val to = LemNodeIds.nodeNum(link.optNullableString("to"))?.toInt() ?: continue
                 if (from == 0 || to == 0 || from == to) continue
                 val snr = link.optNullableDouble("snrLast") ?: link.optNullableDouble("snrAvg") ?: continue
-                val seenMs = parseEpochMillis(link.opt("lastRx") ?: link.opt("lastSeen")) ?: continue
+                val seenMs = parseEpochMillis(firstPresent(link, "lastRx", "lastSeen")) ?: continue
                 add(
                     us.lemesh.nodedb.data.NeighborEdgeEntity(
                         fromNodeNum = from,
@@ -220,7 +220,7 @@ object LemReadApiParser {
                     ?: continue
                 val to = LemNodeIds.nodeNum(obj.optNullableString("to") ?: obj.optNullableString("responder") ?: obj.optNullableString("target"))?.toInt()
                     ?: continue
-                val atMs = parseEpochMillis(obj.opt("at") ?: obj.opt("timestamp") ?: obj.opt("lastSeen")) ?: continue
+                val atMs = parseEpochMillis(firstPresent(obj, "at", "timestamp", "lastSeen")) ?: continue
                 val hops = parseHopNodes(obj.optJSONArray("hops") ?: obj.optJSONArray("route") ?: obj.optJSONArray("forward"))
                 val path = if (hops.isEmpty()) listOf(from, to) else hops
                 val legs = path.zipWithNext().mapIndexed { index, (a, b) ->
@@ -266,6 +266,14 @@ object LemReadApiParser {
     }
 
     fun parseEpochMillis(raw: Any?): Long? = parseEpochSeconds(raw)?.times(1000L)
+
+    private fun firstPresent(obj: JSONObject, vararg keys: String): Any? {
+        for (key in keys) {
+            if (!obj.has(key) || obj.isNull(key)) continue
+            return obj.opt(key)
+        }
+        return null
+    }
 
     private fun formatSeen(raw: Any?): String? {
         if (raw == null || raw == JSONObject.NULL) return null
