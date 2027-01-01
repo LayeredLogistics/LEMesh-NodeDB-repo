@@ -85,6 +85,15 @@ fun TopRightGisCluster(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        MapStylePreviewButton(
+            currentStyle = selectedMapStyle,
+            onClick = onStylePreviewClick,
+            onLongClick = onStylePreviewLongClick,
+            isGridExpanded = isStyleGridExpanded,
+            previewWidth = 48.dp,
+            previewHeight = 48.dp
+        )
+
         Surface(
             color = palette.level1CardSurface,
             shape = tileShape,

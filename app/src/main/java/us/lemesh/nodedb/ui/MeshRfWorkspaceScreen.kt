@@ -129,6 +129,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -243,6 +244,7 @@ import us.lemesh.nodedb.ui.state.MapViewportState
 import us.lemesh.nodedb.ui.state.OverlayContinuityMode
 import us.lemesh.nodedb.ui.state.ViewshedRangePreset
 import us.lemesh.nodedb.feature.topology3d.Topology3DScreen
+import us.lemesh.nodedb.feature.topology3d.Topology3DToggle
 import us.lemesh.nodedb.ui.state.WorkspaceMode
 import kotlin.math.roundToInt
 import us.lemesh.nodedb.ui.theme.AccentPreset
@@ -678,26 +680,24 @@ fun MeshRfWorkspaceScreen(
     val sheets = remember { WorkspaceSheetFlags() }
     val packetTickerStore = remember { PacketTickerStore(context) }
     var packetTickerEnabled by remember { mutableStateOf(packetTickerStore.isEnabled()) }
-    var showNodeDirectorySheet by rememberSaveableBoolean("showNodeDirectorySheet", false)
-    var directorySelectionForTelemetry by rememberSaveableBoolean("directorySelectionForTelemetry", false)
-    var directoryInitialQuickFilter by rememberSaveableEnum("directoryInitialQuickFilter", DirectoryQuickFilter.ALL)
-    var showTracerouteHistorySheet by rememberSaveableBoolean("showTracerouteHistorySheet", false)
-    var showTopology3d by rememberSaveableBoolean("showTopology3d", false)
-    var showTraceroutesLayer by rememberSaveableBoolean("showTraceroutesLayer", false)
-    var nodeSheetExpanded by rememberSaveableBoolean("nodeSheetExpanded", false)
-    var appTabId by rememberSaveableString("appTabId", HorizonAppTab.MAP.id)
+    var showNodeDirectorySheet by rememberSaveable(key = "showNodeDirectorySheet") { mutableStateOf(false) }
+    var directorySelectionForTelemetry by rememberSaveable(key = "directorySelectionForTelemetry") { mutableStateOf(false) }
+    var directoryInitialQuickFilter by rememberSaveable(key = "directoryInitialQuickFilter") { mutableStateOf(DirectoryQuickFilter.ALL) }
+    var showTracerouteHistorySheet by rememberSaveable(key = "showTracerouteHistorySheet") { mutableStateOf(false) }
+    var showTopology3d by rememberSaveable(key = "showTopology3d") { mutableStateOf(false) }
+    var appTabId by rememberSaveable(key = "appTabId") { mutableStateOf(HorizonAppTab.MAP.id) }
     val appTab = HorizonAppTab.fromId(appTabId)
-    var showNotificationsInbox by rememberSaveableBoolean("showNotificationsInbox", false)
-    var showBridgeExportSheet by rememberSaveableBoolean("showBridgeExportSheet", false)
+    var showNotificationsInbox by rememberSaveable(key = "showNotificationsInbox") { mutableStateOf(false) }
+    var showBridgeExportSheet by rememberSaveable(key = "showBridgeExportSheet") { mutableStateOf(false) }
     var exportingTracerouteRecord by remember { mutableStateOf<TracerouteRecordEntity?>(null) }
-    var editingStudyEndpointRole by rememberSaveableNullableString("editingStudyEndpointRole", null)
+    var editingStudyEndpointRole by rememberSaveable(key = "editingStudyEndpointRole") { mutableStateOf<String?>(null) }
     var outreachTargetNode by remember { mutableStateOf<MeshNode?>(null) }
     var remoteAdminInitialTab by remember { mutableIntStateOf(0) }
     var remoteAdminTargetNode by remember { mutableStateOf<MeshNode?>(null) }
     var commsInitialTab by remember { mutableStateOf(CommsThreadTab.CHANNELS) }
     var commsInitialChannelIndex by remember { mutableIntStateOf(0) }
     var commsInitialDmPeerNodeNum by remember { mutableStateOf<Long?>(null) }
-    var telemetryStatsNodeNum by rememberSaveableNullableInt("telemetryStatsNodeNum", null)
+    var telemetryStatsNodeNum by rememberSaveable(key = "telemetryStatsNodeNum") { mutableStateOf<Int?>(null) }
     val nodeDetailNav = remember { NodeDetailNavState() }
     var techSandboxConfig by remember { mutableStateOf(SolarHardwareConfig.DEFAULT_SANDBOX) }
     var localTechLoraBenchConfig by remember { mutableStateOf(LoraBenchConfig()) }
@@ -709,15 +709,15 @@ fun MeshRfWorkspaceScreen(
     var showAlignmentHud by remember { mutableStateOf(false) }
     var alignmentTarget by remember { mutableStateOf<AlignmentTarget?>(null) }
     var inspectedRfNode by remember { mutableStateOf<MeshNode?>(null) }
-    var isNodeInspectorOpen by rememberSaveableBoolean("isNodeInspectorOpen", false)
+    var isNodeInspectorOpen by rememberSaveable(key = "isNodeInspectorOpen") { mutableStateOf(false) }
     var inspectorFallbackNode by remember { mutableStateOf<MeshNode?>(null) }
     var isContextMenuExpanded by remember { mutableStateOf(false) }
     var showMapStyleGridPopover by remember { mutableStateOf(false) }
     var showMapLayersPopover by remember { mutableStateOf(false) }
-    var drawerDetent by rememberSaveableEnum("drawerDetent", TacticalDrawerDetent.PEEK)
+    var drawerDetent by rememberSaveable(key = "drawerDetent") { mutableStateOf(TacticalDrawerDetent.PEEK) }
     var drawerVisibleHeightDp by remember { mutableStateOf(0.dp) }
     var fitTracerouteRequestId by remember { mutableLongStateOf(0L) }
-    var traceroutePathFilter by rememberSaveableEnum("traceroutePathFilter", TraceroutePathFilter.BOTH)
+    var traceroutePathFilter by rememberSaveable(key = "traceroutePathFilter") { mutableStateOf(TraceroutePathFilter.BOTH) }
     var activeMapView by remember { mutableStateOf<MapView?>(null) }
 
     LaunchedEffect(activeMode) {
@@ -735,7 +735,7 @@ fun MeshRfWorkspaceScreen(
     val bridgeUndoActionLabel = stringResource(R.string.bridge_undo_action)
     val followMeClearedFormat = stringResource(R.string.follow_me_link_cleared_snackbar)
     val trailClearedMessage = stringResource(R.string.clear_trail_snackbar)
-    var cameraFollowMode by rememberSaveableEnum("cameraFollowMode", CameraFollowMode.FREE_PAN)
+    var cameraFollowMode by rememberSaveable(key = "cameraFollowMode") { mutableStateOf(CameraFollowMode.FREE_PAN) }
     var selectedDriveTestPoint by remember { mutableStateOf<SurveyTrailPoint?>(null) }
     var wasRangeTestActive by remember { mutableStateOf(rangeTestState.isActive) }
 
@@ -1025,13 +1025,11 @@ fun MeshRfWorkspaceScreen(
         appTabId = HorizonAppTab.MAP.id
         inspectorFallbackNode = node
         meshActions.onSelectNode(node)
-        nodeSheetExpanded = true
         isNodeInspectorOpen = true
     }
 
     val dismissNodeInspector: () -> Unit = {
         isNodeInspectorOpen = false
-        nodeSheetExpanded = false
         inspectorFallbackNode = null
         meshActions.onSelectNode(null)
     }
@@ -1341,7 +1339,6 @@ fun MeshRfWorkspaceScreen(
                         if (mode == WorkspaceMode.MESH) {
                             if (!mState.isLosMode && !mState.isMeasureMode) {
                                 inspectorFallbackNode = gpsNode
-                                nodeSheetExpanded = false
                                 isNodeInspectorOpen = true
                             }
                             curMeshActions.onMapNodeClick(gpsNode)
@@ -1426,7 +1423,6 @@ fun MeshRfWorkspaceScreen(
                 plotDriveTestOnMap = props.plotDriveTestOnMap,
                 pinnedGpsTrackPoints = props.pinnedGpsTrackPoints,
                 activeTraceroute = props.activeTraceroute,
-                showTracerouteOverlays = props.showTracerouteOverlays,
                 traceroutePathFilter = props.traceroutePathFilter,
                 fitTracerouteRequestId = props.fitTracerouteRequestId,
                 allNodesForTraceroute = mState.allNodes,
@@ -1455,7 +1451,6 @@ fun MeshRfWorkspaceScreen(
                     } else {
                         if (!mState.isLosMode && !mState.isMeasureMode) {
                             inspectorFallbackNode = node
-                            nodeSheetExpanded = false
                             isNodeInspectorOpen = true
                         }
                         curMeshActions.onMapNodeClick(node)
@@ -1467,7 +1462,6 @@ fun MeshRfWorkspaceScreen(
                     } else {
                         if (!mState.isLosMode && !mState.isMeasureMode) {
                             inspectorFallbackNode = node
-                            nodeSheetExpanded = false
                             isNodeInspectorOpen = true
                         }
                         curMeshActions.onSightlineClick(node)
@@ -2240,7 +2234,6 @@ fun MeshRfWorkspaceScreen(
                                 plotDriveTestOnMap = surveyTrailState.plotOnMap,
                                 pinnedGpsTrackPoints = pinnedGpsTrackPoints,
                                 activeTraceroute = activeTraceroute,
-                                showTracerouteOverlays = activeTraceroute != null,
                                 traceroutePathFilter = traceroutePathFilter,
                                 fitTracerouteRequestId = fitTracerouteRequestId + viewportState.fitTracerouteRequestId,
                                 connectedRadioNodeNum = bleSyncState.myNodeNum,
@@ -2267,6 +2260,17 @@ fun MeshRfWorkspaceScreen(
                                 }
                             )
                         )
+
+                        if (activeMode == WorkspaceMode.MESH && !showTopology3d) {
+                            Topology3DToggle(
+                                onClick = { showTopology3d = true },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
+                                    .padding(top = topHudHeightDp + 8.dp, end = 64.dp)
+                                    .zIndex(16f)
+                            )
+                        }
 
                         if (showTopology3d) {
                             Topology3DScreen(
@@ -2306,17 +2310,7 @@ fun MeshRfWorkspaceScreen(
                             surveyTrailState.points.isNotEmpty() ||
                             rangeTestState.isActive
 
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .then(if (isWideScreen) Modifier.navigationBarsPadding() else Modifier)
-                                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
-                                .padding(end = 12.dp, bottom = animatedControlsBottomPadding)
-                                .zIndex(15f)
-                                .testTag("map_right_control_stack"),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
+                        // Cluster 1 — Top-Right GIS Cluster (8.dp below top HUD card, 12.dp from right edge)
                         TopRightGisCluster(
                             selectedMapStyle = selectedMapStyle,
                             onStylePreviewClick = {
@@ -2336,6 +2330,10 @@ fun MeshRfWorkspaceScreen(
                             isLayersExpanded = showMapLayersPopover,
                             hasActiveOverlays = hasActiveMapOverlays,
                             modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
+                                .padding(top = topHudHeightDp + 8.dp, end = 12.dp)
+                                .zIndex(15f)
                         )
 
                         // Cluster 2 — Bottom-Right Thumb-Zone Camera Cluster
@@ -2458,8 +2456,12 @@ fun MeshRfWorkspaceScreen(
                                 activeMapView?.controller?.zoomOut(200L)
                             },
                             modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .then(if (isWideScreen) Modifier.navigationBarsPadding() else Modifier)
+                                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
+                                .padding(end = 12.dp, bottom = animatedControlsBottomPadding)
+                                .zIndex(15f)
                         )
-                        }
 
                         if (showMapStyleGridPopover) {
                             MapStyleGridPopover(
@@ -2516,22 +2518,6 @@ fun MeshRfWorkspaceScreen(
                                     onSelectLocationTrackingMode = onSelectLocationTrackingMode,
                                     showZoomButtons = showZoomButtons,
                                     onToggleShowZoomButtons = onToggleShowZoomButtons,
-                                    showRfSightlines = meshState.showRfSightlines,
-                                    onToggleRfSightlines = meshActions.onToggleRfSightlines,
-                                    showTraceroutesLayer = showTraceroutesLayer,
-                                    onToggleTraceroutesLayer = { showTraceroutesLayer = !showTraceroutesLayer },
-                                    onOpenMapStyle = {
-                                        showMapLayersPopover = false
-                                        showMapStyleGridPopover = true
-                                    },
-                                    onOpenTopology3d = {
-                                        showMapLayersPopover = false
-                                        showTopology3d = true
-                                    },
-                                    onOpenSavedRfLayers = {
-                                        showMapLayersPopover = false
-                                        sheets.showSavedLayersSheet = true
-                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -2926,8 +2912,6 @@ fun MeshRfWorkspaceScreen(
                         showSaveLayerDialog = sheets.showSaveLayerDialog,
                         showExportDialog = sheets.showExportDialog,
                         showNodeInspector = isNodeInspectorOpen,
-                        nodeInspectorExpanded = nodeSheetExpanded,
-                        onExpandNodeInspector = { nodeSheetExpanded = true },
                         inspectorFallbackNode = inspectorFallbackNode,
                         inspectedRfNode = inspectedRfNode,
                         onOpenNodeInspector = openInspectorForNode,
@@ -5147,7 +5131,6 @@ private data class PersistentMapCanvasProps(
     val plotDriveTestOnMap: Boolean = true,
     val pinnedGpsTrackPoints: List<GpsTrackPointEntity> = emptyList(),
     val activeTraceroute: DecodedTraceroute? = null,
-    val showTracerouteOverlays: Boolean = true,
     val traceroutePathFilter: TraceroutePathFilter = TraceroutePathFilter.BOTH,
     val fitTracerouteRequestId: Long = 0L,
     val connectedRadioNodeNum: Long? = null,

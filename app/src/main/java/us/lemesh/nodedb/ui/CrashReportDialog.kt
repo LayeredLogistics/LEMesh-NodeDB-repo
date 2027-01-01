@@ -29,7 +29,7 @@ import us.lemesh.nodedb.data.CrashReportStore
 fun CrashReportHost() {
     val context = LocalContext.current
     val store = remember { CrashReportStore.from(context) }
-    var pending by remember { mutableStateOf(runCatching { store.consumeLatestForPrompt() }.getOrNull()) }
+    var pending by remember { mutableStateOf(store.consumeLatestForPrompt()) }
     val report = pending ?: return
     CrashReportDialog(
         report = report,

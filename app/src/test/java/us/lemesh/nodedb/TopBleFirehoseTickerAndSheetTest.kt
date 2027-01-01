@@ -218,10 +218,9 @@ class TopBleFirehoseTickerAndSheetTest {
             "Expected top_ble_firehose_ticker (${tickerBounds.top}) below radio bar (${topCardBounds.bottom})",
             tickerBounds.top >= topCardBounds.bottom - 2f
         )
-        composeRule.onNodeWithTag("map_right_control_stack").assertIsDisplayed()
         assertTrue(
-            "Expected map controls (${topRightClusterBounds.top}) to stay on the map below the radio header",
-            topRightClusterBounds.top >= topCardBounds.bottom - 1f
+            "Expected map_top_right_gis_cluster (${topRightClusterBounds.top}) below packet ticker (${tickerBounds.bottom})",
+            topRightClusterBounds.top >= tickerBounds.bottom + 4f
         )
 
         composeRule.onNodeWithTag("top_ticker_count_badge", useUnmergedTree = true).assertIsDisplayed()

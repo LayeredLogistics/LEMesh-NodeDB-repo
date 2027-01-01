@@ -139,7 +139,6 @@ fun MeshRfMapCanvas(
     plotDriveTestOnMap: Boolean = true,
     pinnedGpsTrackPoints: List<GpsTrackPointEntity> = emptyList(),
     activeTraceroute: DecodedTraceroute? = null,
-    showTracerouteOverlays: Boolean = true,
     meshWaypoints: List<us.lemesh.nodedb.data.MeshWaypoint> = emptyList(),
     traceroutePathFilter: TraceroutePathFilter = TraceroutePathFilter.BOTH,
     fitTracerouteRequestId: Long = 0L,
@@ -873,7 +872,7 @@ fun MeshRfMapCanvas(
                     addWaypointOverlays(mapView, meshWaypoints)
                 }
 
-                if (showTracerouteOverlays && activeTraceroute != null && (mode == WorkspaceMode.MESH || showContinuityOverlays)) {
+                if (activeTraceroute != null && (mode == WorkspaceMode.MESH || showContinuityOverlays)) {
                     addTracerouteOverlays(
                         mapView = mapView,
                         traceroute = activeTraceroute,
