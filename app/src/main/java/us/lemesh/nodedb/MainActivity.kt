@@ -297,6 +297,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val skipCrashScreen = intent?.getBooleanExtra(EXTRA_SKIP_CRASH_SCREEN, false) == true
+        if (!skipCrashScreen && us.lemesh.nodedb.data.CrashLaunchGate.shouldShowCrashScreen(this)) {
+            startActivity(android.content.Intent(this, CrashReportActivity::class.java))
+            finish()
+            return
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -314,6 +320,9 @@ class MainActivity : ComponentActivity() {
         us.lemesh.nodedb.widget.HorizonWidgetUpdater.enqueuePeriodic(applicationContext)
         handleIncomingIntent(intent)
 
+        window.decorView.post {
+            us.lemesh.nodedb.data.CrashLaunchGate.markLaunchHealthy(this)
+        }
         setContent {
             val highContrastCabMode by viewModel.highContrastCabMode.collectAsStateWithLifecycle()
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -1491,6 +1500,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_SKIP_CRASH_SCREEN = "us.lemesh.nodedb.SKIP_CRASH_SCREEN"
         const val ROUTE_MAP = "map"
         const val ROUTE_VIEWSHED = "viewshed"
         const val ROUTE_BRIDGE = "bridge"

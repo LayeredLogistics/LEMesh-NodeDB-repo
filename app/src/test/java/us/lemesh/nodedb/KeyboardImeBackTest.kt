@@ -81,6 +81,41 @@ class KeyboardImeBackTest {
     }
 
     @Test
+    fun keyboardHideBackDoesNotFreezeAndLeavesTheScreenUp() {
+        var closed = false
+        var rootView: View? = null
+        composeRule.setContent {
+            rootView = LocalView.current
+            BackHandler { closed = true }
+            HideImeOnBackHandler()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("ime_hide_root")
+            )
+        }
+
+        dispatchImeInsets(rootView!!, visible = true)
+        composeRule.waitForIdle()
+        repeat(3) {
+            composeRule.runOnIdle {
+                composeRule.activity.onBackPressedDispatcher.onBackPressed()
+            }
+            composeRule.waitForIdle()
+        }
+        assertFalse(closed)
+        composeRule.onNodeWithTag("ime_hide_root").assertIsDisplayed()
+
+        dispatchImeInsets(rootView!!, visible = false)
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertTrue(closed)
+    }
+
+    @Test
     fun imeAwareBackHandlerKeepsOverlayOpenWhileKeyboardVisible() {
         var dismissed = false
         var rootView: View? = null

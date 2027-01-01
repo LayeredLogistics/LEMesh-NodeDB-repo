@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import us.lemesh.nodedb.BuildConfig
 import java.io.File
+import java.io.FileOutputStream
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat
@@ -50,6 +51,9 @@ class CrashReportStore(
 
     fun latestReport(): CrashReport? = listReports().firstOrNull()
 
+    fun latestUncaughtReport(): CrashReport? =
+        listReports().firstOrNull { it.body.contains("Kind: uncaught") }
+
     fun listReports(): List<CrashReport> {
         val files = reportFiles()
         return files.mapNotNull { file ->
@@ -63,20 +67,34 @@ class CrashReportStore(
     }
 
     fun consumeLatestForPrompt(): CrashReport? {
-        val latest = listReports().firstOrNull { it.body.contains("Kind: uncaught") } ?: return null
-        val marker = File(directory, PROMPT_MARKER)
-        val alreadyShown = runCatching { marker.readText().trim() }.getOrNull()
-        if (alreadyShown == latest.fileName) return null
-        runCatching { marker.writeText(latest.fileName) }
+        val latest = latestUncaughtReport() ?: return null
+        if (alreadyShown(latest.fileName)) return null
+        markShown(latest.fileName)
+        return latest
+    }
+
+    fun peekUnconsumedUncaught(): CrashReport? {
+        val latest = latestUncaughtReport() ?: return null
+        if (alreadyShown(latest.fileName)) return null
         return latest
     }
 
     fun dismissPrompt() {
-        val latest = latestReport() ?: return
-        runCatching { File(directory, PROMPT_MARKER).writeText(latest.fileName) }
+        val latest = latestUncaughtReport() ?: return
+        markShown(latest.fileName)
     }
 
     fun formatShareText(report: CrashReport? = latestReport()): String = report?.body.orEmpty()
+
+    private fun alreadyShown(fileName: String): Boolean {
+        val marker = File(directory, PROMPT_MARKER)
+        val alreadyShown = runCatching { marker.readText().trim() }.getOrNull()
+        return alreadyShown == fileName
+    }
+
+    private fun markShown(fileName: String) {
+        runCatching { writeSynced(File(directory, PROMPT_MARKER), fileName) }
+    }
 
     private fun writeReport(kind: String, threadName: String, error: Throwable): File {
         directory.mkdirs()
@@ -98,10 +116,19 @@ class CrashReportStore(
             appendLine()
             append(stack)
         }.take(MAX_REPORT_CHARS)
-        file.writeText(body)
+        writeSynced(file, body)
         file.setLastModified(now)
         trimOldReports()
         return file
+    }
+
+    private fun writeSynced(file: File, body: String) {
+        file.parentFile?.mkdirs()
+        FileOutputStream(file).use { output ->
+            output.write(body.toByteArray(Charsets.UTF_8))
+            output.flush()
+            output.fd.sync()
+        }
     }
 
     private fun reportFiles(): List<File> {
@@ -116,7 +143,6 @@ class CrashReportStore(
     }
 
     private fun reportStamp(fileName: String): String {
-        // crash_yyyyMMdd_HHmmss_SSS[_seq]_kind.txt
         val parts = fileName.removePrefix("crash_").removeSuffix(".txt").split('_')
         return parts.take(3).joinToString("_")
     }
