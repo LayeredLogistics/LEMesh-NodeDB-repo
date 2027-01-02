@@ -5,8 +5,12 @@ import android.view.View
 import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -14,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -183,8 +188,63 @@ class KeyboardImeBackTest {
         dispatchImeInsets(rootView!!, visible = false)
         composeRule.waitForIdle()
         pressBackOnForegroundWindow()
+        composeRule.waitUntil(timeoutMillis = 5_000) { dismissed }
         composeRule.waitForIdle()
         assertTrue("A second back press after the keyboard is hidden should dismiss the sheet", dismissed)
+    }
+
+    @Test
+    fun dismissingRadioSheetRemovesScrimSoMapTapLands() {
+        var sheetOpen by mutableStateOf(true)
+        var mapTaps = 0
+        composeRule.setContent {
+            LEMeshTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable { mapTaps++ }
+                        .testTag("map_under_radio_sheet")
+                )
+                if (sheetOpen) {
+                    LiveSyncBottomSheet(
+                        uiState = LiveSyncUiState(
+                            config = LiveSyncUiState().config.copy(transport = LiveSyncTransport.MQTT)
+                        ),
+                        onUpdateConfig = {},
+                        onConnect = {},
+                        onDisconnect = {},
+                        onDismissError = {},
+                        onDismiss = { sheetOpen = false },
+                        initialTab = SyncSheetTab.MQTT
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("live_sync_mqtt_user_input").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("live_sync_mqtt_user_input").performClick()
+        composeRule.waitForIdle()
+        dispatchImeInsets(composeRule.activity.window.decorView, visible = true)
+        ShadowDialog.getLatestDialog()?.window?.decorView?.let { dispatchImeInsets(it, visible = true) }
+        composeRule.waitForIdle()
+
+        pressBackOnForegroundWindow()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("live_sync_mqtt_user_input").assertExists()
+        assertTrue(sheetOpen)
+
+        dispatchImeInsets(composeRule.activity.window.decorView, visible = false)
+        ShadowDialog.getLatestDialog()?.window?.decorView?.let { dispatchImeInsets(it, visible = false) }
+        composeRule.waitForIdle()
+        pressBackOnForegroundWindow()
+        composeRule.waitUntil(timeoutMillis = 5_000) { !sheetOpen }
+        composeRule.waitForIdle()
+        assertFalse(sheetOpen)
+        composeRule.onNodeWithTag("live_sync_mqtt_user_input").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("map_under_radio_sheet").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Map tap must land after the sheet and scrim are gone", mapTaps == 1)
     }
 
     private fun pressBackOnForegroundWindow() {
