@@ -1,5 +1,6 @@
 package us.lemesh.nodedb.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
@@ -14,16 +15,24 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 
 /**
- * Shared dialog / sheet windows that consume the first back press while the IME
- * is visible, so MQTT setup and other text-entry popups stay open.
+ * Shared dialog / sheet windows. Back while the keyboard is visible only hides
+ * the keyboard. A real dismiss hides the sheet first, then removes it, so the
+ * scrim cannot stay behind after the sheet content is gone.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,9 +51,30 @@ fun HorizonModalBottomSheet(
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val imeAwareDismiss = rememberImeAwareDismissRequest(onDismissRequest)
+    val view = LocalView.current
+    val imeVisible = rememberImeVisible()
+    val hideIme = rememberHideImeAction()
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+
+    fun hideKeyboardOnly(): Boolean {
+        if (!imeVisible && !view.imeConsumesBack()) return false
+        hideIme()
+        return true
+    }
+
+    fun dismissSheet() {
+        if (hideKeyboardOnly()) return
+        if (closing) return
+        closing = true
+        scope.launch {
+            runCatching { sheetState.hide() }
+            onDismissRequest()
+        }
+    }
+
     ModalBottomSheet(
-        onDismissRequest = imeAwareDismiss,
+        onDismissRequest = { dismissSheet() },
         modifier = modifier,
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
@@ -55,9 +85,12 @@ fun HorizonModalBottomSheet(
         scrimColor = scrimColor,
         dragHandle = dragHandle,
         contentWindowInsets = contentWindowInsets,
-        properties = properties,
+        properties = ModalBottomSheetProperties(
+            securePolicy = properties.securePolicy,
+            shouldDismissOnBackPress = false
+        ),
     ) {
-        HideImeOnBackHandler()
+        BackHandler { dismissSheet() }
         androidx.compose.foundation.layout.Column(modifier = Modifier.imePadding()) {
             content()
         }
@@ -84,10 +117,7 @@ fun HorizonAlertDialog(
     val imeAwareDismiss = rememberImeAwareDismissRequest(onDismissRequest)
     AlertDialog(
         onDismissRequest = imeAwareDismiss,
-        confirmButton = {
-            HideImeOnBackHandler()
-            confirmButton()
-        },
+        confirmButton = confirmButton,
         modifier = modifier,
         dismissButton = dismissButton,
         icon = icon,
@@ -114,7 +144,9 @@ fun HorizonDialog(
         onDismissRequest = imeAwareDismiss,
         properties = properties
     ) {
-        HideImeOnBackHandler()
+        BackHandler {
+            imeAwareDismiss()
+        }
         content()
     }
 }

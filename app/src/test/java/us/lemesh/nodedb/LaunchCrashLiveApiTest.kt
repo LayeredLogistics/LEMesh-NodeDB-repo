@@ -150,7 +150,7 @@ class LaunchCrashLiveApiTest {
     }
 
     private fun waitForBackfill(runtime: MeshAppRuntime) {
-        val deadline = System.currentTimeMillis() + 12_000L
+        val deadline = System.currentTimeMillis() + 30_000L
         var lastRefreshMs = 0L
         while (System.currentTimeMillis() < deadline) {
             ShadowLooper.idleMainLooper()

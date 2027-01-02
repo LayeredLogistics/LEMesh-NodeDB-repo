@@ -109,7 +109,7 @@ fun rememberImeAwareDismissRequest(onDismissRequest: () -> Unit): () -> Unit {
     val latestDismiss = rememberUpdatedState(onDismissRequest)
     return remember(view) {
         {
-            if (view.isImeVisibleNow() || ImeBackPolicy.shouldHideImeOnly(latestImeVisible.value)) {
+            if (view.imeConsumesBack() || ImeBackPolicy.shouldHideImeOnly(latestImeVisible.value)) {
                 latestHideIme.value()
             } else {
                 latestDismiss.value()
@@ -169,4 +169,14 @@ internal fun View.isImeVisibleNow(): Boolean {
     val insets = ViewCompat.getRootWindowInsets(this) ?: return false
     return insets.isVisible(WindowInsetsCompat.Type.ime()) ||
         insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0
+}
+
+/**
+ * Samsung's keyboard-hide control sends BACK while the keyboard is still shown.
+ * The sheet window can miss the activity IME insets, so check both windows.
+ */
+internal fun View.imeConsumesBack(): Boolean {
+    if (isImeVisibleNow()) return true
+    val activityDecor = context.findActivity()?.window?.decorView
+    return activityDecor != null && activityDecor !== this && activityDecor.isImeVisibleNow()
 }
