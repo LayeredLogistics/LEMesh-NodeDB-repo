@@ -221,6 +221,15 @@ class LaunchCrashLiveApiTest {
             .putBoolean("prompt_completed", true)
             .putString("api_base", "https://lemesh.us")
             .commit()
+        us.lemesh.nodedb.data.RfSiteProfileStore(context).save(
+            us.lemesh.nodedb.data.RfSiteProfile(
+                id = "rooftop",
+                name = "Rooftop 5dBi 30ft",
+                heightFeet = 30f,
+                powerDbm = 22f,
+                gainDbi = 5f
+            )
+        )
         seedRealisticMesh()
     }
 

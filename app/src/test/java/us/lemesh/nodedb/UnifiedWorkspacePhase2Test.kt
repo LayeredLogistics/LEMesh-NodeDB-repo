@@ -750,10 +750,11 @@ class UnifiedWorkspacePhase2Test {
             }
         }
 
-        composeRule.onNodeWithTag("armed_placement_banner").assertDoesNotExist()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("armed_placement_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_place_tx_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("viewshed_place_tx_button").performScrollTo().assertIsDisplayed()
         composeRule.waitForIdle()
         assertEquals(us.lemesh.nodedb.ui.PinPlacementMode.PLACE_TX, mode)
         composeRule.onNodeWithTag("armed_placement_banner").assertIsDisplayed()
@@ -842,7 +843,7 @@ class UnifiedWorkspacePhase2Test {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tools_tile_bridge").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("bridge_tx_site_card").assertExists()
+        composeRule.onNodeWithTag("rf_tool_peek_sheet").assertExists()
         val bridgeDockBounds = composeRule.onNodeWithTag("tactical_bottom_drawer").fetchSemanticsNode().boundsInRoot
         assertTrue(
             "Expanded bridge drawer height ${bridgeDockBounds.height} exceeded 48% cap of ${rootBounds.height}",
@@ -878,29 +879,10 @@ class UnifiedWorkspacePhase2Test {
         composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
         composeRule.waitForIdle()
 
-        // Collapsed site cards show compact summaries without stray Mast AGL sliders floating outside.
-        composeRule.onNodeWithTag("viewshed_tx_rf_summary").assertExists()
-        composeRule.onNodeWithTag("viewshed_rx_rf_summary").assertExists()
-        composeRule.onNodeWithTag("viewshed_tx_mast_slider").assertDoesNotExist()
-        composeRule.onNodeWithTag("viewshed_rx_mast_slider").assertDoesNotExist()
-
-        // Expanding TX card reveals all 4 hybrid slider + numeric input controls.
-        composeRule.onNodeWithTag("viewshed_tx_rf_toggle").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_tx_mast_slider").assertExists()
-        composeRule.onNodeWithTag("viewshed_tx_mast_input").assertExists()
-        composeRule.onNodeWithTag("viewshed_tx_gain_slider").assertExists()
-        composeRule.onNodeWithTag("viewshed_tx_power_slider").assertExists()
-        composeRule.onNodeWithTag("viewshed_tx_sensitivity_slider").assertExists()
-
-        // Expanding RX card reveals symmetric RX hybrid slider + numeric input controls.
-        composeRule.onNodeWithTag("viewshed_rx_rf_toggle").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_rx_mast_slider").assertExists()
-        composeRule.onNodeWithTag("viewshed_rx_mast_input").assertExists()
-        composeRule.onNodeWithTag("viewshed_rx_gain_slider").assertExists()
-        composeRule.onNodeWithTag("viewshed_rx_power_slider").assertExists()
-        composeRule.onNodeWithTag("viewshed_rx_sensitivity_slider").assertExists()
+        composeRule.onNodeWithTag("rf_tool_peek_sheet").assertExists()
+        composeRule.onNodeWithTag("viewshed_tx_mast_slider").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("calculate_coverage_button").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("rf_tool_advanced_toggle").performScrollTo().assertExists()
     }
 
     @Test
@@ -1010,7 +992,6 @@ class UnifiedWorkspacePhase2Test {
         assertTrue(rightClusterBounds.left >= wideRailBounds.right - 1f)
 
         composeRule.onNodeWithTag("bridge_tx_mast_slider").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("bridge_rx_mast_slider").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("bridge_relay_mast_slider").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("rf_tool_peek_sheet").assertExists()
     }
 }

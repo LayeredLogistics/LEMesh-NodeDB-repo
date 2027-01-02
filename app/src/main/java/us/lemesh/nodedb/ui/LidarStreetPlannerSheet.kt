@@ -64,7 +64,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1207,7 +1206,7 @@ private fun LidarRadioAccordion(
     onSliderDragChange: (String, Boolean) -> Unit = { _, _ -> },
     initialExpanded: Boolean = false
 ) {
-    var expanded by rememberSaveable(initialExpanded) { mutableStateOf(initialExpanded) }
+    var expanded by rememberSaveableBoolean("lidarStreetExpanded", initialExpanded)
 
     val palette = LocalTacticalPalette.current
 

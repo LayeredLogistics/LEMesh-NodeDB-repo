@@ -183,7 +183,9 @@ fun HorizonNetworkTab(
     onOpenNetworkSettings: () -> Unit = {},
     networkUplinkOptIn: Boolean = true,
     packetTickerEnabled: Boolean = false,
-    onPacketTickerEnabledChange: (Boolean) -> Unit = {}
+    onPacketTickerEnabledChange: (Boolean) -> Unit = {},
+    radioLabel: String = "Radio offline",
+    neighborLinkCount: Int = 0
 ) {
     val context = LocalContext.current
     Column(
@@ -196,14 +198,20 @@ fun HorizonNetworkTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Lake Effect Network",
+            text = "Network",
             style = MaterialTheme.typography.headlineSmall,
             color = HorizonColors.textMain,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "lemesh.us • Erie, PA Community Mesh",
+            text = radioLabel,
             style = MaterialTheme.typography.bodyMedium,
+            color = HorizonColors.textSub,
+            modifier = Modifier.testTag("horizon_network_radio_status")
+        )
+        Text(
+            text = "Live sync ${liveSyncState.status.name.lowercase()} via ${liveSyncState.config.transport.name}",
+            style = MaterialTheme.typography.bodySmall,
             color = HorizonColors.textSub
         )
         Surface(
@@ -237,7 +245,12 @@ fun HorizonNetworkTab(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Lake Effect account", color = HorizonColors.textMain, fontWeight = FontWeight.SemiBold)
                     Text(
-                        text = "${networkState.status.label} · ${networkState.coverageCells.size} coverage cells · API ${networkState.apiSource}",
+                        text = when (networkState.status) {
+                            us.lemesh.nodedb.network.LemConnectionStatus.CONNECTED -> "Lake Effect Mesh is connected"
+                            us.lemesh.nodedb.network.LemConnectionStatus.CONNECTING -> "Connecting to Lake Effect Mesh"
+                            us.lemesh.nodedb.network.LemConnectionStatus.ERROR -> "Lake Effect Mesh needs attention"
+                            us.lemesh.nodedb.network.LemConnectionStatus.SIGNED_OUT -> "Lake Effect Mesh is signed out"
+                        },
                         color = HorizonColors.textSub,
                         fontSize = 12.sp
                     )
@@ -246,39 +259,8 @@ fun HorizonNetworkTab(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            NetworkStatCard("Active", nodeCount.toString(), "heard nodes", Modifier.weight(1f))
-            NetworkStatCard(
-                "Sync",
-                liveSyncState.status.name.lowercase().replaceFirstChar { it.titlecase() },
-                liveSyncState.config.transport.name,
-                Modifier.weight(1f)
-            )
-        }
-        networkState.health?.let { health ->
-            Surface(
-                color = HorizonColors.surfaceCard,
-                shape = HorizonShapes.CardShape,
-                border = BorderStroke(HorizonColors.borderWidthCard, HorizonColors.borderCard),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("horizon_network_health_compact")
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Network health", color = HorizonColors.textMain, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = listOfNotNull(
-                            health.activeNodes1h?.let { "$it active 1h" },
-                            health.activeNodes24h?.let { "$it active 24h" },
-                            health.packetsPerHour?.let { "$it pkt/h" },
-                            health.gatewaysOnline?.let { "$it gateways" },
-                            health.avgChUtil?.let { String.format(java.util.Locale.US, "ch %.1f%%", it) },
-                            health.lastPacketAt?.takeIf { it.isNotBlank() }?.let { "last $it" }
-                        ).joinToString(" · ").ifBlank { "Health source ${health.source.ifBlank { networkState.apiSource }}" },
-                        color = HorizonColors.textSub,
-                        fontSize = 12.sp
-                    )
-                }
-            }
+            NetworkStatCard("Heard", nodeCount.toString(), "nodes nearby", Modifier.weight(1f))
+            NetworkStatCard("Links", neighborLinkCount.toString(), "neighbor links", Modifier.weight(1f))
         }
         Surface(
             color = HorizonColors.surfaceCard,
@@ -402,27 +384,31 @@ data class HorizonToolTile(
 )
 
 val HorizonToolsCatalog = listOf(
-    HorizonToolTile("los", "Line of Sight", "Fresnel and multi-ridge", Icons.Rounded.Straighten),
-    HorizonToolTile("viewshed", "Viewshed", "DEM and LiDAR coverage", Icons.Rounded.CellTower),
-    HorizonToolTile("heatmap", "Coverage heatmap", "Aggregate RSSI overlay", Icons.Rounded.Map),
-    HorizonToolTile("bridge", "Bridge finder", "Land-only relay picks", Icons.Rounded.Hub),
-    HorizonToolTile("antenna", "Antenna aim", "Live compass HUD", Icons.Rounded.Explore),
-    HorizonToolTile("field", "Field logging", "Drive, survey, breadcrumbs", Icons.Rounded.Timeline),
-    HorizonToolTile("traceroute", "Traceroute", "Hop path and SNR", Icons.Rounded.Route),
-    HorizonToolTile("firehose", "Packet firehose", "Live wire inspector", Icons.Rounded.GraphicEq),
-    HorizonToolTile("admin", "Remote admin", "PKI config and reboot", Icons.Rounded.Tune),
-    HorizonToolTile("lidar", "LIDAR planner", "Street-level viewshed", Icons.Rounded.Terrain),
+    HorizonToolTile("los", "Line of Sight", "Check a path between two points", Icons.Rounded.Straighten),
+    HorizonToolTile("viewshed", "Viewshed", "See what a site can reach", Icons.Rounded.CellTower),
+    HorizonToolTile("bridge", "Bridge finder", "Find a relay between two sites", Icons.Rounded.Hub),
+    HorizonToolTile("antenna", "Antenna alignment", "Aim with the compass", Icons.Rounded.Explore),
+    HorizonToolTile("range", "Range test", "Send a short test burst", Icons.Rounded.Radar),
+    HorizonToolTile("survey", "Survey logging", "Passive drive and survey log", Icons.Rounded.Timeline),
+    HorizonToolTile("breadcrumbs", "Breadcrumbs", "Review and export the trail", Icons.Rounded.Map),
     HorizonToolTile("exports", "Exports", "KML, PNG, NodeDB, GPX", Icons.Rounded.Share),
-    HorizonToolTile("telemetry", "Node telemetry", "History charts and tracks", Icons.Rounded.Radar),
-    HorizonToolTile("waypoints", "Waypoints", "Drop, share, and expire pins", Icons.Rounded.Map),
-    HorizonToolTile("topology", "3D topology", "Live mesh terrain view", Icons.Rounded.Hub),
     HorizonToolTile("settings", "Settings", "Map, radio, and about", Icons.Rounded.Tune)
 )
 
-private val BEGINNER_TOOL_IDS = setOf("antenna", "field", "traceroute", "exports", "telemetry", "waypoints", "settings")
+private val DEVELOPER_TOOL_IDS = listOf(
+    HorizonToolTile("lidar", "LIDAR planner", "Street-level viewshed", Icons.Rounded.Terrain),
+    HorizonToolTile("firehose", "Packet firehose", "Live wire inspector", Icons.Rounded.GraphicEq),
+    HorizonToolTile("admin", "Remote admin", "PKI config and reboot", Icons.Rounded.Tune),
+    HorizonToolTile("topology", "3D topology", "Live mesh terrain view", Icons.Rounded.Hub),
+    HorizonToolTile("heatmap", "Coverage heatmap", "Aggregate RSSI overlay", Icons.Rounded.Map),
+    HorizonToolTile("traceroute", "Traceroute", "Hop path and SNR", Icons.Rounded.Route),
+    HorizonToolTile("telemetry", "Node telemetry", "History charts and tracks", Icons.Rounded.Radar),
+    HorizonToolTile("waypoints", "Waypoints", "Drop, share, and expire pins", Icons.Rounded.Map),
+    HorizonToolTile("field", "Field logging", "Drive, survey, breadcrumbs", Icons.Rounded.Timeline)
+)
 
-fun horizonToolsFor(showAdvancedDetails: Boolean): List<HorizonToolTile> =
-    if (showAdvancedDetails) HorizonToolsCatalog else HorizonToolsCatalog.filter { it.id in BEGINNER_TOOL_IDS }
+fun horizonToolsFor(developerModeEnabled: Boolean): List<HorizonToolTile> =
+    if (developerModeEnabled) HorizonToolsCatalog + DEVELOPER_TOOL_IDS else HorizonToolsCatalog
 
 @Composable
 fun HorizonToolsHub(
@@ -441,7 +427,7 @@ fun HorizonToolsHub(
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text("Tools", style = MaterialTheme.typography.headlineSmall, color = HorizonColors.textMain, fontWeight = FontWeight.Bold)
             Text(
-                if (showAdvancedDetails) "RF and field workbench" else "Everyday field tools. Turn on advanced details for planners and admin.",
+                if (showAdvancedDetails) "RF and field workbench" else "Everyday field tools. Developer tools stay hidden until developer mode is on.",
                 color = HorizonColors.textSub,
                 style = MaterialTheme.typography.bodyMedium
             )

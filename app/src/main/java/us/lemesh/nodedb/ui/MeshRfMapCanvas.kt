@@ -425,10 +425,18 @@ fun MeshRfMapCanvas(
                 val activeRxPoint: GeoPoint?
                 when (mode) {
                     WorkspaceMode.MESH -> {
-                        // Home map stays clean. Persisted viewshed/bridge pins belong
-                        // only to an active RF tool, not to the everyday map.
-                        activeTxPoint = null
-                        activeRxPoint = null
+                        // Home map stays clean. LOS pins appear only while that tool is active.
+                        if (isLosMode) {
+                            activeTxPoint = if (dragController.draggingTarget == RfPinEndpoint.TX) {
+                                dragController.txPosition
+                            } else losPointA?.let { GeoPoint(it.latitude, it.longitude) }
+                            activeRxPoint = if (dragController.draggingTarget == RfPinEndpoint.RX) {
+                                dragController.rxPosition
+                            } else losPointB?.let { GeoPoint(it.latitude, it.longitude) }
+                        } else {
+                            activeTxPoint = null
+                            activeRxPoint = null
+                        }
                     }
                     WorkspaceMode.TELEMETRY, WorkspaceMode.OPS -> {
                         activeTxPoint = null
@@ -885,7 +893,7 @@ fun MeshRfMapCanvas(
                     )
                 }
 
-                if (rfEndpointPinsVisibleForMode(mode)) {
+                if (rfEndpointPinsVisibleForMode(mode) || (mode == WorkspaceMode.MESH && isLosMode)) {
                     appendTxRxEndpointOverlay(
                         context = mapView.context,
                         mapView = mapView,
@@ -897,7 +905,7 @@ fun MeshRfMapCanvas(
                     )
                 }
 
-                if (mode != WorkspaceMode.MESH) {
+                if (mode != WorkspaceMode.MESH || isLosMode) {
                     mapView.overlays.add(
                         DirectRfPinDragOverlay(
                             controller = dragController,

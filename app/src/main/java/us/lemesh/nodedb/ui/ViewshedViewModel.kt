@@ -339,6 +339,17 @@ class ViewshedViewModel @JvmOverloads constructor(
         )
     }
 
+    fun updateTxCableLossDb(cableLossDb: Float) {
+        if (_uiState.value.txConfigLocked) return
+        val state = _uiState.value
+        val base = state.txSiteConfig ?: NodeSiteConfigState(
+            mastHeightFeet = state.antennaHeightMeters / 0.3048,
+            txPowerDbm = state.txPowerDbm.toDouble(),
+            antennaGainDbi = state.antennaGainDbi.toDouble()
+        )
+        updateTxSiteConfig(base.copy(cableLossDb = cableLossDb.toDouble().coerceIn(0.0, 10.0)))
+    }
+
     fun updateTxSiteConfig(config: NodeSiteConfigState) {
         val state = _uiState.value
         val norm = config.copy(

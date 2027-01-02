@@ -43,7 +43,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -136,11 +135,11 @@ fun BridgePlannerScreen(
     val plottedNodes = remember(existingNodes) {
         existingNodes.filter { it.hasValidGps }.sortedBy { it.displayLongName.lowercase() }
     }
-    var controlsExpanded by rememberSaveable { mutableStateOf(false) }
+    var controlsExpanded by rememberSaveableBoolean("bridgePlannerControlsExpanded", false)
     var showMapToolsSheet by remember { mutableStateOf(false) }
     var inspectedMapNode by remember { mutableStateOf<MeshNode?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
-    var showBridgeExportSheet by rememberSaveable { mutableStateOf(false) }
+    var showBridgeExportSheet by rememberSaveableBoolean("bridgePlannerShowExport", false)
     var activeMapView by remember { mutableStateOf<MapView?>(null) }
 
     val isPlacementArmed = uiState.placementMode != PinPlacementMode.NONE
@@ -240,7 +239,7 @@ fun BridgePlannerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        var isTopCardExpanded by rememberSaveable { mutableStateOf(true) }
+        var isTopCardExpanded by rememberSaveableBoolean("bridgePlannerTopCardExpanded", true)
 
         // Unified collapsible top card
         Column(

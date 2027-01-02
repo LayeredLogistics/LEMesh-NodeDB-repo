@@ -3989,6 +3989,58 @@ class NodeMapViewModel @JvmOverloads constructor(
         }
     }
 
+    fun rerunLos() {
+        val state = _uiState.value
+        val pointA = state.losPointA ?: return
+        val pointB = state.losPointB ?: return
+        fetchAndAnalyzeLos(pointA, pointB)
+    }
+
+    fun moveLosEndpoint(isTx: Boolean, latitude: Double, longitude: Double) {
+        val current = _uiState.value
+        if (!current.isLosMode) return
+        val existing = if (isTx) current.losPointA else current.losPointB
+        val moved = (existing ?: LosEndpoint(
+            latitude = latitude,
+            longitude = longitude,
+            label = String.format(Locale.US, "%.4f, %.4f", latitude, longitude),
+            shortLabel = if (isTx) "PT-A" else "PT-B",
+            node = null
+        )).copy(
+            latitude = latitude,
+            longitude = longitude,
+            label = String.format(Locale.US, "%.4f, %.4f", latitude, longitude),
+            node = null
+        )
+        _uiState.update {
+            if (isTx) {
+                it.copy(
+                    losPointA = moved,
+                    losCoordinates = emptyList(),
+                    losElevations = emptyList(),
+                    losResult = null,
+                    losObservedDiagnostic = null,
+                    losErrorMessage = null
+                )
+            } else {
+                it.copy(
+                    losPointB = moved,
+                    losCoordinates = emptyList(),
+                    losElevations = emptyList(),
+                    losResult = null,
+                    losObservedDiagnostic = null,
+                    losErrorMessage = null
+                )
+            }
+        }
+        val updated = _uiState.value
+        val pointA = updated.losPointA
+        val pointB = updated.losPointB
+        if (pointA != null && pointB != null) {
+            fetchAndAnalyzeLos(pointA, pointB)
+        }
+    }
+
     fun analyzeLosBetweenNodes(nodeA: MeshNode, nodeB: MeshNode) {
         if (!nodeA.hasValidGps || !nodeB.hasValidGps) return
         val endpointA = LosEndpoint(

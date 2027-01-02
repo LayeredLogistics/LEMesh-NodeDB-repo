@@ -40,7 +40,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -158,7 +157,7 @@ internal fun TelemetryRecordsSheetContent(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
-    var selectedCategoryName by rememberSaveable { mutableStateOf(TelemetryRecordCategory.ALL.name) }
+    var selectedCategoryName by rememberSaveableString("telemetryRecordsCategory", TelemetryRecordCategory.ALL.name)
     val selectedCategory = remember(selectedCategoryName) {
         TelemetryRecordCategory.entries.firstOrNull { it.name == selectedCategoryName }
             ?: TelemetryRecordCategory.ALL

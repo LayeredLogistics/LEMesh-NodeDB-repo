@@ -40,6 +40,20 @@ fun rememberSaveableNullableInt(key: String, initial: Int?): MutableState<Int?> 
 }
 
 @Composable
+fun rememberSaveableInt(key: String, initial: Int): MutableState<Int> {
+    return rememberSaveable(key = key, saver = intStateSaver(initial)) {
+        mutableStateOf(initial)
+    }
+}
+
+@Composable
+fun rememberSaveableNullableLong(key: String, initial: Long?): MutableState<Long?> {
+    return rememberSaveable(key = key, saver = nullableLongStateSaver()) {
+        mutableStateOf(initial)
+    }
+}
+
+@Composable
 inline fun <reified T : Enum<T>> rememberSaveableEnum(key: String, initial: T): MutableState<T> {
     return rememberSaveable(key = key, saver = enumStateSaver(initial)) {
         mutableStateOf(initial)
@@ -59,6 +73,23 @@ internal fun stringStateSaver(initial: String): Saver<MutableState<String>, Any>
 internal fun nullableStringStateSaver(): Saver<MutableState<String?>, Any> = Saver(
     save = { it.value ?: "" },
     restore = { restored -> mutableStateOf(restoredString(restored)?.takeIf { it.isNotEmpty() }) }
+)
+
+internal fun intStateSaver(initial: Int): Saver<MutableState<Int>, Any> = Saver(
+    save = { it.value },
+    restore = { restored -> mutableStateOf(restoredInt(restored) ?: initial) }
+)
+
+internal fun nullableLongStateSaver(): Saver<MutableState<Long?>, Any> = Saver(
+    save = { it.value ?: Long.MIN_VALUE },
+    restore = { restored ->
+        val value = when (val raw = unwrapSaved(restored)) {
+            is Long -> raw
+            is Number -> raw.toLong()
+            else -> null
+        }
+        mutableStateOf(value?.takeUnless { it == Long.MIN_VALUE })
+    }
 )
 
 internal fun nullableIntStateSaver(): Saver<MutableState<Int?>, Any> = Saver(

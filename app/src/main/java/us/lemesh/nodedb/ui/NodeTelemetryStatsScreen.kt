@@ -74,7 +74,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -253,9 +252,9 @@ fun NodeTelemetryStatsScreen(
         samples.mapNotNull { it.rxRssi } + listOfNotNull(activeMeshNode?.rssi)
     }
 
-    var activeTab by rememberSaveable { mutableStateOf(TelemetryWorkspaceTab.LIVE) }
-    var showHeatmap by rememberSaveable { mutableStateOf(true) }
-    var showTelemetryRecordsSheet by rememberSaveable { mutableStateOf(false) }
+    var activeTab by rememberSaveableEnum("telemetryWorkspaceTab", TelemetryWorkspaceTab.LIVE)
+    var showHeatmap by rememberSaveableBoolean("telemetryShowHeatmap", true)
+    var showTelemetryRecordsSheet by rememberSaveableBoolean("telemetryShowRecordsSheet", false)
 
     val activeNode = remember(nodeOptions, selectedNodeNum) {
         nodeOptions.firstOrNull { it.nodeNum == selectedNodeNum } ?: nodeOptions.firstOrNull()
@@ -862,7 +861,7 @@ internal fun ChannelUtilizationChartCard(
     val palette = LocalTacticalPalette.current
     val primaryPoints = chUtilPoints.ifEmpty { airUtilTxPoints }
     var scrubbedIndex by remember(primaryPoints) { mutableIntStateOf(-1) }
-    var showAirTxOverlay by rememberSaveable { mutableStateOf(true) }
+    var showAirTxOverlay by rememberSaveableBoolean("telemetryShowAirTxOverlay", true)
     val activePrimary = primaryPoints.getOrNull(scrubbedIndex) ?: primaryPoints.lastOrNull()
     val activeAirTx = remember(activePrimary, airUtilTxPoints) {
         if (activePrimary == null || airUtilTxPoints.isEmpty()) null
@@ -1323,7 +1322,7 @@ internal fun CombinedEnvironmentChartCard(
     pressurePoints: List<ChartDataPoint>
 ) {
     val palette = LocalTacticalPalette.current
-    var showPressureOverlay by rememberSaveable { mutableStateOf(false) }
+    var showPressureOverlay by rememberSaveableBoolean("telemetryShowPressureOverlay", false)
     val primarySeries = tempPoints.ifEmpty { if (humPoints.isNotEmpty()) humPoints else pressurePoints }
     if (primarySeries.isEmpty()) return
     var scrubbedIndex by remember(primarySeries) { mutableIntStateOf(-1) }

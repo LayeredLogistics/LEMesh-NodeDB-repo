@@ -365,30 +365,23 @@ class TopTickerAndTxRxPlacementTest {
         // Viewshed bottom drawer expanded with unplaced TX and RX
         composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_tx_site_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Not Placed — Tap Place TX").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_tx_header_place_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("rf_tool_peek_sheet").assertExists()
+        composeRule.onNodeWithTag("viewshed_place_tx_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(PinPlacementMode.PLACE_TX, viewshedState.placementMode)
 
-        composeRule.onNodeWithTag("viewshed_rx_site_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Not Placed — Tap Place RX").assertIsDisplayed()
-        composeRule.onNodeWithTag("viewshed_rx_header_place_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("viewshed_place_rx_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(PinPlacementMode.PLACE_RX, viewshedState.placementMode)
 
         // Bridge bottom drawer stays expanded with unplaced TX and RX
         activeMode = WorkspaceMode.BRIDGE
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("bridge_tx_site_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Not Placed — Tap Place TX").assertIsDisplayed()
-        composeRule.onNodeWithTag("bridge_tx_header_place_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("bridge_place_tx_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(PinPlacementMode.PLACE_TX, bridgeState.placementMode)
 
-        composeRule.onNodeWithTag("bridge_rx_site_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Not Placed — Tap Place RX").assertIsDisplayed()
-        composeRule.onNodeWithTag("bridge_rx_header_place_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("bridge_place_rx_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(PinPlacementMode.PLACE_RX, bridgeState.placementMode)
     }
@@ -621,13 +614,13 @@ class TopTickerAndTxRxPlacementTest {
             capturedViewshedTap?.invoke(nodeTx.latitude!!, nodeTx.longitude!!, nodeTx)
         }
         composeRule.waitForIdle()
-        assertEquals(PinPlacementMode.NONE, viewshedVm.uiState.value.placementMode)
+        assertEquals(PinPlacementMode.PLACE_RX, viewshedVm.uiState.value.placementMode)
         assertEquals(42.135, viewshedVm.uiState.value.txLat!!, 1e-5)
         assertEquals(42.135, bridgeVm.uiState.value.txLat!!, 1e-5)
 
         composeRule.onNodeWithTag("viewshed_drawer_toggle").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("viewshed_place_rx_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("viewshed_place_rx_button").performScrollTo().assertIsDisplayed()
         composeRule.waitForIdle()
         composeRule.runOnIdle {
             capturedViewshedTap?.invoke(42.121, -80.088, null)
