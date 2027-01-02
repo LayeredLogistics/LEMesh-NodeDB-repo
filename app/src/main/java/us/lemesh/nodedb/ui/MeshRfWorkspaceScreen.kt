@@ -625,7 +625,9 @@ fun MeshRfWorkspaceScreen(
     onClearMeasuredOverAirLink: (() -> Unit)? = null,
     highContrastCabMode: Boolean = false,
     onToggleHighContrastCabMode: () -> Unit = {},
-    themeMode: ThemeMode = ThemeMode.DARK,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    sunlightMode: Boolean = false,
+    onToggleSunlightMode: () -> Unit = {},
     onSelectThemeMode: (ThemeMode) -> Unit = {},
     accentPreset: AccentPreset = AccentPreset.CYAN,
     onSelectAccentPreset: (AccentPreset) -> Unit = {},
@@ -1635,6 +1637,7 @@ fun MeshRfWorkspaceScreen(
     ) {
         val adaptive = rememberHorizonAdaptiveInfo(maxWidth = maxWidth, maxHeight = maxHeight)
         val isWideScreen = adaptive.useNavRail
+        val useTwoPane = adaptive.useTwoPane
         val adaptiveWideRailWidth = (maxWidth * 0.42f).coerceIn(320.dp, 360.dp)
         val rootMaxHeight = maxHeight
 
@@ -1833,7 +1836,8 @@ fun MeshRfWorkspaceScreen(
                             onSendMessage = commsActions.onSendMessage,
                             onRetryMessage = commsActions.onRetryMessage,
                             tapbacks = commsActions.tapbacks,
-                            onTapback = commsActions.onTapback
+                            onTapback = commsActions.onTapback,
+                            useTwoPane = useTwoPane
                         )
                         HorizonAppTab.NODES -> HorizonNodesTab(
                             allNodes = displayAllNodes,
@@ -1899,7 +1903,8 @@ fun MeshRfWorkspaceScreen(
                                 }
                             } else null,
                             onRemoteAdminAction = { node -> openRemoteAdminSheetForNode(node) },
-                            showAdvancedDetails = rememberPublicExperienceController().state.showAdvancedDetails
+                            showAdvancedDetails = rememberPublicExperienceController().state.showAdvancedDetails,
+                            useTwoPane = useTwoPane
                         )
                         HorizonAppTab.NETWORK -> HorizonNetworkTab(
                             nodeCount = meshState.totalCount,
@@ -1917,10 +1922,12 @@ fun MeshRfWorkspaceScreen(
                             },
                             radioLabel = bleSyncState.connectedShortName?.let { "Radio $it connected" }
                                 ?: if (bleSyncState.status == BleConnectionStatus.CONNECTED) "Radio connected" else "Radio offline",
-                            neighborLinkCount = directedNeighborEdges.size
+                            neighborLinkCount = directedNeighborEdges.size,
+                            useTwoPane = useTwoPane
                         )
                         HorizonAppTab.TOOLS -> HorizonToolsHub(
                             showAdvancedDetails = brandingConfig.developerModeEnabled,
+                            useTwoPane = useTwoPane,
                             onOpenTool = { toolId ->
                                 when (toolId) {
                                     "los" -> {
@@ -2540,7 +2547,70 @@ fun MeshRfWorkspaceScreen(
                             )
                         }
 
-                        if (showMapLayersPopover) {
+                        if (showMapLayersPopover && useTwoPane) {
+                            Surface(
+                                color = LocalTacticalPalette.current.level0Backdrop,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .width(360.dp)
+                                    .fillMaxHeight()
+                                    .zIndex(18f)
+                                    .testTag("map_layers_side_panel")
+                            ) {
+                                MapLayersPopover(
+                                    isChUtilHeatmapEnabled = meshState.isChUtilHeatmapEnabled,
+                                    onToggleChUtilHeatmap = meshActions.onToggleChUtilHeatmap,
+                                    isNeighborLinksEnabled = meshState.isNeighborLinksEnabled,
+                                    onToggleNeighborLinks = meshActions.onToggleNeighborLinks,
+                                    surveyTrailPointCount = surveyTrailState.points.size,
+                                    onClearDriveTestTrail = {
+                                        selectedDriveTestPoint = null
+                                        onClearDriveTestTrail()
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar(trailClearedMessage)
+                                        }
+                                    },
+                                    isRangeTestActive = rangeTestState.isActive,
+                                    onTriggerRangeTestTx = {
+                                        showMapLayersPopover = false
+                                        if (rangeTestState.isActive) {
+                                            onStopRangeTest?.invoke()
+                                        } else {
+                                            sheets.showConfirmRangeTestDialog = true
+                                        }
+                                    },
+                                    isTerrainGridEnabled = meshState.isTerrainGridEnabled,
+                                    onToggleTerrainGrid = meshActions.onToggleTerrainGrid,
+                                    isCommunityCoverageEnabled = networkState.prefs.showCommunityCoverage,
+                                    onToggleCommunityCoverage = {
+                                        onUpdateNetworkPrefs { it.copy(showCommunityCoverage = !it.showCommunityCoverage) }
+                                    },
+                                    locationTrackingMode = locationTrackingMode,
+                                    onSelectLocationTrackingMode = onSelectLocationTrackingMode,
+                                    showZoomButtons = showZoomButtons,
+                                    onToggleShowZoomButtons = onToggleShowZoomButtons,
+                                    showRfSightlines = meshState.showRfSightlines,
+                                    onToggleRfSightlines = meshActions.onToggleRfSightlines,
+                                    showTraceroutesLayer = showTraceroutesLayer,
+                                    onToggleTraceroutesLayer = { showTraceroutesLayer = !showTraceroutesLayer },
+                                    onOpenMapStyle = {
+                                        showMapLayersPopover = false
+                                        showMapStyleGridPopover = true
+                                    },
+                                    onOpenTopology3d = {
+                                        showMapLayersPopover = false
+                                        showTopology3d = true
+                                    },
+                                    onOpenSavedRfLayers = {
+                                        showMapLayersPopover = false
+                                        sheets.showSavedLayersSheet = true
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        } else if (showMapLayersPopover) {
                             HorizonModalBottomSheet(
                                 onDismissRequest = { showMapLayersPopover = false },
                                 sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -2783,8 +2853,8 @@ fun MeshRfWorkspaceScreen(
                                 .coerceAtLeast(160.dp)
                             Box(
                                 modifier = Modifier
-                                    .align(if (isWideScreen) Alignment.BottomStart else Alignment.BottomCenter)
-                                    .widthIn(max = if (isWideScreen) 420.dp else 560.dp)
+                                    .align(if (useTwoPane) Alignment.CenterEnd else if (isWideScreen) Alignment.BottomStart else Alignment.BottomCenter)
+                                    .widthIn(max = if (useTwoPane || isWideScreen) 420.dp else 560.dp)
                                     .heightIn(max = maxToolHeight)
                                     .then(if (isWideScreen) Modifier.navigationBarsPadding() else Modifier)
                                     .padding(
@@ -3252,6 +3322,8 @@ fun MeshRfWorkspaceScreen(
                             sheets.showLiveSyncSheet = false
                             sheets.showPacketFirehoseSheet = true
                         },
+                        sunlightMode = sunlightMode,
+                        onToggleSunlightMode = onToggleSunlightMode,
                         onClearLocalDatabase = {
                             sheets.showLiveSyncSheet = false
                             liveSyncActions.onClearLocalDatabase()
@@ -3967,6 +4039,8 @@ fun MeshRfWorkspaceScreen(
                 onOpenTracerouteHistory = { showTracerouteHistorySheet = true },
                 onOpenPacketFirehose = { sheets.showPacketFirehoseSheet = true },
                 highContrastCabMode = highContrastCabMode,
+                sunlightMode = sunlightMode,
+                onToggleSunlightMode = onToggleSunlightMode,
                 autoShowTraceroutePopup = autoShowTraceroutePopup,
                 vibrateOnTraceroute = vibrateOnTraceroute,
                 onToggleHighContrastCabMode = onToggleHighContrastCabMode,

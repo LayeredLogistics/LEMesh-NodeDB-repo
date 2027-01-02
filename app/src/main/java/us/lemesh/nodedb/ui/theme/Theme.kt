@@ -72,7 +72,7 @@ val TacticalShapes = Shapes(
 @Composable
 fun LEMeshTheme(
     highContrastCabMode: Boolean = false,
-    themeMode: ThemeMode = ThemeMode.DARK,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
     accentPreset: AccentPreset = AccentPreset.CYAN,
     oledBlack: Boolean = false,
     flashIntensity: FlashIntensity = FlashIntensity.FULL,

@@ -68,7 +68,7 @@ class DualThemeAndAccentOverhaulTest {
         val ds1 = PreferenceDataStoreFactory.create(scope = scope1) { prefsFile }
         val repo1 = NotificationPrefsRepository(dataStore = ds1, scope = scope1)
 
-        assertEquals(ThemeMode.DARK, repo1.themeModeFlow.first())
+        assertEquals(ThemeMode.SYSTEM, repo1.themeModeFlow.first())
         assertEquals(AccentPreset.CYAN, repo1.accentPresetFlow.first())
         assertFalse(repo1.oledBlackFlow.first())
         assertTrue(repo1.autoPairMapWithThemeFlow.first())
@@ -147,7 +147,7 @@ class DualThemeAndAccentOverhaulTest {
         composeRule.waitForIdle()
 
         assertFalse(capturedDark)
-        assertEquals(Color(0xFFE8F1F6), capturedBackdrop)
+        assertEquals(Color(0xFFF3F7FA), capturedBackdrop)
         assertEquals(Color(0xFFFFFFFF), capturedCard)
         assertEquals(AccentPreset.AMBER.lightAccentColor(), capturedAccent)
         assertEquals(Color(0xFFFFFFFF), capturedOnAccent)

@@ -195,6 +195,7 @@ internal fun MeshCommsSheetContent(
     onTapback: (MeshMessageEntity, String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
     embedded: Boolean = false,
+    useTwoPane: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTacticalPalette.current
@@ -306,13 +307,61 @@ internal fun MeshCommsSheetContent(
         }
     }
 
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .then(if (embedded) Modifier.fillMaxHeight() else Modifier.fillMaxHeight(0.92f))
             .background(palette.level0Backdrop)
             .then(if (embedded) Modifier else Modifier.navigationBarsPadding())
             .testTag("mesh_comms_sheet")
+    ) {
+    if (useTwoPane) {
+        LazyColumn(
+            modifier = Modifier
+                .width(300.dp)
+                .fillMaxHeight()
+                .testTag("comms_conversation_list"),
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(availableChannels, key = { "channel_${it.index}" }) { ch ->
+                Text(
+                    text = "#${ch.index} ${ch.name}",
+                    color = if (selectedTab == CommsThreadTab.CHANNELS && ch.index == selectedChannelIndex) HorizonColors.snrStrong else palette.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable {
+                            selectedTab = CommsThreadTab.CHANNELS
+                            selectedChannelIndex = ch.index
+                        }
+                        .padding(10.dp)
+                        .testTag("comms_channel_row_${ch.index}")
+                )
+            }
+            items(dmSummaries, key = { "dm_${it.conversationKey}" }) { summary ->
+                val peer = summary.peerNodeNum
+                Text(
+                    text = summary.peerNodeNum?.let { "DM ${it.toString(16)}" } ?: "Direct message",
+                    color = if (selectedTab == CommsThreadTab.DIRECT && peer == selectedDmPeerNodeNum) HorizonColors.snrMarginal else palette.textPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable {
+                            selectedTab = CommsThreadTab.DIRECT
+                            if (peer != null) selectedDmPeerNodeNum = peer
+                        }
+                        .padding(10.dp)
+                        .testTag("comms_dm_row_${summary.conversationKey}")
+                )
+            }
+        }
+    }
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
     ) {
         Surface(
             color = palette.level3FloatingHud,
@@ -503,7 +552,7 @@ internal fun MeshCommsSheetContent(
                 }
 
                 // Thread selector strip
-                when (selectedTab) {
+                if (!useTwoPane) when (selectedTab) {
                     CommsThreadTab.CHANNELS -> {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -952,6 +1001,7 @@ internal fun MeshCommsSheetContent(
             },
             onDismiss = { showNewDmPicker = false }
         )
+    }
     }
 }
 

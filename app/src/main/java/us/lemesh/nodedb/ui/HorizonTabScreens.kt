@@ -6,9 +6,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -94,7 +97,8 @@ fun HorizonChatsTab(
     onRetryMessage: suspend (MeshMessageEntity) -> Result<Long>,
     tapbacks: Map<Long, List<us.lemesh.nodedb.data.MessageTapback>> = emptyMap(),
     onTapback: (MeshMessageEntity, String) -> Unit = { _, _ -> },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    useTwoPane: Boolean = false
 ) {
     MeshCommsSheetContent(
         allNodes = allNodes,
@@ -115,6 +119,7 @@ fun HorizonChatsTab(
         onTapback = onTapback,
         onDismiss = {},
         embedded = true,
+        useTwoPane = useTwoPane,
         modifier = modifier
             .fillMaxSize()
             .testTag("horizon_chats_tab")
@@ -142,7 +147,8 @@ fun HorizonNodesTab(
     onPollTelemetryAction: ((MeshNode, TelemetryPollType) -> Unit)?,
     onRemoteAdminAction: ((MeshNode) -> Unit)?,
     modifier: Modifier = Modifier,
-    showAdvancedDetails: Boolean = true
+    showAdvancedDetails: Boolean = true,
+    useTwoPane: Boolean = false
 ) {
     NodeDirectorySheetContent(
         allNodes = allNodes,
@@ -166,6 +172,7 @@ fun HorizonNodesTab(
         tracerouteCooldownSec = tracerouteCooldownSec,
         showCloseButton = false,
         showAdvancedDetails = showAdvancedDetails,
+        enableListDetail = useTwoPane,
         modifier = modifier
             .fillMaxSize()
             .testTag("horizon_nodes_tab")
@@ -185,16 +192,16 @@ fun HorizonNetworkTab(
     packetTickerEnabled: Boolean = false,
     onPacketTickerEnabledChange: (Boolean) -> Unit = {},
     radioLabel: String = "Radio offline",
-    neighborLinkCount: Int = 0
+    neighborLinkCount: Int = 0,
+    useTwoPane: Boolean = false
 ) {
     val context = LocalContext.current
+    val networkBody: @Composable () -> Unit = {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(HorizonColors.backdrop)
             .padding(16.dp)
-            .verticalScroll(rememberScrollState())
-            .testTag("horizon_network_tab"),
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
@@ -358,6 +365,55 @@ fun HorizonNetworkTab(
             }
         }
     }
+    }
+    if (useTwoPane) {
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .background(HorizonColors.backdrop)
+                .testTag("horizon_network_tab")
+        ) {
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) { networkBody() }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(16.dp)
+                    .testTag("horizon_network_detail_pane"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Connection detail", color = HorizonColors.textMain, fontWeight = FontWeight.Bold)
+                Text(radioLabel, color = HorizonColors.textSub)
+                Text(
+                    if (mqttSynced) "MQTT and Lake Effect Mesh are connected." else "MQTT is idle. Local NodeDB stays available.",
+                    color = HorizonColors.textSub
+                )
+                Text("$neighborLinkCount neighbor links", color = HorizonColors.textMain)
+                OutlinedLikeNetworkAction("MQTT login", onOpenLiveSync)
+                OutlinedLikeNetworkAction("Lake Effect account", onOpenNetworkSettings)
+            }
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(HorizonColors.backdrop)
+                .testTag("horizon_network_tab")
+        ) { networkBody() }
+    }
+}
+
+@Composable
+private fun OutlinedLikeNetworkAction(label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        color = HorizonColors.surfaceCard,
+        shape = HorizonShapes.CardShape,
+        border = BorderStroke(HorizonColors.borderWidthCard, HorizonColors.borderCard),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+    ) {
+        Text(label, modifier = Modifier.padding(14.dp), color = HorizonColors.textMain, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
@@ -414,10 +470,82 @@ fun horizonToolsFor(developerModeEnabled: Boolean): List<HorizonToolTile> =
 fun HorizonToolsHub(
     onOpenTool: (String) -> Unit,
     modifier: Modifier = Modifier,
-    showAdvancedDetails: Boolean = true
+    showAdvancedDetails: Boolean = true,
+    useTwoPane: Boolean = false
 ) {
     var helpToolId by remember { mutableStateOf<String?>(null) }
+    var selectedToolId by rememberSaveableString("horizonSelectedToolId", "")
     val tiles = horizonToolsFor(showAdvancedDetails)
+    if (useTwoPane) {
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .background(HorizonColors.backdrop)
+                .testTag("horizon_tools_hub")
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(320.dp)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp)
+                    .testTag("horizon_tools_list"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                tiles.forEach { tile ->
+                    Surface(
+                        onClick = {
+                            selectedToolId = tile.id
+                            onOpenTool(tile.id)
+                        },
+                        color = HorizonColors.surfaceCard,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(HorizonColors.borderWidthCard, HorizonColors.borderCard),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 64.dp)
+                            .testTag("tools_tile_${tile.id}")
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(tile.title, color = HorizonColors.textMain, fontWeight = FontWeight.SemiBold)
+                            Text(tile.subtitle, color = HorizonColors.textSub, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            val selected = tiles.firstOrNull { it.id == selectedToolId } ?: tiles.firstOrNull()
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(20.dp)
+                    .testTag("horizon_tools_detail_pane"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(selected?.title ?: "Select a tool", color = HorizonColors.textMain, fontWeight = FontWeight.Bold)
+                Text(selected?.let { toolHelpText(it.id) } ?: "Pick a tool from the list.", color = HorizonColors.textSub)
+                if (selected != null) {
+                    Surface(
+                        onClick = { onOpenTool(selected.id) },
+                        color = HorizonColors.accent,
+                        shape = HorizonShapes.CardShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("horizon_tools_open_selected")
+                    ) {
+                        Text(
+                            "Open ${selected.title}",
+                            color = HorizonColors.onAccent,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxSize()

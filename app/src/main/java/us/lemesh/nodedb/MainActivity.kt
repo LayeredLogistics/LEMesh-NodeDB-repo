@@ -325,6 +325,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val highContrastCabMode by viewModel.highContrastCabMode.collectAsStateWithLifecycle()
+            val sunlightMode by viewModel.sunlightMode.collectAsStateWithLifecycle()
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
             val accentPreset by viewModel.accentPreset.collectAsStateWithLifecycle()
             val oledBlack by viewModel.oledBlack.collectAsStateWithLifecycle()
@@ -335,7 +336,7 @@ class MainActivity : ComponentActivity() {
             val publicStore = remember { PublicExperienceStore(applicationContext).also { it.initialize() } }
             var publicExperience by remember { mutableStateOf(publicStore.snapshot()) }
             HorizonTheme(
-                highContrastCabMode = highContrastCabMode,
+                highContrastCabMode = highContrastCabMode || sunlightMode,
                 themeMode = themeMode,
                 accentPreset = accentPreset,
                 oledBlack = oledBlack,
@@ -695,6 +696,10 @@ class MainActivity : ComponentActivity() {
                     highContrastCabMode = highContrastCabMode,
                     onToggleHighContrastCabMode = {
                         viewModel.setHighContrastCabMode(!viewModel.highContrastCabMode.value)
+                    },
+                    sunlightMode = sunlightMode,
+                    onToggleSunlightMode = {
+                        viewModel.setSunlightMode(!viewModel.sunlightMode.value)
                     },
                     themeMode = themeMode,
                     onSelectThemeMode = viewModel::setThemeMode,

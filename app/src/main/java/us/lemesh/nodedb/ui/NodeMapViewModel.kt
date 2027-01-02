@@ -866,7 +866,8 @@ class NodeMapViewModel @JvmOverloads constructor(
     private val emptyLiveTravel = MutableStateFlow(LiveTravelTelemetry())
     private val emptyTrackingMode = MutableStateFlow(LocationTrackingMode.AUTO_MOTION)
     private val emptyHighContrastCabMode = MutableStateFlow(false)
-    private val emptyThemeMode = MutableStateFlow(ThemeMode.DARK)
+    private val emptyThemeMode = MutableStateFlow(ThemeMode.SYSTEM)
+    private val emptySunlightMode = MutableStateFlow(false)
     private val emptyAccentPreset = MutableStateFlow(AccentPreset.CYAN)
     private val emptyOledBlack = MutableStateFlow(false)
     private val emptyAutoPairMapWithTheme = MutableStateFlow(true)
@@ -919,6 +920,18 @@ class NodeMapViewModel @JvmOverloads constructor(
             MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setHighContrastCabMode(enabled)
         }.onFailure {
             emptyHighContrastCabMode.value = enabled
+        }
+    }
+
+    val sunlightMode: StateFlow<Boolean> = runCatching {
+        MeshAppRuntime.get(application).notificationPrefsRepository.sunlightMode
+    }.getOrElse { emptySunlightMode.asStateFlow() }
+
+    fun setSunlightMode(enabled: Boolean) {
+        runCatching {
+            MeshAppRuntime.get(getApplication()).notificationPrefsRepository.setSunlightMode(enabled)
+        }.onFailure {
+            emptySunlightMode.value = enabled
         }
     }
 
