@@ -72,6 +72,27 @@ class LaunchCrashLiveApiTest {
     }
 
     @Test
+    fun upgradedInstall_coldLaunchAndRecreateSurviveSavedState() {
+        seedUpgradedInstall()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            ShadowLooper.idleMainLooper()
+            scenario.onActivity { activity ->
+                assertFalse(activity.isFinishing)
+                assertFalse(activity.isDestroyed)
+            }
+            scenario.recreate()
+            ShadowLooper.idleMainLooper()
+            scenario.onActivity { activity ->
+                assertFalse("Activity finished after upgraded recreate", activity.isFinishing)
+                assertFalse(activity.isDestroyed)
+            }
+        }
+        if (uncaught.isNotEmpty()) {
+            fail("Uncaught exception during upgraded cold launch: ${uncaught.first()}\n${uncaught.first().stackTraceToString()}")
+        }
+    }
+
+    @Test
     fun upgradedInstall_mainActivitySurvivesLiveBackfill() {
         seedExistingNodeDb()
         val store = PublicExperienceStore(context)
@@ -176,6 +197,33 @@ class LaunchCrashLiveApiTest {
         )
     }
 
+    private fun seedUpgradedInstall() {
+        seedExistingNodeDb()
+        val store = PublicExperienceStore(context)
+        store.initialize()
+        store.setOnboardingCompleted(true)
+        context.getSharedPreferences("mesh_horizon_packet_ticker", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("enabled", false)
+            .commit()
+        context.getSharedPreferences(PublicExperienceStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("initialized", true)
+            .putBoolean("existing_install", true)
+            .putBoolean("onboarding_completed", true)
+            .commit()
+        context.getSharedPreferences("lemesh_ble_sync_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("last_device_address", "AA:BB:CC:DD:EE:FF")
+            .commit()
+        context.getSharedPreferences("lemesh_network_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("prompt_completed", true)
+            .putString("api_base", "https://lemesh.us")
+            .commit()
+        seedRealisticMesh()
+    }
+
     private fun seedExistingNodeDb() {
         val runtime = MeshAppRuntime.get(context)
         runBlocking {
@@ -188,6 +236,40 @@ class LaunchCrashLiveApiTest {
                     latitude = 42.13,
                     longitude = -80.08,
                     viaMqtt = false
+                )
+            )
+        }
+    }
+
+    private fun seedRealisticMesh() {
+        val runtime = MeshAppRuntime.get(context)
+        runBlocking {
+            repeat(220) { index ->
+                val duplicateName = index % 7 == 0
+                runtime.nodePersistenceRepository.saveNode(
+                    MeshNode(
+                        num = 0x1000L + index,
+                        id = "!%08x".format(0x1000 + index),
+                        longName = if (duplicateName) "Relay Node" else "Relay Node $index",
+                        shortName = if (duplicateName) "RLY" else "R$index",
+                        latitude = if (index % 11 == 0) null else 42.10 + (index % 20) * 0.001,
+                        longitude = if (index % 11 == 0) null else -80.08 - (index % 20) * 0.001,
+                        viaMqtt = index % 5 == 0,
+                        snr = if (index % 3 == 0) -4.5 else 6.0
+                    )
+                )
+            }
+            val database = us.lemesh.nodedb.data.RfPlannerDatabase.getInstance(context)
+            database.tracerouteRecordDao().insertRecord(
+                us.lemesh.nodedb.data.TracerouteRecordEntity(
+                    packetId = 42,
+                    timestampMs = 1_700_000_000_000L,
+                    requesterNodeNum = 0xAABBCCDD.toInt(),
+                    responderNodeNum = 0x1001,
+                    hasReturnPath = true,
+                    hopsJson = "[]",
+                    targetNodeName = "Relay Node 1",
+                    targetShortName = "R1"
                 )
             )
         }

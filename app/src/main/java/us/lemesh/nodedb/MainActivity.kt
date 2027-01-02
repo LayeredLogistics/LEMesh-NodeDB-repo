@@ -19,7 +19,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -79,6 +78,7 @@ import us.lemesh.nodedb.ui.LiveSyncActions
 import us.lemesh.nodedb.ui.MeshCommsActions
 import us.lemesh.nodedb.ui.MeshModeActions
 import us.lemesh.nodedb.ui.MeshRfWorkspaceScreen
+import us.lemesh.nodedb.ui.rememberSaveableBoolean
 import us.lemesh.nodedb.ui.OnboardingScreen
 import us.lemesh.nodedb.ui.NodeMapViewModel
 import us.lemesh.nodedb.ui.NodeSiteConfigState
@@ -424,7 +424,7 @@ class MainActivity : ComponentActivity() {
 
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
-                var hasRequestedLocationOnLaunch by rememberSaveable { mutableStateOf(false) }
+                var hasRequestedLocationOnLaunch by rememberSaveableBoolean("hasRequestedLocationOnLaunch", false)
 
                 val locationPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestMultiplePermissions()

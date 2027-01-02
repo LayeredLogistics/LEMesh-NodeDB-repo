@@ -1592,7 +1592,8 @@ class ExampleRobolectricTest {
             measureAnchorB = peerNode,
             losPointA = ptA,
             losPointB = ptB,
-            losResult = losRes
+            losResult = losRes,
+            showRfSightlines = true
         )
 
         val nodeMapGeoJson = org.json.JSONObject(

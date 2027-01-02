@@ -422,13 +422,66 @@ fun NodeInspectorBottomSheet(
     onApplyRemoteAdminConfig: ((String?) -> Unit)? = null,
     onRebootRemoteAdminNode: ((String?, Int) -> Unit)? = null,
     onOpenRemoteAdminProfilesQr: (() -> Unit)? = null,
-    connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT
+    connectedRfProfile: ConnectedRadioRfProfile = ConnectedRadioRfProfile.DEFAULT,
+    expanded: Boolean = true,
+    onExpand: () -> Unit = {}
 ) {
     val palette = LocalTacticalPalette.current
     var draggingSliders by remember { mutableStateOf(emptySet<String>()) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWide = maxWidth >= 600.dp
+
+        if (!expanded) {
+            val peek: @Composable () -> Unit = {
+                NodeQuickPeekContent(
+                    node = node,
+                    onMessage = onMessageNode?.let { action -> { action(node) } },
+                    onTraceroute = onSendTraceroute?.let { action -> { action(node) } },
+                    onToggleFavorite = onToggleNodeFavorite?.let { action -> { action(node, !node.isFavorite) } },
+                    onOpenDetails = onExpand
+                )
+            }
+            if (isWide) {
+                ImeAwareBackHandler(onBack = onDismiss)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.28f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onDismiss
+                            )
+                            .testTag("node_inspector_scrim")
+                    )
+                    Surface(
+                        color = palette.level3FloatingHud,
+                        shape = HorizonShapes.CardShape,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .displayCutoutPadding()
+                            .padding(12.dp)
+                            .width(380.dp)
+                            .testTag("node_quick_sheet_card")
+                    ) { peek() }
+                }
+            } else {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                HorizonModalBottomSheet(
+                    onDismissRequest = onDismiss,
+                    sheetState = sheetState,
+                    containerColor = palette.level0Backdrop,
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .displayCutoutPadding()
+                        .testTag("node_quick_sheet_modal")
+                ) { peek() }
+            }
+            return@BoxWithConstraints
+        }
 
         if (isWide) {
             ImeAwareBackHandler(onBack = onDismiss)
