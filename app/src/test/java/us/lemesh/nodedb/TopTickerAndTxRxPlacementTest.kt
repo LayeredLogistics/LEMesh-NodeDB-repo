@@ -1063,6 +1063,7 @@ class TopTickerAndTxRxPlacementTest {
     }
 
     @Test
+    @Config(qualifiers = "night")
     fun mainActivityKeepsDarkSystemStatusBarVisibleWithoutImmersiveFlags() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()

@@ -17,7 +17,7 @@ enum class ThemeMode(val id: String, val label: String) {
     LIGHT("light", "Light");
 
     companion object {
-        fun fromId(raw: String?): ThemeMode = entries.firstOrNull { it.id == raw } ?: DARK
+        fun fromId(raw: String?): ThemeMode = entries.firstOrNull { it.id == raw } ?: SYSTEM
     }
 }
 
@@ -89,7 +89,7 @@ fun darkHorizonColors(
     accentPreset: AccentPreset = AccentPreset.CYAN,
     oledBlack: Boolean = false,
     highContrastCabMode: Boolean = false,
-    themeMode: ThemeMode = ThemeMode.DARK
+    themeMode: ThemeMode = ThemeMode.SYSTEM
 ): HorizonColorScheme = HorizonColorScheme(
     isDark = true,
     oledBlack = oledBlack,
@@ -112,7 +112,7 @@ fun darkHorizonColors(
     wellBorder = if (highContrastCabMode) Color(0xFF3A5A70) else Color(0xFF1E3646),
     textPrimary = Color(0xFFF3FAFD),
     textSecondary = Color(0xFFC5D7E4),
-    textMuted = if (highContrastCabMode) Color(0xFFC5D7E4) else Color(0xFF8AA3B5),
+    textMuted = if (highContrastCabMode) Color(0xFFE7F2F8) else Color(0xFF8AA3B5),
     accent = accentPreset.darkAccentColor(),
     onAccent = Color(0xFF041016),
     snrStrong = Color(0xFF2EE59A),
@@ -132,24 +132,24 @@ fun lightHorizonColors(
     oledBlack = false,
     themeMode = themeMode,
     accentPreset = accentPreset,
-    backdrop = Color(0xFFE8F1F6),
+    backdrop = if (highContrastCabMode) Color(0xFFF7FBFD) else Color(0xFFF3F7FA),
     cardSurface = Color(0xFFFFFFFF),
-    recessedWell = Color(0xFFD7E6EF),
-    hudScrim = Color(0xF2F4FAFC),
-    border = if (highContrastCabMode) Color(0xFF6B8798) else Color(0xFFB7CDD9),
-    hudBorder = if (highContrastCabMode) Color(0xFF4F6D7E) else Color(0xFFB7CDD9),
-    wellBorder = if (highContrastCabMode) Color(0xFF4F6D7E) else Color(0xFF8AA8B8),
-    textPrimary = Color(0xFF0B1C28),
-    textSecondary = if (highContrastCabMode) Color(0xFF163044) else Color(0xFF3D5666),
-    textMuted = if (highContrastCabMode) Color(0xFF2A4556) else Color(0xFF5A7384),
+    recessedWell = if (highContrastCabMode) Color(0xFFE4EEF4) else Color(0xFFE7F0F5),
+    hudScrim = Color(0xF7FFFFFF),
+    border = if (highContrastCabMode) Color(0xFF1E3A4C) else Color(0xFF7F9AAB),
+    hudBorder = if (highContrastCabMode) Color(0xFF163044) else Color(0xFF6E8B9C),
+    wellBorder = if (highContrastCabMode) Color(0xFF1E3A4C) else Color(0xFF5E7C8C),
+    textPrimary = Color(0xFF07141C),
+    textSecondary = if (highContrastCabMode) Color(0xFF0B1C28) else Color(0xFF1C3646),
+    textMuted = if (highContrastCabMode) Color(0xFF0B1C28) else Color(0xFF2C4A5C),
     accent = accentPreset.lightAccentColor(),
     onAccent = Color(0xFFFFFFFF),
-    snrStrong = Color(0xFF0F7A4A),
-    snrMarginal = Color(0xFF9A6700),
-    snrWeak = Color(0xFFC6283A),
-    navChrome = Color(0xFFF4FAFC),
-    terrainFill = Color(0xFFC5D7E4),
-    raySlate = Color(0xFF3D5666)
+    snrStrong = Color(0xFF0B6B40),
+    snrMarginal = Color(0xFF8A5A00),
+    snrWeak = Color(0xFFB42332),
+    navChrome = Color(0xFFFFFFFF),
+    terrainFill = Color(0xFFD5E3EC),
+    raySlate = Color(0xFF1C3646)
 )
 
 val LocalHorizonColors = staticCompositionLocalOf {
@@ -171,10 +171,10 @@ object HorizonTheme {
         @Composable @ReadOnlyComposable get() = LocalHighContrastCabMode.current
 
     val minTouchTarget: Dp
-        @Composable @ReadOnlyComposable get() = if (LocalHighContrastCabMode.current) 52.dp else 48.dp
+        @Composable @ReadOnlyComposable get() = if (LocalHighContrastCabMode.current) 56.dp else 48.dp
 
     val minFontSp: Float
-        @Composable @ReadOnlyComposable get() = if (LocalHighContrastCabMode.current) 14f else 12f
+        @Composable @ReadOnlyComposable get() = if (LocalHighContrastCabMode.current) 16f else 12f
 }
 
 /**
@@ -286,7 +286,7 @@ fun resolveIsDarkTheme(themeMode: ThemeMode): Boolean = when (themeMode) {
 @Composable
 fun HorizonTheme(
     highContrastCabMode: Boolean = false,
-    themeMode: ThemeMode = ThemeMode.DARK,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
     accentPreset: AccentPreset = AccentPreset.CYAN,
     oledBlack: Boolean = false,
     flashIntensity: FlashIntensity = FlashIntensity.FULL,

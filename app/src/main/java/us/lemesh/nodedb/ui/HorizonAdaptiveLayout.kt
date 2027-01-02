@@ -53,7 +53,10 @@ data class HorizonAdaptiveInfo(
     val isCoverLike: Boolean get() = widthClass == HorizonWidthClass.COMPACT
 }
 
-fun horizonWidthClass(maxWidth: Dp): HorizonWidthClass = when {
+/**
+ * WindowSizeClass width breakpoints: compact < 600dp, medium < 840dp, expanded otherwise.
+ */
+fun horizonWidthClass(maxWidth: Dp, maxHeight: Dp = 800.dp): HorizonWidthClass = when {
     maxWidth < 600.dp -> HorizonWidthClass.COMPACT
     maxWidth < 840.dp -> HorizonWidthClass.MEDIUM
     else -> HorizonWidthClass.EXPANDED
@@ -110,7 +113,7 @@ fun rememberHorizonAdaptiveInfo(maxWidth: Dp, maxHeight: Dp): HorizonAdaptiveInf
     val foldingFeature = rememberFoldingFeature().value
     val bounds = foldingFeature?.bounds
     return HorizonAdaptiveInfo(
-        widthClass = horizonWidthClass(maxWidth),
+        widthClass = horizonWidthClass(maxWidth, maxHeight),
         heightClass = horizonHeightClass(maxHeight),
         posture = foldingFeatureToPosture(foldingFeature),
         hingeStartPx = bounds?.left,

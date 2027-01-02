@@ -213,6 +213,7 @@ class StatusBarAndCutoutInsetsTest {
     }
 
     @Test
+    @Config(qualifiers = "night")
     fun mainActivityConfiguresDarkEdgeToEdgeAndCutoutSupport() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()

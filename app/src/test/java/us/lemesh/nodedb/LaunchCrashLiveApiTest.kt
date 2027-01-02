@@ -221,6 +221,12 @@ class LaunchCrashLiveApiTest {
             .putBoolean("prompt_completed", true)
             .putString("api_base", "https://lemesh.us")
             .commit()
+        runBlocking {
+            us.lemesh.nodedb.data.MeshAppRuntime.get(context).notificationPrefsRepository.updateThemeMode(
+                us.lemesh.nodedb.ui.theme.ThemeMode.SYSTEM
+            )
+            us.lemesh.nodedb.data.MeshAppRuntime.get(context).notificationPrefsRepository.updateSunlightMode(true)
+        }
         us.lemesh.nodedb.data.RfSiteProfileStore(context).save(
             us.lemesh.nodedb.data.RfSiteProfile(
                 id = "rooftop",

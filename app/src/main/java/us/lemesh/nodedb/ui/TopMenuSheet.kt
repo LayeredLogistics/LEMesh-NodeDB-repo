@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -116,6 +117,8 @@ fun TopMenuSheet(
     onOpenTracerouteHistory: () -> Unit,
     onOpenPacketFirehose: () -> Unit,
     highContrastCabMode: Boolean,
+    sunlightMode: Boolean = false,
+    onToggleSunlightMode: () -> Unit = {},
     autoShowTraceroutePopup: Boolean,
     vibrateOnTraceroute: Boolean,
     onToggleHighContrastCabMode: () -> Unit,
@@ -132,7 +135,7 @@ fun TopMenuSheet(
     onPlaceTxRxSite: () -> Unit = {},
     onOpenFieldLogging: () -> Unit = {},
     onOpenNotificationsInbox: () -> Unit = {},
-    themeMode: ThemeMode = ThemeMode.DARK,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
     onSelectThemeMode: (ThemeMode) -> Unit = {},
     accentPreset: AccentPreset = AccentPreset.CYAN,
     onSelectAccentPreset: (AccentPreset) -> Unit = {},
@@ -207,6 +210,8 @@ fun TopMenuSheet(
                         onOpenTracerouteHistory = onOpenTracerouteHistory,
                         onOpenPacketFirehose = onOpenPacketFirehose,
                         highContrastCabMode = highContrastCabMode,
+                        sunlightMode = sunlightMode,
+                        onToggleSunlightMode = onToggleSunlightMode,
                         autoShowTraceroutePopup = autoShowTraceroutePopup,
                         vibrateOnTraceroute = vibrateOnTraceroute,
                         onToggleHighContrastCabMode = onToggleHighContrastCabMode,
@@ -276,6 +281,8 @@ fun TopMenuSheet(
                     onOpenTracerouteHistory = onOpenTracerouteHistory,
                     onOpenPacketFirehose = onOpenPacketFirehose,
                     highContrastCabMode = highContrastCabMode,
+                    sunlightMode = sunlightMode,
+                    onToggleSunlightMode = onToggleSunlightMode,
                     autoShowTraceroutePopup = autoShowTraceroutePopup,
                     vibrateOnTraceroute = vibrateOnTraceroute,
                     onToggleHighContrastCabMode = onToggleHighContrastCabMode,
@@ -337,6 +344,8 @@ private fun TopMenuSheetBody(
     onOpenTracerouteHistory: () -> Unit,
     onOpenPacketFirehose: () -> Unit,
     highContrastCabMode: Boolean,
+    sunlightMode: Boolean = false,
+    onToggleSunlightMode: () -> Unit = {},
     autoShowTraceroutePopup: Boolean,
     vibrateOnTraceroute: Boolean,
     onToggleHighContrastCabMode: () -> Unit,
@@ -785,6 +794,16 @@ private fun TopMenuSheetBody(
                     onToggleAutoPairMapWithTheme = onToggleAutoPairMapWithTheme,
                     flashIntensity = flashIntensity,
                     onSelectFlashIntensity = onSelectFlashIntensity
+                )
+                MenuSwitchRow(
+                    icon = Icons.Rounded.WbSunny,
+                    title = "Sunlight / glove mode",
+                    subtitle = "Bigger targets, larger type, and maximum contrast for outdoor use.",
+                    checked = sunlightMode,
+                    accentColor = HorizonColors.snrMarginal,
+                    onToggle = onToggleSunlightMode,
+                    rowTestTag = "sunlight_mode_row",
+                    switchTestTag = "sunlight_mode_toggle"
                 )
                 MenuSwitchRow(
                     icon = Icons.Rounded.Brightness6,

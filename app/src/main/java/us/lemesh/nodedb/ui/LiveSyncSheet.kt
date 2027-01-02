@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -184,6 +185,8 @@ fun LiveSyncBottomSheet(
     persistedNodeCount: Int = 0,
     onClearLocalDatabase: () -> Unit = {},
     onOpenPacketFirehose: (() -> Unit)? = null,
+    sunlightMode: Boolean = false,
+    onToggleSunlightMode: (() -> Unit)? = null,
     initialTab: SyncSheetTab = if (uiState.status != LiveSyncStatus.OFFLINE && !bleState.isActiveOrConnected) {
         if (uiState.config.transport == LiveSyncTransport.LOCAL_JSON) SyncSheetTab.LOCAL_JSON else SyncSheetTab.MQTT
     } else {
@@ -258,6 +261,20 @@ fun LiveSyncBottomSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
+                }
+                if (onToggleSunlightMode != null) {
+                    IconButton(
+                        onClick = onToggleSunlightMode,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("radio_sheet_sunlight_toggle")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WbSunny,
+                            contentDescription = if (sunlightMode) "Turn off sunlight mode" else "Turn on sunlight mode",
+                            tint = if (sunlightMode) HorizonColors.snrMarginal else palette.textSecondary
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onDismiss,

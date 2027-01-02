@@ -124,7 +124,7 @@ class VisualReadabilityOverhaulTest {
         var capturedSurfaceWell: Color? = null
 
         composeRule.setContent {
-            HorizonTheme(highContrastCabMode = cabEnabled) {
+            HorizonTheme(highContrastCabMode = cabEnabled, themeMode = us.lemesh.nodedb.ui.theme.ThemeMode.DARK) {
                 capturedPalette = LocalTacticalPalette.current
                 capturedSurfaceCard = HorizonColors.surfaceCard
                 capturedSurfaceWell = HorizonColors.surfaceWell

@@ -200,6 +200,9 @@ class NotificationPrefsRepository(
     private val _highContrastCabMode = MutableStateFlow(false)
     val highContrastCabMode: StateFlow<Boolean> = _highContrastCabMode.asStateFlow()
 
+    private val _sunlightMode = MutableStateFlow(false)
+    val sunlightMode: StateFlow<Boolean> = _sunlightMode.asStateFlow()
+
     private val _outreachContactConfig = MutableStateFlow(OutreachContactConfig())
     val outreachContactConfig: StateFlow<OutreachContactConfig> = _outreachContactConfig.asStateFlow()
 
@@ -224,7 +227,7 @@ class NotificationPrefsRepository(
     private val _mapFilterActive24hOnly = MutableStateFlow(false)
     val mapFilterActive24hOnly: StateFlow<Boolean> = _mapFilterActive24hOnly.asStateFlow()
 
-    private val _themeMode = MutableStateFlow(ThemeMode.DARK)
+    private val _themeMode = MutableStateFlow(ThemeMode.SYSTEM)
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     private val _accentPreset = MutableStateFlow(AccentPreset.CYAN)
@@ -268,6 +271,16 @@ class NotificationPrefsRepository(
             }
         }
         .map { prefs -> LocationTrackingMode.fromId(prefs[KEY_LOCATION_TRACKING_MODE]) }
+
+    val sunlightModeFlow: Flow<Boolean> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> prefs[KEY_SUNLIGHT_MODE] ?: false }
 
     val highContrastCabModeFlow: Flow<Boolean> = dataStore.data
         .catch { exception ->
@@ -428,6 +441,11 @@ class NotificationPrefsRepository(
         scope.launch {
             highContrastCabModeFlow.collect { loaded ->
                 _highContrastCabMode.value = loaded
+            }
+        }
+        scope.launch {
+            sunlightModeFlow.collect { loaded ->
+                _sunlightMode.value = loaded
             }
         }
         scope.launch {
@@ -665,6 +683,17 @@ class NotificationPrefsRepository(
 
     fun setHighContrastCabMode(enabled: Boolean) {
         scope.launch { updateHighContrastCabMode(enabled) }
+    }
+
+    suspend fun updateSunlightMode(enabled: Boolean) {
+        _sunlightMode.value = enabled
+        dataStore.edit { prefs ->
+            prefs[KEY_SUNLIGHT_MODE] = enabled
+        }
+    }
+
+    fun setSunlightMode(enabled: Boolean) {
+        scope.launch { updateSunlightMode(enabled) }
     }
 
     suspend fun updateAutoShowTraceroutePopup(enabled: Boolean) {
@@ -959,6 +988,7 @@ class NotificationPrefsRepository(
         private val KEY_WATCHDOG_LOW_TEMP_C = floatPreferencesKey("watchdog_low_temp_c")
         private val KEY_LOCATION_TRACKING_MODE = stringPreferencesKey("location_tracking_mode")
         private val KEY_HIGH_CONTRAST_CAB_MODE = booleanPreferencesKey("high_contrast_cab_mode")
+        private val KEY_SUNLIGHT_MODE = booleanPreferencesKey("sunlight_mode")
         private val KEY_OUTREACH_ORG_NAME = stringPreferencesKey("outreach_org_name")
         private val KEY_OUTREACH_CONTACT_NAME = stringPreferencesKey("outreach_contact_name")
         private val KEY_OUTREACH_CONTACT_ROLE = stringPreferencesKey("outreach_contact_role")

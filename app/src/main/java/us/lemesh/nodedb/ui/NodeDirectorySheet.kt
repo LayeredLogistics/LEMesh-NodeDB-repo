@@ -1141,6 +1141,16 @@ private fun NodeDirectoryDetailPane(
         } else {
             SignalQualityChip(snrDb = node.snr, rssi = node.rssi, testTag = "detail_signal_quality")
         }
+        val samples = rememberMergedNodeTelemetryHistory(node, us.lemesh.nodedb.data.TelemetryTimeframe.H24)
+        val batterySeries = samples.mapNotNull { it.batteryLevel }
+        if (batterySeries.isNotEmpty()) {
+            Text(
+                text = "Battery last 24h: ${batterySeries.takeLast(8).joinToString(" → ") { "$it%" }}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textPrimary,
+                modifier = Modifier.testTag("node_detail_battery_chart")
+            )
+        }
         Text(
             text = if (effectiveLastHeardMs > 0L) {
                 "Last heard ${us.lemesh.nodedb.data.MeshGeoUtils.formatRelativeTime(effectiveLastHeardMs)}"
