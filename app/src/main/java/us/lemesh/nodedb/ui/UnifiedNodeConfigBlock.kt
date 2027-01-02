@@ -49,7 +49,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -203,9 +202,7 @@ internal fun UnifiedNodeConfigBlock(
         }
         lastTemplateCount = templates.size
     }
-    var powerSolarExpanded by rememberSaveable(mode) {
-        mutableStateOf(mode == UnifiedConfigBlockMode.FULL_BENCH)
-    }
+    var powerSolarExpanded by rememberSaveableBoolean("unifiedConfigPowerSolar_${mode.name}", mode == UnifiedConfigBlockMode.FULL_BENCH)
 
     val baseGroundMeters = groundElevationMeters ?: gpsAltitudeMeters?.toDouble()
     val mastMeters = normalized.mastHeightFeet * 0.3048

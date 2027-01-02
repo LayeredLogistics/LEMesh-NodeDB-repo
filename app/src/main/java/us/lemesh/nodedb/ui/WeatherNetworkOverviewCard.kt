@@ -43,7 +43,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,10 +98,10 @@ internal fun WeatherNetworkOverviewCard(
     nowProvider: () -> Long = System::currentTimeMillis,
     modifier: Modifier = Modifier
 ) {
-    var isWeatherOverviewExpanded by rememberSaveable { mutableStateOf(false) }
-    var filterMode by rememberSaveable { mutableStateOf(WeatherOverviewFilter.WEATHER_STATIONS) }
-    var sortColumn by rememberSaveable { mutableStateOf(WeatherSortColumn.UPDATED) }
-    var sortAscending by rememberSaveable { mutableStateOf(false) }
+    var isWeatherOverviewExpanded by rememberSaveableBoolean("weatherOverviewExpanded", false)
+    var filterMode by rememberSaveableEnum("weatherOverviewFilter", WeatherOverviewFilter.WEATHER_STATIONS)
+    var sortColumn by rememberSaveableEnum("weatherOverviewSortColumn", WeatherSortColumn.UPDATED)
+    var sortAscending by rememberSaveableBoolean("weatherOverviewSortAscending", false)
 
     val filteredRows = remember(rows, filterMode) {
         if (filterMode == WeatherOverviewFilter.WEATHER_STATIONS) {

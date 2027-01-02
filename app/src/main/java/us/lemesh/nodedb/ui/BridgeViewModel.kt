@@ -411,6 +411,17 @@ class BridgeViewModel @JvmOverloads constructor(
         )
     }
 
+    fun updateTxCableLossDb(cableLossDb: Float) {
+        if (_uiState.value.txConfigLocked) return
+        val state = _uiState.value
+        val base = state.txSiteConfig ?: NodeSiteConfigState(
+            mastHeightFeet = state.txAntennaHeightMeters / 0.3048,
+            txPowerDbm = state.txPowerDbm.toDouble(),
+            antennaGainDbi = state.txAntennaGainDbi.toDouble()
+        )
+        updateTxSiteConfig(base.copy(cableLossDb = cableLossDb.toDouble().coerceIn(0.0, 10.0)))
+    }
+
     fun updateTxSiteConfig(config: NodeSiteConfigState) {
         val state = _uiState.value
         val norm = config.copy(

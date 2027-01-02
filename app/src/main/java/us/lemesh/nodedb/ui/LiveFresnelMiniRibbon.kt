@@ -41,7 +41,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -218,7 +217,7 @@ fun LiveFresnelMiniRibbon(
     onOpenFullProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var isExpanded by rememberSaveable { mutableStateOf(false) }
+    var isExpanded by rememberSaveableBoolean("liveFresnelExpanded", false)
     val animatedHeight by animateDpAsState(
         targetValue = if (isExpanded) 196.dp else 84.dp,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),

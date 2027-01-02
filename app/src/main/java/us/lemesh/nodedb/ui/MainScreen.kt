@@ -39,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -145,7 +144,7 @@ fun MainScreen(
     var showClearConfirmDialog by remember { mutableStateOf(false) }
     var alsoClearManualNodes by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
-    var isTopCardExpanded by rememberSaveable { mutableStateOf(true) }
+    var isTopCardExpanded by rememberSaveableBoolean("mainScreenTopCardExpanded", true)
     var activeMapView by remember { mutableStateOf<MapView?>(null) }
 
     val activeFilterCount = (if (!uiState.showMqtt) 1 else 0) +

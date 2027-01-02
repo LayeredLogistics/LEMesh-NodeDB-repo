@@ -94,12 +94,13 @@ class HorizonNavShellTest {
         composeRule.onNodeWithTag("nav_tab_tools").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("horizon_tools_hub").assertExists()
-        composeRule.onNodeWithTag("tools_tile_field").assertExists()
+        composeRule.onNodeWithTag("tools_tile_survey").assertExists()
+        composeRule.onNodeWithTag("tools_tile_los").assertExists()
 
         composeRule.onNodeWithTag("nav_tab_network").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("horizon_network_tab").assertIsDisplayed()
-        composeRule.onNodeWithText("Lake Effect Network").assertIsDisplayed()
+        composeRule.onNodeWithTag("horizon_network_radio_status").assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav_tab_chats").performClick()
         composeRule.waitForIdle()

@@ -50,7 +50,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,7 +131,7 @@ fun ViewshedPlannerScreen(
     val plottedNodes = remember(existingNodes) {
         existingNodes.filter { it.hasValidGps }.sortedBy { it.displayLongName.lowercase() }
     }
-    var controlsExpanded by rememberSaveable { mutableStateOf(false) }
+    var controlsExpanded by rememberSaveableBoolean("viewshedPlannerControlsExpanded", false)
     var showSavedLayersSheet by remember { mutableStateOf(false) }
     var showSaveLayerDialog by remember { mutableStateOf(false) }
     var showMapToolsSheet by remember { mutableStateOf(false) }
@@ -216,7 +215,7 @@ fun ViewshedPlannerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        var isTopCardExpanded by rememberSaveable { mutableStateOf(true) }
+        var isTopCardExpanded by rememberSaveableBoolean("viewshedPlannerTopCardExpanded", true)
 
         // Unified collapsible top card
         Column(

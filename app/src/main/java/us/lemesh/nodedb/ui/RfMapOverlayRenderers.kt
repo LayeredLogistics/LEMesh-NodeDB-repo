@@ -644,24 +644,7 @@ internal fun addMeshMapOverlays(
         }
     }
 
-    if (isLosMode) {
-        if (losPointA != null && losPointA.node == null) {
-            mapView.overlays.add(
-                CanvasBitmapOverlay(
-                    position = GeoPoint(losPointA.latitude, losPointA.longitude),
-                    bitmap = createDistancePillBitmap(context, "TX • A", 0xFFF59E0B.toInt())
-                )
-            )
-        }
-        if (losPointB != null && losPointB.node == null) {
-            mapView.overlays.add(
-                CanvasBitmapOverlay(
-                    position = GeoPoint(losPointB.latitude, losPointB.longitude),
-                    bitmap = createDistancePillBitmap(context, "RX • B", 0xFF38BDF8.toInt())
-                )
-            )
-        }
-    }
+    // LOS endpoints use the shared draggable TX/RX pins while the tool is active.
 
     if (activeTxPoint != null && activeRxPoint != null) {
         val baseline = PassivePolyline(mapView).apply {
